@@ -6,8 +6,6 @@ Owner (GitHub `androidfanman`) not a programmer: plain words, short replies, nev
 
 Also: `releases/vX/` one folder per release (`releases/README.md`). `looklab/` built LookLab, from `webapp/` via `make looklab`, never hand-edit. Root `index.html` tour, pictures in `pages/showcase/img/`.
 
-Branches: `main` released, safe. `feature/...` meant to ship, README banner gives status. `experiment/...` answers a question, not for use.
-
 ## Before you start
 
 1. Read `research/NOTES.md` for the area, `docs/DEVELOPER_NOTES.md` for current release.
