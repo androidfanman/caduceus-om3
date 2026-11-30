@@ -12269,3 +12269,4 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
 - Test build `v0.41-f125` (VERSION): `test-builds/2026-11-30-fix125-1` (private), E1479999.BIN 79103ea2…d80b,
   GUIDES.BIN eefc8f3f…068d, FILMROLL.BIN 19aed966…54d7; go-back v0.41-beta4 (rebuilt from 66c4167, = the release's
   d4f08c43…8b52).
+- **Owner, 2026-11-30 ("Don't keep it"):** with no curves copy in the camera yet, a valid CURVES.BIN that matches none of the films is not stored either (fix125-1's behaviour, a change from v0.41-beta4, kept).
