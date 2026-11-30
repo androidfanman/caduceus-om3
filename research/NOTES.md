@@ -12307,3 +12307,10 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   on at the eye: started normally. So a full power-down by itself does not bring the loop. That makes guess (b), RAM
   lost over a long off, less likely, since a minute without a battery loses RAM as well. What a flash and two hours off
   share and a battery pull lacks is not known. It could be time off, the camera cooling down, or chance (one try each).
+- **Repeatable trigger (owner, 2026-11-30, beta4):** switch on with the eye at the viewfinder, then switch off again
+  before the viewfinder shows the picture. The next switch-on at the eye loops. This fits everything seen so far:
+  a flash, or a long time off, can follow a start that was cut short. A battery pull after a normal start does not.
+  Guess (analysis): the camera saves its settings memory (M) at power-off. A switch-off part-way through the start-up
+  may save something half-set (the camera's own, or ours: v0.30's early load el_go / el_pre runs at the GUI's first
+  state change and changes RAM settings and the films block). The next viewfinder start then reads it. Not known
+  whether stock does the same: the next test is stock 1.1 with this trigger.
