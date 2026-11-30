@@ -3266,6 +3266,56 @@ def run_cropel(emu, build, out, card0):
 
 
 
+# #124 (2026-11-30, camera): switching on at the viewfinder boot-looped from v0.41-beta2 (#105) on. #105 had moved
+# cr_el's get_tid call above its SECBITS gate, so it ran at GUI state changes while sections 8..10 were still being
+# copied (the viewfinder's start-up reaches the GUI's first state change sooner). om-emu marks every section copied
+# before its GUI starts, so a boot cannot show it: this calls cr_el directly (as gx_map does) with SECBITS' low half
+# set, no crop saved, and counts the calls it makes. Before all ten sections: none (the start-up rule). All in: get_tid
+# once (cr_sv's GUI task), the gate as v0.41-beta.
+CROPEARLY = 'crop-start-up-calls-nothing-before-all-sections'
+GET_TID = 0x6003193e
+# name, SECBITS' low half -> get_tid calls
+CROPEARLY_CASES = [
+    ('sections 1..7 in', 0x07f, 0),
+    ('section 10 not copied', 0x1ff, 0),
+    ('all ten in', 0x3ff, 1),
+]
+
+
+def run_cropearly(emu, build, out, card0):
+    """cr_el called as gx_map calls it, for each CROPEARLY_CASES row: how many times it calls get_tid and cr_rst."""
+    d = out / CROPEARLY
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    missing = [n for n in ('cr_el', 'cr_rst', 'cr_on', 'cr_dwh', 'el_nc') if n not in sym]
+    if missing:
+        return CROPEARLY, [f'not in this build: {", ".join(missing)}']
+    half = lambda v: v.to_bytes(2, 'little').hex()
+    at = lambda n: f'{sym[n]:#x}'
+    spec = [{'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 20000,
+             'mem': [['B', 'dd'], ['B+1', f"={sym['cr_el']:#x}-B"], ['B+5', 'f014'],      # call cr_el,[d2,d3,a2,a3],20
+                     [f'{CR_TG:#x}', '00000000'], [at('cr_on'), '00'], [at('cr_dwh'), '00'], [at('el_nc'), '00'],
+                     [f'{SECBITS:#x}', half(secbits)]],
+             'count': [f'{GET_TID:#x}', at('cr_rst')],
+             'restore': [[f'{SECBITS:#x}', half(0x3ff)], [at('cr_on'), '00']]}
+            for name, secbits, _ in CROPEARLY_CASES]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return CROPEARLY, [res]
+    errors = []
+    for name, secbits, want in CROPEARLY_CASES:
+        r = res[name]
+        if r['steps'] >= 20000:
+            errors.append(f'{name}: cr_el did not return (out.json)')
+            continue
+        got, rst = r['count']
+        if got != want:
+            errors.append(f'{name} (SECBITS {secbits:#x}): cr_el called get_tid {got} times, want {want}')
+        if secbits != 0x3ff and rst:
+            errors.append(f'{name} (SECBITS {secbits:#x}): cr_el ran cr_rst {rst} times, want 0')
+    return CROPEARLY, errors
+
+
 # Live look (2026-11-18): the camera's development function 0x605196b4, run whole on a fake live-view job (request
 # R+14 0x0030, the RGB stage's curve cache at R+1524 as a live job has it), one pass a case on the same output O. The
 # camera rebuilds O's tone tables only when C+60 asks; lv_ref (from hook_mx, the function's first stage) sets bit 3
@@ -3735,7 +3785,7 @@ def run_artbkt(emu, build, out, card0):
 # Tests that call our code directly through run_ncall: name -> runner(emu, build, out, card0).
 DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt}
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly}
 
 
 def main():

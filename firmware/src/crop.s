@@ -477,7 +477,8 @@ cr_hp:
  beq 1f
  call cr_chk,[d2,d3,a2,a3],24
 1:
- movhu (cr_gtid),d0               /* #105: still starting (no GUI state change yet): cr_el restores at the first one */
+ movhu (cr_gtid),d0               /* #105: still starting (no GUI state change yet): cr_el restores at the first one.
+                                   * #124: cr_gtid starts at 0xffff, so this never holds back (as in beta2..beta4) */
  cmp 0,d0
  beq 9f
  movbu (cr_on),d0
@@ -499,12 +500,13 @@ cr_el:
  movbu (cr_on),d0
  cmp 0,d0
  bne 9f
- mov cr_gtid,a0                   /* crop83-2: the GUI task, for cr_sv; #105: also "start-up over" for cr_hp */
- call get_tid,[a2],4
- mov (SECBITS),d0
+ mov (SECBITS),d0                 /* #124: nothing of ours before all ten sections are in (the start-up rule) */
  and 0x3ff,d0
  cmp 0x3ff,d0
  bne 9f
+ mov cr_gtid,a0                   /* crop83-2: the GUI task, for cr_sv (#124: after the gate again, as v0.41-beta;
+                                   * #105 had moved it above, and switching on at the viewfinder boot-looped) */
+ call get_tid,[a2],4
  call cr_pho,[],0
  cmp 0,d0
  beq 9f
