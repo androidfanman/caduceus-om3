@@ -12271,3 +12271,16 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
 - **Test** `crop-start-up-calls-nothing-before-all-sections` (direct: cr_el as gx_map calls it, SECBITS 0x7f /
   0x1ff / 0x3ff, no crop saved): get_tid 0 / 0 / 1 calls. Caught on beta4's build; passes on v0.41-beta's (the right
   order there). om-emu cannot boot into it (TESTING.md, Past regressions).
+
+### #124 correction: only the first viewfinder switch-on after a flash (2026-11-30; camera)
+- **The cause above is wrong.** A control test put v0.41-beta back on the card: it looped, where the same build had
+  started fine that morning; stock 1.1 then started fine again. A diagnostic (experiment/evf-early-load-dial
+  ac8d3b8: no early load with the dial at A) looped once in P on its first switch-on and never again, in P or A.
+  Owner: "It seems to only loop after a fresh flash then doesnt loop anymore."
+- So the loop is the **first switch-on at the viewfinder after flashing a new firmware**, once; an off / on ends it.
+  Every camera test of the day began with a fresh flash, so the version-by-version bisection measured nothing.
+  Seen after flashes (owner, 2026-11-30): stock 1.1 twice, no loop; v0.40.3 and v0.41-beta flashed right after stock,
+  no loop; every build flashed over one of ours (beta4, rt1+fix105, fix105-1, evfboot-1, v0.41-beta, evfdiag-1), a
+  loop. Whether ours over ours is the pattern, and why, is not known (analysis / guess).
+- evfboot-1 (get_tid after the gate) is harmless and keeps the start-up rule, but it is **not** a fix for #124. Its
+  test `crop-start-up-calls-nothing-before-all-sections` stands on its own (start-up rule), not as #124's.
