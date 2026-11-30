@@ -12330,3 +12330,13 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   code as beta4. The films block check (ub_chk: magic, version, length, CRC) does not depend on the build, so the
   early load runs in P as on f125. So the trigger does not loop every time. A guess: it depends on exactly when in the
   black window the switch-off lands.
+- evfdiag-1 detail (owner): the black viewfinder was there in **both A and P**. A has no early load (el_go returns
+  before ub_chk), so **the early load is not the black window**.
+- om-emu cannot time the start-up: its lab time to the shooting screen is the same to the nanosecond for stock,
+  v0.40.3 and beta4 (3121573457 ns, EVF). It does not run the section loader (S-SECLOADED).
+- Section loader (stock, analysis): sections 1..10 per the table at 0x60029b28 {RAM start, source, flag} and the end
+  words in 0x60045e6c's switch; sizes 2.01 / 3.53 / 0.81 / 2.52 / 0.01 / 4.64 / 6.34 / 1.34 / 1.71 / 0.69 MB (23.6 MB).
+  Ours: section 6's end 0x60f49800 -> 0x6103f000 (+982 KiB, +4 % of the copy). The GUI's section 7 comes after it.
+- **Probe s6load-1** (camera test pending): stock 1.1 + only that end word (3 bytes; E1479999 3a167a0c…6737). It
+  answers whether the bigger load alone makes the viewfinder late. Made by a small script (stock + the word, checksums
+  redone), kept with the package in the owner's private test-builds folder.
