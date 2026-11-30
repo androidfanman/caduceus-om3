@@ -12326,3 +12326,7 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   the loop are older than v0.41. That fits the trigger being found only now, not a new bug. Main suspect (analysis):
   v0.30's early load, which runs on the GUI task before the shooting screen draws. Next: evfdiag-1 (beta4 + no early
   load with the dial at A), with the trigger in A and in P.
+- **evfdiag-1 with the trigger (owner, 2026-11-30): no loop in A or in P.** In P evfdiag-1 runs the same start-up
+  code as beta4. The films block check (ub_chk: magic, version, length, CRC) does not depend on the build, so the
+  early load runs in P as on f125. So the trigger does not loop every time. A guess: it depends on exactly when in the
+  black window the switch-off lands.
