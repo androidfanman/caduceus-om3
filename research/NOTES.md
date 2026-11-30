@@ -12246,3 +12246,28 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   raised to 0x60a90000 here (the icons, 744 B).
 - Open: RAW Data Edit of a FILM 1 (Grain 5) RAW gave no grain (camera, 2026-11-27, on fix114-1); not yet known whether
   v0.41-beta3 does the same.
+
+## #124: switching on at the viewfinder boot-loops, evfboot-1 (2026-11-30; camera bisection, analysis, emulator; branch fix/evf-bootloop)
+- **Camera (owner):** with the eye at the viewfinder at switch-on, v0.41-beta3 and beta4 restart over and over; with
+  the rear screen they start. The eye-sensor setting makes no difference. A user reported it on stock too; the owner's
+  camera (each version about 5 switch-ons at the viewfinder): **stock 1.1 starts; v0.40.3 starts; v0.41-beta starts;
+  beta4 loops with or without the FILMROLL folder; v0.41-beta + #105 + rt1 (try/rt1-fix105) loops; v0.41-beta +
+  #105 alone (fix105-1, c1ffb3f) loops.** So #105's fix105-1 (in v0.41-beta2 and later) brought it in.
+- **Cause (analysis; not seen in om-emu):** fix105-1 moved cr_el's `call get_tid` (cr_gtid, the GUI task) above its
+  SECBITS gate. cr_el runs at every GUI state change while cr_on is 0, which on a camera with no crop saved is every
+  one; so get_tid now ran at the GUI's first state changes while sections 8..10 were still being copied, against the
+  start-up rule. get_tid (0x6003193e, section 1) reads the current task's control block through the CPU's kernel
+  table; how that fails on the camera at that moment is not known. With no crop saved, the rest of #105 does nothing
+  (cr_rst never runs, cr_rch stays 0), so this was the only start-up change. A switch-on at the viewfinder presumably
+  reaches the GUI's first state change sooner (the camera opens the EVF directly), inside the copy of 8..10.
+- Not the cause, checked: the hook list (only hook_rv / hook_rel new, in beta2, both doing the stock instructions
+  until Film Rolls loads; no stock branch into their 7 bytes; isCtrlReleaseEnable takes no a0), the loader end words
+  (beta3 = v0.40.3), `static:section-order` extended to hooks in sections 6 and 7 (only hook_pu -> gd_set, behind
+  PVAL), stock writes into the section-6 extension during an om-emu viewfinder boot (only get_tid's own store).
+- **evfboot-1 (crop.s only):** get_tid back after the gate, as v0.41-beta. Same size; the VERSION the same length as
+  beta4's, so the code layout is beta4's (only cr_el's 28 bytes, VERSION and the build tags differ). Also noted:
+  cr_gtid starts at 0xffff, so #105's "still starting" check in cr_hp (cr_gtid 0) never holds a restore back; its
+  behaviour is beta4's either way (left as it is: a change there is the owner's call).
+- **Test** `crop-start-up-calls-nothing-before-all-sections` (direct: cr_el as gx_map calls it, SECBITS 0x7f /
+  0x1ff / 0x3ff, no crop saved): get_tid 0 / 0 / 1 calls. Caught on beta4's build; passes on v0.41-beta's (the right
+  order there). om-emu cannot boot into it (TESTING.md, Past regressions).
