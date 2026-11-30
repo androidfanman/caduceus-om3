@@ -12317,3 +12317,8 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
 - Correction: since 12:30 that day the card ran **v0.41-f125** (v0.41-beta4 + the #125 CURVES.BIN fix, put on for
   the #125 test), not beta4. So the two-hours-off loop, the battery-out test and the repeatable trigger were on f125.
   The #125 change only acts at the first half-press, so they count for beta4 as well (analysis).
+- **Stock 1.1 with the trigger (owner, 2026-11-30): started fine, and the trigger could not be done.** On stock the
+  viewfinder shows the picture with no delay after switch-on, so there is no black screen to switch off in. On ours
+  (v0.41-f125) there is a black viewfinder long enough to switch off in. So **our firmware makes the viewfinder start
+  later** (a start-up lag, against the start-up rule). That black window is what the trigger needs. Which release
+  brought the delay, and what in it, is not known yet. Next: v0.40.3 with the trigger (is the black window there?).
