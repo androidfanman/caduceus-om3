@@ -12346,3 +12346,17 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   GUI's section 7, so every byte of the extension delays the first picture. That delay is the window the #124 trigger
   needs (switch off in it, then the next viewfinder start can loop: v0.40.3, f125; not every time).
   The next step: load less at switch-on.
+- **Probe s6load-2 camera result (owner, 2026-11-30):** stock + section 6 loaded to 0x60fdd000 (+590 KiB, our code
+  size without the two big work areas): **about half a second of black viewfinder, "better"** than s6load-1
+  (+982 KiB). The trigger could not make it loop (a few tries; the loop is not every time, so this is weak). So the
+  delay grows with the copied size, and 590 KiB still shows.
+- What the copied range holds (Firmware Space audit of v0.41-beta3, 2026-11-27): about 373 KB of real content (code,
+  pictures, tables). The other ~590 KB is scratch RAM that our code writes before it reads: the Halation Radius work
+  area (364 KB), CV_WRK (37 KB) and zero-filled buffers inside ext11..15 (~190 KB, dg_b0 128 KB the largest). The
+  history: v0.40.2 copied ~470 KiB extra (end word 0x60fbf000). Halation Radius raised it to 0x6101d000, and fix99-4
+  to 0x6103f000.
+- **Fix direction (analysis):** copy only the real content at switch-on. Scratch RAM moves above the end word, into
+  section 6's own gap, which the camera does not touch when it is not loaded (GX3: gap sums unchanged). Step 1: move
+  HR_WRK and CV_WRK above ext13..15, which gives 590 KiB as in s6load-2. Step 2: the zero-filled buffers as well, to
+  about 380 KB. Each step needs the emulator suite, then camera tests of halation photos, the curve page and the
+  Picture Mode diagrams.
