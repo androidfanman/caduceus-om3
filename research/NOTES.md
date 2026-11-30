@@ -12247,7 +12247,7 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
 - Open: RAW Data Edit of a FILM 1 (Grain 5) RAW gave no grain (camera, 2026-11-27, on fix114-1); not yet known whether
   v0.41-beta3 does the same.
 
-## #125: a card's CURVES.BIN for other films wiped the films' built-in curves and mix (2026-11-30; emulator only, camera test pending; branch fix/125-curves-match-none on v0.41-beta4)
+## #125: a card's CURVES.BIN for other films wiped the films' built-in curves and mix (2026-11-30; camera-tested PASS; branch fix/125-curves-match-none on v0.41-beta4)
 - **Report (#125, v0.41-beta3):** card A = the user's own films + CURVES.BIN; card B = the release's standard pair.
   With card B the camera kept the user's films (LOOKS.BIN: it takes only a set it never had) but took card B's
   CURVES.BIN. Their log ("the same; films it matches: 0") is from a power-on after card B's file was already the copy;
@@ -12270,3 +12270,6 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   GUIDES.BIN eefc8f3f…068d, FILMROLL.BIN 19aed966…54d7; go-back v0.41-beta4 (rebuilt from 66c4167, = the release's
   d4f08c43…8b52).
 - **Owner, 2026-11-30 ("Don't keep it"):** with no curves copy in the camera yet, a valid CURVES.BIN that matches none of the films is not stored either (fix125-1's behaviour, a change from v0.41-beta4, kept).
+- **Camera test (2026-11-30, owner): PASS** on v0.41-f125. Own card: "the same; films it matches: 20". The
+  release's standard CURVES.BIN (4c009f9c…): "not taken (it matches none of the films), the copy kept; films it
+  matches: 20", and the film looks the same (owner). The owner's CURVES.BIN went back on the card afterwards.
