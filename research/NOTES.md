@@ -12284,3 +12284,22 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   loop. Whether ours over ours is the pattern, and why, is not known (analysis / guess).
 - evfboot-1 (get_tid after the gate) is harmless and keeps the start-up rule, but it is **not** a fix for #124. Its
   test `crop-start-up-calls-nothing-before-all-sections` stands on its own (start-up rule), not as #124's.
+
+### #124: a long time off loops too (2026-11-30, evening; camera)
+- **Owner, on v0.41-beta4 (framing-lines-3), with no flash:** the camera sat off for about two hours. Then it was
+  switched on with the eye at the viewfinder, and it looped. So a flash is not the trigger. What a flash and a long time
+  off have in common (analysis / guess): it is the first switch-on after the camera has been fully powered down. A
+  short off / on right after a loop has never looped.
+- Correction to the list above: that morning v0.41-beta was flashed over v0.40.3 (ours), not over stock, and did not
+  loop. So "ours over ours" did not hold either.
+- Two guesses, both unproven:
+  - (a) Start-up after a full power-down is slower, or runs in a different order. Something of ours at start-up then
+    lands where the viewfinder's own start-up needs the GUI task. The rear screen leaves more room. The candidate is
+    v0.30's early load: el_go runs at the GUI's first state change and spends 46..96 ms on the GUI task, taking the
+    films from memory, not from the card.
+  - (b) RAM kept over a short off and lost over a long one or a flash: a value or code of ours read at start-up
+    before it is set would be stale but good after a short off, and wrong after a full power-down. static:section-order
+    (hooks) found no such path.
+- Next, with no flash: take the battery out for about a minute, then switch on at the eye in P. If that loops, it is
+  a quick way to reproduce the loop, and the early load can be tested against it: evfdiag-1 (no early load in A),
+  battery out, then A at the eye vs P at the eye.
