@@ -12314,3 +12314,6 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   may save something half-set (the camera's own, or ours: v0.30's early load el_go / el_pre runs at the GUI's first
   state change and changes RAM settings and the films block). The next viewfinder start then reads it. Not known
   whether stock does the same: the next test is stock 1.1 with this trigger.
+- Correction: since 12:30 that day the card ran **v0.41-f125** (v0.41-beta4 + the #125 CURVES.BIN fix, put on for
+  the #125 test), not beta4. So the two-hours-off loop, the battery-out test and the repeatable trigger were on f125.
+  The #125 change only acts at the first half-press, so they count for beta4 as well (analysis).
