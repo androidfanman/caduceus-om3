@@ -12303,3 +12303,7 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
 - Next, with no flash: take the battery out for about a minute, then switch on at the eye in P. If that loops, it is
   a quick way to reproduce the loop, and the early load can be tested against it: evfdiag-1 (no early load in A),
   battery out, then A at the eye vs P at the eye.
+- **Battery-out test (owner, 2026-11-30): no loop.** beta4: camera off, battery out about a minute, back in, P, switched
+  on at the eye: started normally. So a full power-down by itself does not bring the loop. That makes guess (b), RAM
+  lost over a long off, less likely, since a minute without a battery loses RAM as well. What a flash and two hours off
+  share and a battery pull lacks is not known. It could be time off, the camera cooling down, or chance (one try each).
