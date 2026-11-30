@@ -743,6 +743,13 @@ FIXTURES = {
     'CURVES_A': lambda looks, names: mkcurves.build(looks, {names[1]: {'r': [1, 0, 0, 0, -1], 'mix': [1, 2, 0, 0, 0, 0]}}),
     'CURVES_B': lambda looks, names: mkcurves.build(looks, {names[1]: {'g': [0, 2, 0, 0, 0], 'mix': [0, 0, 0, 0, -1, 3]}}),
     'CURVES_BAD': lambda looks, names: (lambda b: b[:40] + bytes([b[40] ^ 1]) + b[41:])(FIXTURES['CURVES_A'](looks, names)),
+    # #125: a valid file made for other films (each LOOKS record's last byte changed before its check): matches none
+    'CURVES_NONE': lambda looks, names: mkcurves.build(
+        bytes(b ^ 1 if 32 <= i < 1312 and (i - 32) % 64 == 63 else b for i, b in enumerate(looks)),
+        {names[1]: {'g': [0, -3, 0, 0, 0], 'mix': [0, 0, -2, 0, 0, 0]}}),
+    # #125: a pair's CURVES.BIN for the set LOOKS_WB (films 1-4 new records): matches all 20 only after the new films
+    'CURVES_WB': lambda looks, names: mkcurves.build(FIXTURES['LOOKS_WB'](looks, names),
+                                                     {names[1]: {'b': [0, 0, 2, 0, 0], 'mix': [0, 0, 0, 1, 0, 0]}}),
     'BUNDLES_HUE': lambda looks, names: fwbuild.make_file({0: {'hue': [3] + [0] * 11, 'light': [0] * 12}}),
     'EDITS_EMPTY': lambda looks, names: edits_file(),
     # #86: set B, every film another (the 20 records in reverse order, names "B ..."); set ONE, only films 19 and 20
@@ -1907,6 +1914,28 @@ TESTS = {
              expect=[*ck_line('yes', 'the same', 20, 14, 1)]),
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
              expect=[*ck_line('yes', 'taken', 20, 14, 1)]),
+    ],
+    # #125: a card whose CURVES.BIN matches none of the camera's films (another card's standard pair) is not taken:
+    # the copy in M and the films' built-ins stay (on v0.41-beta4 it was taken, 0 films matched, the built-ins went
+    # flat); a matching new file is still taken afterwards
+    'curves-file-matching-no-film-not-taken': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
+             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1)]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_NONE'},
+             expect=[FILM_2_LINE, *ck_line('yes', re.escape('not taken (it matches none of the films), the copy kept'),
+                                           20, 15, 1)]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
+             expect=[*ck_line('yes', 'the same', 20, 15, 1)]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_B'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1)]),
+    ],
+    # #125, what stays: a new pair (a film set the camera never had and its CURVES.BIN) is taken, matched against the
+    # new films (all 20; 16 against the old ones)
+    'curves-file-of-a-new-film-set-taken': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1)]),
+        Boot('wait wait s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_WB', 'CURVES.BIN': 'CURVES_WB'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1)]),
     ],
     'curves-file-none-or-not-valid': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff',
