@@ -12340,3 +12340,9 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
 - **Probe s6load-1** (camera test pending): stock 1.1 + only that end word (3 bytes; E1479999 3a167a0c…6737). It
   answers whether the bigger load alone makes the viewfinder late. Made by a small script (stock + the word, checksums
   redone), kept with the package in the owner's private test-builds folder.
+- **Probe s6load-1 camera result (owner, 2026-11-30): black viewfinder at switch-on.** Stock code, only section 6
+  loaded to 0x6103f000: the black screen is there, as on ours. So **the bigger start-up copy of section 6 alone
+  makes the viewfinder start late** (camera-tested); our start-up code is not needed for it. The copy runs before the
+  GUI's section 7, so every byte of the extension delays the first picture. That delay is the window the #124 trigger
+  needs (switch off in it, then the next viewfinder start can loop: v0.40.3, f125; not every time).
+  The next step: load less at switch-on.
