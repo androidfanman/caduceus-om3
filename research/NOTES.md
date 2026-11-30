@@ -12322,3 +12322,7 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   (v0.41-f125) there is a black viewfinder long enough to switch off in. So **our firmware makes the viewfinder start
   later** (a start-up lag, against the start-up rule). That black window is what the trigger needs. Which release
   brought the delay, and what in it, is not known yet. Next: v0.40.3 with the trigger (is the black window there?).
+- **v0.40.3 with the trigger (owner, 2026-11-30): black viewfinder after switch-on, and the loop.** So the delay and
+  the loop are older than v0.41. That fits the trigger being found only now, not a new bug. Main suspect (analysis):
+  v0.30's early load, which runs on the GUI task before the shooting screen draws. Next: evfdiag-1 (beta4 + no early
+  load with the dial at A), with the trigger in A and in P.
