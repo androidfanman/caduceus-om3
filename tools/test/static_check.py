@@ -29,7 +29,7 @@ HOOK_PREFIX = '.hook_'
 EXT_PREFIX = '.ext'
 LOADER_END_WORD = 0x60045e9c           
 EXT_SPACE_LIMIT = 0x6103f000              # camera-proven end of the extended space
-BUILTIN_START = 0x60f99800                # Keep in sync with EXT12[1] in build.py
+BUILTIN_START = 0x60f79800                # Keep in sync with EXT12[1] in build.py (#124: was 0x60f99800)
 CHUNK = 256
 SHT_PROGBITS, SHF_ALLOC = 1, 2
 RELEASE_TIMEOUT_S = 300
@@ -273,6 +273,30 @@ def loader_end(build, stock):
     return fails
 
 
+# ---------------------------------------------------------------- start-up copy (#124)
+
+# The loader copies section 6 before the GUI's section 7 at every switch-on, and the viewfinder stays black that long.
+# Camera probes (owner's OM-3, 2026-11-30; stock + only the end word): 0x6103f000 (+982 KiB) a black viewfinder,
+# 0x60fdd000 (+590 KiB) about half a second, stock none. Switched off in that black window, the next switch-on at the
+# viewfinder can boot-loop (#124). So what section 6 loads is only real content (code, pictures, tables); scratch RAM
+# lies above the end word, not loaded (firmware/build.py SCRATCH). This end is where that layout stands: raise it only
+# with a camera test of the viewfinder's start, never to make room for a buffer.
+START_COPY_END = 0x60fbd000
+
+
+def start_up_copy(build, stock):
+    m = read_main(build)
+    s = stock_main(stock)
+    word, = struct.unpack_from('<I', m, LOADER_END_WORD - MAIN_BASE)
+    base, = struct.unpack_from('<I', s, LOADER_END_WORD - MAIN_BASE)
+    if word <= START_COPY_END:
+        return []
+    return [f'section 6 is loaded to {hx(word)}: {(word - base) // 1024} KiB more than stock to copy before the '
+            f'viewfinder starts, {(word - START_COPY_END) // 1024} KiB past {hx(START_COPY_END)}. Every KiB loaded '
+            'there delays the viewfinder at switch-on (#124): keep scratch RAM above the end word (build.py SCRATCH), '
+            'and raise START_COPY_END only with a camera test of the viewfinder\'s start']
+
+
 # ---------------------------------------------------------------- section order
 
 # The loader copies the firmware's sections 1..10 one after another while the camera starts (0x60045ed5), and code in
@@ -499,7 +523,7 @@ def comment_swallow(build, stock):
 
 
 CHECKS = {'release-rebuild': release_rebuild, 'hook-list': hook_list, 'hook-sections': hook_sections,
-          'changed-bytes': changed_bytes, 'loader-end': loader_end,
+          'changed-bytes': changed_bytes, 'loader-end': loader_end, 'start-up-copy': start_up_copy,
           'section-order': section_order, 'comment-swallow': comment_swallow}
 
 
