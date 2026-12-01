@@ -12360,3 +12360,49 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   HR_WRK and CV_WRK above ext13..15, which gives 590 KiB as in s6load-2. Step 2: the zero-filled buffers as well, to
   about 380 KB. Each step needs the emulator suite, then camera tests of halation photos, the curve page and the
   Picture Mode diagrams.
+
+### #124 fix: evfboot-2, section 6 loads only real content (2026-11-30; emulator + analysis, camera test pending)
+- **What changed.** Section 6's loaded end (loader word 0x60045e9c) goes from 0x6103f000 to **0x60fbd000**: the
+  start-up copy of our extension shrinks from 982 KiB to 462 KiB (v0.40.2 had ~470 KiB). No code changed. Three
+  scratch areas left the loaded range, and the code sections moved down to close the gaps:
+
+  | | v0.41-beta4 | evfboot-2 |
+  |---|---|---|
+  | .ext11 | 0x60f49800..0x60f59800 | the same |
+  | .ext12 | 0x60f59800..0x60f99800 (256 KiB, the 2 x 64 KiB diagram buffers dg_b0 inside) | 0x60f59800..0x60f79800 (128 KiB) |
+  | built-in GUIDES / LABELS / TONES | 0x60f99800..0x60fa2f50 | 0x60f79800..0x60f82f50 |
+  | CV_WRK (curve page work area, 36 KiB) | 0x60fa3000, loaded | 0x60fdd000, **not loaded** |
+  | .ext13 | 0x60fac000..0x60fc0000 | 0x60f83000..0x60f97000 |
+  | .ext14 | 0x60fc0000..0x60fc4000 | 0x60f97000..0x60f9b000 |
+  | HR_WRK..HR_END (Halation Radius, 356 KiB) | 0x60fc4000..0x6101d000, loaded | 0x60fe6000..0x6103f000, **not loaded** |
+  | .ext15 | 0x6101d000..0x6103f000 | 0x60f9b000..0x60fbd000 |
+  | dg_b0 (diagram buffers, 128 KiB) | in .ext12, loaded | 0x60fbd000..0x60fdd000, **not loaded** |
+  | loader end word | 0x6103f000 | 0x60fbd000 |
+
+  build.py's `SCRATCH` checks the three areas lie back to back from the end word to 0x6103f000 and are free (0xFF) in
+  the image. Free space is as before (.ext12 48 B).
+- **Why the scratch RAM is safe there (analysis).** It is the same RAM we already use (inside the GX4-proven
+  range); the only difference is that the start-up copy no longer writes 0xFF over it. The camera does not touch that
+  RAM when it is not loaded (GX3: 0x60f99800..0x6103f000 unloaded, gap sums unchanged over a camera run). After a
+  power-on it holds what the last run left, or anything after a battery change, so nothing may read it before writing
+  it. hr_run zeroes Ef / Qf / E6 before use (E6B and the list are written first). hr_busy is in .ext14, loaded. The
+  curve drawing fills CW_XR, CW_LO / CW_HI, the row and the stream before reading. CW_SU / CW_SS are packed before the
+  locked write. dg_get writes a diagram buffer before the camera draws it, and its bookkeeping (dg_rok, dg_bs ...)
+  stays in .ext12, loaded.
+- **om-emu** (loaded-ranges mode: what the boot does not load holds 0xA5, where beta4's loaded areas held 0xFF):
+  32 screenshots byte-identical between evfboot-1 (beta4's layout) and evfboot-2: Color Mix page (7), RGB curves page
+  with dial turns (8), H&S / five-point curve pages (5), Button Function with the composed body diagrams (12). The
+  suite's halation checks compare frames against the models bit for bit.
+- **static:changed-bytes:** 14 more changed bytes at existing patch sites: the top byte of pointers into .ext15,
+  which was 0x61 (as stock's own byte there) and is 0x60 now. No new site.
+- **Test:** `static:start-up-copy` holds the loaded end at 0x60fbd000; beta4 fails it (0x6103f000).
+- **Not known until the camera test:** how long the viewfinder stays black now (the stock probe at +590 KiB gave
+  about half a second; this is +462 KiB), and whether the trigger can still loop it. Halation photos, the curve
+  pages and the Button Function diagrams need a look on the camera (om-emu cannot show stale RAM as the camera has it).
+- **What is left for a start like stock's:** ~60 KB of small zero-filled buffers still load, and beyond that our real
+  content (~400 KB) would have to load later than switch-on. That is a larger design change and not started.
+- **Suite (om-emu, evfboot-2):** 211 tests, 209 pass, and the 2 static FAILs v0.41-beta4 has itself (hook-list:
+  Film Rolls' two hooks; changed-bytes: its patch sites; that branch's hooks.json was not updated). The halation
+  checks against the models pass bit for bit with the work area starting as stale RAM. `static:start-up-copy` passes
+  and prints `caught` on beta4. A build of HEAD (503911a + 9a9cbd2) matches the package: E1479999 d54d7963…deded,
+  GUIDES af7de26c…fb5a, FILMROLL.BIN 32124d88…fb32. Package: the owner's test-builds, 2026-11-30-evf-bootloop-2.
