@@ -114,7 +114,8 @@ Entry (20 bytes):
 | +0 | 4 | check: the CRC-32 of the 64-byte `LOOKS.BIN` record (index j) these values were made for |
 | +4 | 8 | the 15 curve values, two to a byte, low nibble first, 4-bit two's complement (−7..+7; −8 is refused): red's 5 points, then green's, then blue's, each at 0 / 25 / 50 / 75 / 100 % (the RGB page's points); the 16th nibble 0 |
 | +12 | 6 | colour mix, s8 −7..+7: hue R, strength R, hue G, strength G, hue B, strength B (the Mix page's values) |
-| +18 | 2 | zero |
+| +18 | 1 | zero; v2: the film's grain byte G (below) |
+| +19 | 1 | zero |
 
 The camera reads `C:\OM3MOD\CURVES.BIN` at the first half-press with a card (never at start-up). It checks the
 size, magic, version, length, count, CRC, the zero bytes and every value's range; a file that fails is ignored. A
@@ -124,6 +125,18 @@ Film j takes entry j's values only while its `LOOKS.BIN` record's CRC-32 equals 
 records): films changed or replaced since the file was made show flat curves and no mix, as without a file. A film
 you changed on the camera keeps your curves and mix; values you never changed follow the file. With no file the
 camera behaves as v0.29.5 with flat built-in curves and mix.
+
+**CURVES.BIN v2 (432 bytes, test build v0.41-b6 card grain; camera test pending):** v1 with version 2 and each entry's
+byte +18 = the film's grain byte G, as the camera keeps it per COLOR (the curves record's spare byte): 0 = the Film
+Grain strength from the `LOOKS.BIN` record's `+51` level (Low 2, Med 3, High 5), Grain Size Medium, Halation Radius
+Bloom; else `0x80 | radius << 5 | size << 3 | strength` (strength 1..5, 0 = the level's; size 0 Fine, 1 Medium,
+2 Coarse; radius 0 Bloom, 1 Tight, 2 Medium, 3 Wide). The level stays in `LOOKS.BIN` (Off there = no grain, whatever
+G says). The camera checks G: 0, or bit 7 with strength 0..5 and size 0..2; a v1 file with byte +18 set, or a v2 file
+with a G out of range, is ignored whole. G follows the file as the curves and mix do (slot flags bit 2, bit 6 = the
+flags know bit 2; older flags: G 0 follows) until the Film Grain, Grain Size or Halation Radius row is changed on the
+camera; the whole-profile reset makes it follow again. Firmware v0.30 .. v0.41-b5 refuses v2 (byte +18 must be 0 and
+the version 1), so LookLab writes v2 only when its export is set to v0.41-b6 or later; `card/mkcurves.py` writes v2
+when a film has a `"grain"`.
 
 ## EDITS.BIN (1648 bytes, v0.24)
 

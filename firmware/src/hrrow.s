@@ -128,11 +128,11 @@ rz_wr:
  bne 2f
  clr d1
 2:
- movbu d1,(a0)
+ call ck_gst,[a2],8               /* card grain: G <- d1, the user's own */
 9:
  ret [d2,d3,a2],16
 
-/* rz_gk: `call rz_gk,[],0` from gs_wr in place of its store: a0 = &G, d3 = the grain's new G (0, or 0x80 | size << 3 |
+/* rz_gk: `call rz_gk,[],4` (card grain: 4, a slot for its call of ck_gst) from gs_wr in place of its store: a0 = &G, d3 = the grain's new G (0, or 0x80 | size << 3 |
  * strength) -> G = that with the Halation Radius bits G had (a radius over a grain G of 0: 0x88 | r << 5). Uses d0, d1. */
 rz_gk:
  movbu (a0),d1
@@ -151,8 +151,8 @@ rz_gk:
 2:
  or d0,d1
 3:
- movbu d1,(a0)
- ret [],0
+ call ck_gst,[a2],8               /* card grain: G <- d1, the user's own */
+ ret [],4
 
 /* rz_row: `call rz_row,[d2,d3,a2,a3],40` from sl_set0 (class 17), d1 the new value, d2 = P + 64k -> d1 0 stored, 1 out
  * of range. Keeps d0, a0, a1 (s_dirty reads them) and a2. Locals (4) d0, (8) a0, (12) a1. */
@@ -177,35 +177,43 @@ rz_row:
  ret [d2,d3,a2,a3],40
 
 /* rz_def: `call rz_def,[d2,d3,a2],16` (fl_isdef: the row's '*' and Reset guide), d0 = RZB + k, a2 = P -> d0 1 when
- * the row is as built (Bloom: films carry no radius of their own), else 0. */
+ * the row is as built (Bloom; card grain: the radius in its film's G from CURVES.BIN), else 0. In .ext11 (card grain:
+ * .ext14 is full). */
+.section .ext11,"ax"
 rz_def:
  exthu d0
  add -RZB,d0
+ mov d0,d3                        /* k */
  asl 6,d0
  add 32,d0
  mov a2,a0
  add d0,a0
  call rz_eff,[d2,d3,a2],16
- mov d0,d1
+ mov d0,d2                        /* now */
+ mov d3,d0
+ call ck_bik,[],4
+ movbu (24,a0),d1                 /* the film's G */
  clr d0
- cmp 0,d1
- bne 9f
- mov 1,d0
-9:
- ret [d2,d3,a2],16
-
-/* ex_rz: `call ex_rz,[],0` from ex_cd1 in place of its byte-63 store: a0 = the code's record, d1 = byte 63's half steps,
- * d2 = COLOR k -> byte 63 = d1 | COLOR k's radius << 2 when the code is COLOR k as set (ex_rk; the film as built:
- * Bloom, 0). Older readers read bits 0..1 only. Uses d0, a1, MDR. */
-ex_rz:
- mov (ex_rk),d0
+ btst 0x80,d1
+ beq 1f
+ mov d1,d0
+ lsr 5,d0
+ and 3,d0
+1:
  cmp d2,d0
  bne 8f
- mov CV_ESZ,d0
- mul d2,d0
- add cv_ram + CV_LV + 25,d0
- mov d0,a1
- movbu (a1),d0
+ mov 1,d0
+ ret [d2,d3,a2],16
+8:
+ clr d0
+ ret [d2,d3,a2],16
+.section .ext14,"ax"
+
+/* ex_rz: `call ex_rz,[],0` from ex_cd1 in place of its byte-63 store: a0 = the code's record, d1 = byte 63's half steps
+ * -> byte 63 = d1 | the radius << 2 of the G in the code (ex_nb + 44: COLOR k's when the code is COLOR k as set, ex_rk;
+ * card grain: else its film's from CURVES.BIN, Bloom before). Older readers read bits 0..1 only. Uses d0. */
+ex_rz:
+ movbu (ex_nb + 44),d0            /* card grain: the G ex_cd1 put in the code (COLOR k's as set, else its film's) */
  btst 0x80,d0
  beq 8f
  lsr 3,d0

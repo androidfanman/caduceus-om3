@@ -10787,16 +10787,18 @@ gs_ga:
  ret [d2,d3,a2],16
 
 /* gs_eff: `call gs_eff,[d2,d3,a2],16`, a0 = COLOR k's slot -> d0 strength 0..5 (0: the level is Off), d1 size 0 Fine,
- * 1 Medium, 2 Coarse. Uses a0, a1 (keeps a3). Also the code block's xb_tex (GS_EFF). */
+ * 1 Medium, 2 Coarse. Uses a0, a1 (keeps a3). Also the code block's xb_tex (GS_EFF). Card grain: gs_dc, the same
+ * `call gs_dc,[d2,d3,a2],16` with d2 = a level, d3 = a G (gs_def: the film as built). */
 gs_eff:
  mov a0,a1
  call gs_ga,[d2,d3,a2],16
  movbu (53,a1),d2                 /* the level */
- mov 1,d1                         /* Medium */
  clr d3                           /* G */
  cmp 0,a0
- beq 2f
+ beq gs_dc
  movbu (a0),d3
+gs_dc:
+ mov 1,d1                         /* Medium */
  btst 0x80,d3
  bne 1f
  clr d3
@@ -10858,7 +10860,8 @@ gs_wr:
  call gs_ga,[d2,d3,a2],16
  cmp 0,a0
  beq 9f
- call rz_gk,[],0                  /* Halation Radius: G <- d3 with its radius bits kept (hrrow.s) */
+ call rz_gk,[],4                  /* Halation Radius: G <- d3 with its radius bits kept (hrrow.s); card grain: frame 4,
+                                     it calls ck_gst */
 9:
  ret [d2,d3,a2],16
 
@@ -10898,8 +10901,11 @@ gs_row:
  ret [d2,d3,a2,a3],40
 
 /* gs_def: `call gs_def,[d2,d3,a2,a3],28` (fl_isdef: the row's '*' and Reset guide), d0 = GSB + k or SZB + k, a2 = P
- * -> d0 1 when the row is as built: Film Grain = its film's level as a strength (no film there: Off), Grain Size =
- * Medium; else 0. Locals (4) 0 Film Grain / 1 Grain Size, (8) k, (12) strength now. */
+ * -> d0 1 when the row is as built: Film Grain = its film's level as a strength (no film: Off), Grain Size =
+ * Medium; card grain: both as the film's level and its G from CURVES.BIN give them (gs_dc); else 0. Locals (4) 0 Film
+ * Grain / 1 Grain Size, (8) k, (12) the film's level, then its strength | size << 3. In .ext11 (card grain: .ext12 is
+ * full). */
+.section .ext11,"ax"
 gs_def:
  exthu d0
  clr d1
@@ -10911,22 +10917,7 @@ gs_def:
 1:
  mov d1,(4,sp)
  mov d0,(8,sp)
- asl 6,d0
- add 32,d0
- mov a2,a0
- add d0,a0
- call gs_eff,[d2,d3,a2],16
- mov d0,(12,sp)
- mov (4,sp),d0
- cmp 0,d0
- beq 3f
- clr d0                           /* Grain Size: Medium */
- cmp 1,d1
- bne 9f
- mov 1,d0
- bra 9f
-3:
- mov (8,sp),d2
+ mov d0,d2
  call fl_film,[],0                /* d0 = film j, or -1 */
  clr d1                           /* no film: Off */
  cmp 0,d0
@@ -10942,36 +10933,46 @@ gs_def:
  asl 6,d0
  add d0,a0
  movbu (32 + 51,a0),d1            /* the film's level as built (its LOOKS record +51) */
- cmp 4,d1
- bcs 4f
- mov 3,d1
-4:
- mov gs_dv,a0
- add d1,a0
- movbu (a0),d1
 5:
+ mov d1,(12,sp)
+ mov (8,sp),d0
+ call ck_bik,[],4                 /* card grain: the film's G (ck_zero: none) */
+ movbu (24,a0),d3
  mov (12,sp),d2
- clr d0
- cmp d1,d2
- bne 9f
+ call gs_dc,[d2,d3,a2],16         /* as built: d0 strength, d1 size */
+ asl 3,d1
+ or d1,d0
+ mov d0,(12,sp)
+ mov (8,sp),d0                    /* now */
+ asl 6,d0
+ add 32,d0
+ mov a2,a0
+ add d0,a0
+ call gs_eff,[d2,d3,a2],16
+ asl 3,d1
+ or d1,d0
+ mov (12,sp),d1
+ xor d1,d0
+ mov 7,d1                         /* Film Grain: the strength */
+ mov (4,sp),d2
+ cmp 0,d2
+ beq 6f
+ mov 0x18,d1                      /* Grain Size: the size */
+6:
+ and d1,d0
+ bne 8f
  mov 1,d0
-9:
  ret [d2,d3,a2,a3],28
-
-/* gs_zk: `call gs_zk,[d2],8`, d0 = k: COLOR k's G <- 0 (e_rst, the whole-profile reset: the level is 0 by then). */
-gs_zk:
- mov d0,d1
- asl 4,d1
- mov d0,d2
- asl 3,d2
- add d2,d1
- add d0,d1
- add d0,d1
- mov cv_ram + CV_LV + 25,a0
- add d1,a0
+8:
  clr d0
- movbu d0,(a0)
- ret [d2],8
+ ret [d2,d3,a2,a3],28
+.section .ext12,"ax"
+
+/* gs_zk: `call gs_zk,[d2],8`, d0 = k: COLOR k's G <- 0 (e_rst, the whole-profile reset: the level is 0 by then);
+ * card grain: with CURVES.BIN, G follows its film's again (ck_zp's part 4, as the curves and the mix). */
+gs_zk:
+ mov 4,d1
+ jmp ck_zx
  .balign 4
 
 /* ------------------------------------------------------------------ split toning (v0.26)
@@ -14621,11 +14622,11 @@ lg_ckn:
  call cv_lk,[],0
  mov a0,a2
  mov a3,a1
- mov CK_BSZ,d1
+ mov 24,d1                        /* card grain: the curves and mix only (the built-in's G is after them) */
  call ck_cmp,[d2],8
  mov d0,d3                        /* 1: differs from its film's built-in */
  mov a2,a0
- mov CK_BSZ,d1
+ mov 24,d1
  call ck_nz,[],0                  /* 1: has values */
  add d0,d0
  add d3,d0
@@ -17080,7 +17081,7 @@ ex_fill:
 ex_cd1:
  mov (ex_rk),d0                   /* om3.2: COLOR k's curves slot first (d2, d3 are still k, j): its 24 values (18 */
  cmp d2,d0                        /* curve, 6 mix) -> ex_nb + 32.., 12 bytes; its grain byte G -> ex_nb + 44. COLOR k */
- bne 1f                           /* now (live[k]), else the film's built-in curves and mix with G = 0 (not given) */
+ bne 1f                           /* now (live[k]), else the film's built-in curves, mix and (card grain) G */
  mov d2,d0
  call cv_lk,[],0
  movbu (25,a0),d1
@@ -17088,7 +17089,7 @@ ex_cd1:
 1:
  mov d3,d0
  call ck_bij,[],4
- clr d1
+ movbu (24,a0),d1                 /* card grain: the film's G (CURVES.BIN v2; 0 before) */
 2:
  mov ex_nb + 32,a1
  movbu d1,(12,a1)

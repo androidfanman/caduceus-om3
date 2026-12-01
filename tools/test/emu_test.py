@@ -732,6 +732,14 @@ FILMS_WB = {0: ('cwb', 3200, 3, -2), 1: ('shade', None, 0, 4), 2: ('auto', None,
 FILMS_WB_NEW = {**FILMS_WB, 0: ('cwb', 5000, -3, 1)}
 
 
+CK_G_4CW = 0x80 | 3 << 5 | 2 << 3 | 4    # card grain: a film's G, Film Grain 4, Coarse, Halation Radius Wide
+
+
+def crc_fix(rest):
+    """A CURVES.BIN's bytes 12.. -> bytes 8.. with their CRC-32 (bytes 8..11) made again."""
+    return struct.pack('<I', zlib.crc32(rest)) + rest
+
+
 # v0.30 test 9: CURVES.BIN (each film's built-in curves and mix, docs/FORMATS.md), made from the newest release's
 # LOOKS.BIN. Film 1 (COLOR 1, look 2: PICK_FILM_2) gets values; B changes them; BAD has a wrong CRC.
 ROLL_BODY = bytes.fromhex('013605000007000000000000')   # Film Rolls B1: a 24 roll on COLOR 1, 5 shot, ISO 400 (as ROLL_POKE)
@@ -750,6 +758,17 @@ FIXTURES = {
     # #125: a pair's CURVES.BIN for the set LOOKS_WB (films 1-4 new records): matches all 20 only after the new films
     'CURVES_WB': lambda looks, names: mkcurves.build(FIXTURES['LOOKS_WB'](looks, names),
                                                      {names[1]: {'b': [0, 0, 2, 0, 0], 'mix': [0, 0, 0, 1, 0, 0]}}),
+    # card grain (CURVES.BIN v2), for LOOKS_GRAIN (FILM 2 with Grain High): FILM 2 as CURVES_A with its G: Film Grain 4,
+    # Grain Size Coarse, Halation Radius Wide (0x80 | 3 << 5 | 2 << 3 | 4); A the same without G (v1); BAD a G without
+    # bit 7; V1 the same G in a version-1 file (outside the CRC: only the version word changed)
+    'LOOKS_GRAIN': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:32 + 64 + 51] + b'\x03' + b[32 + 64 + 52:]))(looks),
+    'CURVES_GRAIN': lambda looks, names: mkcurves.build(FIXTURES['LOOKS_GRAIN'](looks, names), {
+        names[1]: {'r': [1, 0, 0, 0, -1], 'mix': [1, 2, 0, 0, 0, 0], 'grain': CK_G_4CW}}),
+    'CURVES_GRAIN_A': lambda looks, names: mkcurves.build(FIXTURES['LOOKS_GRAIN'](looks, names), {
+        names[1]: {'r': [1, 0, 0, 0, -1], 'mix': [1, 2, 0, 0, 0, 0]}}),
+    'CURVES_GRAIN_BAD': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:70] + bytes([0x04]) + b[71:]))(
+        FIXTURES['CURVES_GRAIN'](looks, names)),
+    'CURVES_GRAIN_V1': lambda looks, names: (lambda b: b[:4] + b'\x01' + b[5:])(FIXTURES['CURVES_GRAIN'](looks, names)),
     'BUNDLES_HUE': lambda looks, names: fwbuild.make_file({0: {'hue': [3] + [0] * 11, 'light': [0] * 12}}),
     'EDITS_EMPTY': lambda looks, names: edits_file(),
     # #86: set B, every film another (the 20 records in reverse order, names "B ..."); set ONE, only films 19 and 20
@@ -912,6 +931,7 @@ LEN_UP, LEN_DOWN = 'sub-1 wait wait', 'sub+1 wait wait'  # the rear dial on the 
                                                   # "Rewind" cells, one click a frame
 RADIUS_LINE = lambda r: f'^Halation Radius on COLOR 1-4: {r}, Bloom, Bloom, Bloom$'
 GRAIN_2_MEDIUM = '^Film Grain on COLOR 1-4: 2 Medium, Off, Off, Off$'
+GRAIN_LINE = lambda g: f'^Film Grain on COLOR 1-4: {g}, Off, Off, Off$'
 EDIT_RGB = f'{OPEN_RGB} main+1 wait menu wait wait'
 
 
@@ -1937,6 +1957,28 @@ TESTS = {
         Boot('wait wait s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_WB', 'CURVES.BIN': 'CURVES_WB'},
              expect=[*ck_line('yes', 'taken', 20, 15, 1)]),
     ],
+    # card grain (owner, 2026-12-01: LookLab's export lost the grain): a CURVES.BIN v2 entry's G gives its film's Film
+    # Grain strength, Grain Size and Halation Radius; they follow the file (a v1 file: the level's grain, Medium,
+    # Bloom) until changed on the camera, then stay the user's own
+    'curves-file-grain-and-radius-follow-the-film': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_GRAIN'},
+             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), GRAIN_LINE('4 Coarse'), RADIUS_LINE('Wide')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN_A'},
+             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), GRAIN_LINE('5 Medium'), RADIUS_LINE('Bloom')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1), GRAIN_LINE('4 Coarse'), RADIUS_LINE('Wide')]),
+        Boot(f'wait wait s1 wait wait {OPEN_RADIUS} left wait down wait left wait menu wait wait s1 wait wait poweroff',
+             expect=[GRAIN_LINE('3 Coarse'), RADIUS_LINE('Medium')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN_A'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1), GRAIN_LINE('3 Coarse'), RADIUS_LINE('Medium')]),
+    ],
+    'curves-file-grain-out-of-range-not-valid': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff',
+             card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_GRAIN_BAD'},
+             expect=[FILM_2_LINE, *ck_line('no', 'not valid', 0, 15, 0), GRAIN_LINE('5 Medium'), RADIUS_LINE('Bloom')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN_V1'},
+             expect=[*ck_line('no', 'not valid', 0, 15, 0), GRAIN_LINE('5 Medium')]),
+    ],
     'curves-file-none-or-not-valid': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff',
              expect=[FILM_2_LINE, *ck_line('no', 'none', 0, 15, 0)]),
@@ -2651,8 +2693,9 @@ def run_photocode(emu, build, out, card0):
     """ex_fill (the per-photo EXIF fill) on a scratch EXIF block, FILM 2 on COLOR 1: the UserComment's text is the
     om3.2 code alone, "om3.2.<60>"; ImageDescription keeps "FILM 2 Name". As set (the half-press before: ex_rk 0):
     the code reads back COLOR 1's curves, mix, Film Grain strength and Grain Size (made-up values put into live[0]).
-    As built (ex_rk -1): the film's CURVES.BIN values (put into ck_bi), its level's strength, Medium. Taking a photo
-    stays camera-only."""
+    As built (ex_rk -1): the film's CURVES.BIN values (put into ck_bi: curves, mix and, card grain, its G byte, 0xa1:
+    strength 1, Fine, Halation Radius Tight, carried as it is), its level's strength, Medium. Taking a photo stays
+    camera-only."""
     import photocode
     d = out / PHOTOCODE
     d.mkdir(parents=True, exist_ok=True)
@@ -2674,7 +2717,7 @@ def run_photocode(emu, build, out, card0):
                             [f'{live0 + 25:#x}', '94'],                      # G: given, Coarse (2 << 3), strength 4
                             [f"{sym['ex_rec'] + 51:#x}", '03']]),            # value 51, the grain level: High
             case('as-built', [[f"{sym['ex_rk']:#x}", 'ffffffff'], [f'{live0 + 25:#x}', '94'],
-                              [f"{sym['ck_bi']:#x}", hx(slot(blt_c, blt_m)) * 20]])]
+                              [f"{sym['ck_bi']:#x}", hx(slot(blt_c, blt_m) + [0xa1]) * 20]])]   # G: 0x80 | Tight << 5 | Fine | 1
     res = run_ncall(emu, build, d, card0, f's1 wait wait {PICK_FILM_2} s1 wait wait ncall', spec)
     if isinstance(res, str):
         return PHOTOCODE, [res]
@@ -2694,6 +2737,9 @@ def run_photocode(emu, build, out, card0):
             want = {'curves': set_c, 'mix': set_m, 'grain': 4, 'size': 'Coarse'}
         else:
             want = {'curves': blt_c, 'mix': blt_m, 'grain': photocode.LEVEL_STRENGTH[min(rec[51], 3)], 'size': 'Medium'}
+            g = photocode._body2(code)[44]       # card grain: the film's G (its level here is Off, so readers skip it)
+            if g != 0xa1 or (rec[63] >> 2) & 3 != 1:
+                errors.append(f'as-built: G {g:#x}, radius {(rec[63] >> 2) & 3}: not the film\'s 0xa1, Tight ({code})')
         if got != want:
             errors.append(f"{o['name']}: the code reads {got}, not {want} ({code})")
         if o['name'] == 'as-set' and rec[51] != 3:
