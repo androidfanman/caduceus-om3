@@ -11,7 +11,7 @@
  *      [1 2 1] pass (hl_blur); u by v0.40's table, g = (((u gmax) >> 8) sc) >> 8
  *   C. as hl_run's pass C on 16 px cells: bands of 16 rows (8 at the top), segments of 8 pairs (hr_bd / hr_row), the
  *      ends lerped down by hl_lp with wy x 4 (= /16) and across by hl_sp with the step x 4 (= /8): v0.40's paint
- * The grids live in a work area in the GX4-proven reserve after the debug log (build.py checks it is free and loads it),
+ * The grids live in a work area at the end of the GX4-proven reserve (build.py checks it is free; #124: not loaded),
  * through its cached view; FLUSH after zeroing and at the end. One pass at a time owns it (hr_busy, bset on the
  * uncached alias); a second pass at the same moment, or a frame with more than HR_MAXC cells, gets Bloom.
  * hr_run has hl_run's frame (`call ..,[d2,d3,a2,a3],124`) and the same locals, which hr_bd / hr_row read:
@@ -22,7 +22,8 @@
 
  .section .ext14,"ax"
 
- .set HR_WRK, 0x60fc4000          /* the work area (build.py: free in the image, loaded) */
+ .set HR_WRK, 0x60fe6000          /* the work area. #124: scratch RAM above section 6's loaded end, after CV_WRK, to
+                                   * 0x6103f000 (not loaded; hr_run zeroes what it reads; build.py checks the place) */
  .set HR_MAXC, 81920              /* fine cells (5184 x 3888 = 78,732) */
  .set HR_MAXC6, 8192              /* 64 px cells */
  .set HR_EF, HR_WRK               /* Ef, then v, then g (u16) */

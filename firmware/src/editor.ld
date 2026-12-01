@@ -80,9 +80,9 @@ SECTIONS {
   .ext9         0x619a9670 : { *(.ext9) }
   .ext11        0x60f49800 : { *(.ext11) }
   .ext12        0x60f59800 : { *(.ext12) }
-  .ext13        0x60fac000 : { *(.ext13) }   /* v0.30 test 10: the debug log, after the RGB work area */
-  .ext14        0x60fc0000 : { *(.ext14) }   /* Halation Radius: its code (16 KiB), then its work area (GX4-proven reserve) */
-  .ext15        0x6101d000 : { *(.ext15) }   /* fix99-4: after the radius work area (HR_END) to 0x6103f000, the GX4-proven reserve's end */
+  .ext13        0x60f83000 : { *(.ext13) }   /* v0.30 test 10: the debug log, after the built-in files (#124: moved down, see build.py) */
+  .ext14        0x60f97000 : { *(.ext14) }   /* Halation Radius: its code (16 KiB) */
+  .ext15        0x60f9b000 : { *(.ext15) }   /* fix99-4's space, to 0x60fbd000 = section 6's loaded end; scratch RAM (not loaded) from there to 0x6103f000 */
   .ext16        0x60a8f800 : { *(.ext16) }   /* #104 framing-lines-3: section 4's gap, GX5-proven (camera 2026-11-27); build.py raises s4's end word */
 }
 color_builder = 0x60518381;

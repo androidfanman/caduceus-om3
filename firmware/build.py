@@ -187,11 +187,17 @@ EXT4 = (0x60a8f100, 0x60a8f7f0)
 EXT10 = (0x61aa4300, 0x61aa47f0)
 EXT8 = (0x617e45f0, 0x617e47f0)            # section-8 tail (FF from 0x617e45e0, end 0x617e4800)
 EXT11 = (0x60f49800, 0x60f59800)           # v0.23: section 6 extended by 64 KiB (loader end word 0x60045e9c raised; camera-proven GX2)
-EXT12 = (0x60f59800, 0x60f99800)           # v0.27: section 6 extended by 256 KiB more (camera-proven GX3, 2026-11-10)
-EXT13 = (0x60fac000, 0x60fc0000)           # v0.30 test 10: the debug log, after the RGB work area (GX4-proven reserve to 0x6103f000);
-EXT14 = (0x60fc0000, 0x60fc4000)           # Halation Radius: its code; then its work area HR_WRK .. HR_END (hradius.s), in the GX4-proven reserve
-EXT15 = (0x6101d000, 0x6103f000)           # fix99-4 (owner, 2026-11-20: "open the space"): the rest of the GX4-proven reserve, after
-                                           # Halation Radius's work area (HR_END) to section 7's start; loaded with section 6 (end word 0x6103f000)
+# #124 (2026-11-30): section 6's extension is copied at every switch-on BEFORE the GUI's section 7, and the viewfinder
+# stays black that long (camera probes s6load-1 / s6load-2: stock + only the end word: +982 KiB black, +590 KiB about
+# half a second, stock none). So only real content is loaded: ext11, ext12, the built-in files, ext13..15 back to back,
+# then the end word. Scratch RAM (written before it is read) lies above it, not loaded: SCRATCH below.
+EXT12 = (0x60f59800, 0x60f79800)           # v0.27: section 6's next space (camera-proven GX3). #124: 128 KiB, without the diagram buffers
+EXT13 = (0x60f83000, 0x60f97000)           # v0.30 test 10: the debug log, after the built-in files
+EXT14 = (0x60f97000, 0x60f9b000)           # Halation Radius: its code
+EXT15 = (0x60f9b000, 0x60fbd000)           # fix99-4 (owner, 2026-11-20: "open the space"): 136 KiB; its end is section 6's loaded end
+EXT_END = 0x6103f000                       # section 7's start: the end of the camera-proven space (GX2 / GX3 / GX4)
+SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0))   # (start symbol, end symbol or None, size):
+                                           # back to back from EXT15[1] to EXT_END; the camera leaves unloaded RAM there alone (GX3)
                                             # gentler Shading s1: + 16 KB for the vignette pass and its tables (still inside the reserve)
 EXT3 = (0x6081fe10, 0x6081fffc)            # section-3 tail (FF from 0x6081fe00, end 0x60820000)
 EXT5 = (0x60adb5b0, 0x60adb7f0)            # section-5 tail (FF from 0x60adb5a0, end 0x60adb800)
@@ -488,12 +494,12 @@ def build(defaults, testfile, out):
     m[o(EXT13[0]):o(EXT13[0]) + len(b13)] = b13
     b14 = blobs['.ext14']                                # Halation Radius: hr_run and its helpers
     print('SIZE .ext14', len(b14), EXT14[1] - EXT14[0], file=sys.stderr)
-    assert EXT13[1] == EXT14[0] and EXT14[0] + len(b14) <= EXT14[1] and sy['HR_WRK'] == EXT14[1], (len(b14), hex(sy['HR_WRK']))
-    assert set(m[o(EXT14[0]):o(sy['HR_END'])]) <= {0xff}, 'Halation Radius: its code or work area is not free in the image'
+    assert EXT13[1] == EXT14[0] and EXT14[0] + len(b14) <= EXT14[1] == EXT15[0], len(b14)
+    assert set(m[o(EXT14[0]):o(EXT14[1])]) <= {0xff}, 'Halation Radius: its code space is not free in the image'
     m[o(EXT14[0]):o(EXT14[0]) + len(b14)] = b14
     b15 = blobs['.ext15']                                # fix99-4: section 6's last extension, after the radius work area
     print('SIZE .ext15', len(b15), EXT15[1] - EXT15[0], file=sys.stderr)
-    assert sy['HR_END'] <= EXT15[0] and EXT15[0] + len(b15) <= EXT15[1], (hex(sy['HR_END']), len(b15))
+    assert EXT15[0] + len(b15) <= EXT15[1], len(b15)
     assert set(m[o(EXT15[0]):o(EXT15[1])]) <= {0xff}, 'ext15: the reserve is not free in the image'
     m[o(EXT15[0]):o(EXT15[0]) + len(b15)] = b15
     import gridlines                     # #104 framing lines: Cross / Ticks in the Displayed Grid lists (after ext15: its list is there)
@@ -815,7 +821,7 @@ def build(defaults, testfile, out):
     sys.path.insert(0, str(ROOT / 'firmware'))
     import diagrams
     progs, sb = diagrams.pack()
-    assert len(sb) <= sy['dg_b0'] - sy['dg_sb'] and sum((len(p_) + 3) & ~3 for p_ in progs) <= sy['dg_sb'] - sy['dg_pgs']
+    assert len(sb) <= sy['dg_sbe'] - sy['dg_sb'] and sum((len(p_) + 3) & ~3 for p_ in progs) <= sy['dg_sb'] - sy['dg_pgs']
     assert len(progs) == sy['NDG']
     m[o(sy['dg_sb']):o(sy['dg_sb']) + len(sb)] = sb
     at = sy['dg_pgs']
@@ -826,7 +832,6 @@ def build(defaults, testfile, out):
     DGK = {50: 0, 52: 1, 53: 2, 51: 3, 56: 4, 571: 5, 54: 6, 55: 7, 1966: 8, sy['DL_SID']: 9, sy['DL_MSID']: 10, 1291: 11}   # diagrams.DIAGRAMS order
     assert [n for n, _ in diagrams.DIAGRAMS] == ['up', 'left', 'right', 'down', 'lfn', 'crt', 'art', 'color', 'mono',
                                                  'delete', 'mdelete', 'mlfn']
-    assert sy['dg_bend'] <= EXT12[1], hex(sy['dg_bend'])
     items = b''.join(bytes(r) for r in recs)
     assert len(items) == 28 * 15 and sy['ar_blk'] - sy['ar_items'] >= len(items)
     m[o(sy['ar_items']):o(sy['ar_items']) + len(items)] = items
@@ -1008,22 +1013,21 @@ def build(defaults, testfile, out):
         struct.pack_into('<II', m, o(vt) + 12 * i + 4, at, len(b))
         at = (at + len(b) + 15) & ~15
     vf_end = (at + 0xfff) & ~0xfff
-    # rgb-curves: the curve page's work area (editor's CV_WRK, uncached) right after, loaded too (GX4-proven space)
-    assert vf_end <= 0x60fa3000 and sy['CV_WRK'] == 0xa0fa3000, (hex(vf_end), hex(sy['CV_WRK']))
-    assert set(m[o(at):o(0x60fa3000 + 0x9000)]) <= {0xff}, 'the work area is not free in the firmware image'
-    vf_end = 0x60fa3000 + 0x9000
-    # v0.30 test 10: the debug log (.ext13, written with ext11 / ext12) right after the work area, loaded too
-    assert EXT13[0] == vf_end
-    vf_end = (EXT13[0] + len(blobs['.ext13']) + 0xfff) & ~0xfff
-    # Halation Radius: its code (.ext14) and work area, loaded too (GX4-proven reserve to 0x6103f000)
-    assert vf_end <= EXT14[0], hex(vf_end)
-    vf_end = (sy['HR_END'] + 0xfff) & ~0xfff
-    # fix99-4 (owner, 2026-11-20: "open the space"): .ext15 after it, to the end of the GX4-proven reserve; the loader's
-    # end word 0x6101d000 -> 0x6103f000 (the GX4 probe's own end word, camera-tested 2026-11-12: 4K video, photos,
-    # RAW+JPEG and grain + Glow bursts, the stretch loaded and intact); the camera's start-up copy of section 6 is 136 KiB longer
-    assert vf_end <= EXT15[0], hex(vf_end)
+    # v0.30 test 10: the debug log (.ext13, written with ext11 / ext12) right after them, then Halation Radius's code
+    # (.ext14) and .ext15 (fix99-4), all loaded: the loader's end word = .ext15's end
+    assert vf_end <= EXT13[0], hex(vf_end)
     vf_end = EXT15[1]
-    assert vf_end <= 0x6103f000, hex(vf_end)
+    assert vf_end <= EXT_END, hex(vf_end)
+    # #124: the scratch areas, back to back from the end word to the end of the proven space, free in the image and
+    # not loaded (the curve page's CV_WRK through its uncached alias; Halation Radius's grids; the diagram buffers)
+    sa = vf_end
+    for lo_s, hi_s, size in SCRATCH:
+        lo = sy[lo_s] - (0x40000000 if sy[lo_s] >= 0xa0000000 else 0)     # (CV_WRK is its uncached alias)
+        hi = sy[hi_s] if hi_s else lo + size
+        assert lo == sa and hi > lo, (lo_s, hex(lo), hex(sa))
+        sa = hi
+    assert sa == EXT_END, hex(sa)
+    assert set(m[o(vf_end):o(EXT_END)]) <= {0xff}, 'the scratch RAM is not free in the firmware image'
     struct.pack_into('<I', m, o(0x60045e9c), vf_end)
     print('BUILT IN: GUIDES, LABELS, TONES at 0x%x..0x%x, loader end word 0x%x' % (EXT12[1], at, vf_end))
     hdr, trl = mc['hdr'], bytearray(mc['trl'])

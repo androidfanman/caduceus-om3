@@ -16706,6 +16706,7 @@ ar_get:                           /* .hook_ag (the dispatcher's value read, fram
  .set DGW, 422
  .set DGH, 446
  .set DGCAP, 65536
+ .set DG_WRK, 0x60fbd000          /* #124: the two output buffers (dg_b0): scratch RAM above section 6's loaded end */
  .set DGBG, 33
 ar_ic:                            /* .hook_ic: our ▲ / ◀ / ▲◀▶▼ pictures (AR_IC0 + 0..2), else ic_get */
  mov d0,d1
@@ -18298,10 +18299,11 @@ dg_pgs:
  .space 2560
 dg_sb:                            /* the stamps */
  .space 2560
- .balign 8
-dg_b0:                            /* two output buffers */
- .space 2 * DGCAP
-dg_bend:
+dg_sbe:
+ .set dg_b0, DG_WRK               /* two output buffers. #124: not in the image and not loaded: every byte section 6
+                                   * loads at switch-on makes the viewfinder start later (camera probes s6load-1 / 2).
+                                   * dg_get writes a buffer before the camera reads it; build.py checks the place */
+ .set dg_bend, dg_b0 + 2 * DGCAP
 
 
 
@@ -20084,8 +20086,8 @@ bd_run:
  * were 16 with four registers saved, so each call overwrote a saved register; harmless for their callers in f1). */
 .section .ext12,"ax"
  .set UB_C, 0x6295a700             /* M image 0x62920700 + 0x3A000 */
- .set CV_STU, 0xa0fa9000           /* rgb-curves 2b: the curves record's buffers for ub_wr / ss_wr (rgbcurves.inc CW_SU / */
- .set CV_STS, 0xa0faa000           /* CW_SS in its work area; checked there) */
+ .set CV_STU, 0xa0fe3000           /* rgb-curves 2b: the curves record's buffers for ub_wr / ss_wr (rgbcurves.inc CW_SU / */
+ .set CV_STS, 0xa0fe4000           /* CW_SS in its work area; checked there) */
  .set UB_U, 0xa295a700
  .set UB_DIRTY, 0xa32bfb32
  .set UB_BUSY, 0xa32a9904
