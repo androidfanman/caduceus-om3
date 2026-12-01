@@ -8,6 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
+| [v0.41-beta6](#v041-beta6-test-version) | 2026-12-01 (test version) | Film Grain, Grain Size and Halation Radius come with your films from LookLab (CURVES.BIN) |
 | [v0.41-beta5](#v041-beta5-test-version) | 2026-11-30 (test version) | No restart loop when switched on at the viewfinder (#124); a card's CURVES.BIN no longer wipes your films' curves (#125); Film Rolls left out for now |
 | [v0.41-beta4](#v041-beta4-test-version) | 2026-11-27 (test version) | Cross and Ticks in Displayed Grid (#104); no more restarts with Film Grain and ART BKT: ART BKT no longer offers COLOR 1-4 (#114) |
 | [v0.41-beta3](#v041-beta3-test-version) | 2026-11-26 (test version) | C5 brings back its own films at a dial turn (#116, #117), follows Save Settings: Hold, and gets Color Mix, the RGB curves and Film Rolls |
@@ -59,6 +60,17 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 Versions are named v0.N from v0.18 on. Earlier builds were called "test N" while they were tried on the camera; the
 same number is used here (test 17 = v0.17).
+
+## v0.41-beta6 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta5 plus grain and radius in the card
+files, camera-tested 2026-12-01 (test build card-grain-1, the build before its release name).
+- **Grain and radius from LookLab:** `CURVES.BIN` (new version 2) carries each film's Film Grain 1-5, Grain Size and
+  Halation Radius. LookLab writes it with "v0.41-beta6 or later" under Export › Firmware on the camera; firmware up to
+  beta5 refuses it, so "v0.28 or later" still writes the old file.
+- A film's grain and radius from the file follow the file until changed on the camera. Resetting a whole film gives
+  back its own Halation Radius, and the `*` marks compare against the film's own values.
+- Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
+- The Firmware Version screen shows "0.41-b6".
 
 ## v0.41-beta5 (test version)
 A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta4 plus two fixes, camera-tested
