@@ -12406,3 +12406,6 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   checks against the models pass bit for bit with the work area starting as stale RAM. `static:start-up-copy` passes
   and prints `caught` on beta4. A build of HEAD (503911a + 9a9cbd2) matches the package: E1479999 d54d7963…deded,
   GUIDES af7de26c…fb5a, FILMROLL.BIN 32124d88…fb32. Package: the owner's test-builds, 2026-11-30-evf-bootloop-2.
+- **evfboot-2 camera result (owner, 2026-11-30): "All good"**, after the package's steps: the viewfinder's start, the
+  switch-off trigger tried several times, halation photos with a Radius, the RGB curves / Color Mix / tone curve pages,
+  the Button Function diagrams. **Camera-tested.** The owner did not say how long the black moment is now.
