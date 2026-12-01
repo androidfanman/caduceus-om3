@@ -12408,7 +12408,19 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   GUIDES af7de26c…fb5a, FILMROLL.BIN 32124d88…fb32. Package: the owner's test-builds, 2026-11-30-evf-bootloop-2.
 - **evfboot-2 camera result (owner, 2026-11-30): "All good"**, after the package's steps: the viewfinder's start, the
   switch-off trigger tried several times, halation photos with a Radius, the RGB curves / Color Mix / tone curve pages,
-  the Button Function diagrams. **Camera-tested.** The owner did not say how long the black moment is now.
+  the Button Function diagrams. **Camera-tested.** The black moment at the viewfinder: "its shorter" (owner), so
+  not gone: stock still starts the viewfinder sooner.
+- **Caveat on that camera result (the camera's log after the evfboot-2 test, read 2026-11-30):** its last power-on
+  shows Halation Radius Bloom on all four COLOR slots and no photo with our passes. Bloom is v0.40's pass and does not
+  use HR_WRK. So the moved Halation Radius work area may not have run on the camera yet (the log covers the last
+  power-on only). Until a Tight / Medium / Wide halation photo is seen from the camera, HR_WRK's move is
+  emulator-tested only (halation checks bit-exact with the area starting as stale RAM). Asked the owner.
+- **Combined build evf2+f125 camera result (owner, 2026-11-30): "All good"**, asked with the Tight / Medium / Wide
+  halation photo named (`try/evfboot2-f125` 7277c6b = evfboot-2 + fix125-1; E1479999 e13a5cc8…362a; om-emu suite
+  214 tests, 212 pass + beta4's own 2 static FAILs). The camera's log of that test was not read (the card was not in
+  the reader), so the halation photo with a Radius stands on the owner's word. **evfboot-2 and the combined build are
+  camera-tested.** With the fix the black moment is shorter, not gone, and the trigger no longer looped in the
+  owner's tries.
 
 ## #125: a card's CURVES.BIN for other films wiped the films' built-in curves and mix (2026-11-30; camera-tested PASS; branch fix/125-curves-match-none on v0.41-beta4)
 - **Report (#125, v0.41-beta3):** card A = the user's own films + CURVES.BIN; card B = the release's standard pair.
