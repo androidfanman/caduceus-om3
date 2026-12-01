@@ -20313,19 +20313,18 @@ ub_rd:                            /* `call ub_rd,[d2,d3,a2,a3],28`, a0 = a buffe
 9:
  ret [d2,d3,a2,a3],28
 
-ub_kn:                            /* `call ub_kn,[d2,d3],12`, a0 = a LOOKS image -> d0 1 when the block's ring holds its
-                                   * films' identity, else 0. Stores ub_cid. */
+ub_kn:                            /* `call ub_kn,[d2,d3],12`, a0 = a LOOKS image -> d0 1 when its films are the ones the
+                                   * camera has now (the block's LOOKS image), else 0. Stores ub_cid. Owner, 2026-12-01
+                                   * ("lets change the rule"): a card's set is taken whenever it differs from the films in
+                                   * use, so swapping cards swaps films; before, any set in the block's ring of the last
+                                   * 16 was ignored. */
  call ub_id,[d2,d3],12
  mov d0,(ub_cid)
- mov UB_C + 24,a0
- mov 16,d1
-1:
- mov (a0),d2
- cmp d2,d0
+ mov UB_C + UB_LK,a0
+ call ub_id,[d2,d3],12
+ mov (ub_cid),d1
+ cmp d1,d0
  beq 2f
- add 4,a0
- add -1,d1
- bne 1b
  clr d0
  ret [d2,d3],12
 2:

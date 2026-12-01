@@ -1295,6 +1295,17 @@ TESTS = {
         Boot(NEW_SET_IN_C1, expect=[GROUP_C1_LINE, NO_FILM_CHANGES, r'^New film sets taken this power-on: 0, '
                                     r'films changed in the last 0 of 20, COLORs made from the new films 3, ']),
     ],
+    # Owner, 2026-12-01 ("lets change the rule"): swapping cards swaps films. Set B, then set ONE, then set B again:
+    # B is taken again (before: ignored, it was in the ring of the last 16 sets); the same card once more takes nothing.
+    'card-swap-takes-a-set-seen-before': [
+        Boot(BOOT1_ASSIGN_C1),
+        Boot('wait wait s1 wait wait poweroff', expect=[NEW_SET_LINE(20)], card={'LOOKS.BIN': 'LOOKS_B'}),
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 1, '],
+             card={'LOOKS.BIN': 'LOOKS_ONE'}),
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 1, '],
+             card={'LOOKS.BIN': 'LOOKS_B'}),
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 0, ']),
+    ],
     # #86, what stays: a set that changes only films 19 and 20 leaves FILM 2 on COLOR 1 with its Contrast change.
     'new-film-set-keeps-changes-to-films-it-left': [
         Boot(CONTRAST_ON_FILM_2, expect=[FILM_2_LINE]),   # (the log asks one COLOR again per write: its '*' comes later)
