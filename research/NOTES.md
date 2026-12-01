@@ -12500,3 +12500,9 @@ Camera (owner: "beta5 works, no bootloop"): log Build v0.41-b5; Film Roll card f
   out-of-range test passes there too (beta5 refuses those files as well: it checks what stays).
 - **Not done / open:** the rows' held-OK Reset target is unchanged (whatever it was in beta5); the camera test
   (package `test-builds/2026-12-01-card-grain-1`, private).
+
+## 2026-12-01: card grain cg1 camera-tested (PASS)
+cg1 (E1479999 `675efa19…014c`, GUIDES `f4db4581…a36c`; cad's rebuild of 764b1d6 matched, no new hooks, section 4
+loaded to 0x60a90000 as in beta5) flashed on the owner's OM-3. Films set in the test LookLab (Film Grain, Grain Size,
+Halation Radius) and exported with "v0.41-beta6 or later" (CURVES.BIN v2 on the card) showed those settings on the
+camera (owner: "that worked!"). No debug log on the card for this test.
