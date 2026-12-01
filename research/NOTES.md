@@ -12415,3 +12415,9 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   use HR_WRK. So the moved Halation Radius work area may not have run on the camera yet (the log covers the last
   power-on only). Until a Tight / Medium / Wide halation photo is seen from the camera, HR_WRK's move is
   emulator-tested only (halation checks bit-exact with the area starting as stale RAM). Asked the owner.
+- **Combined build evf2+f125 camera result (owner, 2026-11-30): "All good"**, asked with the Tight / Medium / Wide
+  halation photo named (`try/evfboot2-f125` 7277c6b = evfboot-2 + fix125-1; E1479999 e13a5cc8…362a; om-emu suite
+  214 tests, 212 pass + beta4's own 2 static FAILs). The camera's log of that test was not read (the card was not in
+  the reader), so the halation photo with a Radius stands on the owner's word. **evfboot-2 and the combined build are
+  camera-tested.** With the fix the black moment is shorter, not gone, and the trigger no longer looped in the
+  owner's tries.
