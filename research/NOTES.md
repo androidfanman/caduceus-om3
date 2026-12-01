@@ -12494,4 +12494,9 @@ Camera (owner: "beta5 works, no bootloop"): log Build v0.41-b5; Film Roll card f
   Film Grain changed on the camera -> "3 Coarse" / "Medium", kept when CURVES_GRAIN_A comes again) and
   `curves-file-grain-out-of-range-not-valid` (a G without bit 7; a G in a v1 file: not valid). The photo code test's
   as-built case now checks the film's G byte. LookLab: `webapp/tests/curvesbin-grain.test.ts` (9).
-- **Not done / open:** the rows' held-OK Reset target is unchanged (whatever it was in beta5); the camera test.
+- **Suite (e6d88b6 built, E1479999 675efa19…014c):** 216 tests, 214 pass, 2 FAIL (`static:changed-bytes`,
+  `static:hook-list`), word for word the same two as v0.41-beta5's run (no new hook or patch site here). `--without`
+  v0.41-beta5 (8e027b0a…, rebuilt byte for byte): the follow test and the photo code test are caught; the
+  out-of-range test passes there too (beta5 refuses those files as well: it checks what stays).
+- **Not done / open:** the rows' held-OK Reset target is unchanged (whatever it was in beta5); the camera test
+  (package `test-builds/2026-12-01-card-grain-1`, private).
