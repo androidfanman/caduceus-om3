@@ -12410,3 +12410,8 @@ Issue #116 (v0.40.3-beta3): C5 assigned FILM 5, C4 FILM 4; dial C5 -> C4 -> C5 s
   switch-off trigger tried several times, halation photos with a Radius, the RGB curves / Color Mix / tone curve pages,
   the Button Function diagrams. **Camera-tested.** The black moment at the viewfinder: "its shorter" (owner), so
   not gone: stock still starts the viewfinder sooner.
+- **Caveat on that camera result (the camera's log after the evfboot-2 test, read 2026-11-30):** its last power-on
+  shows Halation Radius Bloom on all four COLOR slots and no photo with our passes. Bloom is v0.40's pass and does not
+  use HR_WRK. So the moved Halation Radius work area may not have run on the camera yet (the log covers the last
+  power-on only). Until a Tight / Medium / Wide halation photo is seen from the camera, HR_WRK's move is
+  emulator-tested only (halation checks bit-exact with the area starting as stale RAM). Asked the owner.
