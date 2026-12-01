@@ -15895,7 +15895,7 @@ lg_qb:
 lg_qc:
  .asciz "\r\nCURVES.BIN: writes to camera memory "
 lg_qst:
- .ascii "none\000taken\000the same\000not valid\000"
+ .ascii "none\000taken\000the same\000not valid\000not taken (it matches none of the films), the copy kept\000"
 lg_qo:                            /* the slot's bytes of the 15 curve values (curvesfile.inc ck_map), then the 6 mix */
  .byte 0, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
 lg_hld:
