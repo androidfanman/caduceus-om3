@@ -27,6 +27,8 @@ Feature parity with Caduceus for the E-P7: [docs/PARITY.md](docs/PARITY.md).
 
 | Bug | What happens | Status |
 |---|---|---|
+| **Restart loop when switched on at the viewfinder** ([#124](https://github.com/androidfanman/caduceus-om3/issues/124)) | A switch-off during the viewfinder's black moment at switch-on could make the next switch-on at the viewfinder restart over and over. | Fixed in the v0.41-beta5 test version |
+| **A card's CURVES.BIN wiped your films' curves** ([#125](https://github.com/androidfanman/caduceus-om3/issues/125)) | A card with curves for other films flattened your films' built-in curves and Color Mix. | Fixed in the v0.41-beta5 test version |
 | **Restart with Film Grain and ART BKT** ([#114](https://github.com/androidfanman/caduceus-om3/issues/114)) | A film with Film Grain and ART BKT on restarted the camera at the shutter; nothing was saved. | Fixed in the v0.41-beta4 test version (ART BKT no longer offers COLOR 1-4) |
 | **C5 shows another mode's film** ([#116](https://github.com/androidfanman/caduceus-om3/issues/116), [#117](https://github.com/androidfanman/caduceus-om3/issues/117)) | Turning the dial into C5 kept the previous mode's film; Hold, Color Mix, the curves and Film Rolls didn't work in C5. | Fixed in the v0.41-beta3 test version |
 | **Quick single shots held up** ([#85](https://github.com/androidfanman/caduceus-om3/issues/85)) | With `DEBUG.TXT` on (or Halation on), a quick second press in Single waited for the card. | Fixed in v0.40 (reporter to confirm) |

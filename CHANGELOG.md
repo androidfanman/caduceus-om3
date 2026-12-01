@@ -8,6 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
+| [v0.41-beta5](#v041-beta5-test-version) | 2026-11-30 (test version) | No restart loop when switched on at the viewfinder (#124); a card's CURVES.BIN no longer wipes your films' curves (#125); Film Rolls left out for now |
 | [v0.41-beta4](#v041-beta4-test-version) | 2026-11-27 (test version) | Cross and Ticks in Displayed Grid (#104); no more restarts with Film Grain and ART BKT: ART BKT no longer offers COLOR 1-4 (#114) |
 | [v0.41-beta3](#v041-beta3-test-version) | 2026-11-26 (test version) | C5 brings back its own films at a dial turn (#116, #117), follows Save Settings: Hold, and gets Color Mix, the RGB curves and Film Rolls |
 | [v0.41-beta2](#v041-beta2-test-version) | 2026-11-26 (test version) | Film Rolls: load a roll of 24, 36 or 72 exposures, shoot it, wind it back (its `FILMROLL` folder turns it on); XPan kept after a half-press at start-up (#105); Remaining Movie Time as its own screen-info row |
@@ -58,6 +59,20 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 Versions are named v0.N from v0.18 on. Earlier builds were called "test N" while they were tried on the camera; the
 same number is used here (test 17 = v0.17).
+
+## v0.41-beta5 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta4 plus two fixes, camera-tested
+2026-11-30, with Film Rolls left out.
+- **No restart loop at the viewfinder (#124):** the camera's start-up copy of its firmware is about half as big, so the
+  viewfinder's black moment at switch-on is shorter; a switch-off during it no longer makes the next switch-on at the
+  viewfinder restart over and over.
+- **Curves kept with another card (#125):** a `CURVES.BIN` is taken only when it fits at least one of the camera's
+  films, so a card with curves for other films no longer flattens your films' curves and Color Mix. One that fits none
+  is not stored.
+- **Film Rolls left out for now:** no `FILMROLL.BIN` in this version; without it the camera behaves as if Film Rolls
+  were not there. It is being reworked.
+- Known: EVF Style 1 is misaligned; RAW Data Edit of a film's RAW came out without its Film Grain once.
+- The Firmware Version screen shows "0.41-b5".
 
 ## v0.41-beta4 (test version)
 A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta3 plus centre lines and the
