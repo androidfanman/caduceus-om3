@@ -40,11 +40,11 @@ const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi 
 const dec = (x: number) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
 const luma = (r: number, g: number, b: number) => 0.2126 * dec(r) + 0.7152 * dec(g) + 0.0722 * dec(b);
 
-function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
+export function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
   const f = (n: number) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
   return [f(5), f(3), f(1)];
 }
-function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
+export function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
   let h = 0;
   if (d > 1e-9) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
@@ -62,7 +62,7 @@ function bandWeights(h: number): number[] {
 }
 
 /** The preview's colour engine (hue / sat / light only) on one sRGB colour, as in renderLook step 3. */
-function engine(rgb: [number, number, number], lut: ReturnType<typeof sectorLut>): [number, number, number] {
+export function engine(rgb: [number, number, number], lut: ReturnType<typeof sectorLut>): [number, number, number] {
   const [r, g, b] = rgb;
   let y = 0.299 * r + 0.587 * g + 0.114 * b;
   let cb = -0.168736 * r - 0.331264 * g + 0.5 * b;
@@ -81,7 +81,7 @@ function engine(rgb: [number, number, number], lut: ReturnType<typeof sectorLut>
 }
 
 /** Least squares with a small ridge: rows A (m x 8), targets t -> x (8). */
-function fit(A: number[][], t: number[], ridge = 1e-4): number[] {
+export function fit(A: number[][], t: number[], ridge = 1e-4): number[] {
   const n = 8, M = Array.from({ length: n }, () => new Array<number>(n + 1).fill(0));
   A.forEach((row, k) => {
     for (let i = 0; i < n; i++) {

@@ -50,4 +50,19 @@ describe('PhotoShelf', () => {
     expect(l).toHaveLength(MAX_OWN);
     expect(l[0].name).toBe('p0');
   });
+
+  it('keeps a raw photo whole with its white balance, and changes the white balance later', async () => {
+    const kv = memKV(), shelf = new PhotoShelf(kv);
+    const raw = new Blob(['raw sensor data'], { type: '' });
+    const k = await shelf.add('IMG_0001.ORF', blob('jpeg'), { raw, wb: { kelvin: 5300, tint: 0, exact: [2.2, 1.7] } });
+    let p = (await shelf.list())[0];
+    expect(p.raw).toBe(raw);
+    expect(p.wb).toEqual({ kelvin: 5300, tint: 0, exact: [2.2, 1.7] });
+    await shelf.setWb(k, { kelvin: 3500, tint: 4 });
+    p = (await shelf.list())[0];
+    expect(p.wb).toEqual({ kelvin: 3500, tint: 4 });
+    expect(p.raw).toBe(raw);
+    await shelf.setWb('gone', { kelvin: 1, tint: 1 });       // a removed photo: nothing happens
+    expect(kv.size()).toBe(1);
+  });
 });

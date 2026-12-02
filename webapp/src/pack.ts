@@ -82,9 +82,9 @@ export interface Look {
   tone_balance?: number;       // OM-3 v0.28: Tone Balance -5..5 (- the shadow tint reaches further, + the highlight tint; absent = 0)
   halation?: number;           // OM-3 v0.28: Halation 1..5 (absent = off)
   border?: number;             // OM-3 v0.40: Border -5..5 (1..5 white, -1..-5 black; absent = none), LOOKS.BIN +48
-  grain_size?: number;         // OM-3 v0.40: Grain Size 1 Fine, 3 Coarse (absent = 2 Medium); not in any card file: set on the camera
-  grain_strength?: number;     // OM-3 v0.40: Film Grain 1 or 4 (absent = film_grain's 2 / 3 / 5); not in any card file: set on the camera
-  halation_radius?: number;    // OM-3 v0.40.3: Halation Radius 1 Tight, 2 Medium, 3 Wide (absent = 0 Bloom); not in any card file: set on the camera; photo code byte 63 bits 2..3
+  grain_size?: number;         // OM-3 v0.40: Grain Size 1 Fine, 3 Coarse (absent = 2 Medium); card files: CURVES.BIN v2 (firmware v0.41-b6), else set on the camera
+  grain_strength?: number;     // OM-3 v0.40: Film Grain 1 or 4 (absent = film_grain's 2 / 3 / 5); card files: CURVES.BIN v2 (firmware v0.41-b6), else set on the camera
+  halation_radius?: number;    // OM-3 v0.40.3: Halation Radius 1 Tight, 2 Medium, 3 Wide (absent = 0 Bloom); card files: CURVES.BIN v2 (firmware v0.41-b6), else set on the camera; photo code byte 63 bits 2..3
   film_wb?: FilmWb;            // OM-3 v0.28: the WB the camera switches to with this film (absent = Auto)
   rgb?: RgbCurves;             // OM-3 RGB curves (feature/rgb-curves): R / G / B, 5 points each, -7..7 (absent = flat); preview only, not in LOOKS.BIN yet
   mix?: number[];              // OM-3 colour mix (feature/rgb-curves): hue, strength for R, G, B, -7..7 (absent = none); preview only, not in LOOKS.BIN yet

@@ -301,6 +301,10 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
  *  (5300 K, the camera's Sunny): linear-light gains = the white of 5300 K / the white of the mode's Kelvin (green 1).
  *  Auto, Underwater and the one-touch modes: no change (they follow the light or a measurement). */
 const WB_KELVIN: Partial<Record<FilmWb['mode'], number>> = { sunny: 5300, shade: 7500, cloudy: 6000, incandescent: 3000, fluorescent: 4000, flash: 5500 };
+/** The colour temperature a film's WB mode sets on the camera (undefined: Auto, or a mode not previewed). */
+export function filmWbKelvin(w: FilmWb | undefined): number | undefined {
+  return !w ? undefined : w.mode === 'custom' ? w.kelvin ?? 5400 : WB_KELVIN[w.mode];
+}
 export function filmWbGain(w: FilmWb | undefined): [number, number, number] | null {
   const k = !w ? undefined : w.mode === 'custom' ? w.kelvin ?? 5400 : WB_KELVIN[w.mode];
   if (!k || k === 5300) return null;

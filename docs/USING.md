@@ -147,8 +147,9 @@ computer, with a preview. It starts with the same 20 film sims.
 2. Save them as **`LOOKS.BIN`**, with *Firmware on the camera* set to **v0.28 or later**.
 3. Copy `LOOKS.BIN` into the card's `OM3MOD` folder, then switch on and half-press once.
 
-From v0.29 the camera takes the films into its own memory if it never had that set (an old `LOOKS.BIN` is ignored, so
-change anything to make a set new). A film you changed in LookLab starts again as you built it there; the
+From v0.29 the camera takes the films into its own memory when they differ from its own (from v0.41-beta7; before, only
+a set it never had, so an old `LOOKS.BIN` was ignored and you changed anything to make a set new). Swapping cards swaps
+the films; the same card again changes nothing. A film you changed in LookLab starts again as you built it there; the
 other films keep the changes you made on the camera, and your selection and Extras stay. To put one film back as built,
 hold OK on it in Picture Mode.
 
@@ -192,7 +193,7 @@ labels and guides are part of the firmware. The card only brings films in, in th
 
 | File | What it is | Where it comes from |
 |---|---|---|
-| `LOOKS.BIN` | Films FILM 1–20, with their names: the camera takes them once, if it never had that set | The release or LookLab |
+| `LOOKS.BIN` | Films FILM 1–20, with their names: the camera takes them when they differ from its own (before v0.41-beta7: once, if it never had that set) | The release or LookLab |
 | `EDITS.BIN`, `BUNDLES.BIN` | Your changes and Extras from versions before v0.29: copied into the camera at the first start | Written by the camera before v0.29 |
 | `GUIDES.BIN`, `LABELS.BIN`, `TONES.BIN` | Code, labels and guides of versions before v0.29 (ignored from v0.29) | The release, before v0.29 |
 

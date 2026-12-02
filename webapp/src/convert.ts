@@ -8,6 +8,7 @@
 import { renderLook } from './preview';
 import { zeroTone, type Look } from './pack';
 import { OM3 } from './om3';
+import { CURVE_MAX, MIX_MAX, MIX_N } from './curves';
 
 export type RGB = [number, number, number];
 export type Transform = (c: RGB) => RGB;
@@ -135,7 +136,9 @@ export function parseLightroom(text: string, fileName = ''): LrPreset {
     const t = /title\s*=\s*(?:ZSTR\s*)?"([^"]*)"/.exec(text) ?? /internalName\s*=\s*"([^"]*)"/.exec(text);
     if (t) name = t[1].replace(/^\$\$\$\/[^=]*=/, '');
   } else throw new Error('This is not a Lightroom preset (.xmp or .lrtemplate) we can read.');
-  return { name: name.trim() || 'Preset', s, curves, strings };
+  const unq = (t: string) => t.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  for (const k of Object.keys(strings)) strings[k] = unq(strings[k]);
+  return { name: unq(name).trim() || 'Preset', s, curves, strings };
 }
 
 const LR_COLOURS = ['Red', 'Orange', 'Yellow', 'Green', 'Aqua', 'Blue', 'Purple', 'Magenta'];
@@ -189,12 +192,15 @@ export function lightroomTransform(p: LrPreset): Transform {
   const hueA = LR_COLOURS.map((c) => g(`HueAdjustment${c}`) / 100), satA = LR_COLOURS.map((c) => g(`SaturationAdjustment${c}`) / 100);
   const lumA = LR_COLOURS.map((c) => g(`LuminanceAdjustment${c}`) / 100);
   const sat = g('Saturation') / 100, vib = g('Vibrance') / 100;
-  // split toning (old) or colour grading (Lightroom 10 on; it writes both, colour grading wins)
+  // split toning (old) or colour grading (Lightroom 10 on). Colour grading keeps the shadow and highlight wheels'
+  // colour in the SplitToning keys (only the mid-tones, global wheel and the brightness have ColorGrade keys), so a
+  // ColorGradeShadowHue / Sat or ColorGradeHighlightHue / Sat is read only when a file has one.
   const cg = Object.keys(p.s).some((k) => k.startsWith('ColorGrade') && g(k) !== 0 && !/Blending|Balance/.test(k) || /ColorGradeGlobal/.test(k) && g(k) !== 0);
+  const cgOr = (k: string, old: string) => (k in p.s ? g(k) : g(old));
   const zones = cg ? {
-    sh: [g('ColorGradeShadowHue'), g('ColorGradeShadowSat') / 100, g('ColorGradeShadowLum') / 100],
+    sh: [cgOr('ColorGradeShadowHue', 'SplitToningShadowHue'), cgOr('ColorGradeShadowSat', 'SplitToningShadowSaturation') / 100, g('ColorGradeShadowLum') / 100],
     mid: [g('ColorGradeMidtoneHue'), g('ColorGradeMidtoneSat') / 100, g('ColorGradeMidtoneLum') / 100],
-    hl: [g('ColorGradeHighlightHue'), g('ColorGradeHighlightSat') / 100, g('ColorGradeHighlightLum') / 100],
+    hl: [cgOr('ColorGradeHighlightHue', 'SplitToningHighlightHue'), cgOr('ColorGradeHighlightSat', 'SplitToningHighlightSaturation') / 100, g('ColorGradeHighlightLum') / 100],
     gl: [g('ColorGradeGlobalHue'), g('ColorGradeGlobalSat') / 100, g('ColorGradeGlobalLum') / 100],
     bal: g('SplitToningBalance') / 100,
   } : {
@@ -397,10 +403,12 @@ function samplesImage(rgb: RGB[]): ImageLike {
   rgb.forEach((c, i) => { data[i * 4] = c[0] * 255 + 0.5; data[i * 4 + 1] = c[1] * 255 + 0.5; data[i * 4 + 2] = c[2] * 255 + 0.5; data[i * 4 + 3] = 255; });
   return { width: rgb.length, height: 1, data };
 }
-/** The look's colour as the OM-3 gives it (the Control Panel preview, camera-fitted), on the test colours. */
+/** The look's colour as the OM-3 gives it (the Control Panel preview, camera-fitted), on the test colours. The strip is
+ *  rendered with the lens's corners left out (`lens_correction`): they are a picture-wide effect, not a colour, and
+ *  along a strip they would darken its ends (the greys sit at one end), so the fitter would brighten every film to make up. */
 export function renderSamples(look: Look, src: ImageLike): RGB[] {
   const out = { width: src.width, height: 1, data: new Uint8ClampedArray(src.data.length) };
-  renderLook(src as ImageData, out as ImageData, look, { advice: true, camera: 'om3' });
+  renderLook(src as ImageData, out as ImageData, { ...look, lens_correction: true }, { advice: true, camera: 'om3' });
   const r: RGB[] = [];
   for (let i = 0; i < src.width; i++) r.push([out.data[i * 4] / 255, out.data[i * 4 + 1] / 255, out.data[i * 4 + 2] / 255]);
   return r;
@@ -419,7 +427,19 @@ export function blankFitLook(name: string): Look {
   };
 }
 const cloneLook = (l: Look): Look => ({ ...l, hue: [...l.hue], light: [...l.light], sat: [...l.sat], tone: { ...l.tone }, wb: l.wb ? { ...l.wb } : null,
-  advice: { ...l.advice }, ...(l.split ? { split: { ...l.split } } : {}) });
+  advice: { ...l.advice }, ...(l.split ? { split: { ...l.split } } : {}), ...(l.rgb ? { rgb: { r: [...l.rgb.r], g: [...l.rgb.g], b: [...l.rgb.b] } } : {}),
+  ...(l.mix ? { mix: [...l.mix] } : {}) });
+/** The RGB curves' 15 points (R, G, B: black, 25 %, 50 %, 75 %, white) and the Color Mix's 6 values (v0.30, CURVES.BIN). */
+const curveParams = (): Param[] => [
+  ...(['r', 'g', 'b'] as const).flatMap((c) => [0, 1, 2, 3, 4].map((i): Param =>
+    ({ get: (l) => l.rgb![c][i], set: (l, v) => { l.rgb![c][i] = v; }, lo: -CURVE_MAX, hi: CURVE_MAX, step: 1 }))),
+  ...Array.from({ length: MIX_N }, (_, i): Param => ({ get: (l) => l.mix![i], set: (l, v) => { l.mix![i] = v; }, lo: -MIX_MAX, hi: MIX_MAX, step: 1 })),
+];
+
+export interface FitOptions {
+  /** Use the RGB curves and Color Mix (firmware v0.30 on, CURVES.BIN). Default true. */
+  curves?: boolean;
+}
 
 export interface FitResult {
   look: Look;
@@ -431,7 +451,8 @@ export interface FitResult {
 
 /** Search the camera settings that come closest to `tf` on the test colours. Calls `progress` (0..1) now and then
  *  and awaits it, so a page can stay responsive. */
-export async function fitLook(tf: Transform, name: string, progress?: (f: number) => Promise<void> | void): Promise<FitResult> {
+export async function fitLook(tf: Transform, name: string, progress?: (f: number) => Promise<void> | void, opt: FitOptions = {}): Promise<FitResult> {
+  const curves = opt.curves ?? true;
   const samples = testColours();
   const src = samplesImage(samples.rgb);
   const target = samples.rgb.map((c) => tf(c));
@@ -453,6 +474,7 @@ export async function fitLook(tf: Transform, name: string, progress?: (f: number
     { get: (l) => l.wb!.g_m, set: (l, v) => { l.wb!.g_m = v; }, lo: -OM3.wb, hi: OM3.wb, step: 1 },
     { get: (l) => l.advice.contrast ?? 0, set: (l, v) => { l.advice.contrast = v; }, lo: -OM3.contrast, hi: OM3.contrast, step: 1 },
     toneParam('midtones', OM3.hsm), toneParam('highlights', OM3.hsm), toneParam('shadows', OM3.hsm), toneParam('blacks', OM3.bw), toneParam('whites', OM3.bw),
+    ...(curves ? curveParams() : []),
     ...sectorParams('sat', OM3.sat), ...sectorParams('hue', OM3.hl), ...sectorParams('light', OM3.hl),
   ];
   const splitParams: Param[] = [
@@ -462,10 +484,12 @@ export async function fitLook(tf: Transform, name: string, progress?: (f: number
   ];
   const LAMBDA = 0.6;                         // cost of each step away from 0: keeps sliders that barely help at 0
   const penalty = (l: Look) => LAMBDA * (params.reduce((a, p) => a + Math.abs(p.get(l)), 0) + 2 * ((l.split?.sh ?? 0) + (l.split?.hl ?? 0)) + Math.abs(l.tone_balance ?? 0));
-  let best = blankFitLook(name), bestCost = err(best) + penalty(best);
+  let best = blankFitLook(name);
+  if (curves) { best.rgb = { r: [0, 0, 0, 0, 0], g: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0] }; best.mix = new Array(MIX_N).fill(0); }
+  let bestCost = err(best) + penalty(best);
   const before = meanDE(best);
   let evals = 0;
-  const tick = async () => { if (++evals % 60 === 0 && progress) await progress(Math.min(0.95, evals / 3000)); };
+  const tick = async () => { if (++evals % 60 === 0 && progress) await progress(Math.min(0.95, evals / (curves ? 4500 : 3000))); };
   const descend = async (ps: Param[], rounds: number) => {
     for (let r = 0; r < rounds; r++) {
       let moved = false;
@@ -500,6 +524,8 @@ export async function fitLook(tf: Transform, name: string, progress?: (f: number
   if (best.split && !best.split.sh && !best.split.hl) delete best.split;
   if (!best.tone_balance) delete best.tone_balance;
   if (best.wb && !best.wb.a_b && !best.wb.g_m) best.wb = null;
+  if (best.rgb && (['r', 'g', 'b'] as const).every((c) => best.rgb![c].every((x) => !x))) delete best.rgb;
+  if (best.mix && best.mix.every((x) => !x)) delete best.mix;
   const after = meanDE(best);
   if (progress) await progress(1);
   return { look: best, before, after, quality: after < 4 ? 'close' : after < 7 ? 'fair' : 'rough', target, samples };

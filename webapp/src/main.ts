@@ -8,15 +8,19 @@ import {
 } from './pack';
 import { History } from './history';
 import { fromLibrary, libraryOrigin, resetLook } from './reset';
-import { ASPECTS, cropRect, lastHalation, renderLook } from './preview';
+import { ASPECTS, cropRect, filmWbKelvin, lastHalation, renderLook } from './preview';
 import { makeZip } from './zip';
 import { applyCurvesBin, curvesBin, readCurvesBin } from './curvesbin';
 import { rrpreset } from './rapidraw';
+import { c1Style, lrPreset } from './presetexport';
 import { previewToneLut } from './tone';
 import { satAllValue, shiftSat } from './wheel';
 import { STORE_SAVED, putSaved, readSaved, savedCopy, savedIndex, writeSaved } from './saved';
 import { JobQueue, MAX_OWN, TILE_PX, fitSize, takeFiles } from './photos';
+import { decodeTiff, isTiff, TiffError } from './tiff';
 import { KEEP_PX, PhotoShelf, idbPhotoKV } from './photostore';
+import { isRawName, MIN_PREVIEW, RawError, rawHead, rawOpen, type Gains, type RawHead, type RawPhoto } from './rawfile';
+import { rawToRgba } from './rawlook';
 import { isRecipe, lookFromRecipe } from './recipe';
 import {
   BANK_SCHEMA, PHOTO_RE, COLORS, OM3, OM3_NAME_MAX, PER, lookFromPhotoCode, om3NameProblem, blankProfile, defaultBank, emptyBank, fromOldLookLab, parseBank, profilesBin, readProfiles,
@@ -243,7 +247,7 @@ function shell() {
         h('a', { href: './samples/CREDITS.md', target: '_blank', rel: 'noopener' }, 'Image credits'))),
     h('div', { id: 'toast', class: 'toast', role: 'status', 'aria-live': 'polite' }),
     h('input', { type: 'file', id: 'file', multiple: true, accept: '.json,application/json,.bin,.BIN,.jpg,.JPG,.jpeg,image/jpeg,.cube,.CUBE,.xmp,.XMP,.lrtemplate,.costyle', hidden: true, onchange: om3OnFile }),
-    h('input', { type: 'file', id: 'photo', accept: 'image/*', multiple: true, hidden: true, onchange: onPhoto }),
+    h('input', { type: 'file', id: 'photo', accept: 'image/*,.orf,.ORF,.dng,.DNG', multiple: true, hidden: true, onchange: onPhoto }),
     h('input', { type: 'file', id: 'grade', accept: '.cube,.CUBE,.xmp,.XMP,.lrtemplate,.costyle', hidden: true, onchange: om3OnGradeFile }));
   buildPreview();
   // owner 2026-11-13: the film list is as tall as the preview and scrolls on its own
@@ -1002,10 +1006,11 @@ function wbModeRow(l: Look, changed: () => void): HTMLElement {
 /** The firmware chosen under Export › Firmware on the camera (v0.28 or later by default, from the v0.28 release). Settings a firmware can't
  *  take are left out of the preview as they are left out of its LOOKS.BIN: split toning before v0.26; Halation, Tone
  *  Balance, the film's WB mode and Blacks / Whites past ±5 before v0.28 (split toning then in whole v0.26 steps). */
-const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28'];
+const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41'];
 const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 28; };
 const om3Fw25 = () => fwSetting() >= 25;
 const om3Fw28 = () => fwSetting() >= 28;
+const om3Fw41 = () => fwSetting() >= 41;   // card grain: CURVES.BIN v2 carries Film Grain 1..5, Grain Size and Halation Radius
 function splitPv(l: Look): Look {
   const fw = fwSetting();
   if (fw >= 28) return l;
@@ -1032,12 +1037,24 @@ function refreshProblems() {
 let srcData: ImageData | null = null;
 /** One of your own photos (owner 2026-11-21: several at once): the file, read again when you pick it so only the picked
  *  one is kept large, a small copy for the grid, and its grid picture. Nothing leaves the browser. */
-interface OwnPhoto { id: string; name: string; file: Blob; small: ImageData; big: ImageData | null; tile: HTMLCanvasElement; key?: string }
+interface OwnPhoto { id: string; name: string; file: Blob; small: ImageData; big: ImageData | null; tile: HTMLCanvasElement; key?: string;
+  /** A raw file (.ORF or DNG): the original, and its white balance (src/rawfile.ts, owner 2026-11-30). */
+  raw?: { file: Blob; wb: RawWb; asShot: RawWb } }
+/** A raw photo's white balance: kelvin and tint (as the Temperature / Tint sliders), and the exact gains when they
+ *  come from the camera (as shot) or the eyedropper. */
+interface RawWb { kelvin: number; tint: number; exact?: [number, number] }
+/** The raw photo being shown: its decoded sensor data (kept for the one photo on show only) and last development. */
+let rawOn: { id: string; raw: RawPhoto; lin: { w: number; h: number; rgb: Float32Array } | null } | null = null;
+let rawPicking = false;
+let rawCtl: HTMLElement;
+const isRaw = (f: Blob & { name?: string }) => isRawName(f.name ?? '');
 const own: OwnPhoto[] = [];
 /** Your photos kept for your next visit (owner 2026-11-23): a preview-size copy of each in this browser's storage. */
 const shelf = (() => { try { return typeof indexedDB === 'undefined' ? null : new PhotoShelf(idbPhotoKV()); } catch { return null; } })();
 let keepWarned = false;
 const keepFailed = () => { if (!keepWarned) { keepWarned = true; toast('This browser would not keep your photos: they are here until you close the page', 'err'); } };
+let rawKeepWarned = false;
+const rawKeepFailed = () => { if (!rawKeepWarned) { rawKeepWarned = true; toast('This browser has no room to keep the raw file: next time the photo is there as shot (add the raw file again for its white balance)', 'err'); } };
 let ownSeq = 0;
 const tileJobs = new JobQueue();
 let canvas: HTMLCanvasElement;
@@ -1063,7 +1080,11 @@ function buildPreview() {
   };
   let dragging = false;
   const at = (e: PointerEvent) => { const r = frame.getBoundingClientRect(); setCut(((e.clientX - r.left) / r.width) * 100); };
-  frame.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; dragging = true; frame.setPointerCapture(e.pointerId); at(e); e.preventDefault(); });
+  frame.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (rawPicking) { pickRawWhite(frame, e); e.preventDefault(); return; }
+    dragging = true; frame.setPointerCapture(e.pointerId); at(e); e.preventDefault();
+  });
   frame.addEventListener('pointermove', (e) => { if (dragging) at(e); });
   frame.addEventListener('pointerup', () => { dragging = false; }); frame.addEventListener('pointercancel', () => { dragging = false; });
   divider.addEventListener('keydown', (e) => {
@@ -1087,11 +1108,13 @@ function buildPreview() {
           ...ASPECTS.map((a) => h('option', { value: a.id, selected: a.id === S.aspect }, a.label))), aspectHelp.q),
       h('span', { class: 'help' }, 'Includes Contrast, Sharp, Shading, Film Grain, Border, Glow, Halation and the lens corners.'),
       h('button', { class: 'link', onclick: () => $<HTMLInputElement>('#photo').click() }, 'Add your own photos…')),
+    (rawCtl = h('div', { class: 'raw-wb', hidden: true })),
     aspectHelp.box,
     h('p', { class: 'help' }, 'Drag the line on the photo to compare before and after. Shading, grain, border, glow and the lens corners follow the camera\'s own maths, checked against photos from an OM-3; colours are close but not exact (strong blues and purples differ most), so check a new look on the camera. Your own photos never leave this browser: it keeps a copy of each for your next visit, until you remove it.'));
   renderOwn();
   pickImage(S.image);
   loadKept();
+  document.addEventListener('keydown', (e) => { if (rawPicking && e.key === 'Escape') setRawPicking(false); });
 }
 
 async function pickImage(id: string) {
@@ -1099,11 +1122,20 @@ async function pickImage(id: string) {
   document.querySelectorAll('.thumb, .own-tile').forEach((t) => t.classList.toggle('on', (t as HTMLElement).dataset.id === id));
   const p = own.find((x) => x.id === id);
   for (const o of own) if (o !== p) o.big = null;   // only the picked photo is kept large
+  if (rawOn && rawOn.id !== id) rawOn = null;          // only the raw photo on show keeps its sensor data
+  renderRawCtl();
   if (p) {
-    if (!p.big) {
+    if (p.raw && !rawOn) {
+      try {
+        rawOn = { id, raw: rawOpen(await p.raw.file.arrayBuffer(), p.name), lin: null };
+        p.big = await rawDevelop(p, previewPx());
+        const bmp = await createImageBitmap(p.big);     // the grid picture with the white balance kept from last time
+        p.small = toImageData(bmp, bmp.width, bmp.height, TILE_PX, true); bmp.close(); drawTile(p);
+      } catch { toast('That raw file could not be read again', 'err'); return; }
+    } else if (!p.big) {
       try { p.big = (await readPhoto(p.file, { big: true, small: false })).big; } catch { toast('That photo could not be read again', 'err'); return; }
     }
-    if (S.image === id) { srcData = p.big; schedulePreview(); }
+    if (S.image === id) { srcData = p.big; renderRawCtl(); schedulePreview(); }
     return;
   }
   try {
@@ -1133,10 +1165,22 @@ function toImageData(img: CanvasImageSource, w: number, h0: number, max = previe
   return ctx.getImageData(0, 0, W, H);
 }
 
+/** A TIFF is read at most this big (long side, px): twice the preview's largest working size. */
+const TIFF_PX = 4096;
+/** One of your photos as an upright bitmap. TIFFs go through LookLab's own reader (only Safari opens them itself);
+ *  wide-gamut ones (Adobe RGB, ProPhoto …) come back in sRGB, as the browser shows other photos. */
+async function photoBitmap(f: Blob): Promise<ImageBitmap> {
+  if (isTiff(new Uint8Array(await f.slice(0, 4).arrayBuffer()))) {
+    const t = await decodeTiff(await f.arrayBuffer(), { maxSide: TIFF_PX });
+    return createImageBitmap(new ImageData(t.data as Uint8ClampedArray<ArrayBuffer>, t.width, t.height));
+  }
+  return createImageBitmap(f, { imageOrientation: 'from-image' } as ImageBitmapOptions);
+}
+
 /** Reads one of your photos (turned upright from its EXIF) into the copies asked for: `big` for the preview, `small`
  *  for the grid. */
 async function readPhoto(f: Blob, want: { big: boolean; small: boolean; keep?: boolean }): Promise<{ big: ImageData | null; small: ImageData | null; keep: Blob | null }> {
-  const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' } as ImageBitmapOptions);
+  const bmp = isRaw(f) ? await rawBitmap(f) : await photoBitmap(f);
   try {
     return {
       big: want.big ? toImageData(bmp, bmp.width, bmp.height) : null,
@@ -1144,6 +1188,167 @@ async function readPhoto(f: Blob, want: { big: boolean; small: boolean; keep?: b
       keep: want.keep ? await keepCopy(bmp) : null,
     };
   } finally { bmp.close(); }
+}
+
+/** A raw file developed as shot, as a bitmap (for the grid, the kept copy and the first look). */
+async function rawBitmap(f: Blob & { name?: string }): Promise<ImageBitmap> {
+  const buf = await f.arrayBuffer(), name = f.name ?? '', head = rawHead(buf, name);
+  if ('why' in head) {
+    // a DNG LookLab can't develop (JPEG XL, lossy): its own JPEG preview, when it is big enough to be the photo
+    const pv = head.preview;
+    if (!pv || Math.max(pv.w, pv.h) < MIN_PREVIEW) throw new RawError(`${name}: ${head.why} Export it as a DNG without JPEG XL (or as a TIFF or JPEG).`);
+    const bmp = await createImageBitmap(new Blob([new Uint8Array(buf, pv.offset, pv.length)], { type: 'image/jpeg' }));
+    return turned(bmp, head.orientation);
+  }
+  const raw = rawOpen(buf, name), d = raw.develop(raw.asShot);
+  return createImageBitmap(new ImageData(rawToRgba(d.rgb, d.w, d.h), d.w, d.h));
+}
+/** A bitmap turned upright for an EXIF orientation (3, 6, 8: the ones cameras write). */
+async function turned(bmp: ImageBitmap, o: number): Promise<ImageBitmap> {
+  if (o !== 3 && o !== 6 && o !== 8) return bmp;
+  const side = o !== 3, c = document.createElement('canvas');
+  c.width = side ? bmp.height : bmp.width; c.height = side ? bmp.width : bmp.height;
+  const ctx = c.getContext('2d')!;
+  ctx.translate(c.width / 2, c.height / 2); ctx.rotate(o === 3 ? Math.PI : o === 6 ? Math.PI / 2 : -Math.PI / 2);
+  ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2); bmp.close();
+  return createImageBitmap(c);
+}
+/** A raw file's white balance notes (an ORF's sit in its first megabytes; a DNG is read whole), or null when it
+ *  can only be shown from its preview. */
+async function rawNotes(f: Blob, name: string): Promise<RawHead | null> {
+  const orf = /\.orf$/i.test(name);
+  const h = rawHead(await (orf ? f.slice(0, Math.min(f.size, 4 << 20)) : f).arrayBuffer(), name);
+  return 'why' in h ? null : h;
+}
+/** The gains (red, blue; green 1) for a raw photo's white balance. */
+function rawGains(raw: RawHead, wb: RawWb): Gains {
+  if (wb.exact) return wb.exact;
+  const q = raw.wbForKelvin(wb.kelvin), t = 2 ** (0.008 * wb.tint);
+  return [q[0] * t, q[1] * t];
+}
+/** For a raw photo, a film's WB mode is the white balance the camera would shoot with: the raw developed at that
+ *  kelvin, for the After side (made in the background the first time, then kept for that kelvin). */
+let rawFilm: { id: string; kelvin: number; img: ImageData } | null = null, rawFilmBusy = false;
+function rawAfterSrc(l: Look): ImageData | null {
+  const p = own.find((x) => x.id === S.image), r = rawOn;
+  if (!p?.raw || !r || r.id !== p.id) return null;
+  const k = filmWbKelvin(l.film_wb);
+  if (!k) return null;
+  if (rawFilm && rawFilm.id === p.id && rawFilm.kelvin === k) return rawFilm.img;
+  if (!rawFilmBusy) {
+    rawFilmBusy = true;
+    (async () => {
+      const d = r.raw.develop(r.raw.wbForKelvin(k));
+      const bmp = await createImageBitmap(new ImageData(rawToRgba(d.rgb, d.w, d.h), d.w, d.h));
+      try { rawFilm = { id: p.id, kelvin: k, img: toImageData(bmp, bmp.width, bmp.height) }; } finally { bmp.close(); }
+    })().catch(() => { /* keep the plain preview */ }).finally(() => { rawFilmBusy = false; schedulePreview(); });
+  }
+  return null;
+}
+/** Develops the raw photo on show with its white balance, at most `max` px on its long side. */
+async function rawDevelop(p: OwnPhoto, max: number): Promise<ImageData> {
+  const r = rawOn!, d = r.raw.develop(rawGains(r.raw, p.raw!.wb));
+  r.lin = d;
+  const bmp = await createImageBitmap(new ImageData(rawToRgba(d.rgb, d.w, d.h), d.w, d.h));
+  try { return toImageData(bmp, bmp.width, bmp.height, max); } finally { bmp.close(); }
+}
+let rawBusy = false, rawAgain = false;
+/** After a white balance change: develop again (one at a time; the last change wins), the grid picture too. */
+async function rawRedo() {
+  const p = own.find((x) => x.id === S.image);
+  if (!p?.raw || !rawOn || rawOn.id !== p.id) return;
+  if (rawBusy) { rawAgain = true; return; }
+  rawBusy = true;
+  try {
+    do {
+      rawAgain = false;
+      p.big = await rawDevelop(p, previewPx());
+      if (S.image === p.id) { srcData = p.big; schedulePreview(); }
+    } while (rawAgain);
+    const bmp = await createImageBitmap(p.big!);
+    p.small = toImageData(bmp, bmp.width, bmp.height, TILE_PX, true); bmp.close();
+    drawTile(p);
+    if (p.key && shelf) shelf.setWb(p.key, p.raw.wb).catch(() => {});   // remembered for the next visit
+  } finally { rawBusy = false; }
+}
+
+/** The raw photo's white balance under the preview (only for a raw file added this visit): Temperature in kelvin
+ *  (the camera's own white balance for each colour temperature, from the file), Tint, an eyedropper, As shot. */
+function renderRawCtl() {
+  if (!rawCtl) return;
+  const p = own.find((x) => x.id === S.image);
+  if (!p?.raw || !rawOn || rawOn.id !== p.id) { rawCtl.hidden = true; rawCtl.replaceChildren(); return; }
+  rawCtl.hidden = false;
+  const wb = p.raw.wb, as = p.raw.asShot;
+  const set = (k: 'kelvin' | 'tint', v: number) => {
+    if (k === 'kelvin' && v < 2000) v = as.kelvin;                  // the slider's double-click (0): as shot
+    const now = p.raw!.wb;
+    p.raw!.wb = { kelvin: k === 'kelvin' ? v : now.kelvin, tint: k === 'tint' ? v : now.tint };
+    rawRedo();
+  };
+  const row = (k: 'kelvin' | 'tint', label: string, cls: string) => {
+    const kel = k === 'kelvin';
+    const { inp, out } = slider(kel ? 2000 : -100, kel ? 14000 : 100, wb[k], (v) => set(k, v), kel ? (v) => `${v} K` : undefined, `Raw ${label}`);
+    if (kel) inp.step = '50';
+    inp.classList.add(cls);
+    return h('div', { class: 'crow pwb-row' }, h('span', { class: 'cname' }, label), steps(inp), out);
+  };
+  const hp = helpParts('Raw white balance', [
+    'Your raw file (.ORF, or a DNG such as DxO PureRAW\'s) is developed here from the sensor data, so white balance works as in Lightroom or DxO: the colours are made again, not shifted. Temperature uses the camera\'s own white balance for each colour temperature, read from the file (for a DNG, from its colour matrices, so its kelvin can differ a little from the camera\'s); Tint moves between green (−) and magenta (+).',
+    'How to use: click the eyedropper, then something in the photo that should be grey or white; or move the sliders. As shot puts back what the camera chose. The Before side shows it. The After side shows the film: with the film\'s WB mode on Auto it keeps this white balance; with a WB mode set (Sunny, Shade, a kelvin…) the raw is developed at that one instead, as the camera would shoot with it, so the two are not added together.',
+    'The development follows the camera\'s Natural look (its tone curve, measured from OM-3 JPEGs), so it is close to the camera\'s own JPEG but not exact. The raw file is kept in this browser for your next visit (about 17 MB for an .ORF, 40 to 70 MB for a DNG), with the white balance you set; if the browser has no room for it, the photo is kept as shot.']);
+  rawCtl.replaceChildren(
+    h('div', { class: 'cam-head' },
+      h('span', { class: 'lbl' }, 'Raw white balance', hp.q),
+      h('span', { class: 'help' }, `as shot ${as.kelvin} K, ${signed(as.tint)}`),
+      h('button', { class: 'link', onclick: () => { p.raw!.wb = { ...as }; renderRawCtl(); rawRedo(); } }, 'As shot')),
+    hp.box,
+    h('div', { class: 'pwb-pick' },
+      h('button', { class: `pwb-drop${rawPicking ? ' on' : ''}`, 'aria-pressed': String(rawPicking), title: 'White balance eyedropper: click a grey or white spot in the photo', onclick: () => setRawPicking(!rawPicking) },
+        dropIcon(), rawPicking ? 'Click a grey or white spot… (Esc)' : 'Eyedropper')),
+    row('kelvin', 'Temperature', 'pwb-temp'),
+    row('tint', 'Tint', 'pwb-tint'));
+}
+function dropIcon(): SVGSVGElement {
+  const s = svgEl('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' });
+  s.append(svgEl('path', { d: 'M14.5 4.5l5 5M17 2.5l4.5 4.5-3 3-4.5-4.5zM14 8l-8.5 8.5L4 21l4.5-1.5L17 11', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linejoin': 'round' }));
+  return s;
+}
+function setRawPicking(on: boolean) {
+  rawPicking = on;
+  document.querySelector('.pv-frame')?.classList.toggle('picking', on);
+  renderRawCtl();
+}
+/** The eyedropper on a raw photo: the clicked spot (a small square of the developed linear colour) made neutral in the
+ *  camera's own colour space, then shown as kelvin and tint. */
+function pickRawWhite(frame: HTMLElement, e: PointerEvent) {
+  const p = own.find((x) => x.id === S.image), r = rawOn;
+  if (!p?.raw || !r?.lin) { setRawPicking(false); return; }
+  const L = r.lin, rect = frame.getBoundingClientRect(), cr = cropRect(L.w, L.h, S.aspect);
+  const cx = cr.x + ((e.clientX - rect.left) / rect.width) * cr.w, cy = cr.y + ((e.clientY - rect.top) / rect.height) * cr.h;
+  const rad = Math.max(2, Math.round(L.w / 300));
+  let m = [0, 0, 0], n = 0, clip = 0;
+  for (let y = Math.max(0, Math.round(cy) - rad); y <= Math.min(L.h - 1, Math.round(cy) + rad); y++) for (let x = Math.max(0, Math.round(cx) - rad); x <= Math.min(L.w - 1, Math.round(cx) + rad); x++) {
+    const q = (y * L.w + x) * 3;
+    if (L.rgb[q] > 0.98 || L.rgb[q + 1] > 0.98 || L.rgb[q + 2] > 0.98) clip++;
+    m[0] += L.rgb[q]; m[1] += L.rgb[q + 1]; m[2] += L.rgb[q + 2]; n++;
+  }
+  m = m.map((v) => v / Math.max(1, n));
+  if (clip > n / 2) { toast('That spot is blown out (pure white): its colour can\'t be told. Pick a light grey or an off-white.', 'err'); return; }
+  if (Math.min(...m) < 0.002) { toast('That spot is too dark to tell its colour. Pick a light grey or an off-white.', 'err'); return; }
+  // back to the camera's white-balanced space (the colour matrix inverted), then the gains that make it neutral
+  const M = r.raw.matrix(rawGains(r.raw, p.raw.wb)), inv = inv3(M), v = [0, 1, 2].map((i) => inv[3 * i] * m[0] + inv[3 * i + 1] * m[1] + inv[3 * i + 2] * m[2]);
+  if (Math.min(...v) <= 0) { toast('That spot\'s colour is out of reach. Pick a light grey or an off-white.', 'err'); return; }
+  const g = rawGains(r.raw, p.raw.wb), exact: Gains = [g[0] * v[1] / v[0], g[1] * v[1] / v[2]];
+  const { kelvin, tint } = r.raw.kelvinForWb(exact);
+  p.raw.wb = { kelvin, tint, exact };
+  setRawPicking(false);
+  rawRedo();
+  toast(`Temperature ${kelvin} K, Tint ${signed(tint)}`);
+}
+function inv3(a: number[]): number[] {
+  const [A, B, C, D, E, F, G, H, I] = a, det = A * (E * I - F * H) - B * (D * I - F * G) + C * (D * H - E * G);
+  return [(E * I - F * H) / det, (C * H - B * I) / det, (B * F - C * E) / det, (F * G - D * I) / det, (A * I - C * G) / det, (C * D - A * F) / det, (D * H - E * G) / det, (B * G - A * H) / det, (A * E - B * D) / det];
 }
 
 /** The copy kept for your next visit: upright, at most KEEP_PX on its long side, as a JPEG. */
@@ -1167,6 +1372,15 @@ async function loadKept() {
     try {
       const { small } = await readPhoto(k.blob, { big: false, small: true });
       const p: OwnPhoto = { id: `own${++ownSeq}`, name: k.name, file: k.blob, small: small!, big: null, tile: h('canvas', { class: 'own-cv' }), key: k.key };
+      if (k.raw) {                                     // a raw photo kept whole: still raw, with its white balance
+        try {
+          const head = await rawNotes(k.raw, k.name);
+          if (head) {
+            const as = { ...head.kelvinForWb(head.asShot), exact: head.asShot };
+            p.raw = { file: k.raw, wb: k.wb ? { ...k.wb } : { ...as }, asShot: as };
+          }
+        } catch { /* the kept copy still shows it */ }
+      }
       drawTile(p); own.push(p);
     } catch { shelf.remove(k.key).catch(() => {}); }   // a copy this browser can no longer read
   }
@@ -1180,20 +1394,38 @@ async function onPhoto(e: Event) {
   inp.value = '';
   if (!files.length) return;
   const { take, notImages, overMax } = takeFiles(own.length, files);
-  let bad = notImages, shown = false;
+  let bad = notImages, shown = false, why = '';
   for (const f of take) {
     try {
       const { big, small, keep } = await readPhoto(f, { big: !shown, small: true, keep: !!shelf });   // the others are read large when picked
       const p: OwnPhoto = { id: `own${++ownSeq}`, name: f.name || 'Photo', file: keep ?? f, small: small!, big, tile: h('canvas', { class: 'own-cv' }) };
+      const head = isRaw(f) ? await rawNotes(f, f.name) : null;   // null too for a DNG shown from its preview
+      if (head) {
+        const as = { ...head.kelvinForWb(head.asShot), exact: head.asShot };
+        p.raw = { file: f, wb: { ...as }, asShot: as };
+        if (!keep) p.file = f;
+      }
       drawTile(p);
       own.push(p); renderOwn();
       if (!shown) { shown = true; pickImage(p.id); }
       if (shelf && keep) {
-        try { p.key = await shelf.add(p.name, keep); if (!own.includes(p)) await shelf.remove(p.key); } catch { keepFailed(); }
+        try {
+          if (p.raw) {
+            // the original raw file too (about 17 MB), so the photo is still raw next time; a browser with no room for
+            // it keeps the photo as shot
+            try { p.key = await shelf.add(p.name, keep, { raw: f, wb: p.raw.wb }); }
+            catch { p.key = await shelf.add(p.name, keep); rawKeepFailed(); }
+          } else p.key = await shelf.add(p.name, keep);
+          if (!own.includes(p)) await shelf.remove(p.key);
+        } catch { keepFailed(); }
       }
-    } catch { bad++; }
+    } catch (err) {
+      bad++;
+      if (!why && err instanceof TiffError) why = `${f.name}: ${err.message}`;
+      else if (!why && err instanceof RawError) why = err.message;
+    }
   }
-  const msg = [overMax ? `Up to ${MAX_OWN} photos at once: ${overMax} not added.` : '', bad ? `${bad} file${bad > 1 ? 's' : ''} could not be read as a photo.` : ''].filter(Boolean).join(' ');
+  const msg = [overMax ? `Up to ${MAX_OWN} photos at once: ${overMax} not added.` : '', bad ? `${bad} file${bad > 1 ? 's' : ''} could not be read as a photo.` : '', why].filter(Boolean).join(' ');
   if (msg) toast(msg, 'err');
 }
 
@@ -1281,7 +1513,13 @@ function schedulePreview() {
     const l = cur();
     if (!l) { ctx.putImageData(srcData, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h); return; }
     const out = ctx.createImageData(srcData.width, srcData.height);
-    renderLook(srcData, out, splitPv(l), { advice: true, camera: CAM, crop: cr });
+    // a raw photo under a film with a WB mode: the After side is the raw developed at the film's WB (as the camera
+    // shoots with it), so the film's WB is not added on top of the photo's
+    const lk = splitPv(l), alt = rawAfterSrc(lk);
+    if (alt && alt.width === srcData.width && alt.height === srcData.height) {
+      const { film_wb: _fw, ...noWb } = lk;
+      renderLook(alt, out, noWb, { advice: true, camera: CAM, crop: cr });
+    } else renderLook(srcData, out, lk, { advice: true, camera: CAM, crop: cr });
     ctx.putImageData(out, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h);
     afterPreview?.();
   });
@@ -1820,9 +2058,9 @@ function renderOm3Editor(l: Look) {
           renderEditor(); changed();
         }, [
           'How far the glow reaches around a light: Bloom (the soft halo of v0.40, the default), Tight (close to the light), Medium or Wide (furthest). The glow\'s strength is Halation Effect\'s.',
-          'How to use: pick one. The looks file has no place for the radius, so films start at Bloom on the camera: set Tight, Medium or Wide on the camera\'s Halation Radius row after loading the looks. A photo\'s code carries it, so Open… on a photo or a pasted code brings it back.',
+          'How to use: pick one. With "v0.41-beta6 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the radius, so films start at Bloom: set Tight, Medium or Wide on the camera\'s Halation Radius row after loading the looks. A photo\'s code carries it, so Open… on a photo or a pasted code brings it back.',
           fwLine('Firmware v0.40.3', 'needed (Picture Mode › Halation Radius, under Halation Effect).')],
-          rz ? h('p', { class: 'help' }, h('b', {}, 'Set on the camera: '), `the looks file has no place for the radius, so this look starts at Bloom on the camera: set Halation Radius ${['', 'Tight', 'Medium', 'Wide'][rz]} there after loading the looks.`) : null) : null;
+          rz && !om3Fw41() ? h('p', { class: 'help' }, h('b', {}, 'Set on the camera: '), `the looks file has no place for the radius, so this look starts at Bloom on the camera: set Halation Radius ${['', 'Tight', 'Medium', 'Wide'][rz]} there after loading the looks.`) : null) : null;
         return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, pmIcon('halo'), 'Halation Effect'), steps(inp), out), 'Halation Effect', [
           'A red-orange glow around bright lights in darker scenes, as on cinema film, 1 to 5. Like the camera, it fades out in bright daylight photos; pick a night photo with lights (Night street, Blue hour) to see it. Works with or without Glow. How far the glow reaches: Halation Radius, under it.',
           'How to use: drag the slider or use − / +; double-click to zero.',
@@ -1833,7 +2071,7 @@ function renderOm3Editor(l: Look) {
         const note = h('p', { class: 'help' });
         const show = () => {
           const st = grainStrength(l), sz = l.grain_size ?? 2;
-          note.hidden = !st || ((st === 2 || st === 3 || st === 5) && sz === 2);
+          note.hidden = !st || ((st === 2 || st === 3 || st === 5) && sz === 2) || om3Fw41();   // card grain: CURVES.BIN v2 carries both
           const saved = [0, 2, 2, 3, 5, 5][st];
           note.replaceChildren(h('b', {}, 'Set on the camera: '), `the looks file keeps grain as 2, 3 or 5 at Medium (Low / Med / High on older firmware), so this look saves as ${saved} Medium. Set ${st !== saved ? `Film Grain ${st}` : ''}${st !== saved && sz !== 2 ? ' and ' : ''}${sz !== 2 ? `Grain Size ${sz === 1 ? 'Fine' : 'Coarse'}` : ''} on the camera after loading the looks.`);
         };
@@ -1843,13 +2081,13 @@ function renderOm3Editor(l: Look) {
           renderEditor(); changed();
         }, [
           'How big the grain is: Fine, Medium or Coarse.',
-          'How to use: pick one. The looks file has no place for the size, so films start at Medium on the camera: set Fine or Coarse on the camera\'s Grain Size row after loading the looks.',
+          'How to use: pick one. With "v0.41-beta6 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the size, so films start at Medium: set Fine or Coarse on the camera\'s Grain Size row after loading the looks.',
           fwLine('Firmware v0.40', 'needed.')]);
         show();
         return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Film Grain Effect'), steps(inp), out), 'Film Grain Effect', [
           'Colour film grain the camera adds as the photo develops: Off, or 1 (light) to 5 (strong). It is the same in the shadows and the highlights, with a little colour speckle, as on colour film. The preview shows it as the photo looks at this size.',
           'How to use: drag the slider or use − / +; then pick its size on Grain Size.',
-          'The looks file holds 2, 3 or 5 (Low / Med / High on firmware before v0.40); for 1 or 4, set Film Grain on the camera after loading the looks.',
+          'The looks file holds 2, 3 or 5 (Low / Med / High on firmware before v0.40); with "v0.41-beta6 or later" under Export › Firmware on the camera, CURVES.BIN carries 1 and 4 too. For older firmware set 1 or 4 on the camera after loading the looks.',
           fwLine('Firmware v0.40', 'needed for 1 to 5 and the size.')]),
           ...(l.film_grain ? [sizeRow] : []), note];
       })(),
@@ -1984,7 +2222,8 @@ async function gradeDialog(f: File) {
   const status = h('p', { class: 'help' }, 'Finding the camera settings that come closest… 0 %');
   const body = h('div', { class: 'grade' }, status);
   const dlg = modal(`Film from ${f.name}`, body);
-  const res = await fitLook(tf, name, (x) => new Promise<void>((r) => { status.textContent = `Finding the camera settings that come closest… ${Math.round(x * 100)} %`; setTimeout(r, 0); }));
+  const res = await fitLook(tf, name, (x) => new Promise<void>((r) => { status.textContent = `Finding the camera settings that come closest… ${Math.round(x * 100)} %`; setTimeout(r, 0); }),
+    { curves: fwSetting() >= 28 });   // the RGB curves and Color Mix, as the previews show them (splitPv)
   if (!dlg.open) return;
   const look = res.look;
   look.notes = `Made from the ${kind} "${title}" (an approximation with the camera's own settings).`.slice(0, 200);
@@ -2120,7 +2359,13 @@ async function om3ShareProfile(l: Look) {
       h('button', { onclick: () => download(`${rrName(l.name)}.om3look.json`, JSON.stringify(exportLook(l), null, 1), 'application/json') }, 'Download')),
     h('div', { class: 'ex-row' },
       h('div', {}, h('b', {}, 'RapidRAW preset'), h('p', { class: 'help' }, 'This look as a .rrpreset for RapidRAW (Presets › Import), for ORF files. An approximation of the camera look.')),
-      h('button', { onclick: () => download(`${rrName(l.name)}.rrpreset`, rrpreset(bankPack([l]), 0), 'application/json') }, 'Download'))));
+      h('button', { onclick: () => download(`${rrName(l.name)}.rrpreset`, rrpreset(bankPack([l]), 0), 'application/json') }, 'Download')),
+    h('div', { class: 'ex-row' },
+      h('div', {}, h('b', {}, 'Lightroom preset (.xmp)'), h('p', { class: 'help' }, 'This look for Lightroom or Camera Raw (Presets › Import Presets), for raw files: Camera Natural profile, colours, curves, split toning, grain. An approximation of the camera look.')),
+      h('button', { onclick: () => download(`${rrName(l.name)}.xmp`, lrPreset(l), 'application/rdf+xml') }, 'Download')),
+    h('div', { class: 'ex-row' },
+      h('div', {}, h('b', {}, 'Capture One style (.costyle)'), h('p', { class: 'help' }, 'This look for Capture One (Styles › Import), for raw files: curves, split toning as Color Balance, grain. The per-colour changes can\'t be written (the Color Editor\'s format isn\'t published). An approximation.')),
+      h('button', { onclick: () => download(`${rrName(l.name)}.costyle`, c1Style(l), 'application/xml') }, 'Download'))));
 }
 const bankPack = (looks: Look[]): Pack => ({ schema: PACK_SCHEMA, name: O.name, looks, slots: {} });
 
@@ -2189,7 +2434,7 @@ function om3ExportDialog() {
     fw = Number((e.target as HTMLSelectElement).value) as Fw;
     try { localStorage.setItem('caduceus.om3.fw', String(fw)); } catch { /* storage blocked */ }
     renderEditor(); schedulePreview(); wbNote();   // v0.26: split toning shows only with the v0.26 export; v0.28 its settings
-  } }, h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
+  } }, h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 or later (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
   const wbBig = O.bank.flat().filter((l) => l?.wb && Math.max(Math.abs(l.wb.a_b), Math.abs(l.wb.g_m)) > 5).map((l) => l!.name);
   const wbBox = h('p', { class: 'warn' });
   const v28 = O.bank.flat().filter((l) => l && v28Parts(l).length).map((l) => `${l!.name} (${v28Parts(l!).join(', ')})`);
@@ -2208,11 +2453,13 @@ function om3ExportDialog() {
   const cardFiles = async () => {
     const lb = looksBin();
     return [{ name: 'LOOKS.BIN', data: lb }, { name: 'NAMES.BIN', data: await namesBin(O.bank) as Uint8Array },
-      ...(fw >= 28 ? [{ name: 'CURVES.BIN', data: curvesBin(lb, O.bank) }] : []), ...rollFiles()];
+      ...(fw >= 28 ? [{ name: 'CURVES.BIN', data: curvesBin(lb, O.bank, fw >= 41) }] : []), ...rollFiles()];
   };
   const busy = async (b: HTMLButtonElement, f: () => Promise<void>) => { b.disabled = true; try { await f(); } catch (e) { toast((e as Error).message, 'err'); } finally { b.disabled = probs.length > 0; } };
   const looks = O.bank.flat().filter(Boolean) as Look[];
   const rrAll = () => makeZip(looks.map((l, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${rrName(l.name)}.rrpreset`, data: new TextEncoder().encode(rrpreset(bankPack(looks), i)) })));
+  const lrAll = () => makeZip(looks.map((l, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${rrName(l.name)}.xmp`, data: new TextEncoder().encode(lrPreset(l, `Caduceus · ${O.name}`)) })));
+  const c1All = () => makeZip(looks.map((l, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${rrName(l.name)}.costyle`, data: new TextEncoder().encode(c1Style(l)) })));
   const fmt = (p: Problem) => (p.look !== undefined ? `${at(Math.floor(p.look / PER), p.look % PER)} (${O.bank[Math.floor(p.look / PER)][p.look % PER]?.name || 'no name'}): ` : '') + p.message;
   const toCard: HTMLButtonElement = h('button', { class: 'primary', disabled: probs.length > 0, onclick: () => busy(toCard, async () => om3ToCard(await cardFiles())) }, 'Save to card…');
   const zip: HTMLButtonElement = h('button', {
@@ -2250,7 +2497,7 @@ function om3ExportDialog() {
       })()),
     rollRow,
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Save to the SD card'), h('p', { class: 'help' }, 'Pick the card (or its OM3MOD folder): writes OM3MOD/LOOKS.BIN and NAMES.BIN, and for v0.28 or later CURVES.BIN (from v0.30 the camera reads each film\'s RGB curves and colour mix from it). Up to v0.28 this replaces the looks on the card, including ones made on the camera: Open… the card\'s LOOKS.BIN first to keep those. From v0.29 the camera keeps its own films and changes in its memory and takes this file only if it never had these films. Chrome / Edge.')),
+      h('div', {}, h('b', {}, 'Save to the SD card'), h('p', { class: 'help' }, 'Pick the card (or its OM3MOD folder): writes OM3MOD/LOOKS.BIN and NAMES.BIN, and for v0.28 or later CURVES.BIN (from v0.30 the camera reads each film\'s RGB curves and colour mix from it; from v0.41-beta6 also its Film Grain, Grain Size and Halation Radius). Up to v0.28 this replaces the looks on the card, including ones made on the camera: Open… the card\'s LOOKS.BIN first to keep those. From v0.29 the camera keeps its own films and changes in its memory and takes this file only if it never had these films. Chrome / Edge.')),
       toCard),
     h('div', { class: 'ex-row' },
       h('div', {}, h('b', {}, 'Card folder (.zip)'), h('p', { class: 'help' }, 'OM3MOD/LOOKS.BIN, OM3MOD/NAMES.BIN, OM3MOD/CURVES.BIN (v0.28 or later) and the looks file. Unzip at the card root (never into DCOLYMP/).')),
@@ -2259,7 +2506,7 @@ function om3ExportDialog() {
       h('div', {}, h('b', {}, 'Single files'), h('p', { class: 'help' }, 'LOOKS.BIN: the 20 looks. NAMES.BIN: their names as the camera shows them under the wheel ("Empty" for unused numbers). CURVES.BIN (v0.30): each film\'s RGB curves and colour mix, made for this LOOKS.BIN: save them together. To bring a card\'s films back here with their curves and mix, Open… its LOOKS.BIN and CURVES.BIN together. All go in OM3MOD/. Still on firmware v0.17–v0.18? It reads the same looks as PROFILES.BIN.')),
       h('div', { class: 'ex-btns' },
         h('button', { disabled: probs.length > 0, onclick: () => download('LOOKS.BIN', looksBin()) }, 'LOOKS.BIN'),
-        h('button', { disabled: probs.length > 0 || fw < 28, title: 'Firmware v0.30: the films\' RGB curves and colour mix, for the LOOKS.BIN above', onclick: () => download('CURVES.BIN', curvesBin(looksBin(), O.bank)) }, 'CURVES.BIN'),
+        h('button', { disabled: probs.length > 0 || fw < 28, title: 'Firmware v0.30: the films\' RGB curves and colour mix, for the LOOKS.BIN above', onclick: () => download('CURVES.BIN', curvesBin(looksBin(), O.bank, fw >= 41)) }, 'CURVES.BIN'),
         h('button', { disabled: probs.length > 0, title: 'For firmware v0.17–v0.18', onclick: () => download('PROFILES.BIN', profilesBin(O.bank, 20)) }, 'PROFILES.BIN'),
         names)),
     h('div', { class: 'ex-row' },
@@ -2268,6 +2515,12 @@ function om3ExportDialog() {
     h('div', { class: 'ex-row' },
       h('div', {}, h('b', {}, 'RapidRAW presets (.rrpreset)'), h('p', { class: 'help' }, 'Every look as its own preset in a zip, for ORF files. Approximate.')),
       h('button', { disabled: !looks.length, onclick: () => download(`${fname}-rapidraw.zip`, rrAll(), 'application/zip') }, `All ${looks.length} (.zip)`)),
+    h('div', { class: 'ex-row' },
+      h('div', {}, h('b', {}, 'Lightroom presets (.xmp)'), h('p', { class: 'help' }, 'Every look as a Lightroom / Camera Raw preset, in one folder (Presets › Import Presets, pick the zip), for raw files. Approximate.')),
+      h('button', { disabled: !looks.length, onclick: () => download(`${fname}-lightroom.zip`, lrAll(), 'application/zip') }, `All ${looks.length} (.zip)`)),
+    h('div', { class: 'ex-row' },
+      h('div', {}, h('b', {}, 'Capture One styles (.costyle)'), h('p', { class: 'help' }, 'Every look as a Capture One style in a zip (unzip, then Styles › Import), for raw files. Without the per-colour changes. Approximate.')),
+      h('button', { disabled: !looks.length, onclick: () => download(`${fname}-captureone.zip`, c1All(), 'application/zip') }, `All ${looks.length} (.zip)`)),
     h('p', { class: 'help' }, 'The camera checks every file and ignores one that fails. A new LOOKS.BIN keeps the camera on its current setting until you pick a film. From v0.29 only LOOKS.BIN matters (the rest is built into the firmware), and the camera ignores a set of films it already had: change anything here to make it new.')));
 }
 

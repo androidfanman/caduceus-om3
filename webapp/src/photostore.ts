@@ -6,7 +6,13 @@ import { MAX_OWN } from './photos';
 /** The preview-size copy's long side (px): the preview never works larger (previewPx). */
 export const KEEP_PX = 2048;
 
-export interface KeptPhoto { key: string; name: string; blob: Blob; at: number }
+export interface KeptPhoto {
+  key: string; name: string; blob: Blob; at: number;
+  /** A raw photo (owner 2026-11-30: "how can we keep the .orf files when we reload the page?"): the original .ORF
+   *  (about 17 MB for the OM-3) and the white balance last set on it, so it is still raw on the next visit. */
+  raw?: Blob;
+  wb?: { kelvin: number; tint: number; exact?: [number, number] };
+}
 
 /** Where the photos are kept: IndexedDB in the browser, or a stand-in for tests. */
 export interface PhotoKV {
@@ -25,11 +31,17 @@ export class PhotoShelf {
     return (await this.kv.all()).sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : 1)).slice(0, MAX_OWN);
   }
 
-  /** Keeps a copy; returns its key. */
-  async add(name: string, blob: Blob): Promise<string> {
+  /** Keeps a copy (and, for a raw photo, the original and its white balance); returns its key. */
+  async add(name: string, blob: Blob, extra: Pick<KeptPhoto, 'raw' | 'wb'> = {}): Promise<string> {
     const at = this.now(), key = `${at}-${++this.n}`;
-    await this.kv.put({ key, name, blob, at });
+    await this.kv.put({ key, name, blob, at, ...extra });
     return key;
+  }
+
+  /** Changes a kept photo's white balance (nothing when it is gone). */
+  async setWb(key: string, wb: KeptPhoto['wb']) {
+    const p = (await this.kv.all()).find((x) => x.key === key);
+    if (p) await this.kv.put({ ...p, wb });
   }
 
   remove(key: string) { return this.kv.del(key); }

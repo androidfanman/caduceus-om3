@@ -1,6 +1,6 @@
 // LUT / Lightroom preset -> OM-3 film. All grades here are made up for the test (no real LUTs or presets).
 import { describe, expect, it } from 'vitest';
-import { cubeApply, fitLook, hsvToRgb, lab, lightroomExtras, lightroomTransform, looksLikeLog, parseCube, parseLightroom, rgbToHsv, type RGB, type Transform } from '../src/convert';
+import { blankFitLook, cubeApply, fitLook, hsvToRgb, lab, lightroomExtras, lightroomTransform, looksLikeLog, parseCube, parseLightroom, renderSamples, rgbToHsv, testColours, type RGB, type Transform } from '../src/convert';
 
 /** A .cube text of `tf` at size n. */
 function makeCube(tf: Transform, n = 17, title = 'Test warm'): string {
@@ -41,7 +41,24 @@ describe('.cube', () => {
     const r = await fitLook((c) => cubeApply(parseCube(makeCube(warmFaded)), c), 'Warm fade');
     expect(r.after).toBeLessThan(r.before * 0.6);
     expect(r.look.wb && r.look.wb.a_b).toBeGreaterThan(0);                // warmer
-    expect(r.look.sat.reduce((a, b) => a + b, 0)).toBeLessThan(0);         // less saturated
+    // less saturated (through the colour wheel or, since v0.30, the Color Mix): the film's colours, not its sliders
+    const ring = [0, 60, 120, 180, 240, 300].map((hh) => hsvToRgb(hh, 0.7, 0.7));
+    const strip = { width: ring.length, height: 1, data: new Uint8ClampedArray(ring.flatMap((c) => [...c.map((v) => v * 255 + 0.5), 255])) };
+    const satOf = (cs: RGB[]) => cs.reduce((a, c) => a + rgbToHsv(c)[1], 0) / cs.length;
+    expect(satOf(renderSamples(r.look, strip))).toBeLessThan(satOf(renderSamples(blankFitLook('Normal'), strip)) - 0.05);
+    expect(r.look.lens_correction).toBeUndefined();                        // the film keeps the camera's own corners
+  });
+});
+
+describe('fitting', () => {
+  it('renders the test colours without the lens corners, so the greys keep their brightness', () => {
+    // The corners darken the ends of the 1-pixel strip; the greys sit at one end (grey 0.98 came out L* 92.7, not 98.2),
+    // and the fitter then brightened every imported film to make up for it.
+    const { rgb } = testColours();
+    const data = new Uint8ClampedArray(rgb.length * 4);
+    rgb.forEach((c, i) => { data[i * 4] = c[0] * 255 + 0.5; data[i * 4 + 1] = c[1] * 255 + 0.5; data[i * 4 + 2] = c[2] * 255 + 0.5; data[i * 4 + 3] = 255; });
+    const got = renderSamples(blankFitLook('Blank'), { width: rgb.length, height: 1, data });
+    for (let i = 0; i < 12; i++) expect(Math.abs(lab(got[i])[0] - lab(rgb[i])[0])).toBeLessThan(1);
   });
 });
 
@@ -85,5 +102,30 @@ describe('Lightroom presets', () => {
   it('fits a preset closer than the camera\'s normal look', async () => {
     const r = await fitLook(lightroomTransform(parseLightroom(XMP)), 'Cool shadows');
     expect(r.after).toBeLessThan(r.before * 0.7);
+  });  it('reads the colour grading\'s shadow and highlight colours from the SplitToning keys (Lightroom 10 on)', () => {
+    // Lightroom 10+ writes the shadow / highlight wheels' colour as SplitToning*, and only the mid-tones, global and
+    // brightness as ColorGrade*. Before the fix, any ColorGrade value (here the mid-tone hue 360) made the importer read
+    // ColorGradeHighlightHue / Sat, which don't exist, and the cool highlights were lost.
+    const cg = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+ <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Version="18.0"
+   crs:SplitToningShadowHue="30" crs:SplitToningShadowSaturation="0" crs:SplitToningHighlightHue="180"
+   crs:SplitToningHighlightSaturation="40" crs:SplitToningBalance="0" crs:ColorGradeMidtoneHue="360" crs:ColorGradeMidtoneSat="0"
+   crs:ColorGradeHighlightLum="-20" crs:ColorGradeBlending="50"/></rdf:RDF></x:xmpmeta>`;
+    const c = lightroomTransform(parseLightroom(cg))([0.8, 0.8, 0.8]);
+    expect(c[1] - c[0]).toBeGreaterThan(0.03); expect(c[2] - c[0]).toBeGreaterThan(0.03);   // cyan highlights
+  });
+});
+
+describe('RGB curves and Color Mix in the fit (v0.30)', () => {
+  // each channel bent on its own, black and white kept: warm mid-tones with neutral whites, which WB can't do
+  const bent: Transform = ([r, g, b]) => [r ** 0.8, g, b ** 1.25];
+  it('uses the RGB curves for a grade that bends each channel', async () => {
+    const r = await fitLook(bent, 'Bent');
+    expect(r.look.rgb).toBeDefined();
+    expect(r.look.rgb!.r[2]).toBeGreaterThan(0); expect(r.look.rgb!.b[2]).toBeLessThan(0);   // red up, blue down at 50 %
+    expect(r.after).toBeLessThan(r.before * 0.5);
+    const off = await fitLook(bent, 'Bent', undefined, { curves: false });   // older firmware: as before, no curves or mix
+    expect(off.look.rgb).toBeUndefined(); expect(off.look.mix).toBeUndefined();
+    expect(r.after).toBeLessThan(off.after);
   });
 });

@@ -159,6 +159,11 @@ The camera is then exactly as it came from OM, on firmware 1.1.
 
 ## If something goes wrong
 
+**The camera restarts over and over when you switch it on at the viewfinder.** With Caduceus the viewfinder stays
+black for up to about a second after switching on. If the camera is switched off during that black moment, the next
+switch-on at the viewfinder can restart over and over. Switch the camera off and on again: it then starts normally.
+A fix is being tested for the next beta ([#124](https://github.com/androidfanman/caduceus-om3/issues/124)).
+
 **The camera freezes or switches off.** Take the battery out for a few seconds. Then (before v0.29) check that the
 firmware and `OM3MOD/GUIDES.BIN` come from the same version (`VERSION.txt` in `SD card files` says which one you made). If it keeps
 happening, turn Film Grain off on that film and [tell us](https://github.com/androidfanman/caduceus-om3/issues), with
