@@ -66,7 +66,7 @@ You can also have an AI assistant build a look from a photo you like with [these
 
 Yes. Send a `LOOKS.BIN`, or use **Share** in LookLab to send a link. Copying a `LOOKS.BIN` onto a card
 replaces all the films on that camera, in every mode including the custom modes (from v0.29 when the camera never had
-that set; it keeps the selection and Extras).
+that set, from v0.41-beta7 whenever it differs from the camera's films; it keeps the selection and Extras).
 
 From v0.27 a JPEG taken on a FILM carries the film too: whoever has the photo can open it in LookLab
 (**Open...**) and get the film. Sites can read it with the [developer kit](../devkit/photo-code/).
@@ -87,15 +87,17 @@ them in once. See [updating](INSTALL.md#updating-from-an-earlier-version).
 ### Do I need to put my films on the card again when I update?
 
 No. Copy only the firmware (the `DCOLYMP` folder) and flash it: the films in the camera stay as they are, with your
-changes. A `LOOKS.BIN` (or `CURVES.BIN`) on the card matters only when the camera has never had that set: then it takes
-it in at the first half-press and it replaces your films. A set the camera already took in is ignored, so one left on
-the card does no harm. To change your films, put a new `LOOKS.BIN` from LookLab on the card.
+changes. A `LOOKS.BIN` (or `CURVES.BIN`) on the card matters only when its films differ from the camera's: then the camera
+takes it in at the first half-press and it replaces your films. The same set again changes nothing, so one left on the
+card does no harm. To change your films, put a new `LOOKS.BIN` from LookLab on the card. From v0.41-beta7 you can keep
+different films on different cards: swapping cards swaps the films (before, a set the camera had taken once was
+ignored from then on). So keep a `LOOKS.BIN` only on cards whose films you want.
 
 ### Can I use any SD card?
 
 From v0.29, yes: your films, your changes and the Extras are in the camera, and the rest is built into the firmware, so
-a card with nothing of ours works in full. A card only brings new films in (`OM3MOD/LOOKS.BIN`), and only films the
-camera never had. From v0.29.1 the films also load with no card in the camera. A Reset in the camera's menu or an OM firmware update probably clears the films from the camera:
+a card with nothing of ours works in full. A card only brings new films in (`OM3MOD/LOOKS.BIN`), and only films that differ
+from the camera's (up to v0.41-beta6: only films the camera never had). From v0.29.1 the films also load with no card in the camera. A Reset in the camera's menu or an OM firmware update probably clears the films from the camera:
 keep a `LOOKS.BIN` of your films to bring them back.
 
 ### I'm coming from v0.16–v0.18.

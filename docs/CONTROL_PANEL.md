@@ -28,7 +28,7 @@ uploaded.
    photos (as on the camera, it fades out in bright daylight photos).
 5. **Export › Save to card…** (Chrome or Edge on a computer) writes `OM3MOD/LOOKS.BIN` (and `NAMES.BIN`) straight
    onto the card; **Card folder (.zip)** downloads them. From v0.29 only `LOOKS.BIN` matters, and the camera takes a set
-   of films only if it never had it (change anything to make it new). Keep **Firmware on the camera: v0.28 or later** (older choices leave Halation, Tone Balance, the WB mode and
+   of films when it differs from the camera's (up to v0.41-beta6: only if it never had it; change anything to make it new). Keep **Firmware on the camera: v0.28 or later** (older choices leave Halation, Tone Balance, the WB mode and
    Blacks / Whites past ±5 out).
 6. On the camera: switch on and half-press the shutter once (that loads your films): they are FILM 1–20 in Picture Mode. A film you changed in the
    LookLab starts as built on the camera; the others keep the changes you made on the camera.

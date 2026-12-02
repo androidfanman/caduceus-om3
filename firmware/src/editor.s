@@ -15584,7 +15584,7 @@ lg_u0:
 lg_r0:
  .asciz "from the camera's memory"
 lg_r1:
- .asciz "from the card (films the camera never had)"
+ .asciz "from the card (unlike the films in camera)"
 lg_r2:
  .asciz "from the card (first time: nothing in the camera yet)"
 lg_r3:
@@ -15664,7 +15664,7 @@ lg_v8:
 lg_v9:
  .asciz "not needed (kept in the camera's memory)"
 lg_v10:
- .asciz "on the card (the camera takes only films it never had)"
+ .asciz "on the card (taken when unlike the camera's own films)"
 lg_v11:
  .asciz "on the card, not used (kept in the camera's memory)"
 lg_w0:
