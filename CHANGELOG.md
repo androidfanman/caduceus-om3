@@ -8,6 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
+| [v0.41-beta7](#v041-beta7-test-version) | 2026-12-01 (test version) | Swapping cards swaps films: a card's films are taken whenever they differ from the camera's |
 | [v0.41-beta6](#v041-beta6-test-version) | 2026-12-01 (test version) | Film Grain, Grain Size and Halation Radius come with your films from LookLab (CURVES.BIN) |
 | [v0.41-beta5](#v041-beta5-test-version) | 2026-11-30 (test version) | No restart loop when switched on at the viewfinder (#124); a card's CURVES.BIN no longer wipes your films' curves (#125); Film Rolls left out for now |
 | [v0.41-beta4](#v041-beta4-test-version) | 2026-11-27 (test version) | Cross and Ticks in Displayed Grid (#104); no more restarts with Film Grain and ART BKT: ART BKT no longer offers COLOR 1-4 (#114) |
@@ -60,6 +61,17 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 Versions are named v0.N from v0.18 on. Earlier builds were called "test N" while they were tried on the camera; the
 same number is used here (test 17 = v0.17).
+
+## v0.41-beta7 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta6 plus one change, camera-tested
+2026-12-01 (test build card-swap-1, the build before its release name).
+- **Swapping cards swaps films:** a card's `LOOKS.BIN` is taken at the first half-press whenever its films differ from
+  the camera's (since v0.29: only a set the camera never had, so going back to an earlier set did nothing). The same
+  card again changes nothing.
+- **Different from before:** a `LOOKS.BIN` left on any card replaces your films when its films differ; keep one only
+  on cards whose films you want.
+- Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
+- The Firmware Version screen shows "0.41-b7".
 
 ## v0.41-beta6 (test version)
 A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta5 plus grain and radius in the card
