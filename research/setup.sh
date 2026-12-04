@@ -37,7 +37,15 @@ missing=()
 for c in python3 node git make gcc g++ xz curl mcopy; do command -v "$c" >/dev/null || missing+=("$c"); done
 if ((${#missing[@]})); then echo "missing: ${missing[*]} (install them, e.g. apt-get install build-essential nodejs git xz-utils curl mtools)"; exit 1; fi
 VENV=$WORK/venv
-[ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
+if [ ! -x "$VENV/bin/python" ]; then
+  # Pillow 10.2.0 has prebuilt wheels for Python 3.8 to 3.12 only: pick one of those for the venv.
+  for py in python3 python3.12 python3.11 python3.10; do
+    command -v "$py" >/dev/null && "$py" -c 'import sys; sys.exit(not (3, 8) <= sys.version_info[:2] <= (3, 12))' && break
+    py=
+  done
+  [ -n "$py" ] || { echo "need Python 3.8 to 3.12 for Pillow $PILLOW_VERSION (brew install python@3.12)"; exit 1; }
+  "$py" -m venv "$VENV"
+fi
 export PATH="$VENV/bin:$PATH"
 python3 -c 'import PIL, numpy, scipy' 2>/dev/null || python3 -m pip install --quiet "pillow==$PILLOW_VERSION" numpy scipy
 echo "python $(python3 -V 2>&1 | cut -d' ' -f2), node $(node --version)"

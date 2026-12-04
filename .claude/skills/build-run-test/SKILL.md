@@ -14,7 +14,7 @@ description: How to build, run and test this repo. Read before any build, run or
 - Builds GNU binutils 2.42 `mn10300-elf`, venv `~/om3-work/venv` (numpy, pillow, scipy), om-emu at `tools/emulator/om-emu.pin`, `~/om3-work/env.sh`. Fresh run takes minutes (binutils compile). Needs network: archive.ubuntu.com, GitHub, PyPI.
 - `OM3_WORK=DIR` puts the workspace elsewhere. A setup run rewrites `$OM3_WORK/env.sh` with `OM3_REPO` = the checkout it ran from.
 - Make targets run whatever `python3` is on PATH. System `python3` lacks numpy: run `. ~/om3-work/env.sh` first (puts venv on PATH) or pass `PY=~/om3-work/venv/bin/python`.
-- `setup.sh` pins Pillow (`PILLOW_VERSION`) to the release author's version, because Pillow draws the firmware's pictures.
+- `setup.sh` pins Pillow (`PILLOW_VERSION`) to the release author's version, because Pillow draws the firmware's pictures. That version has wheels for Python 3.8 to 3.12 only, so the venv uses one of those.
 
 ## Targets
 
