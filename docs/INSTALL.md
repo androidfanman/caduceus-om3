@@ -63,8 +63,11 @@ SD card files/
   VERSION.txt   which version you made
 ```
 
+**The 20 films are not in this folder.** On a first install you download them in step 3 (`LOOKS.BIN` and
+`CURVES.BIN`).
+
 (Versions before v0.29 also make an `OM3MOD` folder with `GUIDES.BIN`, `LABELS.BIN` and `TONES.BIN` to copy; from
-v0.29 they are built into the firmware.)
+v0.29 those three are built into the firmware.)
 
 If it says **Stopped** instead of Done, nothing was written: see [If something goes wrong](#if-something-goes-wrong).
 
@@ -79,7 +82,8 @@ If it says **Stopped** instead of Done, nothing was written: see [If something g
    [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under *Assets*): **`LOOKS.BIN`** (the
    films) and **`CURVES.BIN`** (their Color Mix and RGB curves, from v0.30). Download both. Make a folder **`OM3MOD`** at
    the top of the card (it may be there already) and put both files in it. The camera copies them into its own memory at
-   the first half-press; after that the card needs nothing of ours. (You can also make your own films in the
+   the first half-press; after that the card needs nothing of ours. **Don't skip this on a first install: without
+   `LOOKS.BIN` there are no films in Picture Mode.** (You can also make your own films in the
    [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/); `CURVES.BIN` is for the 20 standard films.)
 4. Eject the card properly before you take it out.
 
@@ -184,8 +188,9 @@ with this firmware; copy it again from `SD card files/OM3MOD`. (From v0.29 it's 
 from a menu or Picture Mode and when you switch off, so pulling the battery right after a change can lose that change.
 Before v0.29 they were saved on the card at the next half-press (a locked or full card can't be written).
 
-**New films from LookLab don't appear (v0.29).** The camera takes a `LOOKS.BIN` only if it never had that set
-of films. Change anything in LookLab, export again, and half-press once with the card in.
+**New films from LookLab don't appear.** Half-press once with the card in. The camera takes a card's films when they
+differ from its own. Up to v0.41-beta6 it takes a `LOOKS.BIN` only if it never had that set of films: change anything
+in LookLab, export again, and half-press once.
 
 **The launcher says "Stopped: this is not the official …".** The firmware file it found is damaged, renamed or for
 another camera. Delete it and run the launcher again, so it downloads a fresh copy.

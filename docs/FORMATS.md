@@ -52,7 +52,8 @@ Generators: `card/mkprofiles.py` (JSON → file) and LookLab (`webapp/src/om3.ts
 
 From v0.29 the camera keeps the files below in a block in its own settings memory (store M, image offset 0x3A000 in
 the part OM's firmware 1.1 leaves unused) and no longer writes them to the card. A card's `LOOKS.BIN` is read at the
-first half-press and taken only when the camera never had that set of films; `EDITS.BIN` and `BUNDLES.BIN` on a card
+first half-press and taken when its films differ from the camera's (up to v0.41-beta6: only when the camera never had
+that set of films); `EDITS.BIN` and `BUNDLES.BIN` on a card
 are read only when the camera's block is empty or invalid (the first start). Block (3,912 bytes):
 
 | Offset | Size | Field |

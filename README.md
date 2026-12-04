@@ -63,7 +63,9 @@ About 15 minutes. **[Step-by-step install guide](https://androidfanman.github.io
 4. **Copy** the `DCOLYMP` folder to the top of the SD card.
 5. **Add the films.** Download `LOOKS.BIN` and `CURVES.BIN` from the
    [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest). Put both in a folder named `OM3MOD`
-   on the card. Updating from v0.30 or later? Your films stay in the camera, so skip this step.
+   on the card. **Don't skip this on a first install:** the films are not in the `DCOLYMP` folder, and without
+   `LOOKS.BIN` there are no films in Picture Mode. Updating from v0.30 or later? Your films stay in the camera, so skip
+   this step.
 6. **Update the camera.** With the camera off, **hold OK** and switch on. A steady light means the camera is writing.
    That takes up to about five minutes, so don't touch anything. A blinking light means it is done.
 

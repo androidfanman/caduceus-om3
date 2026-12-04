@@ -194,6 +194,7 @@ labels and guides are part of the firmware. The card only brings films in, in th
 | File | What it is | Where it comes from |
 |---|---|---|
 | `LOOKS.BIN` | Films FILM 1–20, with their names: the camera takes them when they differ from its own (before v0.41-beta7: once, if it never had that set) | The release or LookLab |
+| `CURVES.BIN` | The films' Color Mix and RGB curves (from v0.30; from v0.41-beta6 also their Film Grain, Grain Size and Halation Radius). Keep it with its `LOOKS.BIN` | The release or LookLab |
 | `EDITS.BIN`, `BUNDLES.BIN` | Your changes and Extras from versions before v0.29: copied into the camera at the first start | Written by the camera before v0.29 |
 | `GUIDES.BIN`, `LABELS.BIN`, `TONES.BIN` | Code, labels and guides of versions before v0.29 (ignored from v0.29) | The release, before v0.29 |
 

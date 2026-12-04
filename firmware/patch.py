@@ -251,7 +251,11 @@ def main():
     if cards:
         print('  Copy DCOLYMP and OM3MOD to the top of the SD card, then hold OK while turning the camera on.')
     else:
-        print('  Copy DCOLYMP to the top of the SD card (this version needs no OM3MOD files), then hold OK while turning the camera on.')
+        print('  Copy DCOLYMP to the top of the SD card, then hold OK while turning the camera on.')
+        print('  First install? The 20 films are NOT in this folder. Download LOOKS.BIN and CURVES.BIN from')
+        print('  https://github.com/androidfanman/caduceus-om3/releases/latest and put both in a folder named OM3MOD')
+        print('  at the top of the card: without LOOKS.BIN there are no films in Picture Mode.')
+        print('  Updating? Your films stay in the camera: DCOLYMP is all you copy.')
     print('  restore/E1479999.BIN is the official firmware: put it in DCOLYMP instead to go back to stock.')
     return 0
 

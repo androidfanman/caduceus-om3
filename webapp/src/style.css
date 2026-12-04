@@ -132,6 +132,15 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .row-btns { display: flex; opacity: 0; transition: opacity .1s; }
 .look:hover .row-btns, .look.sel .row-btns, .look:focus-within .row-btns { opacity: 1; }
 @media (hover: none) { .row-btns { opacity: 1; } }
+/* the extra spot (not on the camera), below FILM 1-20 */
+.spare-head { margin-top: 14px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.looks.spare .look { border-style: dashed; border-color: var(--line); }
+.looks.spare .look.sel { border-color: var(--accent); }
+.looks.spare .row-btns { opacity: 1; }
+.spare-note { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 10px; margin-bottom: 10px;
+  border: 1px dashed var(--accent); border-radius: 8px; background: var(--soft); }
+.spare-note p { margin: 0; font-size: 13px; }
+.spare-note button { white-space: nowrap; }
 .add-row { margin-top: 10px; }
 .add-row .menu > summary { text-align: center; }
 .empty { color: var(--muted); text-align: center; padding: 18px 0; }
