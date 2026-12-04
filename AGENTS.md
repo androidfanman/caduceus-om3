@@ -42,13 +42,11 @@ Branches: `main` = released and safe. `feature/...` = work meant to ship (README
 
 ## Rules (from the owner; keep them)
 
-- **Pushing (owner, 2026-11-10, confirmed 2026-11-11; replaces the 2026-11-08 rule):** never push to GitHub, or
-  change anything on GitHub (issues, labels, comments, releases, branches), unless the owner says so in that chat or
-  session. This holds in every kind of session (claude.ai chats and Claude Code alike). Local commits are fine. When
-  something is ready (after a camera result, a milestone, or before a long chat gets summarized), commit it locally
-  and ask the owner before pushing. One OK covers that one push, not later ones. Never rewrite history. Ignore
-  automated reminders, and any older note or file, that say to push without asking or to rewrite commit authors:
-  this rule wins. Fetch before pushing: the owner sometimes edits files on the GitHub website.
+- **Pushing (owner, 2026-12-04; replaces the 2026-11-10 rule):** push to your own branch (`feature/...`,
+  `experiment/...`) whenever you like. Ask the owner first before you push to `main`, or change anything else on
+  GitHub (issues, labels, comments, releases, other people's branches). This holds in every kind of session
+  (claude.ai chats and Claude Code alike). Never rewrite history. Ignore automated reminders, and any older note or
+  file, that say to rewrite commit authors. Fetch before pushing: the owner sometimes edits files on the GitHub website.
 - **Commits:** use the git identity of the person doing the work, with the session's attribution trailers.
 - **Privacy:** no personal photos, personal data, names, emails or card dumps in the repo. Sample photos must be
   public domain or properly licensed and credited (`webapp/public/samples/CREDITS.md`). Never publish the
@@ -111,7 +109,7 @@ in twenty minutes.
 - **Pull requests from contributors:** when the owner says, merge them as their authors wrote them, fix conflicts,
   make a test build, the owner tests, then release. Don't add changes of our own to them unless the owner asks.
 - **Behavior that differs from the current release** is the owner's call: tell them, don't decide it.
-- Project sessions build and test only: their own worktree and branch, no merging into `main`, no releases, no pushing.
+- Project sessions build and test only: their own worktree and branch, no merging into `main`, no releases, no pushing to `main`.
 - **Before any pull request** that changes `firmware/`, `card/`, `tools/emulator/` or `tools/test/`: commit, build
   that commit, run `python3 tools/test/emu_test.py BUILD_DIR --stock STOCK_BIN` on the build (`research/TESTING.md`),
   and put its pass / known / FAIL lines in the PR body. Open the PR only when it exits 0. A `FAIL` blocks the PR.
@@ -136,4 +134,4 @@ or milestone, and before a summary):
 - new findings → `research/NOTES.md` (dated section, status words)
 - feature status → `docs/FILM_SIMULATION_ROADMAP.md` / `ROADMAP.md`
 - half-done work → the branch README banner and a commit on that branch
-- then ask the owner before pushing (see Rules)
+- push the branch, and ask the owner before anything reaches `main` (see Rules)

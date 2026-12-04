@@ -76,7 +76,9 @@
       "Bash(git filter-branch *)"
     ],
     "ask": [
-      "Bash(git push *)",
+      "Bash(git push main*)",
+      "Bash(git push * main*)",
+      "Bash(git push * HEAD:main*)",
       "Bash(git rebase *)",
       "Bash(git reset --hard*)",
       "Bash(git commit --amend*)",

@@ -10,4 +10,4 @@ description: How to make a release of Caduceus for OM-3 or rebuild the published
 - Every release folder carries `DEBUG.TXT` (users linked to `releases/latest/download/DEBUG.TXT`).
 - Update `CHANGELOG.md` (section plus "At a glance" row), `releases/README.md`, `README.md` "Latest" line, docs.
 - `webapp/` changed: `make looklab` (rebuilds `looklab/` from `webapp/dist`, removes old asset JS and CSS).
-- A new `releases/vX` folder pushed to `main` publishes a GitHub release (`.github/workflows/releases.yml`). Push only with the owner's OK in this session.
+- A new `releases/vX` folder pushed to `main` publishes a GitHub release (`.github/workflows/releases.yml`). Ask the owner before you push to `main`.
