@@ -38,7 +38,7 @@ Branches: `main` = released and safe. `feature/...` = work meant to ship (README
    official firmware file `OLY_E_147_1100_0000_0000.BIN` or the folder holding it; it is never in the repo and each
    person uses their own copy. **Ask the person where their copy is** (they can attach it to the chat, or link the
    session to their computer so you can copy it over) and pass that path; a workspace that already has it needs none.
-   LookLab-only work needs just `cd webapp && npm install`.
+   LookLab-only work needs only `cd webapp && npm install`.
 
 ## Rules (from the owner; keep them)
 
@@ -94,7 +94,7 @@ camera-tested package byte for byte (`SHA256SUMS`). Update `CHANGELOG.md` (its s
 "Latest" line) and the docs; rebuild LookLab into `looklab/` when `webapp/` changes
 (`VITE_DEFAULT_CAMERA=om3 npx vite build`, copy `dist/` to `looklab/`, remove the old asset JS).
 
-## How the work is organised (owner, 2026-11-15; replaces the 2026-11-14 set-up)
+## Work organization (owner, 2026-11-15)
 
 **Keep it lean.** Do what the owner asks, and nothing more. The 2026-11-14 set-up (plans first, review rounds, review
 agents, many sessions) burned a day and many tokens on two small pull requests that the owner then merged and tested
@@ -110,7 +110,7 @@ in twenty minutes.
   sha256. A real risk goes back to the owner in plain words; everything else is the owner's camera test to judge.
 - **Pull requests from contributors:** when the owner says, merge them as their authors wrote them, fix conflicts,
   make a test build, the owner tests, then release. Don't add changes of our own to them unless the owner asks.
-- **Behaviour that differs from the current release** is the owner's call: tell them, don't decide it.
+- **Behavior that differs from the current release** is the owner's call: tell them, don't decide it.
 - Project sessions build and test only: their own worktree and branch, no merging into `main`, no releases, no pushing.
 - **Before any pull request** that changes `firmware/`, `card/`, `tools/emulator/` or `tools/test/`: commit, build
   that commit, run `python3 tools/test/emu_test.py BUILD_DIR --stock STOCK_BIN` on the build (`research/TESTING.md`),
