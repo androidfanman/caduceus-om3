@@ -24,6 +24,8 @@ WORK=${OM3_WORK:-$HOME/om3-work}
 STOCK_SHA=8c133084414533159f587bf46bfb4152714c4074312a47c8d8503e33d605696d
 MAIN_SHA=5e8d376e9111a44ac0352f26030d7c1b17026d42c45f3600cfa02a0e8c5b7d59
 BU_URL=http://archive.ubuntu.com/ubuntu/pool/main/b/binutils/binutils_2.42.orig.tar.xz
+# Pillow draws the firmware's pictures: the version decides the bytes. This is the release author's (Ubuntu 24.04 python3-pil).
+PILLOW_VERSION=10.2.0
 BU_SHA=f6e4d41fd5fc778b06b7891457b3620da5ecea1006c6a4a41ae998109f85a800
 
 mkdir -p "$WORK"
@@ -37,7 +39,7 @@ if ((${#missing[@]})); then echo "missing: ${missing[*]} (install them, e.g. apt
 VENV=$WORK/venv
 [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
 export PATH="$VENV/bin:$PATH"
-python3 -c 'import PIL, numpy, scipy' 2>/dev/null || python3 -m pip install --quiet pillow numpy scipy
+python3 -c 'import PIL, numpy, scipy' 2>/dev/null || python3 -m pip install --quiet "pillow==$PILLOW_VERSION" numpy scipy
 echo "python $(python3 -V 2>&1 | cut -d' ' -f2), node $(node --version)"
 
 say "2/6 toolchain (binutils 2.42 for mn10300-elf)"

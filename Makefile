@@ -1,8 +1,9 @@
 # Agent and developer entry points. `make` lists targets.
-# Firmware targets need the workspace from `make setup-manual` (research/setup.sh).
+# Firmware targets need the workspace from `make setup-manual` (research/setup.sh) and a python3 with Pillow, numpy and
+# scipy: `. ~/om3-work/env.sh` puts the workspace venv first on PATH, or pass PY=/path/to/python.
 
 OM3_WORK  ?= $(HOME)/om3-work
-PY        := $(OM3_WORK)/venv/bin/python
+PY        ?= python3
 OM3_STOCK ?= $(OM3_WORK)/stock/OLY_E_147_1100_0000_0000.BIN
 TOOLCHAIN := $(OM3_WORK)/toolchain/build
 OM3_EMU   ?= $(OM3_WORK)/om-emu/emu
@@ -22,18 +23,18 @@ setup: ## Install LookLab deps (npm ci), check firmware workspace
 	@command -v node >/dev/null || { echo "Missing node. Install: brew install node@22"; exit 1; }
 	@node -e 'process.exit(+process.versions.node.split(".")[0] >= $(NODE_MIN) ? 0 : 1)' || { echo "Node $(NODE_MIN)+ needed (22 recommended). Install: brew install node@22"; exit 1; }
 	cd webapp && npm ci
-	@[ -x $(PY) ] && echo "[ok] firmware workspace $(OM3_WORK)" || echo "[skip] $(NO_WORKSPACE)"
+	@[ -d "$(OM3_WORK)/venv" ] && echo "[ok] firmware workspace $(OM3_WORK)" || echo "[skip] $(NO_WORKSPACE)"
 
 setup-manual: ## One-time firmware workspace (toolchain, emulator). STOCK=path to own firmware BIN
-	research/setup.sh $(STOCK)
+	research/setup.sh "$(STOCK)"
 
 check-workspace:
-	@[ -x $(PY) ] && [ -f $(OM3_STOCK) ] && [ -d $(TOOLCHAIN) ] || { echo "$(NO_WORKSPACE)"; exit 1; }
+	@$(PY) -c 'import PIL, numpy, scipy' 2>/dev/null && [ -f "$(OM3_STOCK)" ] && [ -d "$(TOOLCHAIN)" ] || { echo "$(NO_WORKSPACE)"; exit 1; }
 
 build: build-firmware build-webapp ## Build firmware package and LookLab
 
 build-firmware: check-workspace ## Firmware package into BUILD_DIR (default ~/om3-work/out-make)
-	$(PY) firmware/build.py --stock $(OM3_STOCK) --toolchain $(TOOLCHAIN) --out $(BUILD_DIR)
+	$(PY) firmware/build.py --stock "$(OM3_STOCK)" --toolchain "$(TOOLCHAIN)" --out "$(BUILD_DIR)"
 
 build-webapp: ## LookLab typecheck + vite build into webapp/dist
 	cd webapp && npm run build
@@ -50,8 +51,8 @@ test-webapp: ## LookLab vitest suite
 	cd webapp && npm test
 
 test-emu: check-workspace ## Emulator suite on BUILD_DIR (pass / known / FAIL lines)
-	@[ -f $(BUILD_DIR)/E1479999.BIN ] || { echo "No build in $(BUILD_DIR). Run: make build-firmware"; exit 1; }
-	OM3_EMU=$(OM3_EMU) $(PY) tools/test/emu_test.py $(BUILD_DIR) --stock $(OM3_STOCK)
+	@[ -f "$(BUILD_DIR)/E1479999.BIN" ] || { echo "No build in $(BUILD_DIR). Run: make build-firmware"; exit 1; }
+	OM3_EMU="$(OM3_EMU)" $(PY) tools/test/emu_test.py "$(BUILD_DIR)" --stock "$(OM3_STOCK)"
 
 looklab: build-webapp ## Rebuild the published looklab/ from webapp/dist
 	rm -f looklab/assets/index-*.js looklab/assets/index-*.css
