@@ -5483,6 +5483,7 @@ gx_map:
  mov d0,(rc_d0)
  add -4,sp
  call cm_hp,[d2,d3,a2,a3],24
+ call pi_pm,[d2,d3,a2,a3],24      /* Film ISO: a new film's own ISO at once, as the picture-mode change closes (isocard.s) */
  add 4,sp
  mov d2,mdr
  mov d3,a1
@@ -12037,7 +12038,8 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call cr_hp,[d2,d3,a2,a3],20      /* crop modes: the first shutter event after an early load (crop.s) */
  call cm_hp,[d2,d3,a2,a3],24      /* k4: in P / A / S / M, their films and choice now (kept in M) */
  call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
- call fc_hp,[d2,d3,a2,a3],24      /* Film Rolls: FILMROLL.BIN once, then the roll's ISO and film, its record (frcard.s) */
+ call pi_fchp,[d2,d3,a2,a3],24    /* Film Rolls' fc_hp (FILMROLL.BIN once, then the roll's ISO and film, its record:
+                                     frcard.s), then Film ISO's pi_hp (isocard.s): one call for both, .ext13 is full */
  call lg_write,[d2,d3,a2,a3],40
  call ex_live,[d2,d3,a2,a3],48    /* v0.28 pc1: the film's settings now, for the next photo's code */
  call lg_ptm,[d2,d3],12           /* glow-shots-1: how long the shutter waited for our code at this event */
@@ -20927,6 +20929,7 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
  call ss_pre,[d2,d3,a2,a3],24     /* p1: per-mode settings, before the films switch */
  call cm_go,[d2,d3,a2,a3],24      /* k2: the custom mode's films (film saved with Assign), a2 = P */
  call fc_fix,[d2,d3,a2,a3],24     /* Film Rolls: a roll's ISO, family and film back (frcard.s, the card file) */
+ call pi_fix,[d2,d3,a2,a3],24     /* Film ISO: the active film's own ISO after a mode change (isocard.s) */
  call nf_post,[d2,d3,a2,a3],28    /* p1: ss_post, the set's own rows; ss_mask = the COLORs still put back; #86: and
                                      the COLORs on films a new set changed (newfilms.s) */
  clr d2
@@ -23492,6 +23495,7 @@ bl_v:                             /* the value */
  .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide beside Bloom (ext14) */
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
  .include "frcard.s"              /* Film Rolls on the card: the loader and the stubs (ext4, ext15) */
+ .include "isocard.s"             /* Film ISO: ISOLOCK.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
  .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */
  .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext15) */
  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */

@@ -13,6 +13,7 @@ Output (in --out, default "SD card files" next to this script):
                          up to v0.28: from v0.29 it, LABELS.BIN and TONES.BIN are built into the firmware)
   OM3MOD/LABELS.BIN      the Extras dial labels (v0.20)
   OM3MOD/TONES.BIN       the split toning pages' guides (v0.26)
+  OM3MOD/ISOLOCK.BIN     Film ISO's code (a film sim's own ISO, with LookLab's FILMISO.BIN): keep it with its firmware
   restore/E1479999.BIN   the official firmware under the SD-update name, to go back to stock
 
 With no --stock, it looks for the official file next to this script, in the project folder and in Downloads, and
@@ -239,7 +240,7 @@ def main():
         print('Stopped:', e)
         return 1
     out = Path(a.out)
-    cards = [n for n in ('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN') if (rdir / n).is_file()]   # page labels + Extras code (v0.20), Extras dial labels (v0.20), split toning guides (v0.26); none from v0.29 (built into the firmware)
+    cards = [n for n in ('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN', 'ISOLOCK.BIN') if (rdir / n).is_file()]   # page labels + Extras code (v0.20), Extras dial labels (v0.20), split toning guides (v0.26); none from v0.29 (built into the firmware); Film ISO's card code
     for sub in ('DCOLYMP', 'restore') + (('OM3MOD',) if cards else ()):
         (out / sub).mkdir(parents=True, exist_ok=True)
     (out / 'DCOLYMP' / 'E1479999.BIN').write_bytes(pkg)
