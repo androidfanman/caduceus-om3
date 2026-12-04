@@ -736,7 +736,7 @@ Stock: OLY_E_147_1100_0000_0000.BIN sha 8c133084…696d, main 5e8d376e…7d59.
   code in unloaded space, must move first), `experiment/firmware-space-probe` (GX1 probe on v0.21; not yet run on
   the camera), `experiment/grain-cpu-colour` (parked grain test 4). Old `v022-sharp` branch on GitHub is stale
   (same as v0.22); the owner may delete it.
-- Repo now holds the whole lab: this notebook, tools, emulator scripts, archives, `CLAUDE.md`,
+- Repo now holds the whole lab: this notebook, tools, emulator scripts, archives, `AGENTS.md`,
   `research/setup.sh` (asks for the owner's firmware file; tested from scratch), `docs/FILM_SIMULATION_ROADMAP.md`,
   `docs/PHOTO_TO_LOOK.md`. The claude.ai Project "Om3 Firmware Build" has matching custom instructions.
 - The official firmware file stays on the owner's Mac (too large for chat or Project uploads, 30 MB limit): link the
@@ -2373,7 +2373,7 @@ Fork: github.com/fernandezk26/camera-stuff (Apache-2.0), branches `sdload/v0.26.
   through the 128x set, so it cannot show the stills ▲ path (camera result stands). With the PR, 1280 now follows
   arrow-pad mode 1279 (stock: always Exp comp): in om-emu ▲ opened the AF-area screen instead of Exp comp.
 - Before it could ship (owner's call): (1) the extra 4 KiB of section 6 (0x60f59800..0x60f5a800) is past our
-  probe-proven space (CLAUDE.md rule): the code there ran on their camera, GX1 saw nothing write that RAM, but a
+  probe-proven space (AGENTS.md rule): the code there ran on their camera, GX1 saw nothing write that RAM, but a
   longer run (photos, video, Wi-Fi) or a probe is needed; (2) sid 1957's borrowed entries (test only, as the PR
   says); (3) move it into `firmware/` (editor.s / build.py) and plan the space with our next features; (4) the sid
   1280 branch changes the up key wherever 1280 is read (the PR calls it movie, "not done yet"): camera-check movie
@@ -2695,7 +2695,7 @@ Fork: github.com/fernandezk26/camera-stuff (Apache-2.0), branches `sdload/v0.26.
 - dr2 (VERSION "v0.27-dev (dial rows 2)"): E1479999.BIN 8411b7b8…, GUIDES.BIN fd06a697… (LABELS / TONES / BUNDLES as ak6).
 - Card-copy mistake (2026-11-10): the ak6 copy also wrote the build's neutral BUNDLES.BIN over the owner's card file
   (the camera's saved Extras-wheel settings). By dr2 the card's BUNDLES.BIN was camera-written again (37 bytes differ
-  from neutral; BUNDLES.NEW / .BAK present). Owner told. Rule added to CLAUDE.md: never copy BUNDLES / LOOKS / EDITS.
+  from neutral; BUNDLES.NEW / .BAK present). Owner told. Rule added to AGENTS.md: never copy BUNDLES / LOOKS / EDITS.
 
 ### v0.27 polish 2, test dg1: body diagrams with the right highlight and line (2026-11-10; emulator only)
 - Owner: fix the lines and highlights; the CRT / ART / COLOR / MONO rows should point at the Creative Dial on the
@@ -3870,7 +3870,7 @@ The camera chart shoot decides. Portra 400's grey tint: preview says slightly wa
   start-up SetValue(897) (Creative Dial family) ran our dial mapping (dm_turn), v0.27's power-on mapping that had lagged
   and hung before. b2 held the mapping until the first half-press (emulator only, never on the camera).
 - **Dropped (owner, 2026-11-13):** the lag already showed, and the owner wants the camera's start-up left alone: rule in
-  CLAUDE.md. The films keep loading at the first half-press (v0.29.1).
+  AGENTS.md. The films keep loading at the first half-press (v0.29.1).
 
 ## spektrafilm as a film reference for LookLab: licence, what it is, options (2026-11-14; analysis only, nothing run or built)
 Owner asked to bring spektrafilm (github.com/andreavolpato/spektrafilm, by Andrea Volpato) into LookLab to make it more
@@ -4797,7 +4797,7 @@ pictures `firmware/rgbpics.py`, exact model `research/rgbcurves/model.py`.
 ## Films at start-up from the camera's memory: bp1 probe and L1 (2026-11-14; branch feature/early-load)
 - Goal (crombach): the films and our Picture Mode rows ready without a half-press, and the shooting screen showing
   "FILM N" from its first frame. Until now it read "COLOR k*" until the first half-press. This goes against the
-  owner's start-up rule in CLAUDE.md and needs the owner's OK before it ships.
+  owner's start-up rule in AGENTS.md and needs the owner's OK before it ships.
 - om-emu cannot time this. Its GUI does nothing until the script sends a key, and its GUI gets an event about every
   200 ms while idle, but the camera's GUI gets none until a key (k3).
 - **bp1 probe** (camera-tested): until the first shutter event, the hooks that already run at start-up record the

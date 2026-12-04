@@ -198,7 +198,7 @@ stop a camera from starting.
   shown on the [roadmap page](https://androidfanman.github.io/caduceus-om3/pages/roadmap/).
 - `pages/`: the guide pages on GitHub Pages, with shared style in `pages/site/`. They show `docs/INSTALL.md`,
   `docs/USING.md`, `docs/FAQ.md`, `ROADMAP.md`, and `CHANGELOG.md`, so edit those files, not the pages.
-- [CLAUDE.md](CLAUDE.md): working rules for AI-assisted sessions on this repo, useful for any contributor.
+- [AGENTS.md](AGENTS.md): working rules for AI-assisted sessions on this repo, useful for any contributor.
 
 ## Credits
 

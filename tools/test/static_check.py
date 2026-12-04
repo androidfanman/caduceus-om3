@@ -34,7 +34,7 @@ CHUNK = 256
 SHT_PROGBITS, SHF_ALLOC = 1, 2
 RELEASE_TIMEOUT_S = 300
 MAX_LISTED = 12
-REVIEW_HOOK = ('review it against the start-up rule in CLAUDE.md (no work of ours while the camera starts), '
+REVIEW_HOOK = ('review it against the start-up rule in AGENTS.md (no work of ours while the camera starts), '
                'then update tools/test/hooks.json (static_check.py BUILD_DIR --write-hooks)')
 REVIEW_SITE = ('check it is an intended patch site and not a stray write, then update tools/test/hooks.json '
                '(static_check.py BUILD_DIR --write-hooks)')

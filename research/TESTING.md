@@ -260,7 +260,7 @@ Two om-emu features match bug classes this project has hit before.
   every patched byte the camera's boot does not load. On the camera those bytes are stale RAM. The sliders test in
   `research/NOTES.md` put code there and passed in the emulator.
 - **Start-up tasks.** `patch_audit.tasks` lists firmware tasks a patch starts at power-on. The om-emu README names
-  v0.27's film loader as its example. That loader broke the start-up rule in `CLAUDE.md`.
+  v0.27's film loader as its example. That loader broke the start-up rule in `AGENTS.md`.
 
 ## Determinism results
 
