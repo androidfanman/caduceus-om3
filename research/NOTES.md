@@ -12794,3 +12794,19 @@ waiting on the position being left, then clears the wait for the new position's 
 ours ends that setting's wait. Debug log: "#31 kept: ... waiting BITS / TRIES". Emulator: the two new tests mark a wait
 by a poke (`fnl_rk`, `fnl_pb`), since om-emu's camera always takes the write; why the camera ignored fl4's write at
 the first release is still not known (camera only). Package `test-builds/2026-12-05-fn-lever-5` (private).
+
+### #31 fl5 camera test (2026-12-05; camera-tested: Subject Detection not back after a lever move while off)
+Owner: "if I switch while in the off position, it still doesnt return to the other subject detection". Log (the last
+power-on, written at event 10):
+- ev0: the camera's lever routine ran during start-up (after section 6's ready bit) for position 1: noted, nothing
+  done (the start-up rule). fl4's log had no such note: there the start-up store came before the bit, by the stock path.
+- ev1 (first release): position 2 kept the values then (32 / 4); position 1's 30 / 5 put back, **both read back
+  right** ("set" notes, no "did not take"). ev2: flips to 2 and back to 1, both put back and read back right.
+- **At the log write (ev10) the camera's lever store 0x62b7f7d4 says position 2, but no flip was noted after ev2**;
+  the record says position 1, and Drive 30 / Subject 5 (position 1's) stayed. So the lever position changed by a path
+  that does not pass our hook (end of changeLeverSwitch, 0x6108c7a4).
+- Other stock writers of 0x62b7f7d4 (search of the main block, objdump): 0x6108c0e9 (with the function at
+  0x6108c0ef), 0x6108c125 (function at 0x6108c117), 0x6108c171, 0x6108cd25; changeLeverSwitch's own 0x6108c7aa is the
+  hooked one. Which one ran, and when (camera off / asleep / a menu open), is not known (analysis).
+- Next (proposed fl6): at each release once live, compare 0x62b7f7d4 with the record's position; a difference is a
+  flip not seen, handled there as a flip (keep for the position left, put back the new one's), noted "missed flip".
