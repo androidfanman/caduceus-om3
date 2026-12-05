@@ -4091,15 +4091,18 @@ def run_artbkt(emu, build, out, card0):
 # #31 fl7: fnl_el (the Fn lever's settings at the GUI's first state change, the end of start-up) called directly as
 # gx_map calls it. om-emu sets the photo / movie switch only after its start-up has passed that state change (as for
 # crop.s cr_el, #83), so a boot cannot show a start-up in video. It goes on to fnl_go (stopped there, not run) only in
-# a photo mode with the switch on photo and all ten sections in. name, the code at +24 (None: P as the session has
-# it), UI_PSW, SECBITS' low half -> reaches fnl_go
+# a photo mode with the switch on photo and all ten sections in; once live it goes to the missed-move check (fnl_mv)
+# instead. name, the code at +24 (None: P as the session has it), UI_PSW, SECBITS' low half, fnl_live -> reaches
+# (None: neither, else 'fnl_go' / 'fnl_mv'; stopped there, not run)
 FNLEL = 'fn-lever-start-up-photo-only'
 FNLEL_CASES = [
-    ('photo switch, P', None, 2, 0x3ff, True),
-    ('movie switch', None, 1, 0x3ff, False),
-    ('S&Q switch', None, 0, 0x3ff, False),
-    ('photo switch, a video code', MC_VIDEO, 2, 0x3ff, False),
-    ('section 10 not copied', None, 2, 0x1ff, False),
+    ('photo switch, P', None, 2, 0x3ff, 0, 'fnl_go'),
+    ('photo switch, P, live', None, 2, 0x3ff, 1, 'fnl_mv'),
+    ('movie switch', None, 1, 0x3ff, 0, None),
+    ('movie switch, live', None, 1, 0x3ff, 1, None),
+    ('S&Q switch', None, 0, 0x3ff, 0, None),
+    ('photo switch, a video code', MC_VIDEO, 2, 0x3ff, 0, None),
+    ('section 10 not copied', None, 2, 0x1ff, 0, None),
 ]
 
 
@@ -4108,31 +4111,31 @@ def run_fnlel(emu, build, out, card0):
     d = out / FNLEL
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
-    missing = [n for n in ('fnl_el', 'fnl_go', 'rc_in') if n not in sym]
+    missing = [n for n in ('fnl_el', 'fnl_go', 'fnl_mv', 'fnl_live', 'rc_in') if n not in sym]
     if missing:
         return FNLEL, [f'not in this build: {", ".join(missing)}']
     half = lambda v: v.to_bytes(2, 'little').hex()
-    go = sym['fnl_go']
+    ends = {sym['fnl_go']: 'fnl_go', sym['fnl_mv']: 'fnl_mv'}
     spec = []
-    for name, code, psw, secbits, _ in FNLEL_CASES:
+    for name, code, psw, secbits, live, _ in FNLEL_CASES:
         mem = [['B', 'dd'], ['B+1', f"={sym['fnl_el']:#x}-B"], ['B+5', 'f014'],     # call fnl_el,[d2,d3,a2,a3],20
-               [f'{UI_PSW:#x}', f'{psw:02x}'], [f'{SECBITS:#x}', half(secbits)]]
+               [f'{UI_PSW:#x}', f'{psw:02x}'], [f'{SECBITS:#x}', half(secbits)], [f"{sym['fnl_live']:#x}", f'{live:02x}']]
         if code is not None:
             mem.append([f"W({sym['rc_in']:#x})+24", f'{code:02x}'])
-        spec.append({'name': name, 'pc': 'B', 'stop': ['B+7', f'{go:#x}'], 'max': 20000, 'mem': mem,
+        spec.append({'name': name, 'pc': 'B', 'stop': ['B+7', *(f'{a:#x}' for a in ends)], 'max': 20000, 'mem': mem,
                      'restore': [[f'{SECBITS:#x}', half(0x3ff)], [f'{UI_PSW:#x}', '02'],
-                                 [f"W({sym['rc_in']:#x})+24", '01']]})
+                                 [f"W({sym['rc_in']:#x})+24", '01'], [f"{sym['fnl_live']:#x}", '01']]})
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
     if isinstance(res, str):
         return FNLEL, [res]
     errors = []
-    for name, code, psw, secbits, reaches in FNLEL_CASES:
+    for name, code, psw, secbits, live, want in FNLEL_CASES:
         r = res[name]
-        pc = int(r['regs']['pc'], 16)
+        got = ends.get(int(r['regs']['pc'], 16))
         if r['steps'] >= 20000:
             errors.append(f'{name}: fnl_el did not return (out.json)')
-        elif (pc == go) != reaches:
-            errors.append(f'{name}: {"goes on" if pc == go else "stops"}, want {"goes on" if reaches else "stops"}')
+        elif got != want:
+            errors.append(f'{name}: {got or "stops"}, want {want or "stops"}')
     return FNLEL, errors
 
 
