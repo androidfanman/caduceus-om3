@@ -1,17 +1,18 @@
 /* ---- #31 Fn lever keeps Drive and Subject Detection per position (fl2, 2026-12-04; research/NOTES.md "#31 Fn lever
  * keeps Drive and Subject Detection"). Each Fn lever position remembers the Drive (setting 3265) and Subject Detection
  * (1712) last set while the lever was on it, and the camera gets them back when the lever is flipped to it.
- * - Learn: every write of 3265 / 1712 that reaches our facade SetValue hook (sx_set: the menus and the quick panel,
- *   camera-tested with fl1) is kept for the lever's position now (0x62b7f7d4, the camera's own), once live (below).
- *   A custom mode's recall does not come through SetValue (fl1 camera log): it is not learned.
+ * - Keep (fl3, after fl2's camera test: a Subject Detection set on position 1 was never learned from SetValue): at
+ *   each flip, the Drive and Subject Detection the camera has now are kept for the position being left, whatever way
+ *   they were set (menu, panel, a button, a custom mode). fl2 learned them from the writes reaching sx_set; sx_set now
+ *   only notes them for the debug log (and a change made before the first release, below).
  * - Put back: at the end of the camera's own lever routine (changeLeverSwitch 0x6108c62e, after its mode2 AF swap),
  *   stills only (its own movie check 0x610b6882), for each setting with a value kept for the new position that differs from now and that the
  *   facade says is selectable now (else left as is: e.g. a drive the mode refuses): ar_setv, the setter the stock code
  *   calls right there for 679 / 680.
  * - Not while the camera starts (the start-up rule): nothing is learned or written until the first release of the
  *   shutter button after power-on (fnl_hp from lg_pr, HLS_EVENT task). There, if the lever was flipped before it, or
- *   it is not where the record says it was last, the position's values are put back; a Drive / Subject Detection set
- *   before it is learned instead.
+ *   it is not where the record says it was last, the values now are kept for the position last seen and the
+ *   position's own are put back; if Drive / Subject Detection was set before that release, it is left as set.
  * - Off: Fn Lever Function Off (534 = 7) or the lever used as power lever (15260 != 0): nothing learned or put back.
  * - Memory: record 'OM3L' (20 B) in store M's free tail at M + 0x3C400 (between Screen Info's 'OM3I' at +0x3C000 and
  *   the old 'OM3F' place at +0x3C800), written as si_wr writes its record; the camera saves M at the next return to
@@ -94,37 +95,36 @@ fnl_ok:                            /* `call fnl_ok,[d2,d3,a2,a3],20` -> d0 1: th
  clr d0
  ret [d2,d3,a2,a3],20
 
-fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the position (0 / 1): its kept values back,
-                                   * and it becomes the position last seen (uses d0, d1, a0, a1, MDR) */
+fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the new position (0 / 1). fl3: the values now
+                                   * are kept for the position last seen (the one being left; whatever way they were set),
+                                   * then the new position's kept values go back, and it becomes the position last seen
+                                   * (uses d0, d1, a0, a1, MDR) */
  and 1,d0
  mov d0,d3
  call fnl_rd,[d2,d3,a2,a3],20
- movbu (fnl_pre),d2               /* bit 0 / 1: Drive / Subject Detection set before the first release: learn those */
- mov d3,a2
+ movbu (fnl_rec + 16),d2          /* the position being left (0xff: none yet) */
+ cmp d3,d2
+ beq 1f
+ cmp 1,d2
+ bhi 1f
+ mov d3,a3
+ mov d2,d3
+ mov 3265,d0
+ call fnl_lrn,[d2,d3,a2,a3],20
+ mov 1712,d0
+ call fnl_lrn,[d2,d3,a2,a3],20
+ mov a3,d3
+1:
  mov fnl_rec + 12,a0
- add a2,a0
+ add d3,a0
  movbu (a0),d1
  mov 3265,d0
- btst 1,d2
- beq 1f
- call fnl_lrn,[d2,d3,a2,a3],20
- bra 2f
-1:
  call fnl_one,[d2,d3,a2,a3],20
-2:
  mov fnl_rec + 14,a0
- add a2,a0
+ add d3,a0
  movbu (a0),d1
  mov 1712,d0
- btst 2,d2
- beq 3f
- call fnl_lrn,[d2,d3,a2,a3],20
- bra 4f
-3:
  call fnl_one,[d2,d3,a2,a3],20
-4:
- clr d0
- movbu d0,(fnl_pre)
  movbu (fnl_rec + 16),d0
  cmp d3,d0
  beq 9f
@@ -133,10 +133,19 @@ fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the 
 9:
  ret [d2,d3,a2,a3],20
 
-fnl_lrn:                           /* `call fnl_lrn,[d2,d3,a2,a3],20`: d0 id: its value now kept for position d3 */
+fnl_lrn:                           /* `call fnl_lrn,[d2,d3,a2,a3],20`: d0 id: its value now kept for position d3 (the
+                                   * debug log: "drive / subject kept for the position left") */
  mov d0,d2
  call sget,[],4
- mov d0,d1
+ mov d0,a3
+ asl 16,d0
+ or 75,d0                         /* 'K' / 'k' */
+ cmp 3265,d2
+ beq 1f
+ add 32,d0
+1:
+ call fnl_put,[d2,d3,a2],16
+ mov a3,d1
  mov d2,d0
  call fnl_keep,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],20
@@ -234,22 +243,12 @@ fnl_set:                           /* `call fnl_set,[d2,d3,a2,a3],36` from sx_se
  beq 2f
  mov 2,d2
 2:
- movbu (fnl_live),d0
+ movbu (fnl_live),d0              /* fl3: only noted; a change made before the first release is kept as it is */
  cmp 0,d0
- bne 3f
- movbu (fnl_pre),d0               /* before the first release: noted only (fnl_app learns it then) */
+ bne 9f
+ movbu (fnl_pre),d0
  or d2,d0
  movbu d0,(fnl_pre)
- bra 9f
-3:
- call fnl_ok,[d2,d3,a2,a3],20
- cmp 0,d0
- beq 9f
- call fnl_rd,[d2,d3,a2,a3],20
- mov (FL_POS),d3
- mov (4,sp),d0
- mov (8,sp),d1
- call fnl_keep,[d2,d3,a2,a3],20
 9:
  mov (4,sp),d0
  mov (8,sp),d1
@@ -300,19 +299,15 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
  bne 2f
  movbu (fnl_rec + 16),d0          /* the lever moved while the camera was off */
  cmp d3,d0
- bne 2f
- movbu (fnl_pre),d2               /* not moved: only learn what was set before now */
- btst 1,d2
- beq 3f
- mov 3265,d0
- call fnl_lrn,[d2,d3,a2,a3],20
-3:
- btst 2,d2
- beq 8f
- mov 1712,d0
- call fnl_lrn,[d2,d3,a2,a3],20
- bra 8f
+ beq 8f                           /* not moved: nothing (the next flip keeps the values now for this position) */
 2:
+ movbu (fnl_pre),d0               /* Drive / Subject Detection set before this release: kept as set, this position */
+ cmp 0,d0                         /* only becomes the one last seen */
+ beq 3f
+ movbu d3,(fnl_rec + 16)
+ call fnl_wr,[d2,d3,a2,a3],20
+ bra 8f
+3:
  mov d3,d0
  call fnl_app,[d2,d3,a2,a3],20
 8:
@@ -541,7 +536,7 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  .balign 4
 fnl_kinds:
  .long 70, fnl_kf, 68, fnl_kd, 83, fnl_ks, 100, fnl_kdn, 115, fnl_ksn, 65, fnl_ka, 66, fnl_kb, 88, fnl_kr, 89
- .long fnl_kt, 76, fnl_kl, 0, fnl_kq
+ .long fnl_kt, 76, fnl_kl, 75, fnl_kk, 107, fnl_kks, 0, fnl_kq
 fnl_t1:
  .asciz "\r\n#31 lever fn "
 fnl_t2:
@@ -594,6 +589,10 @@ fnl_kt:
  .asciz " subject refused "
 fnl_kl:
  .asciz " live "
+fnl_kk:
+ .asciz " drive kept for the position left "
+fnl_kks:
+ .asciz " subject kept for the position left "
 fnl_kq:
  .asciz " ? "
  .balign 4
