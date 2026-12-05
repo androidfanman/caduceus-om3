@@ -12553,7 +12553,7 @@ scratch copy of `tools/emulator/sess7.mjs`. Nothing here was seen on a camera.
   16 is Subject Detection on the panel; om-emu). Value names of both: not mapped yet (dl9 camera log: drive 32 -> 30).
 - **Where a flip is handled (om-emu, confirmed by trace):** the camera application's sub-app module LeverSwitch (names
   from its log strings): receiveChangeLeverSwitch 0x6108c3d9 -> checkChangeLeverSwitch 0x6108c445 (function and
-  position against 0x62b7f7d8 / d4) -> **changeLeverSwitch 0x6108c62e** (d2 = 534 / 1326, d3 = position) ->
+  position against 0x62b7f7d8 / 0x62b7f7d4) -> **changeLeverSwitch 0x6108c62e** (d2 = 534 / 1326, d3 = position) ->
   clearLeverSwitchFunc 0x6108ca2a, for mode2 endCheckChangeFocusFunc 0x6108cb39 (the AF bank) and the focus
   controller's +488 (position) -> **0x6108c7a4** stores d2 / d3 and tells another object (+536). In om-emu each flip
   (1 -> 0 -> 1) ran 0x6108c62e exactly once, with d3 0 / 1 / 0; right after the bank swap the handler itself called the
