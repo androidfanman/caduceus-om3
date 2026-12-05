@@ -12686,3 +12686,13 @@ Owner: "Build the feature" (after fl1's camera log). `firmware/src/fnlever.s`, V
   change fl2 missed): Subject Detection 6 on position 1, to 2 -> "subject put back 0 pos2", back -> "subject put back
   6 pos1"; `--without` fl2: caught. The drive tests now set Drive on position 1 only (position 2 keeps its own).
   static: all pass; full suite 222 pass, 0 FAIL. Section 4 loaded to 0x60a91000 (.ext16 4144 B).
+
+### #31 fl3 on the camera (2026-12-04; camera-tested)
+- **Owner: "that works well!!"**: Drive and Subject Detection come back per Fn lever position on the owner's OM-3.
+- The log holds the last power-on only (one flip; "Look at: nothing unusual"): at the flip to position 2, "drive kept
+  for the position left 30" / "subject kept for the position left 4" (position 1), "drive put back 32 pos2"
+  (position 2's), then a Subject Detection change at position 2 ("subject set 5", a SetValue write: kept at the next
+  flip). `kept: drive 30 / 32, subject 4 / 4`. The Subject Detection put backs of the earlier power-ons are not in
+  this log; the owner saw them work.
+- Not seen yet: refused values, C modes, movie, Fn Lever Function Off. Still always on (a switch per setting is the
+  owner's call). Not in any beta; branch `experiment/fn-lever-31` (b265e0c), not pushed.
