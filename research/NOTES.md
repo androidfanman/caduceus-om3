@@ -12810,3 +12810,13 @@ power-on, written at event 10):
   hooked one. Which one ran, and when (camera off / asleep / a menu open), is not known (analysis).
 - Next (proposed fl6): at each release once live, compare 0x62b7f7d4 with the record's position; a difference is a
   flip not seen, handled there as a flip (keep for the position left, put back the new one's), noted "missed flip".
+
+### #31 fl6: a lever move the hook missed, caught at the next release (2026-12-05; emulator only)
+Owner (2026-12-05): the lever was moved **while the camera was off**. Reading of fl5's log with that (analysis): the
+power switch's "off" did not end the power-on (the log's events go on, live stays), and the move reached 0x62b7f7d4 at
+switch-on by one of the other stock writers, not changeLeverSwitch's end. Commit b0a400a: fnl_ms (from fnl_hp before
+fnl_rt, at releases once live, stills, the Fn lever on) compares 0x62b7f7d4 with the record's position; a difference
+is noted "missed flip fn F" and handled by fnl_app (keep for the position left, put back the new one's); the lever
+line adds "missed N". Applied at the release after the move (not while the button is held), so the first half-press
+after switching on still shows the old values until it is let go. Test `fn-lever-move-the-hook-missed-caught-at-a-release`
+(the store poked to position 2 while om-emu's lever stays on 1): pass on fl6, caught on fl5.
