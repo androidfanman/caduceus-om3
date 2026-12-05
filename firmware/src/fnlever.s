@@ -334,12 +334,59 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
  movbu (lg_rel),d0                /* at a release only (never while the button is held: Pro Capture) */
  cmp 0,d0
  beq 9f
+ clr d0                           /* fl7: the first release, when the end of start-up (fnl_el) did not go live */
+ call fnl_go,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_el:                            /* `call fnl_el,[d2,d3,a2,a3],20` from gx_map (the GUI task) at a GUI state change while
+                                   * not live (fl7, owner 2026-12-05: "switch without the halfpress when the camera
+                                   * comes on"). The camera's first one is the end of its start-up, where the films
+                                   * (el_go) and the crop (cr_el, #83) already go back, camera-tested: the lever's
+                                   * position gets its Drive / Subject Detection there too. As cr_el: not before all
+                                   * ten sections are in (SECBITS 0x3ff), photo modes only (cr_pho; settings written
+                                   * while video starts freeze it, #53); else a later state change or the first release */
+ mov (SECBITS),d0
+ and 0x3ff,d0
+ cmp 0x3ff,d0
+ bne 9f
+ movbu (UI_PSW),d0                /* the photo / movie / S&Q switch on photo too (om-emu: at a video start-up the mode */
+ cmp 2,d0                         /* code still read photo at the GUI's first state change) */
+ bne 9f
+ call cr_pho,[],0
+ cmp 0,d0
+ beq 9f
+ mov 1,d0
+ call fnl_go,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_go:                            /* `call fnl_go,[d2,d3,a2,a3],20`: d0 where (0 the first release, 1 the end of start-up):
+                                   * go live once (claimed under LOCK: the GUI and HLS_EVENT tasks could meet) and, if
+                                   * the lever moved (or was flipped) before, the position's values back */
+ mov d0,d2
  mov (SEC_READY),d0
  and 0x40,d0
- beq 9f                           /* section 7 not in yet: the next release */
+ bne 1f                           /* section 7 not in yet: the next state change or release */
+ ret [d2,d3,a2,a3],20
+1:
+ clr d0
+ call LOCK,[d2],8
+ mov d0,d3
+ movbu (fnl_live),d0
+ mov d0,a3
  mov 1,d0
  movbu d0,(fnl_live)
- mov 76,d0                        /* 'L' live */
+ mov d3,d0
+ call UNLOCK,[d2],8
+ mov a3,d0
+ cmp 0,d0
+ beq 1f
+ ret [d2,d3,a2,a3],20             /* the other task went live first */
+1:
+ mov d2,d0                        /* 'L' live, its value: 0 at a release, 1 at the end of start-up */
+ asl 16,d0
+ or 76,d0
  call fnl_put,[d2,d3,a2],16
  call fnl_ok,[d2,d3,a2,a3],20
  cmp 0,d0
@@ -369,10 +416,17 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
 3:
  mov d3,d0
  call fnl_app,[d2,d3,a2,a3],20
+ cmp 1,d2                         /* fl7: at start-up the camera may still write its own values after ours (crop83-2's
+                                   * lesson): both settings wait, so the first release checks them again (fnl_rt) and
+                                   * a flip before it keeps nothing over them; a set not ours ends the wait */
+ bne 8f
+ mov 3,d0
+ movbu d0,(fnl_pb)
+ clr d0
+ movbu d0,(fnl_pt)
 8:
  clr d0
  movbu d0,(fnl_pre)
-9:
  ret [d2,d3,a2,a3],20
 
 fnl_ms:                            /* `call fnl_ms,[d2,d3,a2,a3],20` from fnl_hp once live (fl6, after fl5's camera test: the

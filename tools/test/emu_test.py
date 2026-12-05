@@ -1317,6 +1317,16 @@ TESTS = {
             r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, missed 1$',
             r'^#31 kept: drive (\d+) / (?!\1)\d+, .*, last pos 2, ']),
     ],
+    # fl7 (owner, 2026-12-05: "switch without the halfpress when the camera comes on"): a lever moved while the camera
+    # was off gets its position's values at the GUI's first state change (the end of start-up, as the films and the
+    # crop), before any shutter event; the first release checks them once more (waiting 0 / 1: they held).
+    'fn-lever-moved-while-off-put-back-at-start-up': [
+        Boot(FN_ONE_DRIVE),
+        Boot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
+            r'^#31 events: \| ev0 live 1 pos2 \| ev0 drive kept for the position left (\d+) pos2 \| .*'
+            r'ev0 drive put back (?!\1)\d+ pos2',
+            r'^#31 kept: drive (\d+) / (?!\1)\d+, .*, last pos 2, .*, waiting 0 / 1$']),
+    ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),
         Boot('s1 wait wait poweroff', expect=[
@@ -4068,10 +4078,58 @@ def run_artbkt(emu, build, out, card0):
     return ARTBKT, errors
 
 
+# #31 fl7: fnl_el (the Fn lever's settings at the GUI's first state change, the end of start-up) called directly as
+# gx_map calls it. om-emu sets the photo / movie switch only after its start-up has passed that state change (as for
+# crop.s cr_el, #83), so a boot cannot show a start-up in video. It goes on to fnl_go (stopped there, not run) only in
+# a photo mode with the switch on photo and all ten sections in. name, the code at +24 (None: P as the session has
+# it), UI_PSW, SECBITS' low half -> reaches fnl_go
+FNLEL = 'fn-lever-start-up-photo-only'
+FNLEL_CASES = [
+    ('photo switch, P', None, 2, 0x3ff, True),
+    ('movie switch', None, 1, 0x3ff, False),
+    ('S&Q switch', None, 0, 0x3ff, False),
+    ('photo switch, a video code', MC_VIDEO, 2, 0x3ff, False),
+    ('section 10 not copied', None, 2, 0x1ff, False),
+]
+
+
+def run_fnlel(emu, build, out, card0):
+    """fnl_el called as gx_map calls it, for each FNLEL_CASES row: whether it goes on to fnl_go."""
+    d = out / FNLEL
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    missing = [n for n in ('fnl_el', 'fnl_go', 'rc_in') if n not in sym]
+    if missing:
+        return FNLEL, [f'not in this build: {", ".join(missing)}']
+    half = lambda v: v.to_bytes(2, 'little').hex()
+    go = sym['fnl_go']
+    spec = []
+    for name, code, psw, secbits, _ in FNLEL_CASES:
+        mem = [['B', 'dd'], ['B+1', f"={sym['fnl_el']:#x}-B"], ['B+5', 'f014'],     # call fnl_el,[d2,d3,a2,a3],20
+               [f'{UI_PSW:#x}', f'{psw:02x}'], [f'{SECBITS:#x}', half(secbits)]]
+        if code is not None:
+            mem.append([f"W({sym['rc_in']:#x})+24", f'{code:02x}'])
+        spec.append({'name': name, 'pc': 'B', 'stop': ['B+7', f'{go:#x}'], 'max': 20000, 'mem': mem,
+                     'restore': [[f'{SECBITS:#x}', half(0x3ff)], [f'{UI_PSW:#x}', '02'],
+                                 [f"W({sym['rc_in']:#x})+24", '01']]})
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return FNLEL, [res]
+    errors = []
+    for name, code, psw, secbits, reaches in FNLEL_CASES:
+        r = res[name]
+        pc = int(r['regs']['pc'], 16)
+        if r['steps'] >= 20000:
+            errors.append(f'{name}: fnl_el did not return (out.json)')
+        elif (pc == go) != reaches:
+            errors.append(f'{name}: {"goes on" if pc == go else "stops"}, want {"goes on" if reaches else "stops"}')
+    return FNLEL, errors
+
+
 # Tests that call our code directly through run_ncall: name -> runner(emu, build, out, card0).
 DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly}
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel}
 
 
 def main():

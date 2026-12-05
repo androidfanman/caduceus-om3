@@ -5425,6 +5425,25 @@ gx_map:
  mov d3,mdr
  add 16,sp
 85:
+ movbu (fnl_live),d1               /* #31 fl7: the Fn lever's settings at the GUI's first state change (fnlever.s fnl_el) */
+ cmp 0,d1
+ bne 89f
+ mov d0,d1
+ exthu d1
+ cmp 0,d1
+ beq 89f
+ mov mdr,d3
+ add -16,sp
+ mov d3,(4,sp)
+ mov d0,(8,sp)
+ mov a1,(12,sp)
+ call fnl_el,[d2,d3,a2,a3],20
+ mov (12,sp),a1
+ mov (8,sp),d0
+ mov (4,sp),d3
+ mov d3,mdr
+ add 16,sp
+89:
  movbu (rc_pend),d1               /* v0.30-dev k1 (#41): the shooting mode changed with the films in: put each */
  cmp 0,d1                         /* COLOR's film back into the camera's settings (GUI task, between events) */
  bne 01f
