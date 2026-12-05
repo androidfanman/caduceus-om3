@@ -12589,4 +12589,5 @@ no file or no card: ISO as before, and the ISO from before the hold comes back. 
   (both would write ISO at a half-press: not handled; not decided).
 - **Suite on the build of 236ceda (E1479999 `5ac274a2…5367`, GUIDES `288d5650…e933`, ISOLOCK.BIN `6fea6d75…bdbc`):**
   233 tests, 231 pass, 0 known, 2 FAIL (`static:changed-bytes`, `static:hook-list`), the same two lines a build of
-  v0.41-beta7 gives (`tools/test/hooks.json` never listed beta7's own sites); the 16 new tests pass.
+  v0.41-beta7 gave then; the 16 new tests pass. **After merging try/v0.41-beta7 3d879ca (the v0.41 betas' sites in
+  `tools/test/hooks.json`, #129):** the same three files, and 233 tests, 233 pass, 0 known, 0 FAIL (exit 0).
