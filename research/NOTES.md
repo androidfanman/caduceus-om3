@@ -12825,3 +12825,23 @@ after switching on still shows the old values until it is let go. Test `fn-lever
 The last power-on: lever moved while off from 2 to 1; at the first release Drive 30 / Subject 5 put back for position
 1 and read back right (position 2 kept 32 / 4); lever, record and settings agree at the log; no missed move, nothing
 waiting, nothing unusual. The missed-move catch did not have to act in this power-on.
+
+### #31 fl7: the lever's settings at the end of start-up, no half-press (2026-12-05; emulator only)
+Owner (2026-12-05, after fl6 worked: "it did"): "is there a way we can have to switch without the halfpress when the
+camera comes on? It already works for the af in camera." Owner: "Yes, build fl7" (the start-up exception explained:
+the moment the films and the #83 crop already use). Commits 605fb8e, 5773a72.
+- gx_map (.ext11, after cr_el's block) calls `fnl_el` (.ext16) at every GUI state change. Gates as cr_el plus the
+  switch: SECBITS 0x3ff, UI_PSW 2 (photo), cr_pho (a photo mode); then section 7 ready (in fnl_go / fnl_mv).
+- Not live yet: `fnl_go` (also the first release's path, unchanged in what it does): live claimed under LOCK (the GUI
+  and HLS_EVENT tasks could meet), "live 1" (start-up) or "live 0" (a release); the moved / flipped lever's values put
+  back. After a start-up put back both settings wait (fnl_pb 3) so the first release reads them again and puts them
+  back if the camera wrote its own after ours (crop83-2's lesson); a set not ours ends the wait.
+- Live: `fnl_mv`, the missed-move check (fnl_ms at a release uses it too): the lever not where the record says is
+  handled as a flip. This covers fl5's case, where the camera's "off" did not end the power-on.
+- om-emu cannot boot in video (it sets the movie switch only after the GUI's first state change, as #83 found): the
+  photo-only gate is tested by direct calls (`fn-lever-start-up-photo-only`: photo switch and P go on; movie switch,
+  S&Q switch, a video code, section 10 not copied stop). Boot tests: `fn-lever-moved-while-off-put-back-at-start-up`
+  (ev0 "live 1", put back before any shutter event; caught on fl6), `fn-lever-move-the-hook-missed-caught-at-a-screen-change`
+  (caught at the menu opening, ev3; caught on fl6).
+- Camera-only: start-up time and freezes with it (an ar_setv or two at the GUI's first state change, beside the films'
+  and the crop's), a start-up in video, and whether the camera writes its own Drive / Subject after ours.
