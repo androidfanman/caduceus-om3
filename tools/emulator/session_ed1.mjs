@@ -119,6 +119,7 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
   const m = /^(main|sub)([+-]\d+)$/.exec(t);
   if (t.startsWith('pset:')) { console.error('pset', pset(PHOTO_VIDEO_SWITCH, parseInt(t.slice(5), 10))); continue; }
   if (t.startsWith('mode:')) { s.switch_input('mode_dial', parseInt(t.slice(5), 10)); if (s.camapp) s.camapp.pump(); continue; }
+  if (t.startsWith('lever:')) { s.switch_input('lever', parseInt(t.slice(6), 10)); if (s.camapp) s.camapp.pump(); continue; }   // #31: the Fn lever's bit (om-emu: 1 = position 1, 0 = position 2)
   // cdial:N (#99) turns the creative dial to om-emu's position N (E147: 0 MONO, 1 COLOR, 2 the standard picture modes
   // (setting 897 = 898), 3 ART, 4 CRT; src/fw/models.mjs creative_dial)
   if (t.startsWith('cdial:')) { s.switch_input('creative_dial', parseInt(t.slice(6), 10)); if (s.camapp) s.camapp.pump(); continue; }

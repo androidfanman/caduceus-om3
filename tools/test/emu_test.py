@@ -160,6 +160,10 @@ PHOTO_SWITCH_VIDEO = 1
 # From COLOR 1 on the shooting screen, picks FILM 2: the list runs COLOR 1-4, then the films.
 # Keep in sync with FILM_2_LINE.
 PICK_FILM_2 = 'ok wait ok wait right wait right wait right wait right wait right wait ok wait menu wait wait'
+FN_DRIVE_NEXT = 'ok wait down wait down wait main+1 wait'   # #31: the quick panel's Drive one step on (s1 closes it)
+FN_SUBJECT_NEXT = 'ok wait down wait right wait main+1 wait'   # #31: the quick panel's Subject Detection one step on
+FN_ONE_DRIVE = (f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait lever:0 wait s1 '  # #31:
+                'wait wait lever:1 wait s1 wait wait poweroff')   # a Drive on position 1, to 2 and back to 1
 FILM_2_LINE = r'^Picture mode: COLOR \d+, FILM 2\b'   # debug log dl9 (v0.30 test 10): NOW's picture mode line
 
 # In P: picks a film, assigns it to C1 (menu), then picks another film in P.
@@ -1253,6 +1257,85 @@ TESTS = {
             r'^Films: from the card',
             r'^Films block in camera memory: writes 1,',
         ]),
+    ],
+    # #31 listening fl1 (fnlever.s): each Fn lever flip the camera's lever routine handles and each Drive change through
+    # SetValue is noted in the debug log. om-emu leaves section 6's ready bit clear, so the gate is opened by a poke (the
+    # camera sets it while it starts). om-emu's lever bit: 1 = position 1, 0 = position 2 (it boots at position 2).
+    'fn-lever-flips-in-debug-log': [
+        Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait lever:0 wait s1 wait wait poweroff', expect=[
+            r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, flips 2, missed 0$',
+            r'^#31 events:.* flip fn \d+ pos1( \| ev\d+ \w+ kept for the position left \d+ pos1)* \| ev\d+ flip fn \d+ pos2'
+            r'( \| ev\d+ \w+ kept for the position left \d+ pos2)*$']),   # fl3: the values kept at each flip
+    ],
+    'fn-lever-drive-change-in-debug-log': [
+        Boot('poke:a32de58c=ff030000 s1 wait wait ok wait down wait down wait main+1 wait s1 wait wait poweroff',
+             expect=[r'^#31 events:.* drive set \d+ pos\d']),
+    ],
+    'fn-lever-puts-drive-back': [            # Drive set on position 1 only: position 2 keeps the one it had
+        Boot(FN_ONE_DRIVE, expect=[
+            r'^#31 events:.* flip fn \d+ pos2 \| .*drive put back (\d+) pos2 \| .*flip fn \d+ pos1 \| .*drive put back (?!\1)\d+ pos1$',
+            r'^#31 kept: drive (\d+) / (?!\1)\d+, subject \d+ / \d+, last pos 1, live yes, put back 2, record writes \d+, '
+            r'waiting 0 / 0$']),
+    ],
+    'fn-lever-drive-kept-over-power-off': [
+        Boot(FN_ONE_DRIVE),
+        Boot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
+            r'^#31 events: \| ev\d+ live \d+ pos2 \| ev\d+ drive kept for the position left (\d+) pos2 \| .*drive put back (?!\1)\d+ pos2',
+            r'^#31 kept: drive (\d+) / (?!\1)\d+, subject \d+ / \d+, last pos 2, live yes, put back 1, ']),
+    ],
+    'fn-lever-puts-subject-detection-back': [       # om-emu's panel writes it without SetValue, as a way fl2 missed
+        Boot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_SUBJECT_NEXT} s1 wait wait lever:0 wait s1 wait wait '
+             'lever:1 wait s1 wait wait poweroff', expect=[
+            r'^#31 events:.* flip fn \d+ pos2 \| .*subject kept for the position left (\d+) pos2 \| .*subject put back (?!\1)\d+ pos2 \| '
+            r'.*flip fn \d+ pos1 \| .*subject put back \1 pos1$',
+            r'^#31 kept: drive \d+ / \d+, subject (\d+) / (?!\1)\d+, last pos 1, live yes, put back 2, ']),
+    ],
+    # fl5 (fl4's camera test: a put back at the first release never reached the camera, yet was counted, and the next
+    # flip kept the camera's values for that position). om-emu's camera always takes the write, so the tests mark a
+    # put back as waiting by a poke: position 2's kept Drive 11 that the camera does not have (drive 0 now).
+    'fn-lever-put-back-that-did-not-take-tried-again': [
+        Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
+             'poke:{fnl_rk}=000b000001 poke:{fnl_pb}=0100 s1 wait wait poweroff', expect=[
+            r'^#31 events:.* drive put back 11 pos2$',
+            r'^#31 lever fn \d+, movie fn \d+, pos 2, drive 11, ',
+            r'^#31 kept: drive 0 / 11, .*, waiting 0 / 1$']),
+    ],
+    'fn-lever-waiting-put-back-not-kept-at-a-flip': [     # tries used up: still waiting, so the flip keeps no Drive
+        Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
+             'poke:{fnl_rk}=000b000001 poke:{fnl_pb}=0104 lever:1 wait s1 wait wait poweroff', expect=[
+            r'^#31 events:.* flip fn \d+ pos1 \| ev\d+ subject kept for the position left \d+ pos1$',
+            r'^#31 kept: drive 0 / 11, .*, last pos 1, .*, waiting 0 / 0$']),
+    ],
+    # fl6 (fl5's camera test: the lever moved while the camera was off reached the camera's lever store by a stock
+    # path the hook does not see). The store is poked to position 2 while om-emu's lever stays on 1: at the next release
+    # the move is caught and handled as a flip.
+    'fn-lever-move-the-hook-missed-caught-at-a-release': [
+        Boot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
+             's1 wait wait poweroff', expect=[
+            r'^#31 events:.* missed flip fn \d+ pos2 \| ev\d+ drive kept for the position left (\d+) pos2 \| .*'
+            r'drive put back (?!\1)\d+ pos2',
+            r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, missed 1$',
+            r'^#31 kept: drive (\d+) / (?!\1)\d+, .*, last pos 2, ']),
+    ],
+    # fl7 (owner, 2026-12-05: "switch without the halfpress when the camera comes on"): a lever moved while the camera
+    # was off gets its position's values at the GUI's first state change (the end of start-up, as the films and the
+    # crop), before any shutter event; the first release checks them once more (waiting 0 / 1: they held).
+    'fn-lever-moved-while-off-put-back-at-start-up': [
+        Boot(FN_ONE_DRIVE),
+        Boot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
+            r'^#31 events: \| ev0 live 1 pos2 \| ev0 drive kept for the position left (\d+) pos2 \| .*'
+            r'ev0 drive put back (?!\1)\d+ pos2',
+            r'^#31 kept: drive (\d+) / (?!\1)\d+, .*, last pos 2, .*, waiting 0 / 1$']),
+    ],
+    # fl7: once live, a lever move the hook missed (the camera's "off" that does not end the power-on) is caught at the
+    # next GUI state change (here the menu opened), before the next shutter event: the event number of the release
+    # before it.
+    'fn-lever-move-the-hook-missed-caught-at-a-screen-change': [
+        Boot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
+             'menu wait menu wait wait s1 wait wait poweroff', expect=[
+            r'^#31 events:.* \| ev3 missed flip fn \d+ pos2 \| ev3 drive kept for the position left (\d+) pos2 \| .*'
+            r'ev3 drive put back (?!\1)\d+ pos2']),      # ev3: the release before; om-emu's own lever check then flips
+                                                          # back to its lever (position 1), as the poke left them apart
     ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),
@@ -4005,10 +4088,61 @@ def run_artbkt(emu, build, out, card0):
     return ARTBKT, errors
 
 
+# #31 fl7: fnl_el (the Fn lever's settings at the GUI's first state change, the end of start-up) called directly as
+# gx_map calls it. om-emu sets the photo / movie switch only after its start-up has passed that state change (as for
+# crop.s cr_el, #83), so a boot cannot show a start-up in video. It goes on to fnl_go (stopped there, not run) only in
+# a photo mode with the switch on photo and all ten sections in; once live it goes to the missed-move check (fnl_mv)
+# instead. name, the code at +24 (None: P as the session has it), UI_PSW, SECBITS' low half, fnl_live -> reaches
+# (None: neither, else 'fnl_go' / 'fnl_mv'; stopped there, not run)
+FNLEL = 'fn-lever-start-up-photo-only'
+FNLEL_CASES = [
+    ('photo switch, P', None, 2, 0x3ff, 0, 'fnl_go'),
+    ('photo switch, P, live', None, 2, 0x3ff, 1, 'fnl_mv'),
+    ('movie switch', None, 1, 0x3ff, 0, None),
+    ('movie switch, live', None, 1, 0x3ff, 1, None),
+    ('S&Q switch', None, 0, 0x3ff, 0, None),
+    ('photo switch, a video code', MC_VIDEO, 2, 0x3ff, 0, None),
+    ('section 10 not copied', None, 2, 0x1ff, 0, None),
+]
+
+
+def run_fnlel(emu, build, out, card0):
+    """fnl_el called as gx_map calls it, for each FNLEL_CASES row: whether it goes on to fnl_go."""
+    d = out / FNLEL
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    missing = [n for n in ('fnl_el', 'fnl_go', 'fnl_mv', 'fnl_live', 'rc_in') if n not in sym]
+    if missing:
+        return FNLEL, [f'not in this build: {", ".join(missing)}']
+    half = lambda v: v.to_bytes(2, 'little').hex()
+    ends = {sym['fnl_go']: 'fnl_go', sym['fnl_mv']: 'fnl_mv'}
+    spec = []
+    for name, code, psw, secbits, live, _ in FNLEL_CASES:
+        mem = [['B', 'dd'], ['B+1', f"={sym['fnl_el']:#x}-B"], ['B+5', 'f014'],     # call fnl_el,[d2,d3,a2,a3],20
+               [f'{UI_PSW:#x}', f'{psw:02x}'], [f'{SECBITS:#x}', half(secbits)], [f"{sym['fnl_live']:#x}", f'{live:02x}']]
+        if code is not None:
+            mem.append([f"W({sym['rc_in']:#x})+24", f'{code:02x}'])
+        spec.append({'name': name, 'pc': 'B', 'stop': ['B+7', *(f'{a:#x}' for a in ends)], 'max': 20000, 'mem': mem,
+                     'restore': [[f'{SECBITS:#x}', half(0x3ff)], [f'{UI_PSW:#x}', '02'],
+                                 [f"W({sym['rc_in']:#x})+24", '01'], [f"{sym['fnl_live']:#x}", '01']]})
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return FNLEL, [res]
+    errors = []
+    for name, code, psw, secbits, live, want in FNLEL_CASES:
+        r = res[name]
+        got = ends.get(int(r['regs']['pc'], 16))
+        if r['steps'] >= 20000:
+            errors.append(f'{name}: fnl_el did not return (out.json)')
+        elif got != want:
+            errors.append(f'{name}: {got or "stops"}, want {want or "stops"}')
+    return FNLEL, errors
+
+
 # Tests that call our code directly through run_ncall: name -> runner(emu, build, out, card0).
 DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly}
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel}
 
 
 def main():

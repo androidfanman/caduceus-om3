@@ -5425,6 +5425,23 @@ gx_map:
  mov d3,mdr
  add 16,sp
 85:
+ mov d0,d1                        /* #31 fl7: the Fn lever at each GUI state change (fnlever.s fnl_el): the first ends
+                                    the start-up; later ones catch a lever moved while the camera was off */
+ exthu d1
+ cmp 0,d1
+ beq 89f
+ mov mdr,d3
+ add -16,sp
+ mov d3,(4,sp)
+ mov d0,(8,sp)
+ mov a1,(12,sp)
+ call fnl_el,[d2,d3,a2,a3],20
+ mov (12,sp),a1
+ mov (8,sp),d0
+ mov (4,sp),d3
+ mov d3,mdr
+ add 16,sp
+89:
  movbu (rc_pend),d1               /* v0.30-dev k1 (#41): the shooting mode changed with the films in: put each */
  cmp 0,d1                         /* COLOR's film back into the camera's settings (GUI task, between events) */
  bne 01f
@@ -12036,7 +12053,8 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call el_card,[d2,d3,a2,a3],36
  call ck_card,[d2,d3,a2,a3],24    /* v0.30 test 9: CURVES.BIN, after el_card's films */
  call cr_hp,[d2,d3,a2,a3],20      /* crop modes: the first shutter event after an early load (crop.s) */
- call cm_hp,[d2,d3,a2,a3],24      /* k4: in P / A / S / M, their films and choice now (kept in M) */
+ call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
+                                   * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
  call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
  call pi_fchp,[d2,d3,a2,a3],24    /* Film Rolls' fc_hp (FILMROLL.BIN once, then the roll's ISO and film, its record:
                                      frcard.s), then Film ISO's pi_hp (isocard.s): one call for both, .ext13 is full */
@@ -13528,6 +13546,7 @@ lg_sum:
  mov (tg_nf),d0
  LGD
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
+ call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s) */
  LGS vg_l1                        /* gentler Shading s1: our vignettes */
  mov (vg_n),d0
  LGD
@@ -16171,6 +16190,8 @@ lg_tbt:
 .section .ext12,"ax"
 sx_set:                           /* from sl_set (entered as the manager: d0 id, d1 value, a0, a1; frame 68) */
  mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on), for rc_put */
+ jmp fnl_sx                       /* #31 (fnlever.s): Drive / Subject Detection noted, in this frame; back at fnl_sxb */
+fnl_sxb:
  cmp 901,d0                       /* Film Rolls: while a roll is in, its film (901) and ISO (6) (fc_lk -> the card file) */
  beq 03f
  cmp 6,d0
@@ -23501,3 +23522,4 @@ bl_v:                             /* the value */
  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */
  .include "abkt.s"                /* #114: COLOR 1-4 out of ART BKT (ext6) */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
+ .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */

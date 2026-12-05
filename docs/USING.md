@@ -240,6 +240,17 @@ A mode that doesn't allow the film's ISO (the camera refuses it) keeps its own u
 The ISO is chosen for each film in LookLab and saved to the card as `FILMISO.BIN`, next to the films; the code is
 `ISOLOCK.BIN` from the release. Without them the camera works as before. Not in a release yet.
 
+## The Fn lever keeps Drive and Subject Detection (#31, test build)
+
+Each position of the Fn lever remembers its own **Drive** mode and **Subject Detection**, as the camera already does
+for the AF settings in mode2. Set them while the lever is on a position, any way you like (menu, super control panel,
+a button, a custom mode); flip the lever and the other position's come back. Flipping the lever while the camera is
+off works too: the right ones are there when it comes on, with no half-press needed.
+
+Photo modes only (P, A, S, M, B and the custom modes): in video and S&Q the lever does what the camera does. Nothing
+happens with Fn Lever Function set to Off, or with the lever used as a power lever. A Drive mode the shooting mode
+doesn't allow is left as it is. Nothing to put on the card: it's kept in the camera's memory. Not in a release yet.
+
 ## Questions
 
 See the [questions and answers](FAQ.md): no films in the list, settings that don't show in the photo, freezes, lost changes, video and more.
