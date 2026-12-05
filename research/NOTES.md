@@ -12530,3 +12530,63 @@ replaces (all as the source says), then the list was rewritten from a beta7 buil
   loaded-end word 0x60045e94 0x60a8f800 -> 0x60a90000 over .ext16) (all v0.41-beta4).
 Two listed runs are written in the tool's grouping now, no new bytes: 0x6061a468:3 -> 0x6061a469:2 (the arrow-key list
 pointer moved; its low byte equals stock by chance) and 0x6155119c:2 joined with the new 0x61551198:4 as 0x61551198:6.
+
+## 2026-12-04: #31 Fn lever keeps Drive and Subject Detection per position (research; emulator + analysis, no build)
+Issue #31 (MoRkusReX): each Fn lever position keeps its own Drive and Subject Detection (e.g. position 1 = Pro Capture
+SH2 + Birds, position 2 = Silent Sequential + Dogs & Cats), ideally chosen per setting. Branch `experiment/fn-lever-31`
+(notes only). om-emu runs on a v0.41-beta7 build with a `lever:N` token (`s.switch_input('lever', N)`) added to a
+scratch copy of `tools/emulator/sess7.mjs`. Nothing here was seen on a camera.
+- **What the stock camera keeps per position (manual p.357-360):** Fn Lever Function Off / mode1 (dial functions,
+  `Dial Function` per position) / mode2 (AF Mode, AF Target Mode, AF Target Point, each ticked in mode2's INFO list).
+  Drive and Subject Detection are not in it, and nothing in the firmware's focus "mode types" keeps them per lever:
+  the focus controller's override layers are MF / PREMF / AFSET / LEVER / MFCLUTCH / SUBJECT_DETECT (its SDK usage
+  text at 0x60e331dd); SUBJECT_DETECT is the layer that forces S-AF / C-AF while detection is on, not a per-lever bank.
+  So the feature needs its own memory and its own writes (analysis).
+- **Settings (correction to dl9's "Fn lever's state 534"):** 534 is the stills **Fn Lever Function** and 1326 the
+  movie one (the handler prints 534's value as `MODE_LEVER_SWITCH_TYPE`; it reads 1326 when 0x610b6882 says movie).
+  Values by the handler's switch: 7 = no effect at all (Off, analysis); 4 = clear + the focus bank swap (mode2: om-emu's
+  saved state has 4 and the swap runs at each flip); 0 / 1 / 2 / 8 = clear only (mode1 among them: the dials read the
+  position themselves); 3 / 5 / 6 = other bodies' modes (vtable +244 with 11 and 16). The lever's position is not a
+  setting: interface slot 236 (-> 0x60af2e05), 0 = position 1, 1 = position 2; the handler keeps the last one at
+  0x62b7f7d4 and the last function at 0x62b7f7d8. 15260 = Fn Lever / Power Lever (0 = Fn; else no flips reach this).
+  Drive = **3265**, Subject Detection (stills) = **1712** (dl9's quick panel walk: the cell between AF Mode 289 and Flash
+  16 is Subject Detection on the panel; om-emu). Value names of both: not mapped yet (dl9 camera log: drive 32 -> 30).
+- **Where a flip is handled (om-emu, confirmed by trace):** the camera application's sub-app module LeverSwitch (names
+  from its log strings): receiveChangeLeverSwitch 0x6108c3d9 -> checkChangeLeverSwitch 0x6108c445 (function and
+  position against 0x62b7f7d8 / d4) -> **changeLeverSwitch 0x6108c62e** (d2 = 534 / 1326, d3 = position) ->
+  clearLeverSwitchFunc 0x6108ca2a, for mode2 endCheckChangeFocusFunc 0x6108cb39 (the AF bank) and the focus
+  controller's +488 (position) -> **0x6108c7a4** stores d2 / d3 and tells another object (+536). In om-emu each flip
+  (1 -> 0 -> 1) ran 0x6108c62e exactly once, with d3 0 / 1 / 0; right after the bank swap the handler itself called the
+  facade setter 0x61085d05 (`ar_setv`) for 679 and 680 (the same pair a mode-dial turn writes). So the stock lever
+  path already writes settings through the very setter our Creative Dial code uses (camera-tested there). At power-on
+  0x6108c445 runs too (from 0x61094617); with the lever where it was it calls nothing more. With the lever moved while
+  off it would run 0x6108c62e during start-up (analysis): the moment the v0.27 dial-mode builds hung in (dr3..dr6).
+- **Checked and not possible in om-emu:** the debugger's facade setter call hangs (`setv:` 534, 51 -> 3M steps, no
+  change), and the getter hangs for 3265 / 289 (known from dl9), so a drive write and its effect could not be watched;
+  the quick panel did not open reliably by script. om-emu takes no photos, so Pro Capture, Silent and live view are
+  camera-only anyway.
+- **Design that fits (analysis):**
+  1. *Apply:* one hook at the end of changeLeverSwitch (0x6108c7a4, after the stock AF bank swap), stills only (the
+     function read from 534), Fn Lever Function not Off: for each linked setting, if the position has a remembered
+     value and the facade says it is selectable now (vtable +40, as `sl_sel`), `ar_setv(3265 / 1712, value)`. Same
+     task and same setter as the stock writes there. Skip it until the first half-press after power-on (no settings
+     write in start-up: the dr3..dr6 lesson); a lever moved while off is applied at that half-press instead.
+  2. *Learn, like mode2:* in `sx_set` (our facade SetValue hook, which already sees the menus' and panel's writes),
+     a write of 3265 / 1712 that is not our own is remembered for the position the lever is on now. Unknown: whether a
+     custom mode's recall and Delete's Subject Detection toggle reach `sx_set` (C modes are known to use other paths
+     for 897); C-mode values should not be learned.
+  3. *Memory:* 4 values (2 settings x 2 positions) in a record in store M's tail (camera-tested to survive power-off,
+     mp1 / f2), or 4 spare setting ids as the dial modes' 1958 / 1277 / 1275 / 1284.
+  4. *Switch:* simplest a card file (as the other optional features) or LookLab; nicer but more GUI work: two more
+     ticks "Drive" / "Subject Detection" in mode2's INFO list (the screen-info tick rows show the way). Owner's call.
+- **Room:** one new hook (about 6 B at 0x6108c7a4, the stock `mov d2,(0x62b7f7d8)` redone in our code; it must be
+  reviewed and added to `tools/test/hooks.json`), roughly 300-500 B of code in `.ext16` (section 4, ~295 KB free,
+  camera-proven), a few dozen bytes in the `sx_set` path, 8-16 B in store M. No room problem.
+- **Risks to test on the camera:** start-up with the lever moved while off (no lag / freeze); a drive change taking
+  effect before the next half-press (Pro Capture's buffer starts at the half-press; Silent / ProCap change live view);
+  drive values the mode refuses (High Res, Live ND / GND, bracketing, focus stacking) are skipped, not forced;
+  Subject Detection on forces S-AF / C-AF (stock), so mode2's own AF Mode bank and ours must end in the right order;
+  video untouched (1326 path ignored); C1..C4 recall wins until the next flip; Fn lever as power lever: nothing runs.
+- **Cheapest first camera step:** a listening build: one debug-log line per flip (function, position) and per drive /
+  subject-detection change (value, the position, whether `sx_set` saw it), no behaviour change. It names the values,
+  shows which paths reach `sx_set`, and tells whether a flip during start-up happens.
