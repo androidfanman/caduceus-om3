@@ -65,6 +65,7 @@ Feature parity with Caduceus for the E-P7: [docs/PARITY.md](docs/PARITY.md).
 | Feature | What it means | Status |
 |---|---|---|
 | **Fn lever stores more settings** ([#31](https://github.com/androidfanman/caduceus-om3/issues/31)) | Each Fn lever position keeps its own subject detection and drive mode, in the photo modes (video and S&Q are left alone). | Camera-tested in a test build, not released |
+| **Peaking from the menu** | Two rows on the camera's MF Assist page for the peaking a button switches on: keep it on while half-pressed, or show it only while half-pressed; and bring it back by itself after the menu, the panel or a lens change. A PEAK sign in the top row while it is on. | Emulator only as a public build (the same feature camera-tested on the maintainer's own build); branch `feature/peaking-menu`, not released |
 | **ISO Auto and WB Lock keys** ([#52](https://github.com/androidfanman/caduceus-om3/issues/52), [#77](https://github.com/androidfanman/caduceus-om3/pull/77), [#78](https://github.com/androidfanman/caduceus-om3/pull/78), by ryanbughuang) | Two new button functions, offered as pull requests. | In progress |
 | **Touchscreen Delete button in Playback** ([#49](https://github.com/androidfanman/caduceus-om3/issues/49)) | A touch Delete button in playback. | Requested |
 
