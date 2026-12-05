@@ -12861,5 +12861,5 @@ lever's own mode2 swap in movie writes 679 / 680 as in stills). The log on the c
 is a photo power-on (written at event 2, switch 2): lever moved while off, put back at start-up (Drive 30, Subject 6
 for position 1), then "waiting 3 / 1": the first release's check counted a try but stopped at a gate before reading
 the values (the camera's reads at that event: 534 read 0, several CAMERA items "-"); harmless, the values were right.
-Next (proposed): find the movie Subject Detection id, keep it per position in the record's free bytes (+17 / +18),
-put back at flips in a movie mode when not recording (the stock lever routine already writes settings there).
+**Decided (owner, 2026-12-05): photo mode only** ("no thats fine. I just want to note it that it will only be for
+photo mode"): the feature stays stills only; video Subject Detection is not added.
