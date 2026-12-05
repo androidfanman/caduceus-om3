@@ -12664,7 +12664,7 @@ Owner: "Build the feature" (after fl1's camera log). `firmware/src/fnlever.s`, V
 - **om-emu:** Drive on position 1 (30) and position 2 (11) in the quick panel, flip back to 1: "drive put back 30 pos1"
   (`fn-lever-puts-drive-back`); a new power-on (om-emu starts on position 2, the record says 1 = moved while off): at
   the first release "drive put back 11 pos2" from the record (`fn-lever-drive-kept-over-power-off`, S-NVRAM). fl1's
-  two tests still pass. static: all pass (hook list unchanged from fl1). Subject Detection put back: camera only
+  two tests still pass. Full suite on 466973a: 221 pass, 0 FAIL. static: all pass (hook list unchanged from fl1). Subject Detection put back: camera only
   (om-emu's quick panel does not write it through SetValue).
 - **Camera-only / open:** Pro Capture and Silent drives switched by a flip; Subject Detection's AF mode force after
   mode2's AF swap; C modes (the lever wins at a flip; a change made in a C mode is kept for that position);
