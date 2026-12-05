@@ -12630,6 +12630,8 @@ Summary line: `lever fn 4, movie fn 4, pos 2, drive 0, subject 6, flips 9`.
   re-apply after a recall.
 - Exactly 32 notes printed (the ring's size): the earliest could have been dropped, but the "now" lines at event 2
   show no Drive / Subject write came before the first half-press.
-- **Open:** the log covers a single power-on, so step 8 (lever moved while off, then switch on) is not in it: ask the
-  owner whether it was done and whether start-up felt normal.
+- **Step 8 (lever moved while off, then switch on): the owner did it, start-up normal** (owner, 2026-12-04: "Yes,
+  start-up normal"). The log holds only the earlier power-on (no log was written after that switch-on), so whether the
+  lever routine runs at start-up for a lever moved while off is still not seen: a real feature must not write at
+  start-up anyway (the start-up rule), and can apply at the first half-press.
 - Log: `test-builds/2026-12-04-fn-lever-listen-1/camera/CADLOG-1.TXT` (private folder, not in the repo).
