@@ -12590,3 +12590,26 @@ scratch copy of `tools/emulator/sess7.mjs`. Nothing here was seen on a camera.
 - **Cheapest first camera step:** a listening build: one debug-log line per flip (function, position) and per drive /
   subject-detection change (value, the position, whether `sx_set` saw it), no behaviour change. It names the values,
   shows which paths reach `sx_set`, and tells whether a flip during start-up happens.
+
+### #31 listening build fl1 (2026-12-04; emulator only)
+Owner: "Yes, listening build". `firmware/src/fnlever.s`, VERSION "v0.41-fl1 (...)": v0.41-beta7 + notes only, no
+settings write.
+- **Hook `.hook_fl` 0x6108c7a4** (6 B, stock `mov d2,(0x62b7f7d8)`, the end of changeLeverSwitch): `jmp fnl_g` (.ext1)
+  redoes the store and, once section 6's ready bit is set, `fnl_flip` (.ext11) redoes the next store
+  (`mov d3,(0x62b7f7d4)`), counts the flip and notes {function, position, the log's event number} in a ring of 32
+  (`.ext16`, section 4's gap, data only), then back at 0x6108c7b0. Before section 6 is in: the stock stores only.
+- **sx_set** notes every 3265 / 1712 write that reaches it ("drive set" / "subject set"); the summary compares sget of
+  both with the last seen and notes a change that came another way ("drive now" / "subject now").
+- **Log lines** (summary, after #91's): `#31 lever fn F, movie fn M, pos P, drive D, subject S, flips N` and
+  `#31 events: | evE KIND VALUE posP ...` (up to 32).
+- **om-emu:** om-emu leaves SEC_READY at 1 (section 1 only), so the tests poke 0x3ff first. Flips: om-emu's lever
+  bit 1 = position 1, 0 = position 2; each flip noted once with the right position (36 flips -> the last 32 shown).
+  Drive in the quick panel (Single -> silent single, ♥) went through SetValue: "drive set 30". **Subject Detection in
+  the quick panel did not** (Off -> the motorsports icon: "subject now 1" at the next report): the panel writes it
+  another way, so a "learn by use" feature needs another place to see it (to be confirmed on the camera).
+- Tests: `fn-lever-flips-in-debug-log`, `fn-lever-drive-change-in-debug-log` (session_ed1.mjs gained `lever:N`).
+  hooks.json: the hook added after review (RAM notes only, nothing before section 6) and the arrow-key list pointer
+  0x6061a468 (moved by sx_set's 24 more bytes; an existing patch site).
+- Space: .ext1 1668 / 1744, .ext11 65520 / 65536, .ext12 130912 / 131072, .ext16 1984 B.
+- Package `fn-lever-listen-1` (not in the repo): E1479999.BIN 82962918…8dc9, GUIDES.BIN 9f0ca29c…3b63 (rebuilt from
+  the commit: same).
