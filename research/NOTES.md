@@ -12820,3 +12820,8 @@ is noted "missed flip fn F" and handled by fnl_app (keep for the position left, 
 line adds "missed N". Applied at the release after the move (not while the button is held), so the first half-press
 after switching on still shows the old values until it is let go. Test `fn-lever-move-the-hook-missed-caught-at-a-release`
 (the store poked to position 2 while om-emu's lever stays on 1): pass on fl6, caught on fl5.
+
+### #31 fl6 camera log (2026-12-05; camera log, the owner's verdict pending)
+The last power-on: lever moved while off from 2 to 1; at the first release Drive 30 / Subject 5 put back for position
+1 and read back right (position 2 kept 32 / 4); lever, record and settings agree at the log; no missed move, nothing
+waiting, nothing unusual. The missed-move catch did not have to act in this power-on.
