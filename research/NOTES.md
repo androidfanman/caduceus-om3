@@ -12635,3 +12635,37 @@ Summary line: `lever fn 4, movie fn 4, pos 2, drive 0, subject 6, flips 9`.
   lever routine runs at start-up for a lever moved while off is still not seen: a real feature must not write at
   start-up anyway (the start-up rule), and can apply at the first half-press.
 - Log: `test-builds/2026-12-04-fn-lever-listen-1/camera/CADLOG-1.TXT` (private folder, not in the repo).
+
+### #31 fl2: each Fn lever position keeps its own Drive and Subject Detection (2026-12-04; emulator only)
+Owner: "Build the feature" (after fl1's camera log). `firmware/src/fnlever.s`, VERSION "v0.41-fl2 (...)", on fl1.
+- **Learn:** every 3265 / 1712 write that reaches `sx_set` (camera fl1: the menus and the quick panel, both settings)
+  is kept for the position now (0x62b7f7d4). Not our own put back (`fnl_self`), not with Fn Lever Function Off (534 = 7)
+  or the lever as power lever (15260 != 0), and not before the first release after power-on (then only noted,
+  `fnl_pre`, and learned at that release). A custom mode's recall does not reach `sx_set` (fl1): not learned.
+- **Put back:** in the lever hook after the stock stores (`fnl_fl`): stills only (the handler's own movie check
+  0x610b6882 = 1 skips), the same Off checks; for each setting kept for the new position (0xff = none) that differs
+  from now (sget) and that the facade says is selectable (vtable +40 via `FNL_FAC` 0x60b8696a): `ar_setv`. A refused
+  value is left (debug log "refused"). The hook's d2 is the lever's function **value** (4 = mode2), not 534 (fl1's log
+  "flip fn 4"; fl2's first draft compared it with 534 and never put anything back).
+- **Start-up:** nothing before the first release (`fnl_hp`, from lg_pr through `fnl_cm`, which takes cm_hp's call:
+  `.ext13` is full to the byte). There: if the lever was flipped before it, or it is not where the record says it was
+  last, the position's values are put back; else only what was set before it is learned. At a release, never while
+  the button is held (Pro Capture's buffer starts at the half-press).
+- **Memory:** record 'OM3L' 20 B at M + 0x3C400 (free: between 'OM3I' +0x3C000 40 B and the old 'OM3F' place +0x3C800):
+  magic, u16 1, u16 20, CRC-32 of 12..19, Drive pos 1 / 2, Subject Detection pos 1 / 2, the position last seen. Read
+  once (`fnl_rd`), written as `si_wr` (both aliases, UB_DIRTY; while UB_BUSY: `fnl_pend`, again at the next shutter
+  event). Values > 254 are not kept.
+- **Code:** all in `.ext16` (section 4's GX5 gap, now 4064 B: section 4 loaded to 0x60a90800, was 0x60a90000); `.ext1`
+  only `fnl_g` (fl1's, gate 0x20 before the jump into .ext16). First code (not only data) in .ext16: the gap is
+  camera-proven to load (GX5), code there not camera-run before this build. Calls to stock addresses go through
+  `editor.ld` names: a `call` to a `.set` address assembled to a wrong target (om-emu crash at the first release).
+- **Debug log:** fl1's lines plus `#31 kept: drive A / B, subject C / D, last pos P, live yes|no, put back N, record
+  writes W`; events gain "drive / subject put back", "drive / subject refused", "live".
+- **om-emu:** Drive on position 1 (30) and position 2 (11) in the quick panel, flip back to 1: "drive put back 30 pos1"
+  (`fn-lever-puts-drive-back`); a new power-on (om-emu starts on position 2, the record says 1 = moved while off): at
+  the first release "drive put back 11 pos2" from the record (`fn-lever-drive-kept-over-power-off`, S-NVRAM). fl1's
+  two tests still pass. static: all pass (hook list unchanged from fl1). Subject Detection put back: camera only
+  (om-emu's quick panel does not write it through SetValue).
+- **Camera-only / open:** Pro Capture and Silent drives switched by a flip; Subject Detection's AF mode force after
+  mode2's AF swap; C modes (the lever wins at a flip; a change made in a C mode is kept for that position);
+  the first photo after a power-on with the lever moved while off, taken without a half-press first, has the old drive.
