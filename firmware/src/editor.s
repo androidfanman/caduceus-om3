@@ -13526,6 +13526,7 @@ lg_sum:
  mov (tg_nf),d0
  LGD
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
+ call fnl_log,[d2,d3,a2,a3],24     /* #31 listening fl1: Fn lever flips, Drive / Subject Detection (fnlever.s) */
  LGS vg_l1                        /* gentler Shading s1: our vignettes */
  mov (vg_n),d0
  LGD
@@ -16169,6 +16170,15 @@ lg_tbt:
 .section .ext12,"ax"
 sx_set:                           /* from sl_set (entered as the manager: d0 id, d1 value, a0, a1; frame 68) */
  mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on), for rc_put */
+ cmp 3265,d0                      /* #31 listening fl1 (fnlever.s): Drive / Subject Detection changes noted */
+ beq 87f
+ cmp 1712,d0
+ bne 88f
+87:
+ call fnl_set,[d2,d3,a2],16        /* keeps d0, d1, a0, a1 */
+ mov (68,sp),d2                   /* MDR = the setter's return address again (the call changed it) */
+ mov d2,mdr
+88:
  cmp 901,d0                       /* Film Rolls: while a roll is in, its film (901) and ISO (6) (fc_lk -> the card file) */
  beq 03f
  cmp 6,d0
@@ -23497,3 +23507,4 @@ bl_v:                             /* the value */
  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */
  .include "abkt.s"                /* #114: COLOR 1-4 out of ART BKT (ext6) */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
+ .include "fnlever.s"              /* #31 listening fl1: Fn lever flips and Drive / Subject Detection in the debug log (ext1, ext11) */

@@ -1216,6 +1216,18 @@ TESTS = {
             r'^Films block in camera memory: writes 1,',
         ]),
     ],
+    # #31 listening fl1 (fnlever.s): each Fn lever flip the camera's lever routine handles and each Drive change through
+    # SetValue is noted in the debug log. om-emu leaves section 6's ready bit clear, so the gate is opened by a poke (the
+    # camera sets it while it starts). om-emu's lever bit: 1 = position 1, 0 = position 2 (it boots at position 2).
+    'fn-lever-flips-in-debug-log': [
+        Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait lever:0 wait s1 wait wait poweroff', expect=[
+            r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, flips 2$',
+            r'^#31 events:.* flip fn \d+ pos1 \| ev\d+ flip fn \d+ pos2$']),
+    ],
+    'fn-lever-drive-change-in-debug-log': [
+        Boot('poke:a32de58c=ff030000 s1 wait wait ok wait down wait down wait main+1 wait s1 wait wait poweroff',
+             expect=[r'^#31 events:.* drive set \d+ pos\d']),
+    ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),
         Boot('s1 wait wait poweroff', expect=[
