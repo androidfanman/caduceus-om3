@@ -7,7 +7,7 @@
  * start-up beyond the note (and before section 6 is in, not even that). */
  .set FL_FN, 0x62b7f7d8           /* the lever routine's last function (it stores d2 here at 0x6108c7a4) */
  .set FL_POS, 0x62b7f7d4          /* its last position (d3, at 0x6108c7aa): 0 = position 1, 1 = position 2 */
- .set FL_NE, 12                   /* events kept (a ring of 16, the last 12 printed) */
+ .set FL_NE, 32                   /* events kept and printed (a ring of 32) */
 
 .section .hook_fl,"ax"
  jmp fnl_g                         /* stock 0x6108c7a4: mov d2,(0x62b7f7d8) (6 bytes) */
@@ -64,7 +64,7 @@ fnl_put:                           /* `call fnl_put,[d2,d3,a2],16`: d0 = kind | 
  mov d2,d3
  inc d3
  mov d3,(fnl_i)
- and 15,d2
+ and 31,d2
  asl 3,d2
  mov fnl_ring,a2
  add d2,a2
@@ -131,7 +131,7 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  cmp d3,d2
  beq 9f
  mov d2,d0
- and 15,d0
+ and 31,d0
  asl 3,d0
  mov fnl_ring,a2
  add d0,a2
@@ -194,7 +194,7 @@ fnl_kdn:
 fnl_ksn:
  .asciz " subject now "
 
-.section .ext12,"ax"               /* the notes (.ext11 is full) */
+.section .ext16,"ax"               /* the notes: data only, in section 4's gap (GX5; .ext11 / .ext12 are full)  */
  .balign 4
 fnl_ld:                            /* Drive as last seen (-1 not yet) */
  .long -1
@@ -202,8 +202,8 @@ fnl_ls:                            /* Subject Detection as last seen */
  .long -1
 fnl_nf:                            /* flips noted this power-on */
  .long 0
-fnl_i:                             /* events noted (the ring's next slot = fnl_i & 15) */
+fnl_i:                             /* events noted (the ring's next slot = fnl_i & 31) */
  .long 0
-fnl_ring:                          /* 16 x {u8 kind, u8 position, u16 value, u32 the log's event number lg_n} */
- .space 128
+fnl_ring:                          /* 32 x {u8 kind, u8 position, u16 value, u32 the log's event number lg_n} */
+ .space 256
 
