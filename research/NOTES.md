@@ -12685,4 +12685,4 @@ Owner: "Build the feature" (after fl1's camera log). `firmware/src/fnlever.s`, V
 - om-emu: new `fn-lever-puts-subject-detection-back` (om-emu's quick panel sets 1712 without SetValue, the kind of
   change fl2 missed): Subject Detection 6 on position 1, to 2 -> "subject put back 0 pos2", back -> "subject put back
   6 pos1"; `--without` fl2: caught. The drive tests now set Drive on position 1 only (position 2 keeps its own).
-  static: all pass. Section 4 loaded to 0x60a91000 (.ext16 4144 B).
+  static: all pass; full suite 222 pass, 0 FAIL. Section 4 loaded to 0x60a91000 (.ext16 4144 B).
