@@ -12695,7 +12695,7 @@ Summary line: `lever fn 4, movie fn 4, pos 2, drive 0, subject 6, flips 9`.
   start-up normal"). The log holds only the earlier power-on (no log was written after that switch-on), so whether the
   lever routine runs at start-up for a lever moved while off is still not seen: a real feature must not write at
   start-up anyway (the start-up rule), and can apply at the first half-press.
-- Log: `test-builds/2026-12-04-fn-lever-listen-1/camera/CADLOG-1.TXT` (private folder, not in the repo).
+- Log: `test-builds/2026-12-04-fn-lever-listen-1/camera/CADLOG-1.TXT` (not in the repo).
 
 ### #31 fl2: each Fn lever position keeps its own Drive and Subject Detection (2026-12-04; emulator only)
 Owner: "Build the feature" (after fl1's camera log). `firmware/src/fnlever.s`, VERSION "v0.41-fl2 (...)", on fl1.
@@ -12793,7 +12793,7 @@ record says) tries the waiting ones again, at most 4 times (fnl_pt). fnl_app kee
 waiting on the position being left, then clears the wait for the new position's put backs. A set through sx_set not
 ours ends that setting's wait. Debug log: "#31 kept: ... waiting BITS / TRIES". Emulator: the two new tests mark a wait
 by a poke (`fnl_rk`, `fnl_pb`), since om-emu's camera always takes the write; why the camera ignored fl4's write at
-the first release is still not known (camera only). Package `test-builds/2026-12-05-fn-lever-5` (private).
+the first release is still not known (camera only). Package `test-builds/2026-12-05-fn-lever-5` (not in the repo).
 
 ### #31 fl5 camera test (2026-12-05; camera-tested: Subject Detection not back after a lever move while off)
 Owner: "if I switch while in the off position, it still doesnt return to the other subject detection". Log (the last
@@ -12857,7 +12857,7 @@ video with the lever moved, C modes, Fn Lever Function Off. The feature is alway
 Owner: "the subject detection doesnt switch in video mode". As built (fl2 on), the feature is stills only: Drive 3265
 and stills Subject Detection 1712, nothing in a movie mode (FNL_MOV, the start-up switch gate). Video has its own
 Subject Detection setting, **not mapped yet** (analysis: the camera keeps separate stills / movie AF settings; the
-lever's own mode2 swap in movie writes 679 / 680 as in stills). The log on the card (`fn-lever-7/camera/CADLOG-2.TXT`)
+lever's own mode2 swap in movie writes 679 / 680 as in stills). The log on the card (`fn-lever-7/camera/CADLOG-2.TXT`, not in the repo)
 is a photo power-on (written at event 2, switch 2): lever moved while off, put back at start-up (Drive 30, Subject 6
 for position 1), then "waiting 3 / 1": the first release's check counted a try but stopped at a gate before reading
 the values (the camera's reads at that event: 534 read 0, several CAMERA items "-"); harmless, the values were right.

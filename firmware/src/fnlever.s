@@ -9,10 +9,14 @@
  *   stills only (its own movie check 0x610b6882), for each setting with a value kept for the new position that differs from now and that the
  *   facade says is selectable now (else left as is: e.g. a drive the mode refuses): ar_setv, the setter the stock code
  *   calls right there for 679 / 680.
- * - Not while the camera starts (the start-up rule): nothing is learned or written until the first release of the
- *   shutter button after power-on (fnl_hp from lg_pr, HLS_EVENT task). There, if the lever was flipped before it, or
+ * - Not while the camera starts (the start-up rule): nothing is learned or written before the GUI's first state change
+ *   (fl7: fnl_el from gx_map, the moment the films and #83's crop use; photo modes only) or, failing that, the first
+ *   release of the shutter button (fnl_hp from lg_pr, HLS_EVENT task). There, if the lever was flipped before it, or
  *   it is not where the record says it was last, the values now are kept for the position last seen and the
- *   position's own are put back; if Drive / Subject Detection was set before that release, it is left as set.
+ *   position's own are put back; if Drive / Subject Detection was set before then, it is left as set. Later state
+ *   changes and releases catch a lever moved while the camera was "off" without a restart (fnl_mv), and put backs
+ *   the camera did not take are tried again at the next releases (fnl_rt, fl5).
+ * - Photo modes only (owner, 2026-12-05): nothing in video or S&Q (the handler's own movie check, the UI switch).
  * - Off: Fn Lever Function Off (534 = 7) or the lever used as power lever (15260 != 0): nothing learned or put back.
  * - Memory: record 'OM3L' (20 B) in store M's free tail at M + 0x3C400 (between Screen Info's 'OM3I' at +0x3C000 and
  *   the old 'OM3F' place at +0x3C800), written as si_wr writes its record; the camera saves M at the next return to
