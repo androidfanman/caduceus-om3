@@ -12852,3 +12852,14 @@ power-on: "ev0 live 1" (live at the GUI's first state change), lever and record 
 nothing waiting, "nothing unusual". Our code at the first shutter event 164 ms (fl4 119, fl5 101, fl6 89): the lever
 code did nothing there in this power-on; to watch, not explained (analysis). Not seen on the camera yet: a start-up in
 video with the lever moved, C modes, Fn Lever Function Off. The feature is always on (a switch is the owner's call).
+
+### #31 fl7 in video (2026-12-05; camera: Subject Detection not switched in video, as designed so far)
+Owner: "the subject detection doesnt switch in video mode". As built (fl2 on), the feature is stills only: Drive 3265
+and stills Subject Detection 1712, nothing in a movie mode (FNL_MOV, the start-up switch gate). Video has its own
+Subject Detection setting, **not mapped yet** (analysis: the camera keeps separate stills / movie AF settings; the
+lever's own mode2 swap in movie writes 679 / 680 as in stills). The log on the card (`fn-lever-7/camera/CADLOG-2.TXT`)
+is a photo power-on (written at event 2, switch 2): lever moved while off, put back at start-up (Drive 30, Subject 6
+for position 1), then "waiting 3 / 1": the first release's check counted a try but stopped at a gate before reading
+the values (the camera's reads at that event: 534 read 0, several CAMERA items "-"); harmless, the values were right.
+Next (proposed): find the movie Subject Detection id, keep it per position in the record's free bytes (+17 / +18),
+put back at flips in a movie mode when not recording (the stock lever routine already writes settings there).
