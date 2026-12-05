@@ -12757,3 +12757,13 @@ Owner: "Build the feature" (after fl1's camera log). `firmware/src/fnlever.s`, V
   this log; the owner saw them work.
 - Not seen yet: refused values, C modes, movie, Fn Lever Function Off. Still always on (a switch per setting is the
   owner's call). Not in any beta; branch `experiment/fn-lever-31` (b265e0c), not pushed.
+
+### #31 fl4: fl3 on Film ISO (2026-12-04; emulator only)
+Owner: "rebuild it based on the ISO commit I just did for github" = `try/v0.41-beta7` dec057f (Film ISO, #130).
+Merged (no rebase) into `experiment/fn-lever-31`: 287c51b, VERSION "v0.41-fl4 (...)". Only NOTES.md conflicted (both
+added a section at the end: both kept). Film ISO fills `.ext12` (fl3's sx_set check 16 B too many): the check moved to
+`fnl_sx` (.ext16), entered by a `jmp` from sx_set in its frame and back at `fnl_sxb` (.ext12 now 131072 / 131072).
+hooks.json: the Delete menus' pointer words to dl_moks (0x61510880, 0x615108c8; build.py's Delete rows, released patch
+sites) back to beta7's 5-byte runs: the pointer's low byte no longer matches stock now that the code moved. Film ISO's
+M record 'OMPL' at +0x3CC00, ours at +0x3C400: apart. Full suite: 238 pass, 0 FAIL (16 film-iso, 5 fn-lever).
+Package `fn-lever-4` (not in the repo): E1479999.BIN 07eb88d7…707a, GUIDES.BIN c81da07d…b891, ISOLOCK.BIN 436d2c4d…7ff7.
