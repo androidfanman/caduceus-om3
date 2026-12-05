@@ -12613,3 +12613,23 @@ settings write.
 - Space: .ext1 1668 / 1744, .ext11 65520 / 65536, .ext12 130912 / 131072, .ext16 1984 B.
 - Package `fn-lever-listen-1` (not in the repo): E1479999.BIN 82962918…8dc9, GUIDES.BIN 9f0ca29c…3b63 (rebuilt from
   the commit: same).
+
+### #31 fl1 on the camera (2026-12-04; camera-tested, one log)
+The owner's OM-3 ran fl1 through the test steps; one debug log, written at shutter event 32, one power-on.
+Summary line: `lever fn 4, movie fn 4, pos 2, drive 0, subject 6, flips 9`.
+- **Fn Lever Function mode2 = 4** (534 and 1326): camera-tested.
+- **Flips:** 9 noted, each once, positions alternating 2 / 1 as the lever moved; Drive and Subject Detection did not
+  change at a flip (stock: one value for both positions). The hook at 0x6108c7a4 sees every flip: camera-tested.
+- **Subject Detection does reach SetValue on the camera** ("subject set 0..6", every step as the owner scrolls through
+  the choices), unlike om-emu's quick panel (`subject now`). So learn-by-use in sx_set works for both settings on the
+  camera. Values 0..6; the names (likely 0 = Off, then the subjects in menu order) are for the owner to confirm.
+- **Drive** also reaches SetValue at each scroll step: values seen 0, 11, 30, 32 (om-emu: 30 = ♥ silent single;
+  the others to be named by the owner). The log's shutter table showed Drv 32 until the change to 0 at event 24.
+- **A custom mode's recall does not go through SetValue:** at C5 (events 29-30) "drive now 30 / subject now 0"; back
+  to A (event 32) "drive now 0 / subject now 6" (A's own values come back). A feature must leave C modes alone or
+  re-apply after a recall.
+- Exactly 32 notes printed (the ring's size): the earliest could have been dropped, but the "now" lines at event 2
+  show no Drive / Subject write came before the first half-press.
+- **Open:** the log covers a single power-on, so step 8 (lever moved while off, then switch on) is not in it: ask the
+  owner whether it was done and whether start-up felt normal.
+- Log: `test-builds/2026-12-04-fn-lever-listen-1/camera/CADLOG-1.TXT` (private folder, not in the repo).
