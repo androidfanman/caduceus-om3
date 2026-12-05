@@ -5425,10 +5425,8 @@ gx_map:
  mov d3,mdr
  add 16,sp
 85:
- movbu (fnl_live),d1               /* #31 fl7: the Fn lever's settings at the GUI's first state change (fnlever.s fnl_el) */
- cmp 0,d1
- bne 89f
- mov d0,d1
+ mov d0,d1                        /* #31 fl7: the Fn lever at each GUI state change (fnlever.s fnl_el): the first ends
+                                    the start-up; later ones catch a lever moved while the camera was off */
  exthu d1
  cmp 0,d1
  beq 89f

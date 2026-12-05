@@ -1327,6 +1327,16 @@ TESTS = {
             r'ev0 drive put back (?!\1)\d+ pos2',
             r'^#31 kept: drive (\d+) / (?!\1)\d+, .*, last pos 2, .*, waiting 0 / 1$']),
     ],
+    # fl7: once live, a lever move the hook missed (the camera's "off" that does not end the power-on) is caught at the
+    # next GUI state change (here the menu opened), before the next shutter event: the event number of the release
+    # before it.
+    'fn-lever-move-the-hook-missed-caught-at-a-screen-change': [
+        Boot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
+             'menu wait menu wait wait s1 wait wait poweroff', expect=[
+            r'^#31 events:.* \| ev3 missed flip fn \d+ pos2 \| ev3 drive kept for the position left (\d+) pos2 \| .*'
+            r'ev3 drive put back (?!\1)\d+ pos2']),      # ev3: the release before; om-emu's own lever check then flips
+                                                          # back to its lever (position 1), as the poke left them apart
+    ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),
         Boot('s1 wait wait poweroff', expect=[

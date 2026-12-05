@@ -339,8 +339,8 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
 9:
  ret [d2,d3,a2,a3],20
 
-fnl_el:                            /* `call fnl_el,[d2,d3,a2,a3],20` from gx_map (the GUI task) at a GUI state change while
-                                   * not live (fl7, owner 2026-12-05: "switch without the halfpress when the camera
+fnl_el:                            /* `call fnl_el,[d2,d3,a2,a3],20` from gx_map (the GUI task) at each GUI state change
+                                   * (fl7, owner 2026-12-05: "switch without the halfpress when the camera
                                    * comes on"). The camera's first one is the end of its start-up, where the films
                                    * (el_go) and the crop (cr_el, #83) already go back, camera-tested: the lever's
                                    * position gets its Drive / Subject Detection there too. As cr_el: not before all
@@ -356,6 +356,13 @@ fnl_el:                            /* `call fnl_el,[d2,d3,a2,a3],20` from gx_map
  call cr_pho,[],0
  cmp 0,d0
  beq 9f
+ movbu (fnl_live),d0              /* live: a lever move the hook missed (fnl_mv); else go live (fnl_go) */
+ cmp 0,d0
+ beq 2f
+ mov 1,d0
+ call fnl_mv,[d2,d3,a2,a3],20
+ bra 9f
+2:
  mov 1,d0
  call fnl_go,[d2,d3,a2,a3],20
 9:
@@ -436,7 +443,16 @@ fnl_ms:                            /* `call fnl_ms,[d2,d3,a2,a3],20` from fnl_hp
                                    * says is handled as a flip */
  movbu (lg_rel),d0                /* at a release only (never while the button is held: Pro Capture) */
  cmp 0,d0
- beq 8f
+ beq 9f
+ clr d0
+ call fnl_mv,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_mv:                            /* `call fnl_mv,[d2,d3,a2,a3],20`, d0 where: 0 a release (fnl_ms), 1 a GUI state change
+                                   * once live (fnl_el, fl7: the camera's "off" that does not end the power-on, fl5's
+                                   * camera log, so a switch-on with the lever moved is caught as the screen comes back) */
+ mov d0,d2
  call fnl_ok,[d2,d3,a2,a3],20
  cmp 0,d0
  beq 8f
@@ -464,6 +480,13 @@ fnl_ms:                            /* `call fnl_ms,[d2,d3,a2,a3],20` from fnl_hp
  mov d0,(fnl_nm)
  mov d3,d0
  call fnl_app,[d2,d3,a2,a3],20
+ cmp 1,d2                         /* from a GUI state change: both wait, the next release checks them again (as fnl_go) */
+ bne 9f
+ mov 3,d0
+ movbu d0,(fnl_pb)
+ clr d0
+ movbu d0,(fnl_pt)
+9:
  ret [d2,d3,a2,a3],20
 
 fnl_rt:                            /* `call fnl_rt,[d2,d3,a2,a3],20` from fnl_hp once live (fl5): at a release, a put back
