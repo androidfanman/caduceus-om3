@@ -12767,3 +12767,21 @@ hooks.json: the Delete menus' pointer words to dl_moks (0x61510880, 0x615108c8; 
 sites) back to beta7's 5-byte runs: the pointer's low byte no longer matches stock now that the code moved. Film ISO's
 M record 'OMPL' at +0x3CC00, ours at +0x3C400: apart. Full suite: 238 pass, 0 FAIL (16 film-iso, 5 fn-lever).
 Package `fn-lever-4` (not in the repo): E1479999.BIN 07eb88d7…707a, GUIDES.BIN c81da07d…b891, ISOLOCK.BIN 436d2c4d…7ff7.
+
+### #31 fl4 camera test (2026-12-05; camera-tested: two quirks)
+Owner: after moving the lever while the camera was off, the position's own Drive / Subject Detection "doesn't always"
+come back; and a flip needs a half-press before the right Drive / Subject Detection is "recognized". Log (the last
+power-on only; camera started on position 2, the record said position 1):
+- First release (ev1): live; the values then (drive 30, subject 5) kept for position 1; "drive put back 11 pos2",
+  "subject put back 4 pos2". **No "set 11" / "set 4" note**: on fl2 / fl3 (camera) and in om-emu (fl3 and fl4) every
+  put back is preceded by sx_set's "set" note, so here ar_setv never reached the camera's setter. At ev2 the camera
+  still had drive 30, subject 5 ("now" notes): the put back did not take, but it was counted.
+- The flips after that (ev12, ev14) kept 30 / 5 for each position left, so both positions ended at 30 / 5: the
+  record lost position 2's own values. That is the "doesn't always switch" quirk; a put back that does not take
+  spreads to the record at the next flip.
+- Why ar_setv did nothing at that release: not known (analysis). The half-press quirk is not visible in this log
+  (no flip had anything to put back). Before the first release after power-on, flips are only noted and applied at
+  that release (the start-up rule), which looks like "needs a half-press".
+- Next (fl5, proposed): after ar_setv, read the setting back; a put back that did not take is noted ("did not take")
+  and tried again at the next shutter event, and the values are not kept for a position while its put back is still
+  pending.
