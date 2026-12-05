@@ -12787,7 +12787,7 @@ power-on only; camera started on position 2, the record said position 1):
   pending.
 
 ### #31 fl5: put backs read back, tried again, not kept while waiting (2026-12-05; emulator only)
-Commit 6516daa. fnl_one reads the setting back after ar_setv: equal -> "put back" (counted); else "did not take"
+Commits 6516daa, 9caaac7 (the section-7 gate in fnl_rt a short branch). Full suite 240 pass, 0 FAIL. fnl_one reads the setting back after ar_setv: equal -> "put back" (counted); else "did not take"
 (kinds 'T' / 'U') and the setting's bit in fnl_pb. fnl_rt (from fnl_hp, at releases once live, stills, lever where the
 record says) tries the waiting ones again, at most 4 times (fnl_pt). fnl_app keeps no value for a setting still
 waiting on the position being left, then clears the wait for the new position's put backs. A set through sx_set not
