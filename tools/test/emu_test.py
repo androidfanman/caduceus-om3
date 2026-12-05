@@ -1274,7 +1274,8 @@ TESTS = {
     'fn-lever-puts-drive-back': [            # Drive set on position 1 only: position 2 keeps the one it had
         Boot(FN_ONE_DRIVE, expect=[
             r'^#31 events:.* flip fn \d+ pos2 \| .*drive put back (\d+) pos2 \| .*flip fn \d+ pos1 \| .*drive put back (?!\1)\d+ pos1$',
-            r'^#31 kept: drive (\d+) / (?!\1)\d+, subject \d+ / \d+, last pos 1, live yes, put back 2, record writes \d+$']),
+            r'^#31 kept: drive (\d+) / (?!\1)\d+, subject \d+ / \d+, last pos 1, live yes, put back 2, record writes \d+, '
+            r'waiting 0 / 0$']),
     ],
     'fn-lever-drive-kept-over-power-off': [
         Boot(FN_ONE_DRIVE),
@@ -1288,6 +1289,22 @@ TESTS = {
             r'^#31 events:.* flip fn \d+ pos2 \| .*subject kept for the position left (\d+) pos2 \| .*subject put back (?!\1)\d+ pos2 \| '
             r'.*flip fn \d+ pos1 \| .*subject put back \1 pos1$',
             r'^#31 kept: drive \d+ / \d+, subject (\d+) / (?!\1)\d+, last pos 1, live yes, put back 2, ']),
+    ],
+    # fl5 (fl4's camera test: a put back at the first release never reached the camera, yet was counted, and the next
+    # flip kept the camera's values for that position). om-emu's camera always takes the write, so the tests mark a
+    # put back as waiting by a poke: position 2's kept Drive 11 that the camera does not have (drive 0 now).
+    'fn-lever-put-back-that-did-not-take-tried-again': [
+        Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
+             'poke:{fnl_rk}=000b000001 poke:{fnl_pb}=0100 s1 wait wait poweroff', expect=[
+            r'^#31 events:.* drive put back 11 pos2$',
+            r'^#31 lever fn \d+, movie fn \d+, pos 2, drive 11, ',
+            r'^#31 kept: drive 0 / 11, .*, waiting 0 / 1$']),
+    ],
+    'fn-lever-waiting-put-back-not-kept-at-a-flip': [     # tries used up: still waiting, so the flip keeps no Drive
+        Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
+             'poke:{fnl_rk}=000b000001 poke:{fnl_pb}=0104 lever:1 wait s1 wait wait poweroff', expect=[
+            r'^#31 events:.* flip fn \d+ pos1 \| ev\d+ subject kept for the position left \d+ pos1$',
+            r'^#31 kept: drive 0 / 11, .*, last pos 1, .*, waiting 0 / 0$']),
     ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),

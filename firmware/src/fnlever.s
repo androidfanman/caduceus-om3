@@ -109,22 +109,45 @@ fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the 
  bhi 1f
  mov d3,a3
  mov d2,d3
+ movbu (fnl_pb),d0                /* fl5: a put back still waiting on the position left: the camera's value is not */
+ btst 1,d0                        /* that position's, so it is not kept */
+ bne 2f
  mov 3265,d0
  call fnl_lrn,[d2,d3,a2,a3],20
+2:
+ movbu (fnl_pb),d0
+ btst 2,d0
+ bne 3f
  mov 1712,d0
  call fnl_lrn,[d2,d3,a2,a3],20
+3:
  mov a3,d3
 1:
+ clr d0                           /* fl5: the waiting put backs are this position's from here */
+ movbu d0,(fnl_pb)
+ movbu d0,(fnl_pt)
  mov fnl_rec + 12,a0
  add d3,a0
  movbu (a0),d1
  mov 3265,d0
  call fnl_one,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 4f
+ movbu (fnl_pb),d0
+ or 1,d0
+ movbu d0,(fnl_pb)
+4:
  mov fnl_rec + 14,a0
  add d3,a0
  movbu (a0),d1
  mov 1712,d0
  call fnl_one,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 5f
+ movbu (fnl_pb),d0
+ or 2,d0
+ movbu d0,(fnl_pb)
+5:
  movbu (fnl_rec + 16),d0
  cmp d3,d0
  beq 9f
@@ -151,7 +174,8 @@ fnl_lrn:                           /* `call fnl_lrn,[d2,d3,a2,a3],20`: d0 id: it
  ret [d2,d3,a2,a3],20
 
 fnl_one:                           /* `call fnl_one,[d2,d3,a2,a3],20`: d0 id, d1 the kept value (0xff none): put back
-                                   * when it differs from now and is selectable now (uses d0, d1, a0, a1, MDR) */
+                                   * when it differs from now and is selectable now -> d0 1: written but the camera
+                                   * does not have it after (fl5: tried again), else 0 (uses d0, d1, a0, a1, MDR) */
  cmp 0xff,d1
  beq 9f
  mov d0,d2
@@ -179,6 +203,12 @@ fnl_one:                           /* `call fnl_one,[d2,d3,a2,a3],20`: d0 id, d1
 6:
  clr d0
  movbu d0,(fnl_self)
+ mov d2,d0                        /* fl5 (fl4's camera test: a put back at the first release never reached the camera,
+                                   * yet was counted): read it back */
+ call sget,[],4
+ mov 84,d1                        /* 'T' / 'U' did not take */
+ cmp a3,d0
+ bne 7f
  mov (fnl_nk),d0
  inc d0
  mov d0,(fnl_nk)
@@ -191,8 +221,17 @@ fnl_one:                           /* `call fnl_one,[d2,d3,a2,a3],20`: d0 id, d1
  mov a3,d0
  asl 16,d0
  or d1,d0
- call fnl_put,[d2,d3,a2],16
+ call fnl_put,[d2,d3,a2],16       /* keeps d1 */
+ clr d0
+ cmp 84,d1                        /* fl5: did not take -> 1 */
+ beq 6f
+ cmp 85,d1
+ bne 9f
+6:
+ mov 1,d0
+ ret [d2,d3,a2,a3],20
 9:
+ clr d0
  ret [d2,d3,a2,a3],20
 
 fnl_keep:                          /* `call fnl_keep,[d2,d3,a2,a3],20`: d0 id (3265 / 1712), d1 value -> kept for
@@ -256,6 +295,11 @@ fnl_set:                           /* `call fnl_set,[d2,d3,a2,a3],36` from sx_se
  beq 2f
  mov 2,d2
 2:
+ mov d2,d1                        /* fl5: a set not ours ends the wait for that setting (d1 back from (8,sp) below) */
+ not d1
+ movbu (fnl_pb),d0
+ and d1,d0
+ movbu d0,(fnl_pb)
  movbu (fnl_live),d0              /* fl3: only noted; a change made before the first release is kept as it is */
  cmp 0,d0
  bne 9f
@@ -279,6 +323,7 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
  movbu (fnl_live),d0
  cmp 0,d0
  beq 1f
+ call fnl_rt,[d2,d3,a2,a3],20     /* fl5: a put back that did not take, again */
  movbu (fnl_pend),d0
  cmp 0,d0
  beq 9f
@@ -326,6 +371,65 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
 8:
  clr d0
  movbu d0,(fnl_pre)
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_rt:                            /* `call fnl_rt,[d2,d3,a2,a3],20` from fnl_hp once live (fl5): at a release, a put back
+                                   * that did not take is tried again, at most 4 times (the setting stays waiting, so not
+                                   * kept for this position, until the next flip or a set not ours) */
+ movbu (fnl_pb),d0
+ cmp 0,d0
+ beq 9f
+ movbu (lg_rel),d0                /* at a release only (never while the button is held: Pro Capture) */
+ cmp 0,d0
+ beq 9f
+ movbu (fnl_pt),d0
+ cmp 4,d0
+ bcc 9f
+ inc d0
+ movbu d0,(fnl_pt)
+ call fnl_ok,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 9f
+ mov (SEC_READY),d0
+ and 0x40,d0
+ beq 9f
+ call FNL_MOV,[],4
+ cmp 1,d0
+ beq 9f
+ call fnl_rd,[d2,d3,a2,a3],20
+ mov (FL_POS),d3
+ and 1,d3
+ movbu (fnl_rec + 16),d0          /* the position they belong to (else the next flip handles it) */
+ cmp d3,d0
+ bne 9f
+ movbu (fnl_pb),d0
+ btst 1,d0
+ beq 3f
+ mov fnl_rec + 12,a0
+ add d3,a0
+ movbu (a0),d1
+ mov 3265,d0
+ call fnl_one,[d2,d3,a2,a3],20
+ cmp 0,d0
+ bne 3f
+ movbu (fnl_pb),d0
+ and 0xfe,d0
+ movbu d0,(fnl_pb)
+3:
+ movbu (fnl_pb),d0
+ btst 2,d0
+ beq 9f
+ mov fnl_rec + 14,a0
+ add d3,a0
+ movbu (a0),d1
+ mov 1712,d0
+ call fnl_one,[d2,d3,a2,a3],20
+ cmp 0,d0
+ bne 9f
+ movbu (fnl_pb),d0
+ and 0xfd,d0
+ movbu d0,(fnl_pb)
 9:
  ret [d2,d3,a2,a3],20
 
@@ -505,6 +609,12 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  LGS fnl_t14                       /* ", record writes " */
  mov (fnl_nw),d0
  LGD
+ LGS fnl_t15                       /* fl5: ", waiting " 1 Drive, 2 Subject Detection, 3 both; tries */
+ movbu (fnl_pb),d0
+ LGD
+ LGS fnl_t9
+ movbu (fnl_pt),d0
+ LGD
  LGS fnl_t7
  mov (fnl_i),d3                    /* the events from max(0, fnl_i - FL_NE) to fnl_i - 1 */
  mov d3,d2
@@ -549,7 +659,7 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  .balign 4
 fnl_kinds:
  .long 70, fnl_kf, 68, fnl_kd, 83, fnl_ks, 100, fnl_kdn, 115, fnl_ksn, 65, fnl_ka, 66, fnl_kb, 88, fnl_kr, 89
- .long fnl_kt, 76, fnl_kl, 75, fnl_kk, 107, fnl_kks, 0, fnl_kq
+ .long fnl_kt, 76, fnl_kl, 75, fnl_kk, 107, fnl_kks, 84, fnl_kn, 85, fnl_kns, 0, fnl_kq
 fnl_t1:
  .asciz "\r\n#31 lever fn "
 fnl_t2:
@@ -578,6 +688,8 @@ fnl_t13:
  .asciz ", put back "
 fnl_t14:
  .asciz ", record writes "
+fnl_t15:
+ .asciz ", waiting "
 fnl_e0:
  .asciz " | ev"
 fnl_e1:
@@ -606,6 +718,10 @@ fnl_kk:
  .asciz " drive kept for the position left "
 fnl_kks:
  .asciz " subject kept for the position left "
+fnl_kn:
+ .asciz " drive did not take "
+fnl_kns:
+ .asciz " subject did not take "
 fnl_kq:
  .asciz " ? "
  .balign 4
@@ -622,7 +738,9 @@ fnl_nk:                            /* values put back this power-on */
 fnl_nw:                            /* record writes this power-on */
  .long 0
 fnl_rec:                           /* the record (fnl_rd / fnl_wr) */
- .space FNL_LEN
+ .space 12
+fnl_rk:                            /* its +12: the kept values and the position last seen (a name for the tests' pokes) */
+ .space FNL_LEN - 12
 fnl_live:                          /* 1 from the first release of the shutter button on */
  .byte 0
 fnl_fb:                            /* 1: the lever was flipped before it */
@@ -634,6 +752,10 @@ fnl_self:                          /* 1 while our own put back is written */
 fnl_pend:                          /* 1: a record write held back by the camera's own save of M */
  .byte 0
 fnl_rok:                           /* 1: fnl_rec read this power-on */
+ .byte 0
+fnl_pb:                            /* fl5: put backs waiting (bit 0 / 1: Drive / Subject Detection did not take) */
+ .byte 0
+fnl_pt:                            /* fl5: their tries again since the flip */
  .byte 0
  .balign 4
 fnl_ring:                          /* 32 x {u8 kind, u8 position, u16 value, u32 the log's event number lg_n} */
