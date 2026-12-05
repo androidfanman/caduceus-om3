@@ -12669,3 +12669,20 @@ Owner: "Build the feature" (after fl1's camera log). `firmware/src/fnlever.s`, V
 - **Camera-only / open:** Pro Capture and Silent drives switched by a flip; Subject Detection's AF mode force after
   mode2's AF swap; C modes (the lever wins at a flip; a change made in a C mode is kept for that position);
   the first photo after a power-on with the lever moved while off, taken without a half-press first, has the old drive.
+
+### #31 fl2 on the camera, and fl3 (2026-12-04)
+- **fl2, camera-tested (owner: "the drive mode switch worked, however subject detection did not"):** the log holds the
+  last power-on only (the lever moved while off): `kept: drive 30 / 32, subject 255 / 4, last pos 1`, at the first
+  release "drive put back 30 pos1". So Drive per position works on the camera, also after a lever moved while off,
+  with nothing odd at start-up reported. Subject Detection for position 1 was never kept (255): the change made there
+  did not reach sx_set as a 1712 write (which way it was set is not in the log; fl1 had seen panel changes as
+  SetValue), so nothing could be put back. Whether `ar_setv(1712)` is accepted is still not seen on the camera.
+- **fl3** (VERSION "v0.41-fl3 (...)", commit b265e0c): `fnl_app` keeps the Drive and Subject Detection the camera has
+  at a flip for the position being left (`fnl_lrn`: sget -> the record; "kept for the position left" in the log),
+  then puts the new position's back. The first release after power-on does the same when the lever moved while off
+  or was flipped before it (the camera keeps its values over power-off: they belong to the position last seen), unless
+  Drive / Subject Detection was set before that release (left as set). `sx_set` no longer learns (only the notes).
+- om-emu: new `fn-lever-puts-subject-detection-back` (om-emu's quick panel sets 1712 without SetValue, the kind of
+  change fl2 missed): Subject Detection 6 on position 1, to 2 -> "subject put back 0 pos2", back -> "subject put back
+  6 pos1"; `--without` fl2: caught. The drive tests now set Drive on position 1 only (position 2 keeps its own).
+  static: all pass. Section 4 loaded to 0x60a91000 (.ext16 4144 B).
