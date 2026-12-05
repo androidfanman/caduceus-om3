@@ -12785,3 +12785,12 @@ power-on only; camera started on position 2, the record said position 1):
 - Next (fl5, proposed): after ar_setv, read the setting back; a put back that did not take is noted ("did not take")
   and tried again at the next shutter event, and the values are not kept for a position while its put back is still
   pending.
+
+### #31 fl5: put backs read back, tried again, not kept while waiting (2026-12-05; emulator only)
+Commit 6516daa. fnl_one reads the setting back after ar_setv: equal -> "put back" (counted); else "did not take"
+(kinds 'T' / 'U') and the setting's bit in fnl_pb. fnl_rt (from fnl_hp, at releases once live, stills, lever where the
+record says) tries the waiting ones again, at most 4 times (fnl_pt). fnl_app keeps no value for a setting still
+waiting on the position being left, then clears the wait for the new position's put backs. A set through sx_set not
+ours ends that setting's wait. Debug log: "#31 kept: ... waiting BITS / TRIES". Emulator: the two new tests mark a wait
+by a poke (`fnl_rk`, `fnl_pb`), since om-emu's camera always takes the write; why the camera ignored fl4's write at
+the first release is still not known (camera only). Package `test-builds/2026-12-05-fn-lever-5` (private).
