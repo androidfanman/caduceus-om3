@@ -159,6 +159,9 @@ PHOTO_SWITCH_VIDEO = 1
 # From COLOR 1 on the shooting screen, picks FILM 2: the list runs COLOR 1-4, then the films.
 # Keep in sync with FILM_2_LINE.
 PICK_FILM_2 = 'ok wait ok wait right wait right wait right wait right wait right wait ok wait menu wait wait'
+FN_DRIVE_NEXT = 'ok wait down wait down wait main+1 wait'   # #31: the quick panel's Drive one step on (s1 closes it)
+FN_TWO_DRIVES = (f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait lever:0 wait '   # #31: a
+                 'ok wait main+1 wait s1 wait wait lever:1 wait s1 wait wait poweroff')   # Drive on each position, back on 1
 FILM_2_LINE = r'^Picture mode: COLOR \d+, FILM 2\b'   # debug log dl9 (v0.30 test 10): NOW's picture mode line
 
 # In P: picks a film, assigns it to C1 (menu), then picks another film in P.
@@ -1227,6 +1230,17 @@ TESTS = {
     'fn-lever-drive-change-in-debug-log': [
         Boot('poke:a32de58c=ff030000 s1 wait wait ok wait down wait down wait main+1 wait s1 wait wait poweroff',
              expect=[r'^#31 events:.* drive set \d+ pos\d']),
+    ],
+    'fn-lever-puts-drive-back': [
+        Boot(FN_TWO_DRIVES, expect=[
+            r'^#31 events:.* flip fn \d+ pos1 \| ev\d+ drive set (\d+) pos1 \| ev\d+ drive put back \1 pos1$',
+            r'^#31 kept: drive (\d+) / (?!\1)\d+, subject 255 / 255, last pos 1, live yes, put back 1, record writes \d+$']),
+    ],
+    'fn-lever-drive-kept-over-power-off': [
+        Boot(FN_TWO_DRIVES),
+        Boot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
+            r'^#31 events: \| ev\d+ live \d+ pos2 \| ev\d+ drive set (\d+) pos2 \| ev\d+ drive put back \1 pos2',
+            r'^#31 kept: drive \d+ / \d+, subject 255 / 255, last pos 2, live yes, put back 1, ']),
     ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),

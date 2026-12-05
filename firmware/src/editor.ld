@@ -176,6 +176,8 @@ TLD_BACK      = 0x604cf1a9;   /* after that call in the builder 0x604cf0b9 */
 FD_DEC        = 0x6055aa5c;   /* #91: the camera's per-photo choice, a0 = request -> 1 Detail processing, 0 Drive Priority's */
 FL_BACK       = 0x6108c7aa;   /* #31 fl1: changeLeverSwitch after its first store (mov d3,(0x62b7f7d4)) */
 FL_BACK2      = 0x6108c7b0;   /* #31 fl1: after its second store */
+FNL_FAC       = 0x60b8696a;   /* #31 fl2: the settings facade -> a0 (vtable +40 = selectable: d0 id, d1 value -> d0 1 / 0) */
+FNL_MOV       = 0x610b6882;   /* #31 fl2: the lever handler's own movie check (d0 1 = movie) */
 FD2_BACK      = 0x60558046;   /* #91: after its call at 0x60558041 */
 OS_FOPEN      = 0x608d4d22;
 OS_FCLOSE     = 0x608d4d2b;

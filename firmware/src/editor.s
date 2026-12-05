@@ -12035,7 +12035,8 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call el_card,[d2,d3,a2,a3],36
  call ck_card,[d2,d3,a2,a3],24    /* v0.30 test 9: CURVES.BIN, after el_card's films */
  call cr_hp,[d2,d3,a2,a3],20      /* crop modes: the first shutter event after an early load (crop.s) */
- call cm_hp,[d2,d3,a2,a3],24      /* k4: in P / A / S / M, their films and choice now (kept in M) */
+ call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
+                                   * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
  call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
  call fc_hp,[d2,d3,a2,a3],24      /* Film Rolls: FILMROLL.BIN once, then the roll's ISO and film, its record (frcard.s) */
  call lg_write,[d2,d3,a2,a3],40
@@ -13526,7 +13527,7 @@ lg_sum:
  mov (tg_nf),d0
  LGD
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
- call fnl_log,[d2,d3,a2,a3],24     /* #31 listening fl1: Fn lever flips, Drive / Subject Detection (fnlever.s) */
+ call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s) */
  LGS vg_l1                        /* gentler Shading s1: our vignettes */
  mov (vg_n),d0
  LGD
@@ -16170,12 +16171,12 @@ lg_tbt:
 .section .ext12,"ax"
 sx_set:                           /* from sl_set (entered as the manager: d0 id, d1 value, a0, a1; frame 68) */
  mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on), for rc_put */
- cmp 3265,d0                      /* #31 listening fl1 (fnlever.s): Drive / Subject Detection changes noted */
+ cmp 3265,d0                      /* #31 fl2 (fnlever.s): Drive / Subject Detection kept per Fn lever position */
  beq 87f
  cmp 1712,d0
  bne 88f
 87:
- call fnl_set,[d2,d3,a2],16        /* keeps d0, d1, a0, a1 */
+ call fnl_set,[d2,d3,a2,a3],36    /* keeps d0, d1, a0, a1 */
  mov (68,sp),d2                   /* MDR = the setter's return address again (the call changed it) */
  mov d2,mdr
 88:

@@ -1,30 +1,49 @@
-/* ---- #31 listening build fl1 (2026-12-04; research/NOTES.md "#31 Fn lever keeps Drive and Subject Detection").
- * Changes nothing the camera does: it only notes, in our RAM, each Fn lever flip the camera's own lever routine handles
- * (changeLeverSwitch 0x6108c62e, at its end 0x6108c7a4: d2 = the lever function 534 / 1326, d3 = the position, 0 = 1,
- * 1 = 2) and each Drive (3265) / Subject Detection (1712) change that reaches our facade SetValue hook (sx_set), and
- * prints them in the debug log's summary with the values the camera has now (sget). A change that did not come through
- * SetValue (a custom mode's recall, a button) shows as "now" at the next report. No settings write, nothing at
- * start-up beyond the note (and before section 6 is in, not even that). */
+/* ---- #31 Fn lever keeps Drive and Subject Detection per position (fl2, 2026-12-04; research/NOTES.md "#31 Fn lever
+ * keeps Drive and Subject Detection"). Each Fn lever position remembers the Drive (setting 3265) and Subject Detection
+ * (1712) last set while the lever was on it, and the camera gets them back when the lever is flipped to it.
+ * - Learn: every write of 3265 / 1712 that reaches our facade SetValue hook (sx_set: the menus and the quick panel,
+ *   camera-tested with fl1) is kept for the lever's position now (0x62b7f7d4, the camera's own), once live (below).
+ *   A custom mode's recall does not come through SetValue (fl1 camera log): it is not learned.
+ * - Put back: at the end of the camera's own lever routine (changeLeverSwitch 0x6108c62e, after its mode2 AF swap),
+ *   stills only (its own movie check 0x610b6882), for each setting with a value kept for the new position that differs from now and that the
+ *   facade says is selectable now (else left as is: e.g. a drive the mode refuses): ar_setv, the setter the stock code
+ *   calls right there for 679 / 680.
+ * - Not while the camera starts (the start-up rule): nothing is learned or written until the first release of the
+ *   shutter button after power-on (fnl_hp from lg_pr, HLS_EVENT task). There, if the lever was flipped before it, or
+ *   it is not where the record says it was last, the position's values are put back; a Drive / Subject Detection set
+ *   before it is learned instead.
+ * - Off: Fn Lever Function Off (534 = 7) or the lever used as power lever (15260 != 0): nothing learned or put back.
+ * - Memory: record 'OM3L' (20 B) in store M's free tail at M + 0x3C400 (between Screen Info's 'OM3I' at +0x3C000 and
+ *   the old 'OM3F' place at +0x3C800), written as si_wr writes its record; the camera saves M at the next return to
+ *   shooting or power-off (mp1: camera-tested).
+ * - The debug log keeps fl1's notes (flips, "set" / "now") and adds what was put back or refused. */
  .set FL_FN, 0x62b7f7d8           /* the lever routine's last function (it stores d2 here at 0x6108c7a4) */
  .set FL_POS, 0x62b7f7d4          /* its last position (d3, at 0x6108c7aa): 0 = position 1, 1 = position 2 */
  .set FL_NE, 32                   /* events kept and printed (a ring of 32) */
+ .set FNL_C, 0x6295cb00           /* M image 0x62920700 + 0x3C400 */
+ .set FNL_U, 0xa295cb00
+ .set FNL_MAGIC, 0x4c334d4f       /* "OM3L" */
+ .set FNL_VER, 1
+ .set FNL_LEN, 20                 /* +0 magic, +4 u16 ver, +6 u16 len, +8 CRC-32 of 12..19, +12 Drive pos 1 / 2,
+                                   * +14 Subject Detection pos 1 / 2 (0xff = none kept), +16 the position last seen */
+                                  /* FNL_FAC, FNL_MOV: editor.ld (a call to a .set address assembles wrong) */
 
 .section .hook_fl,"ax"
  jmp fnl_g                         /* stock 0x6108c7a4: mov d2,(0x62b7f7d8) (6 bytes) */
  .byte 0xcb
 
 .section .ext1,"ax"
-fnl_g:                             /* jmp from .hook_fl, in changeLeverSwitch's frame (d0, a0, a1 free: written next) */
+fnl_g:                             /* jmp from .hook_fl, in changeLeverSwitch's frame (d0, d1, a0, a1 free: written next) */
  mov d2,(FL_FN)                   /* the stock instruction */
- mov (SEC_READY),d0               /* section 6 (fnl_flip, .ext11) ready? Else the stock path only */
+ mov (SEC_READY),d0               /* section 6 (and so section 4's .ext16) ready? Else the stock path only */
  and 0x20,d0
  beq 1f
  jmp fnl_flip
 1:
  jmp FL_BACK                      /* 0x6108c7aa: mov d3,(0x62b7f7d4) */
 
-.section .ext11,"ax"
-fnl_flip:                          /* from fnl_g: d2 function, d3 position (kept); d0, a0, a1 free */
+.section .ext16,"ax"
+fnl_flip:                          /* from fnl_g: d2 function, d3 position (kept); d0, d1, a0, a1, MDR free */
  mov d3,(FL_POS)                  /* the stock 0x6108c7aa */
  mov (fnl_nf),d0
  inc d0
@@ -33,26 +52,356 @@ fnl_flip:                          /* from fnl_g: d2 function, d3 position (kept
  asl 16,d0
  or 70,d0
  call fnl_put,[d2,d3,a2],16
+ call fnl_fl,[d2,d3,a2,a3],20
  jmp FL_BACK2                     /* 0x6108c7b0 */
 
-fnl_set:                           /* `call fnl_set,[d2,d3,a2],16` from sx_set: d0 3265 / 1712, d1 the value (keeps d0, d1,
-                                   * a0, a1; MDR changed) */
- mov d0,d3
- mov 83,d2
- cmp 3265,d0
+fnl_fl:                            /* `call fnl_fl,[d2,d3,a2,a3],20`: a flip, d2 the lever's function (534 or 1326's value:
+                                   * 4 = mode2, camera fl1), d3 position */
+ movbu (fnl_live),d0
+ cmp 0,d0
  bne 1f
- mov d1,(fnl_ld)
- mov 68,d2
+ mov 1,d0                         /* before the first release: fnl_hp puts the position's values back then */
+ movbu d0,(fnl_fb)
+ bra 9f
+1:
+ call fnl_ok,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 9f
+ mov (SEC_READY),d0               /* stills only: the lever handler's own movie check (section 7; the lever routine */
+ and 0x40,d0                      /* is section 7's, so it is in: the gate for static:section-order) */
+ beq 9f
+ call FNL_MOV,[],4
+ cmp 1,d0
+ beq 9f
+ mov d3,d0
+ call fnl_app,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_ok:                            /* `call fnl_ok,[d2,d3,a2,a3],20` -> d0 1: the lever is a Fn lever and its function
+                                   * not Off (uses d0, d1, a0, a1) */
+ mov 15260,d0
+ call sget,[],4
+ cmp 0,d0
+ bne 8f
+ mov 534,d0
+ call sget,[],4
+ cmp 7,d0
+ beq 8f
+ mov 1,d0
+ ret [d2,d3,a2,a3],20
+8:
+ clr d0
+ ret [d2,d3,a2,a3],20
+
+fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the position (0 / 1): its kept values back,
+                                   * and it becomes the position last seen (uses d0, d1, a0, a1, MDR) */
+ and 1,d0
+ mov d0,d3
+ call fnl_rd,[d2,d3,a2,a3],20
+ movbu (fnl_pre),d2               /* bit 0 / 1: Drive / Subject Detection set before the first release: learn those */
+ mov d3,a2
+ mov fnl_rec + 12,a0
+ add a2,a0
+ movbu (a0),d1
+ mov 3265,d0
+ btst 1,d2
+ beq 1f
+ call fnl_lrn,[d2,d3,a2,a3],20
  bra 2f
 1:
- mov d1,(fnl_ls)
+ call fnl_one,[d2,d3,a2,a3],20
 2:
+ mov fnl_rec + 14,a0
+ add a2,a0
+ movbu (a0),d1
+ mov 1712,d0
+ btst 2,d2
+ beq 3f
+ call fnl_lrn,[d2,d3,a2,a3],20
+ bra 4f
+3:
+ call fnl_one,[d2,d3,a2,a3],20
+4:
+ clr d0
+ movbu d0,(fnl_pre)
+ movbu (fnl_rec + 16),d0
+ cmp d3,d0
+ beq 9f
+ movbu d3,(fnl_rec + 16)
+ call fnl_wr,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_lrn:                           /* `call fnl_lrn,[d2,d3,a2,a3],20`: d0 id: its value now kept for position d3 */
+ mov d0,d2
+ call sget,[],4
+ mov d0,d1
+ mov d2,d0
+ call fnl_keep,[d2,d3,a2,a3],20
+ ret [d2,d3,a2,a3],20
+
+fnl_one:                           /* `call fnl_one,[d2,d3,a2,a3],20`: d0 id, d1 the kept value (0xff none): put back
+                                   * when it differs from now and is selectable now (uses d0, d1, a0, a1, MDR) */
+ cmp 0xff,d1
+ beq 9f
+ mov d0,d2
+ mov d1,a3
+ call sget,[],4
+ cmp a3,d0
+ beq 9f
+ call FNL_FAC,[],4                /* a0 = the facade */
+ mov (a0),a1
+ mov (40,a1),a1
+ mov d2,d0
+ mov a3,d1
+ calls (a1)                       /* selectable? (sl_sel, then the camera's own) */
+ mov 88,d1                        /* 'X' / 'Y' refused */
+ cmp 0,d0
+ beq 7f
+ mov 1,d0
+ movbu d0,(fnl_self)              /* our own write: not learned */
+ mov d2,d0
+ mov a3,d1
+ mov (SEC_READY),d3               /* ar_setv is in section 7 */
+ and 0x40,d3
+ beq 6f
+ call ar_setv,[d2,a2],20
+6:
+ clr d0
+ movbu d0,(fnl_self)
+ mov (fnl_nk),d0
+ inc d0
+ mov d0,(fnl_nk)
+ mov 65,d1                        /* 'A' put back */
+7:
+ cmp 1712,d2                      /* Subject Detection: the kind + 1 ('B' / 'S') */
+ bne 8f
+ inc d1
+8:
+ mov a3,d0
+ asl 16,d0
+ or d1,d0
+ call fnl_put,[d2,d3,a2],16
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_keep:                          /* `call fnl_keep,[d2,d3,a2,a3],20`: d0 id (3265 / 1712), d1 value -> kept for
+                                   * position d3 (0 / 1), the record written when it changed (uses d0, d1, a0, a1, MDR) */
+ cmp 255,d1                       /* a value that does not fit a byte: not kept */
+ bcc 9f
+ mov fnl_rec + 12,a0
+ cmp 3265,d0
+ beq 1f
+ mov fnl_rec + 14,a0
+1:
+ mov d3,d0
+ and 1,d0
+ add d0,a0
+ movbu (a0),d0
+ cmp d1,d0
+ beq 9f
+ movbu d1,(a0)
+ call fnl_wr,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_set:                           /* `call fnl_set,[d2,d3,a2,a3],36` from sx_set: d0 3265 / 1712, d1 the value (keeps d0,
+                                   * d1, a0, a1; MDR changed). (4) d0, (8) d1, (12) a0, (16) a1 */
+ mov d0,(4,sp)
+ mov d1,(8,sp)
+ mov a0,(12,sp)
+ mov a1,(16,sp)
+ mov 83,d2                        /* the note: 'D' / 'S' set; the last seen (fl1) */
+ cmp 3265,d0
+ bne 1f
+ mov 68,d2
+ mov d1,(fnl_ld)
+ bra 4f
+1:
+ mov d1,(fnl_ls)
+4:
  mov d1,d0
  asl 16,d0
  or d2,d0
  call fnl_put,[d2,d3,a2],16
+ movbu (fnl_self),d0              /* our own put back */
+ cmp 0,d0
+ bne 9f
+ mov 1,d2                         /* bit: 1 Drive, 2 Subject Detection */
+ mov (4,sp),d0
+ cmp 3265,d0
+ beq 2f
+ mov 2,d2
+2:
+ movbu (fnl_live),d0
+ cmp 0,d0
+ bne 3f
+ movbu (fnl_pre),d0               /* before the first release: noted only (fnl_app learns it then) */
+ or d2,d0
+ movbu d0,(fnl_pre)
+ bra 9f
+3:
+ call fnl_ok,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 9f
+ call fnl_rd,[d2,d3,a2,a3],20
+ mov (FL_POS),d3
+ mov (4,sp),d0
+ mov (8,sp),d1
+ call fnl_keep,[d2,d3,a2,a3],20
+9:
+ mov (4,sp),d0
+ mov (8,sp),d1
+ mov (12,sp),a0
+ mov (16,sp),a1
+ ret [d2,d3,a2,a3],36
+
+fnl_cm:                            /* `call fnl_cm,[d2,d3,a2,a3],24` from lg_pr in cm_hp's place (.ext13 is full) */
+ call cm_hp,[d2,d3,a2,a3],24
+ call fnl_hp,[d2,d3,a2,a3],20
+ ret [d2,d3,a2,a3],24
+
+fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr (every shutter event, HLS_EVENT task):
+                                   * the first release goes live; a record write held back is tried again */
+ movbu (fnl_live),d0
+ cmp 0,d0
+ beq 1f
+ movbu (fnl_pend),d0
+ cmp 0,d0
+ beq 9f
+ call fnl_wr,[d2,d3,a2,a3],20
+ bra 9f
+1:
+ movbu (lg_rel),d0                /* at a release only (never while the button is held: Pro Capture) */
+ cmp 0,d0
+ beq 9f
+ mov (SEC_READY),d0
+ and 0x40,d0
+ beq 9f                           /* section 7 not in yet: the next release */
+ mov 1,d0
+ movbu d0,(fnl_live)
+ mov 76,d0                        /* 'L' live */
+ call fnl_put,[d2,d3,a2],16
+ call fnl_ok,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 8f
+ mov (SEC_READY),d0
+ and 0x40,d0
+ beq 8f
+ call FNL_MOV,[],4
+ cmp 1,d0
+ beq 8f                           /* movie: stills settings left alone */
+ call fnl_rd,[d2,d3,a2,a3],20
+ mov (FL_POS),d3
+ and 1,d3
+ movbu (fnl_fb),d0                /* flipped before the first release */
+ cmp 0,d0
+ bne 2f
+ movbu (fnl_rec + 16),d0          /* the lever moved while the camera was off */
+ cmp d3,d0
+ bne 2f
+ movbu (fnl_pre),d2               /* not moved: only learn what was set before now */
+ btst 1,d2
+ beq 3f
+ mov 3265,d0
+ call fnl_lrn,[d2,d3,a2,a3],20
+3:
+ btst 2,d2
+ beq 8f
+ mov 1712,d0
+ call fnl_lrn,[d2,d3,a2,a3],20
+ bra 8f
+2:
  mov d3,d0
- ret [d2,d3,a2],16
+ call fnl_app,[d2,d3,a2,a3],20
+8:
+ clr d0
+ movbu d0,(fnl_pre)
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_rd:                            /* `call fnl_rd,[d2,d3,a2,a3],20`: the record from M into fnl_rec, once per power-on
+                                   * (none or a bad one: all 0xff = nothing kept). Reads only. */
+ movbu (fnl_rok),d0
+ cmp 0,d0
+ bne 9f
+ mov 1,d0
+ movbu d0,(fnl_rok)
+ mov FNL_C,a3
+ mov (a3),d0
+ cmp FNL_MAGIC,d0
+ bne 8f
+ movhu (4,a3),d0
+ cmp FNL_VER,d0
+ bne 8f
+ movhu (6,a3),d0
+ cmp FNL_LEN,d0
+ bne 8f
+ mov -1,d0
+ mov a3,a0
+ add 12,a0
+ mov FNL_LEN - 12,d1
+ call sd_crc,[d2,d3],12
+ not d0
+ mov (8,a3),d1
+ cmp d1,d0
+ bne 8f
+ mov fnl_rec,a0
+ mov a3,a1
+ mov FNL_LEN,d1
+ call ub_cpy,[],0
+ bra 9f
+8:
+ mov -1,d0
+ mov d0,(fnl_rec + 12)
+ mov d0,(fnl_rec + 16)
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_wr:                            /* `call fnl_wr,[d2,d3,a2,a3],20`: fnl_rec -> M (both aliases), as si_wr writes its
+                                   * record; while the camera saves M: fnl_pend, tried again at the next shutter event */
+ mov FNL_MAGIC,d0
+ mov d0,(fnl_rec)
+ mov FNL_VER,d0
+ movhu d0,(fnl_rec + 4)
+ mov FNL_LEN,d0
+ movhu d0,(fnl_rec + 6)
+ mov -1,d0
+ mov fnl_rec + 12,a0
+ mov FNL_LEN - 12,d1
+ call sd_crc,[d2,d3],12
+ not d0
+ mov d0,(fnl_rec + 8)
+ clr d0
+ call LOCK,[d2],8
+ mov d0,d3
+ movbu (UB_BUSY),d0
+ cmp 0,d0
+ bne 8f
+ mov FNL_C,a0
+ mov fnl_rec,a1
+ mov FNL_LEN,d1
+ call ub_cpy,[],0
+ mov FNL_U,a0
+ mov fnl_rec,a1
+ mov FNL_LEN,d1
+ call ub_cpy,[],0
+ mov 1,d0
+ movbu d0,(UB_DIRTY)              /* M changed: the camera saves it at the next return to shooting or power-off */
+ clr d0
+ movbu d0,(fnl_pend)
+ mov (fnl_nw),d0
+ inc d0
+ mov d0,(fnl_nw)
+ bra 9f
+8:
+ mov 1,d0
+ movbu d0,(fnl_pend)
+9:
+ mov d3,d0
+ call UNLOCK,[d2],8
+ ret [d2,d3,a2,a3],20
 
 fnl_put:                           /* `call fnl_put,[d2,d3,a2],16`: d0 = kind | value << 16 -> the ring, with the position now
                                    * and the debug log's event number (keeps d1, a0, a1; uses d0) */
@@ -120,6 +469,34 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  LGS fnl_t6
  mov (fnl_nf),d0
  LGD
+ LGS fnl_t8                        /* "\r\n#31 kept: drive " */
+ movbu (fnl_rec + 12),d0
+ LGD
+ LGS fnl_t9                        /* " / " */
+ movbu (fnl_rec + 13),d0
+ LGD
+ LGS fnl_t10                       /* ", subject " */
+ movbu (fnl_rec + 14),d0
+ LGD
+ LGS fnl_t9
+ movbu (fnl_rec + 15),d0
+ LGD
+ LGS fnl_t11                       /* ", last pos " */
+ movbu (fnl_rec + 16),d0
+ cmp 255,d0
+ beq 3f
+ inc d0
+3:
+ LGD
+ LGS fnl_t12                       /* ", live " */
+ movbu (fnl_live),d0
+ LGY
+ LGS fnl_t13                       /* ", put back " */
+ mov (fnl_nk),d0
+ LGD
+ LGS fnl_t14                       /* ", record writes " */
+ mov (fnl_nw),d0
+ LGD
  LGS fnl_t7
  mov (fnl_i),d3                    /* the events from max(0, fnl_i - FL_NE) to fnl_i - 1 */
  mov d3,d2
@@ -139,21 +516,17 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  mov (4,a2),d0
  LGD
  movbu (a2),d0
- mov fnl_kf,a3
- cmp 70,d0
- beq 2f
- mov fnl_kd,a3
- cmp 68,d0
- beq 2f
- mov fnl_ks,a3
- cmp 83,d0
- beq 2f
- mov fnl_kdn,a3
- cmp 100,d0
- beq 2f
- mov fnl_ksn,a3
-2:
- mov a3,a0
+ mov fnl_kinds,a3                 /* {kind, string} pairs, 0 ends: the last string is the fallback */
+4:
+ mov (a3),d1
+ cmp 0,d1
+ beq 5f
+ cmp d1,d0
+ beq 5f
+ add 8,a3
+ bra 4b
+5:
+ mov (4,a3),a0
  call lg_s,[],0
  movhu (2,a2),d0
  LGD
@@ -165,6 +538,10 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  bra 1b
 9:
  ret [d2,d3,a2,a3],24
+ .balign 4
+fnl_kinds:
+ .long 70, fnl_kf, 68, fnl_kd, 83, fnl_ks, 100, fnl_kdn, 115, fnl_ksn, 65, fnl_ka, 66, fnl_kb, 88, fnl_kr, 89
+ .long fnl_kt, 76, fnl_kl, 0, fnl_kq
 fnl_t1:
  .asciz "\r\n#31 lever fn "
 fnl_t2:
@@ -179,6 +556,20 @@ fnl_t6:
  .asciz ", flips "
 fnl_t7:
  .asciz "\r\n#31 events:"
+fnl_t8:
+ .asciz "\r\n#31 kept: drive "
+fnl_t9:
+ .asciz " / "
+fnl_t10:
+ .asciz ", subject "
+fnl_t11:
+ .asciz ", last pos "
+fnl_t12:
+ .asciz ", live "
+fnl_t13:
+ .asciz ", put back "
+fnl_t14:
+ .asciz ", record writes "
 fnl_e0:
  .asciz " | ev"
 fnl_e1:
@@ -193,8 +584,18 @@ fnl_kdn:
  .asciz " drive now "
 fnl_ksn:
  .asciz " subject now "
-
-.section .ext16,"ax"               /* the notes: data only, in section 4's gap (GX5; .ext11 / .ext12 are full)  */
+fnl_ka:
+ .asciz " drive put back "
+fnl_kb:
+ .asciz " subject put back "
+fnl_kr:
+ .asciz " drive refused "
+fnl_kt:
+ .asciz " subject refused "
+fnl_kl:
+ .asciz " live "
+fnl_kq:
+ .asciz " ? "
  .balign 4
 fnl_ld:                            /* Drive as last seen (-1 not yet) */
  .long -1
@@ -204,6 +605,24 @@ fnl_nf:                            /* flips noted this power-on */
  .long 0
 fnl_i:                             /* events noted (the ring's next slot = fnl_i & 31) */
  .long 0
+fnl_nk:                            /* values put back this power-on */
+ .long 0
+fnl_nw:                            /* record writes this power-on */
+ .long 0
+fnl_rec:                           /* the record (fnl_rd / fnl_wr) */
+ .space FNL_LEN
+fnl_live:                          /* 1 from the first release of the shutter button on */
+ .byte 0
+fnl_fb:                            /* 1: the lever was flipped before it */
+ .byte 0
+fnl_pre:                           /* bit 0 / 1: Drive / Subject Detection set before it */
+ .byte 0
+fnl_self:                          /* 1 while our own put back is written */
+ .byte 0
+fnl_pend:                          /* 1: a record write held back by the camera's own save of M */
+ .byte 0
+fnl_rok:                           /* 1: fnl_rec read this power-on */
+ .byte 0
+ .balign 4
 fnl_ring:                          /* 32 x {u8 kind, u8 position, u16 value, u32 the log's event number lg_n} */
  .space 256
-
