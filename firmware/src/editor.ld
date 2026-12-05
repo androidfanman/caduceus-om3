@@ -87,6 +87,10 @@ SECTIONS {
   .ext16        0x60a8f800 : { *(.ext16) }   /* #104 framing-lines-3: section 4's gap, GX5-proven (camera 2026-11-27); build.py raises s4's end word */
 }
 color_builder = 0x60518381;
+PA_START      = 0x6108dcc7;   /* peaking from the menu, "stays on" (peakhooks.s): the GUI's MF Assist start (d0 kind) */
+PA_END        = 0x6108dda6;   /* ... its end */
+PA_DMODE      = 0x61087e84;   /* ... the display mode read */
+PA_B9         = 0x610b9eb7;   /* ... the GUI loop's first handler */
 si_get44      = 0x610fd8ef;   /* screen info: the shooting-screen updater's settings getter (d0 id, a0 out) */
 si_sv0        = 0x60b8781f;   /* screen info: the facade's stock SetValue (vtable +4) */
 si_back       = 0x61230443;   /* screen info: after the hook's replaced mov 0x62ceeb54,a0 */

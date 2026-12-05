@@ -42,6 +42,9 @@ if (process.env.WBOOT && process.env.WATCH) {
   const Base = PlaySession.lab_class;
   PlaySession.lab_class = class extends Base { preinit(opts) { super.preinit(opts); bootLab = this; armWatch(this); } };
 }
+// CAMAPP=3: om-emu's shooting components with their transactions native (its `control camapp 3`), so a half-press
+// enters the shooting sequence's READY state and a full press its READY_TRIG2 (the default mode reaches neither).
+if (process.env.CAMAPP) { pl.camapp_components = true; pl.camapp_native_tra = process.env.CAMAPP === '3'; }
 pl.open_session();
 const s = pl.session, lab = s.lab, log = []; let saved_sp_for_desc;
 const { rd, u16, u32 } = readers(lab);
@@ -477,6 +480,11 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
     const [x, y] = t.slice(4).split(':').map(Number); s.touch('down', x, y); s.idle_slice(lab.lab_time() + 150e6); s.touch('up', x, y);
   }
   else if (t.startsWith('hold:')) { const k = t.slice(5); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 2000e6); s.key(k, 'up'); s.camapp.pump(); }
+  // lenslock: the lens lock pin (om-emu's raw switch fw_121c, as its test_lens): the first one takes the lens off the
+  // mount (a lens without contacts, as far as the camera knows), the next one puts it back
+  else if (t === 'lenslock') { globalThis.__llps = (globalThis.__llps || 0) + 1; pl.apply({ type: 'key', id: 'fw_121c', action: 'down', t_wall: pl.wall(), seq: 9000 + globalThis.__llps }); s.idle_slice(lab.lab_time() + 800e6); }
+  // KEY:down / KEY:up: a key held over the next tokens (s1:down ... s1:up = a held half-press)
+  else if (/^\w+:(down|up)$/.test(t)) { const [k, d] = t.split(':'); s.key(k, d); s.camapp.pump(); }
   else if (t !== 'wait') { s.key(t, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(t, 'up'); s.camapp.pump(); }
   curStep = t; s.idle_slice(lab.lab_time() + 1200e6); snap(t);
   if (wdbg) { if (t === 'down') wdbg.watch(WRANGE.split(',').map((r, i) => { const [lo, n] = r.split(':'); return { id: i, lo: parseInt(lo, 16), len: parseInt(n, 16), kind: process.env.WKIND || 'r', action: 'log' }; })); for (const r of wdbg.watchLog()) wlog.push({ step: t, id: r.id, pc: r.pc.toString(16), addr: (r.addr >>> 0).toString(16) }); }

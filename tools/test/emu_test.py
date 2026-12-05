@@ -1232,6 +1232,53 @@ FI_HOOK_STOCK = 'expect:mem:603f1ea1=f1e6831f8c'   # the camera's Set(id, value)
 FI_HOOK_IN = 'expect:mem:603f1ea1=dc'              # the card file's jump (its opcode, written last)
 FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   # hl_ok: no medium mounted
 
+# Peaking from the menu (firmware/src/peakmenu.s, peakhp.s, peakhooks.s): two rows added to the camera's MF Assist
+# page (AF tab, page "7.MF" 15 pages left of where the menu opens, MF Assist its first row; our rows its 4th and 5th,
+# om-emu 2026-12-04): "Peaking at half-press" (0 Off, 1 Keep on, 2 Half-press only) and "Peaking stays on" (0 Off,
+# 1 On), kept in the camera's settings store (M +0x3FF00, 'OMPM'). OK on a row steps it to its next value in place
+# (after the last, Off). om-emu draws no live view, so the tests watch the camera's own stopPeaking (0x60cedf72: it
+# takes peaking off the picture), startPeaking's "restrict bits off" (0x60c0cf20), the hook sites' bytes and the GUI's
+# MF Assist kind. The shooting sequence runs only with om-emu's components on (CAMAPP=3 in the driver); om-emu's
+# power-off does not finish in that mode (S-SHUTDOWN, also on a build without this feature), so those runs end with a
+# half-press click, whose release writes the debug log, and no power-off.
+# Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Peaking (from Off: three rows up,
+# one right; om-emu 2026-12-02), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
+PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
+                     ' ok wait up up up right ok wait menu wait menu wait')
+PK_STOP = '60cedf72'
+PK_CLEAR_16 = '60c0cf20'
+PK_ENV = (('CAMAPP', '3'),)
+PK_STOCK = ('expect:mem:60cc3c75=dd6ea20200e020 expect:mem:60cc49ae=a501c80e expect:mem:60cc5057=a501c80d '
+            'expect:mem:60cc6399=ddb67c0200b014 expect:mem:60ced7d5=ddab43f2fff0d8')
+PK_IN = ('expect:mem:60cc3c75=dd expect:mem:60cc3c7a=e020 expect:mem:60cc49ae=a501c802 expect:mem:60cc5057=a501c802 '
+         'expect:mem:60cc6399=dd expect:mem:60cc639e=b014 expect:mem:60ced7d5=dd expect:mem:60ced7da=f0d8')
+PK_PA_STOCK = 'expect:mem:610aae0f=dd972ffeff8008 expect:mem:61081b5f=dd58830300f018'
+PK_PA_IN = 'expect:mem:610aae0f=dd expect:mem:610aae14=8008 expect:mem:61081b5f=dd expect:mem:61081b64=f018'
+PK_ONNOW = 'expect:mem:62b7f7e8=03000000 expect:mem:6242a734=0300000001000000'   # the button's peaking on (kind 3)
+PK_OFFNOW = 'expect:mem:62b7f7e8=00000000 expect:mem:6242a734=0000000000000000'
+PK_END = 's1 wait wait wait'                       # the release writes the debug log (no power-off with CAMAPP=3)
+# PEAK in the top row, in the [HDMI] indicator's place: a pixel inside its lettering that is clear in the remaining
+# movie time's, and one beside both, on the rear screen (900 x 600; om-emu 2026-12-02): they differ only while it shows
+PK_PIN = '411,19,470,20'
+# the camera's own MF Assist > Peaking (setting 566) On: its second row, On right of Off; in a boot of its own
+PK_CAMERA_PEAKING_ON = ('wait wait s1 wait wait menu' + ' left' * 15 + ' ok wait down ok wait right ok wait menu wait menu wait '
+                        'menu wait expect:val:566=1 s1 wait wait poweroff')
+PK_ARMED = f's1 wait wait {PK_DELETE_PEAKING} s1 wait wait delete wait wait'   # the button's peaking switched on
+# the button's peaking on, then the shutter held half: stopPeaking calls while it is held (n), then the release
+PK_HELD = lambda n: (f'{PK_ARMED} count:{PK_STOP}:* s1:down wait wait expect:count:{PK_STOP}={n} s1:up wait wait')
+PK_ROWS = lambda r1, r2: ('menu' + ' left' * 15 + ' ok wait down down down' + ' ok wait' * r1 + ' down wait' +
+                          ' ok wait' * r2 + ' menu wait menu wait menu wait')
+PK_ROWS_ARE = lambda r1, r2: rf'^Peaking: at half-press \(0 Off, 1 Keep on, 2 Half-press only\) {r1}, stays on \(0 Off, 1 On\) {r2}, '
+PK_LINE = lambda r1, r2, hooks, kept, only=0, showed=0, pc=None, pa=None: (
+    PK_ROWS_ARE(r1, r2)
+    + rf"hooks \(1 in, 2 the camera's bytes differ, 0 none\) {hooks}, half-presses that kept it {kept}"
+    + rf'; half-press only {only}, half-presses that showed it {showed}'
+    + r"; PEAK on the screen while it is on \(1 our picture in, 2 the camera's picture differs, 0 none\) "
+    + (str(pc) if pc is not None else ('1' if hooks == 1 and r1 else '0'))
+    + r'; always on: hooks {}, wanted {}, kind \(3 on\) {}, brought back {}, refused {}, button offs {}'.format(
+        *(pa or (1 if hooks == 1 else 0, 0, r'\d+', 0, 0, r'\d+')))     # stays on's hooks go in with the others
+    + r'\r?$')
+
 
 def film_iso_waits_for_the_first_look(hits):
     """Film ISO: from switch-on nothing of it before the first look (cm_go): ISOLOCK.BIN is opened (pi_open) and
@@ -1247,6 +1294,10 @@ def film_iso_waits_for_the_first_look(hits):
             errors.append(f'{n} did not run after the first look')
     return errors
 
+
+# Peaking from the menu: the two rows set (OK steps each in place), in a boot of their own
+PK_SET = lambda r1, r2: Boot(f'wait wait s1 wait wait {PK_ROWS(r1, r2)} s1 wait wait poweroff',
+                            expect=[PK_ROWS_ARE(r1 % 3, r2 % 2)])
 
 TESTS = {
     'boot-smoke': [
@@ -2140,6 +2191,142 @@ TESTS = {
     'film-iso-code-file-of-another-firmware-refused': [
         Boot(f's1 wait wait {FI_FILM_2} {FI_ISO_IS(0)} {FI_HOOK_STOCK} s1 wait wait poweroff',
              card={**FI_CARD, 'ISOLOCK.BIN': 'ISOLOCK_OTHER'}, expect=[r'^Film ISO: code file 6, ']),
+    ],
+    # Peaking from the menu (peakmenu.s): the two MF Assist rows
+    # the rows as they come (Off, Off): the camera as stock, nothing of ours put in
+    'peaking-menu-off-as-stock': [
+        Boot(f'{PK_HELD(1)} {PK_STOCK} {PK_PA_STOCK} s1 wait wait wait', env=PK_ENV,
+             expect=[PK_LINE(0, 0, 0, 0, pa=(0, 0, r'\d+', 0, 0, 0))]),
+    ],
+    # OK steps a row in place, and both are kept over a power-off (the settings store)
+    'peaking-menu-rows-kept-over-a-power-off': [
+        PK_SET(2, 1),
+        Boot('wait wait s1 wait wait poweroff', expect=[PK_LINE(2, 1, 1, 0, 1, 0)]),
+    ],
+    # ... after the last value OK goes back to Off
+    'peaking-menu-ok-after-the-last-is-off': [
+        Boot(f'wait wait s1 wait wait {PK_ROWS(3, 2)} s1 wait wait poweroff',
+             expect=[PK_LINE(0, 0, 0, 0, pa=(0, 0, 0, 0, 0, 0))]),
+    ],
+    # nothing before the first shutter event (the start-up rule): the sites are stock until it, changed after
+    'peaking-hooks-wait-for-the-first-half-press': [
+        PK_SET(1, 0),
+        Boot(f'wait wait {PK_STOCK} {PK_PA_STOCK} s1 wait wait {PK_IN} {PK_PA_IN} poweroff', expect=[PK_LINE(1, 0, 1, 0)]),
+    ],
+    # Keep on: the camera does not stop peaking while the shutter is held half, and the button still ends it
+    'peaking-kept-at-the-half-press': [
+        PK_SET(1, 0),
+        Boot(f'{PK_HELD(0)} {PK_IN} delete wait wait s1 wait wait wait', env=PK_ENV, expect=[PK_LINE(1, 0, 1, 1)]),
+    ],
+    # ... and at the full press the camera's own code stops it (no power-off, no log: om-emu cannot finish the shot)
+    'peaking-stopped-at-the-full-press': [
+        PK_SET(1, 0),
+        Boot(f'{PK_HELD(0)[:-len(" s1:up wait wait")]} s2:down wait wait expect:count:{PK_STOP}=1', env=PK_ENV),
+    ],
+    # the camera's MF Assist > Peaking On is not our switch any more: with Keep on, peaking is kept, not hidden
+    'peaking-menu-camera-peaking-row-is-not-the-switch': [
+        Boot(PK_CAMERA_PEAKING_ON),
+        PK_SET(1, 0),
+        Boot(f'{PK_HELD(0)} {PK_IN} s1 wait wait wait', env=PK_ENV,     # kept at both half-presses
+             expect=[PK_LINE(1, 0, 1, 2, 0, 0)]),
+    ],
+    # Half-press only: the button's peaking is hidden at once, the half-press shows it (startPeaking clears bit 16)
+    'peaking-only-hidden-at-the-button-shown-at-the-half-press': [
+        PK_SET(2, 0),
+        Boot(f'{PK_ARMED} count:{PK_CLEAR_16}:10 wait expect:count:{PK_CLEAR_16}=0 s1:down wait wait '
+             f'expect:count:{PK_CLEAR_16}=1 s1:up wait wait s1 wait wait wait', env=PK_ENV,
+             expect=[PK_LINE(2, 0, 1, 0, 1, 2)]),
+    ],
+    # ... and the release hides it again: one stopPeaking at the release, none while the shutter is held half
+    'peaking-only-hidden-again-at-the-release': [
+        PK_SET(2, 0),
+        Boot(f'{PK_ARMED} count:{PK_STOP}:* s1:down wait wait expect:count:{PK_STOP}=0 s1:up wait wait '
+             f'expect:count:{PK_STOP}=1', env=PK_ENV),
+    ],
+    # ... and the full press stops it
+    'peaking-only-stopped-at-the-full-press': [
+        PK_SET(2, 0),
+        Boot(f'{PK_ARMED} count:{PK_STOP}:* s1:down wait wait expect:count:{PK_STOP}=0 s2:down wait wait '
+             f'expect:count:{PK_STOP}=1', env=PK_ENV),
+    ],
+    # PEAK shows while the button's peaking is on, and goes when the button switches it off
+    'peaking-icon-shown-while-peaking-is-on': [
+        PK_SET(1, 0),
+        Boot(f'{PK_ARMED} wait expect:pxdiff:{PK_PIN} delete wait wait wait expect:pxsame:{PK_PIN} s1 wait wait wait',
+             env=PK_ENV),
+    ],
+    # ... not with the first row Off
+    'peaking-icon-not-when-the-row-is-off': [
+        Boot(f'{PK_ARMED} wait expect:pxsame:{PK_PIN} s1 wait wait wait', env=PK_ENV),
+    ],
+    # ... and with Half-press only it shows while peaking is hidden, held half and after the release
+    'peaking-icon-shown-while-peaking-is-hidden': [
+        PK_SET(2, 0),
+        Boot(f'{PK_ARMED} wait expect:pxdiff:{PK_PIN} s1:down wait wait expect:pxdiff:{PK_PIN} s1:up wait wait '
+             f'expect:pxdiff:{PK_PIN} delete wait wait wait expect:pxsame:{PK_PIN}', env=PK_ENV),
+    ],
+    # Stays on: the button's peaking comes back once the shooting screen is back (not while the menu is open)
+    'peaking-always-on-back-after-the-menu': [
+        PK_SET(1, 1),
+        Boot(f'{PK_ARMED} {PK_PA_IN} menu wait wait {PK_OFFNOW} menu wait wait {PK_ONNOW} {PK_END}',
+             env=PK_ENV, expect=[PK_LINE(1, 1, 1, 1, pa=(1, 1, 3, 1, 0, 0))]),
+    ],
+    # ... nor while the super control panel is open; back once it closes
+    'peaking-always-on-back-after-the-panel': [
+        PK_SET(1, 1),
+        Boot(f'{PK_ARMED} ok wait wait {PK_OFFNOW} ok wait wait {PK_OFFNOW} ok wait wait {PK_ONNOW} {PK_END}',
+             env=PK_ENV, expect=[PK_LINE(1, 1, 1, 1, pa=(1, 1, 3, 1, 0, 0))]),
+    ],
+    # ... after a turn of the mode dial (P -> M) and after the lens is taken off
+    'peaking-always-on-back-after-the-mode-dial': [
+        PK_SET(1, 1),
+        Boot(f'{PK_ARMED} mode:9 wait wait wait {PK_ONNOW} {PK_END}', env=PK_ENV,
+             expect=[PK_LINE(1, 1, 1, 1, pa=(1, 1, 3, 1, 0, 0))]),
+    ],
+    'peaking-always-on-back-after-a-lens-change': [
+        PK_SET(1, 1),
+        Boot(f'{PK_ARMED} lenslock wait wait wait {PK_ONNOW} {PK_END}', env=PK_ENV,
+             expect=[PK_LINE(1, 1, 1, 0, pa=(1, 1, 3, 1, 0, 0))]),
+    ],
+    # the button's off is the user's: it stays off through the menu and a half-press
+    'peaking-always-on-button-off-stays-off': [
+        PK_SET(1, 1),
+        Boot(f'{PK_ARMED} delete wait wait {PK_OFFNOW} menu wait wait menu wait wait {PK_OFFNOW} s1 wait wait wait '
+             f'{PK_OFFNOW} {PK_END}', env=PK_ENV, expect=[PK_LINE(1, 1, 1, 0, pa=(1, 0, 0, 0, 0, 1))]),
+    ],
+    # photo modes only: not in video (back once the switch is on photo again), not in B
+    'peaking-always-on-not-in-video': [
+        PK_SET(1, 1),
+        Boot(f'{PK_ARMED} pset:1 wait wait wait {PK_OFFNOW} pset:2 wait wait wait {PK_ONNOW}', env=PK_ENV),
+    ],
+    'peaking-always-on-not-in-b': [
+        PK_SET(1, 1),
+        Boot(f'{PK_ARMED} mode:8 wait wait wait {PK_OFFNOW} {PK_END}', env=PK_ENV,
+             expect=[PK_LINE(1, 1, 1, 0, pa=(1, 1, 0, 0, 0, 0))]),
+    ],
+    # power-on with a lens without contacts: on at the first half-press (nothing of ours before it)
+    'peaking-always-on-at-power-on-with-a-manual-lens': [
+        PK_SET(1, 1),
+        Boot(f'wait wait lenslock wait wait menu wait wait menu wait wait {PK_OFFNOW} {PK_PA_STOCK} s1 wait wait {PK_PA_IN} '
+             f'{PK_ONNOW} {PK_END}', env=PK_ENV, expect=[PK_LINE(1, 1, 1, 0, pa=(1, 1, 3, 1, 0, 0))]),
+    ],
+    # ... and not with an electronic lens
+    'peaking-always-on-not-at-power-on-with-an-af-lens': [
+        PK_SET(1, 1),
+        Boot(f'wait wait s1 wait wait {PK_PA_IN} menu wait wait menu wait wait {PK_OFFNOW} {PK_END}',
+             env=PK_ENV, expect=[PK_LINE(1, 1, 1, 0, pa=(1, 0, 0, 0, 0, 0))]),
+    ],
+    # the second row Off: the menu ends the button's peaking, as stock
+    'peaking-always-on-needs-its-row': [
+        PK_SET(1, 0),
+        Boot(f'{PK_ARMED} menu wait wait menu wait wait {PK_OFFNOW} {PK_END}', env=PK_ENV,
+             expect=[PK_LINE(1, 0, 1, 0, pa=(1, 0, 0, 0, 0, 0))]),
+    ],
+    # ... and on by itself with the first row Off (the half-press then as stock: peaking stopped while held)
+    'peaking-always-on-without-the-first-row': [
+        PK_SET(0, 1),
+        Boot(f'{PK_HELD(1)} menu wait wait {PK_OFFNOW} menu wait wait {PK_ONNOW} {PK_END}', env=PK_ENV,
+             expect=[PK_LINE(0, 1, 1, 0, pa=(1, 1, 3, 1, 0, 0))]),
     ],
     'halation-radius-row-kept-with-grain': [
         Boot(f's1 wait wait {OPEN_RADIUS}' + ' right wait' * 2 + ' down wait right wait right wait'
