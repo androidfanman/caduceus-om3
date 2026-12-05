@@ -12845,3 +12845,10 @@ the moment the films and the #83 crop already use). Commits 605fb8e, 5773a72.
   (caught at the menu opening, ev3; caught on fl6).
 - Camera-only: start-up time and freezes with it (an ar_setv or two at the GUI's first state change, beside the films'
   and the crop's), a start-up in video, and whether the camera writes its own Drive / Subject after ours.
+
+### #31 fl7 camera test (2026-12-05; camera-tested: works)
+Owner: "it works great!" (the lever's Drive / Subject Detection back at switch-on with no half-press). Log, the last
+power-on: "ev0 live 1" (live at the GUI's first state change), lever and record on position 1, nothing to put back,
+nothing waiting, "nothing unusual". Our code at the first shutter event 164 ms (fl4 119, fl5 101, fl6 89): the lever
+code did nothing there in this power-on; to watch, not explained (analysis). Not seen on the camera yet: a start-up in
+video with the lever moved, C modes, Fn Lever Function Off. The feature is always on (a switch is the owner's call).
