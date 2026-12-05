@@ -379,24 +379,27 @@ fnl_rt:                            /* `call fnl_rt,[d2,d3,a2,a3],20` from fnl_hp
                                    * kept for this position, until the next flip or a set not ours) */
  movbu (fnl_pb),d0
  cmp 0,d0
- beq 9f
+ beq 8f
  movbu (lg_rel),d0                /* at a release only (never while the button is held: Pro Capture) */
  cmp 0,d0
- beq 9f
+ beq 8f
  movbu (fnl_pt),d0
  cmp 4,d0
- bcc 9f
+ bcc 8f
  inc d0
  movbu d0,(fnl_pt)
  call fnl_ok,[d2,d3,a2,a3],20
  cmp 0,d0
- beq 9f
+ beq 8f
  mov (SEC_READY),d0
  and 0x40,d0
- beq 9f
+ beq 8f                           /* a short branch: the gate static:section-order reads */
  call FNL_MOV,[],4
  cmp 1,d0
- beq 9f
+ bne 1f
+8:
+ ret [d2,d3,a2,a3],20
+1:
  call fnl_rd,[d2,d3,a2,a3],20
  mov (FL_POS),d3
  and 1,d3
