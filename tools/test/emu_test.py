@@ -1263,7 +1263,7 @@ TESTS = {
     # camera sets it while it starts). om-emu's lever bit: 1 = position 1, 0 = position 2 (it boots at position 2).
     'fn-lever-flips-in-debug-log': [
         Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait lever:0 wait s1 wait wait poweroff', expect=[
-            r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, flips 2$',
+            r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, flips 2, missed 0$',
             r'^#31 events:.* flip fn \d+ pos1( \| ev\d+ \w+ kept for the position left \d+ pos1)* \| ev\d+ flip fn \d+ pos2'
             r'( \| ev\d+ \w+ kept for the position left \d+ pos2)*$']),   # fl3: the values kept at each flip
     ],
@@ -1305,6 +1305,17 @@ TESTS = {
              'poke:{fnl_rk}=000b000001 poke:{fnl_pb}=0104 lever:1 wait s1 wait wait poweroff', expect=[
             r'^#31 events:.* flip fn \d+ pos1 \| ev\d+ subject kept for the position left \d+ pos1$',
             r'^#31 kept: drive 0 / 11, .*, last pos 1, .*, waiting 0 / 0$']),
+    ],
+    # fl6 (fl5's camera test: the lever moved while the camera was off reached the camera's lever store by a stock
+    # path the hook does not see). The store is poked to position 2 while om-emu's lever stays on 1: at the next release
+    # the move is caught and handled as a flip.
+    'fn-lever-move-the-hook-missed-caught-at-a-release': [
+        Boot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
+             's1 wait wait poweroff', expect=[
+            r'^#31 events:.* missed flip fn \d+ pos2 \| ev\d+ drive kept for the position left (\d+) pos2 \| .*'
+            r'drive put back (?!\1)\d+ pos2',
+            r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, missed 1$',
+            r'^#31 kept: drive (\d+) / (?!\1)\d+, .*, last pos 2, ']),
     ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),

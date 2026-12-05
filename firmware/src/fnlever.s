@@ -323,6 +323,7 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
  movbu (fnl_live),d0
  cmp 0,d0
  beq 1f
+ call fnl_ms,[d2,d3,a2,a3],20     /* fl6: a lever move the hook did not see */
  call fnl_rt,[d2,d3,a2,a3],20     /* fl5: a put back that did not take, again */
  movbu (fnl_pend),d0
  cmp 0,d0
@@ -372,6 +373,43 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
  clr d0
  movbu d0,(fnl_pre)
 9:
+ ret [d2,d3,a2,a3],20
+
+fnl_ms:                            /* `call fnl_ms,[d2,d3,a2,a3],20` from fnl_hp once live (fl6, after fl5's camera test: the
+                                   * lever moved while the camera was off reached the camera's store 0x62b7f7d4 by
+                                   * another stock path, e.g. 0x6108c0e9 / 0x6108c125 / 0x6108c171 / 0x6108cd25, not
+                                   * the hooked end of changeLeverSwitch): at a release, the lever not where the record
+                                   * says is handled as a flip */
+ movbu (lg_rel),d0                /* at a release only (never while the button is held: Pro Capture) */
+ cmp 0,d0
+ beq 8f
+ call fnl_ok,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 8f
+ mov (SEC_READY),d0
+ and 0x40,d0
+ beq 8f                           /* a short branch: the gate static:section-order reads */
+ call FNL_MOV,[],4
+ cmp 1,d0
+ bne 1f
+8:
+ ret [d2,d3,a2,a3],20
+1:
+ call fnl_rd,[d2,d3,a2,a3],20
+ mov (FL_POS),d3
+ and 1,d3
+ movbu (fnl_rec + 16),d0
+ cmp d3,d0
+ beq 8b
+ mov (FL_FN),d0                   /* 'M' missed flip: the function, as a flip's note */
+ asl 16,d0
+ or 77,d0
+ call fnl_put,[d2,d3,a2],16
+ mov (fnl_nm),d0
+ inc d0
+ mov d0,(fnl_nm)
+ mov d3,d0
+ call fnl_app,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],20
 
 fnl_rt:                            /* `call fnl_rt,[d2,d3,a2,a3],20` from fnl_hp once live (fl5): at a release, a put back
@@ -584,6 +622,9 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  LGS fnl_t6
  mov (fnl_nf),d0
  LGD
+ LGS fnl_t16                       /* fl6: ", missed " */
+ mov (fnl_nm),d0
+ LGD
  LGS fnl_t8                        /* "\r\n#31 kept: drive " */
  movbu (fnl_rec + 12),d0
  LGD
@@ -662,7 +703,7 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  .balign 4
 fnl_kinds:
  .long 70, fnl_kf, 68, fnl_kd, 83, fnl_ks, 100, fnl_kdn, 115, fnl_ksn, 65, fnl_ka, 66, fnl_kb, 88, fnl_kr, 89
- .long fnl_kt, 76, fnl_kl, 75, fnl_kk, 107, fnl_kks, 84, fnl_kn, 85, fnl_kns, 0, fnl_kq
+ .long fnl_kt, 76, fnl_kl, 75, fnl_kk, 107, fnl_kks, 84, fnl_kn, 85, fnl_kns, 77, fnl_km, 0, fnl_kq
 fnl_t1:
  .asciz "\r\n#31 lever fn "
 fnl_t2:
@@ -691,6 +732,8 @@ fnl_t13:
  .asciz ", put back "
 fnl_t14:
  .asciz ", record writes "
+fnl_t16:
+ .asciz ", missed "
 fnl_t15:
  .asciz ", waiting "
 fnl_e0:
@@ -725,6 +768,8 @@ fnl_kn:
  .asciz " drive did not take "
 fnl_kns:
  .asciz " subject did not take "
+fnl_km:
+ .asciz " missed flip fn "
 fnl_kq:
  .asciz " ? "
  .balign 4
@@ -733,6 +778,8 @@ fnl_ld:                            /* Drive as last seen (-1 not yet) */
 fnl_ls:                            /* Subject Detection as last seen */
  .long -1
 fnl_nf:                            /* flips noted this power-on */
+ .long 0
+fnl_nm:                            /* fl6: lever moves the hook missed, caught at a release */
  .long 0
 fnl_i:                             /* events noted (the ring's next slot = fnl_i & 31) */
  .long 0
