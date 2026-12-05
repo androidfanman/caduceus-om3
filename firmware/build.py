@@ -4,7 +4,8 @@ firmware file, plus a neutral BUNDLES.BIN. Users don't need this: patch.py appli
 
 v0.20 also: the white Frame layers in component 2 (frames.py), the Extras code block (src/xblock.s, linked twice to
 list its relocations) appended to GUIDES.BIN (card/mkguides.py pictures), and LABELS.BIN (card/mklabels.py).
-Outputs in NEW_DIR: E1479999.BIN, main.bin, GUIDES.BIN, LABELS.BIN, BUNDLES.BIN, build.json, xblock.json.
+Outputs in NEW_DIR: E1479999.BIN, main.bin, GUIDES.BIN, LABELS.BIN, BUNDLES.BIN, build.json, xblock.json; card code
+files FILMROLL/FILMROLL.BIN (Film Rolls) and ISOLOCK.BIN (Film ISO: src/isoblock.s, to OM3MOD/ on the card).
 
 usage: build.py --stock OLY_E_147_1100_0000_0000_3.BIN --toolchain BINUTILS_BUILD_DIR --out NEW_DIR
        (BINUTILS_BUILD_DIR = a binutils build for --target=mn10300-elf: gas/as-new, ld/ld-new, binutils/objcopy, binutils/nm-new)
@@ -998,6 +999,15 @@ def build(defaults, testfile, out):
     (out / 'FILMROLL').mkdir(exist_ok=True)
     (out / 'FILMROLL' / 'FILMROLL.BIN').write_bytes(frb)
     print('FILMROLL.BIN %d bytes, tag %#x' % (len(frb), frtag))
+    # Film ISO on the card: ISOLOCK.BIN's tag = 'I' + 3 bytes of the image's SHA-256 (isocard.s pi_tagref), then the file
+    tr = sy['pi_tagref']
+    assert m[o(tr):o(tr) + 2] == b'\xfc\xc8' and struct.unpack_from('<I', m, o(tr) + 2)[0] == 0x49000000
+    istag = 0x49000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
+    struct.pack_into('<I', m, o(tr) + 2, istag)
+    isb = link_block(out, sy, istag, IB_SRC, 'pb', 'ISOLOCK.BIN', 'isoblock.json', ('pb_',))
+    assert 64 <= len(isb) <= 8192, ('ISOLOCK.BIN', len(isb), 'the loader (isocard.s pi_hp) takes 64..8192 bytes')
+    (out / 'ISOLOCK.BIN').write_bytes(isb)
+    print('ISOLOCK.BIN %d bytes, tag %#x' % (len(isb), istag))
     g = bytearray((out / 'pictures.bin').read_bytes()); assert g[:4] == b'OM3G' and len(g) % 4 == 0
     g += xblock
     struct.pack_into('<I', g, 4, len(g)); struct.pack_into('<I', g, 8, zlib.crc32(bytes(g[12:])) & 0xffffffff)
@@ -1119,12 +1129,12 @@ def make_xblock(out, sy, xtag):
 
 
 FB_SRC = HERE / 'src' / 'frblock.s'
-FB_L1, FB_L2 = 0x10000000, 0x12345670          # Film Rolls' card file, linked at both, as the code block
+FB_L1, FB_L2 = 0x10000000, 0x12345670          # the card code files (Film Rolls, Film ISO), linked at both, as the code block
+IB_SRC = HERE / 'src' / 'isoblock.s'           # Film ISO's card code, OM3MOD/ISOLOCK.BIN
 
 
 def make_frblock(out, sy, frtag):
-    """Film Rolls on the card: assemble frblock.s, link it at two bases with the firmware's symbols (from p.elf),
-    list the 32-bit fields that move, check the relocation, pack [code | relocations | {tag, end - code, code, n}]."""
+    """Film Rolls on the card: its card files and include files, then frblock.s linked as a card code file."""
     # constants the block adds together (gas needs their values, not symbols), from the firmware's own link
     (out / 'frsyms.inc').write_text(''.join(f'.set {k}, {sy[k]:#x}\n' for k in ('FV0', 'NF')))
     (out / 'FILMROLL').mkdir(exist_ok=True)
@@ -1133,20 +1143,27 @@ def make_frblock(out, sy, frtag):
     subprocess.run([sys.executable, HERE / 'mkscreens.py', '--file', out / 'FILMROLL' / 'SCREENS.BIN', '--inc',
                     out / 'frscreens.inc'], check=True)   # E2: the approved screens' pieces (owner, 2026-11-24)
     subprocess.run([sys.executable, HERE / 'mkwindow.py', out / 'FILMROLL' / 'WINDOW.BIN'], check=True)   # C4
-    subprocess.run([P.AS, '-I', out, '-o', out / 'fb.o', FB_SRC], check=True)
-    und = subprocess.run([P.TC / 'binutils/nm-new', '-u', out / 'fb.o'], capture_output=True, text=True).stdout.split()
+    return link_block(out, sy, frtag, FB_SRC, 'fb', 'FILMROLL.BIN', 'frblock.json', ('fb_', 'rl_'))
+
+
+def link_block(out, sy, tag, src, name, label, js, prefixes):
+    """A card code file (FILMROLL.BIN, ISOLOCK.BIN): assemble src, link it at two bases with the firmware's symbols
+    (from p.elf), list the 32-bit fields that move, check the relocation, pack [code | relocations | {tag, end - code,
+    code, n}]. The source starts at _start, keeps its relocation count at {name}_nrel and ends at fb_end."""
+    subprocess.run([P.AS, '-I', out, '-o', out / f'{name}.o', src], check=True)
+    und = subprocess.run([P.TC / 'binutils/nm-new', '-u', out / f'{name}.o'], capture_output=True, text=True).stdout.split()
     und = [u for u in und if u != 'U']
     missing = [u for u in und if u not in sy and u != 'FB_LINK']
-    assert not missing, ('frblock.s: not in the firmware', missing)
+    assert not missing, (f'{src.name}: not in the firmware', missing)
     imgs, xs = [], None
     for L in (FB_L1, FB_L2):
         d = {**{u: sy[u] for u in und if u != 'FB_LINK'}, 'FB_LINK': L}
         subprocess.run([P.LD, '-Ttext', hex(L), '-e', '_start', *[f'--defsym={k}={v:#x}' for k, v in d.items()],
-                        '-o', out / f'fb{L:x}.elf', out / 'fb.o'], check=True)
-        subprocess.run([P.OBJCOPY, '-O', 'binary', '-j', '.text', out / f'fb{L:x}.elf', out / f'fb{L:x}.bin'], check=True)
-        imgs.append((out / f'fb{L:x}.bin').read_bytes())
+                        '-o', out / f'{name}{L:x}.elf', out / f'{name}.o'], check=True)
+        subprocess.run([P.OBJCOPY, '-O', 'binary', '-j', '.text', out / f'{name}{L:x}.elf', out / f'{name}{L:x}.bin'], check=True)
+        imgs.append((out / f'{name}{L:x}.bin').read_bytes())
         if xs is None:
-            nm = subprocess.run([P.TC / 'binutils/nm-new', out / f'fb{L:x}.elf'], capture_output=True, text=True).stdout
+            nm = subprocess.run([P.TC / 'binutils/nm-new', out / f'{name}{L:x}.elf'], capture_output=True, text=True).stdout
             xs = {l.split()[2]: int(l.split()[0], 16) - L for l in nm.splitlines() if len(l.split()) == 3 and int(l.split()[0], 16) >= L}
     a, b = imgs; assert len(a) == len(b)
     delta = (FB_L2 - FB_L1) & 0xffffffff
@@ -1161,20 +1178,20 @@ def make_frblock(out, sy, frtag):
             if dd == delta: rel.append(p | 0x80000000); break
             if dd == (-delta) & 0xffffffff: rel.append(p); break
         else:
-            raise SystemExit(f'FILMROLL.BIN: unexplained difference at +{i:#x}')
+            raise SystemExit(f'{label}: unexplained difference at +{i:#x}')
         i = p + 4
     chk = bytearray(a)
     for e in rel:
         p, d = e & 0x7fffffff, delta if e >> 31 else -delta
         struct.pack_into('<I', chk, p, (struct.unpack_from('<I', chk, p)[0] + d) & 0xffffffff)
-    assert bytes(chk) == b, 'FILMROLL.BIN relocation check'
+    assert bytes(chk) == b, f'{label} relocation check'
     n = xs['fb_end']; assert n % 4 == 0 and len(a) >= n and not any(a[n:]) and all((e & 0x7fffffff) + 4 <= n for e in rel)
     code = bytearray(a[:n])
-    struct.pack_into('<I', code, xs['fb_nrel'], len(rel))
+    struct.pack_into('<I', code, xs[f'{name}_nrel'], len(rel))
     blk = bytes(code) + b''.join(struct.pack('<I', e) for e in rel)
-    blk += struct.pack('<IIII', frtag, len(blk) + 16, len(code), len(rel))
-    (out / 'frblock.json').write_text(json.dumps(dict(tag=hex(frtag), size=len(blk), code=len(code), relocs=len(rel), link=hex(FB_L1),
-                                                     entries={k: hex(v) for k, v in xs.items() if k.startswith(('fb_', 'rl_'))}), indent=1))
+    blk += struct.pack('<IIII', tag, len(blk) + 16, len(code), len(rel))
+    (out / js).write_text(json.dumps(dict(tag=hex(tag), size=len(blk), code=len(code), relocs=len(rel), link=hex(FB_L1),
+                                          entries={k: hex(v) for k, v in xs.items() if k.startswith(prefixes)}), indent=1))
     return blk
 
 

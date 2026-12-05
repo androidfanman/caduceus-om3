@@ -215,6 +215,19 @@ fnl_keep:                          /* `call fnl_keep,[d2,d3,a2,a3],20`: d0 id (3
 9:
  ret [d2,d3,a2,a3],20
 
+fnl_sx:                            /* jmp from sx_set's start, in its frame (68; d0 id, d1 value, a0, a1 kept): 3265 /
+                                   * 1712 -> fnl_set, MDR back from (68,sp); then back (.ext12 is full) */
+ cmp 3265,d0
+ beq 1f
+ cmp 1712,d0
+ bne 2f
+1:
+ call fnl_set,[d2,d3,a2,a3],36    /* keeps d0, d1, a0, a1 */
+ mov (68,sp),d2                   /* MDR = the setter's return address again (the call changed it) */
+ mov d2,mdr
+2:
+ jmp fnl_sxb
+
 fnl_set:                           /* `call fnl_set,[d2,d3,a2,a3],36` from sx_set: d0 3265 / 1712, d1 the value (keeps d0,
                                    * d1, a0, a1; MDR changed). (4) d0, (8) d1, (12) a0, (16) a1 */
  mov d0,(4,sp)

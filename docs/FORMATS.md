@@ -138,6 +138,38 @@ camera; the whole-profile reset makes it follow again. Firmware v0.30 .. v0.41-b
 the version 1), so LookLab writes v2 only when its export is set to v0.41-b6 or later; `card/mkcurves.py` writes v2
 when a film has a `"grain"`.
 
+## FILMISO.BIN v1 (176 bytes, Film ISO, not released)
+
+Each film's own ISO, for Film ISO (code `OM3MOD/ISOLOCK.BIN`, `firmware/src/isoblock.s`). Written by LookLab with
+`LOOKS.BIN`; `card/mkfilmiso.py` makes the same bytes from a `LOOKS.BIN` and the films' ISOs.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `OMPI` |
+| 4 | 2 | version 1 |
+| 6 | 2 | total length 176 |
+| 8 | 4 | CRC-32 of bytes 12..175 |
+| 12 | 2 | entry count 20 |
+| 14 | 2 | zero |
+| 16 | 20 × 8 | entries: COLOR k (0..3) look v (1..5) at index 5k + v − 1, as `LOOKS.BIN` |
+
+Entry (8 bytes): +0 u32 the CRC-32 of the 64-byte `LOOKS.BIN` record (index j) it was made for; +4 u16 the ISO as the
+camera keeps it (settings 6 / 1701, Sv × 256), 0 = none; +6 u16 zero. The values the camera takes are its own stills
+list: L80 1194, L100 1280, then ISO 200 1536, 250 1621, 320 1706, 400 1792, 500 1877, 640 1962, 800 2048, 1000 2133,
+1250 2218, 1600 2304, 2000 2389, 2500 2474, 3200 2560, 4000 2645, 5000 2730, 6400 2816, 8000 2901, 10000 2986,
+12800 3072, 16000 3157, 20000 3242, 25600 3328, 32000 3413, 40000 3498, 51200 3584, 64000 3669, 80000 3754,
+102400 3840.
+
+The camera reads `C:\OM3MOD\FILMISO.BIN` at the first half-press with a card (never at start-up), and again when a
+card comes back after none. A file with a wrong size, magic, version, length, count, CRC, a non-zero pad or any value
+not in the list is ignored whole. Film j has its ISO only while its `LOOKS.BIN` record's CRC-32 equals the entry's
+check, so an ISO never moves to another film. The ISO from before the hold is kept in the camera's memory (store M,
+image offset 0x3CC00: `OMPL`, u16 setting 6 + 1 (0 none), u16 setting 1701, u32 the word at +4 xor 0xa5a55a5a, u32 0)
+and given back when the film has none, the file is gone or no card is in.
+
+`ISOLOCK.BIN` is code, not data: built with the firmware (`firmware/build.py`, as `FILMROLL.BIN`), ending in a tag
+that ties it to that exact firmware build; the camera does not run one built for another.
+
 ## EDITS.BIN (1648 bytes, v0.24)
 
 Written by the camera only (at the half-press save, when something changed); the changes you make to each film and

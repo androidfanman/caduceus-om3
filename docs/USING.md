@@ -229,6 +229,17 @@ until you've shot it and wound it back, and you only see the photos after the re
 **The roll log:** `OM3MOD/FILMROLL/ROLLS.TXT` lists every roll: its film, ISO, length, frames shot and the numbers of
 its photos. The roll you're shooting is kept on the card (`ROLL.BIN`), so it survives switching off.
 
+## A film's own ISO (Film ISO, test build)
+
+A film sim can have an ISO of its own, like a roll of film: ISO L80, L100, or 200 to 102400. While that film is the
+Picture Mode, the camera holds its ISO in the photo modes (P, A, S, M, B and the custom modes): the ISO changes to it
+when the Picture Mode screen closes, and turning ISO on the super control panel or the ISO screen leaves it there.
+Pick a film without one, or take the card out, and the ISO you had before comes back. Video and S&Q are left alone.
+A mode that doesn't allow the film's ISO (the camera refuses it) keeps its own until the mode or film changes.
+
+The ISO is chosen for each film in LookLab and saved to the card as `FILMISO.BIN`, next to the films; the code is
+`ISOLOCK.BIN` from the release. Without them the camera works as before. Not in a release yet.
+
 ## Questions
 
 See the [questions and answers](FAQ.md): no films in the list, settings that don't show in the photo, freezes, lost changes, video and more.
@@ -243,6 +254,7 @@ labels and guides are part of the firmware. The card only brings films in, in th
 | `LOOKS.BIN` | Films FILM 1–20, with their names: the camera takes them when they differ from its own (before v0.41-beta7: once, if it never had that set) | The release or LookLab |
 | `EDITS.BIN`, `BUNDLES.BIN` | Your changes and Extras from versions before v0.29: copied into the camera at the first start | Written by the camera before v0.29 |
 | `GUIDES.BIN`, `LABELS.BIN`, `TONES.BIN` | Code, labels and guides of versions before v0.29 (ignored from v0.29) | The release, before v0.29 |
+| `ISOLOCK.BIN`, `FILMISO.BIN` | Film ISO: its code (keep it with its firmware), and each film's own ISO | The release; LookLab |
 | `FILMROLL/` | Film Rolls: its code and drawings (`FILMROLL.BIN`, `ROLLART.BIN`, `SCREENS.BIN`, `WINDOW.BIN`); the camera adds the roll (`ROLL.BIN`, `ROLL2.BIN`) and the roll log (`ROLLS.TXT`) | The release |
 
 [`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) (optional) turns on a debug log: the camera then writes `CADLOG.TXT`. Only

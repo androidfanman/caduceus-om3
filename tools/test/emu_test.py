@@ -19,6 +19,7 @@ import static_check  # noqa: E402
 from provenance import source_digest  # noqa: E402
 sys.path.insert(0, str(REPO / 'card'))
 import mkcurves  # noqa: E402
+import mkfilmiso  # noqa: E402
 import build as fwbuild  # noqa: E402
 _spec = importlib.util.spec_from_file_location('curves_model', REPO / 'research/rgbcurves/model.py')
 curves_model = importlib.util.module_from_spec(_spec)
@@ -1210,6 +1211,43 @@ ABKT_TICK = lambda code: 0x62952724 + 4 * code
 ABKT_COLOR1, ABKT_CREATOR = 0x417, 0x249
 ABKT_LIST = 'menu wait' + ' right wait' * 17 + ' down wait' * 4 + ' ok wait down wait ok wait'
 ABKT_OUT = ' menu wait menu wait menu wait menu wait'
+# Film ISO (firmware/src/isocard.s, isoblock.s): card files OM3MOD/ISOLOCK.BIN (the code, from the build) and
+# OM3MOD/FILMISO.BIN (each film's own ISO, card/mkfilmiso.py; LookLab writes the same). The films are the release's
+# LOOKS.BIN, with made-up ISOs. Settings: 1701 = the ISO as picked, 6 = the ISO in use (Sv x 256: 800 = 2048,
+# 1600 = 2304, L80 = 1194, L100 = 1280; 0 = Auto). From COLOR 1 on the shooting screen, with the super control panel
+# left open on its Picture Mode cell (as PICK_FILM_1 / PICK_NEXT_FILM): FILM 1, then the next film each time; FI_CLOSE
+# leaves the panel.
+FI_FILM_1 = 'ok wait ok wait right wait right wait right wait right wait ok wait wait'
+FI_NEXT = 'ok wait ok wait right wait ok wait wait'
+FI_CLOSE = 'menu wait wait'
+FI_FILM_2 = f'{FI_FILM_1} {FI_NEXT} {FI_CLOSE}'
+# The panel's ISO cell (from the Picture Mode cell: up, up, right x 3; om-emu 2026-12-01), its dials, its ISO screen
+FI_ISO_CELL = 'ok wait up wait up wait right wait right wait right wait'
+FI_ISO_CELL_BACK = 'left wait left wait left wait down wait down wait'   # the panel's cursor back on Picture Mode
+FI_ISO_IS = lambda v: f'expect:val:1701={v} expect:val:6={v}'
+FI_CARD = {'ISOLOCK.BIN': 'ISOLOCK_BIN', 'FILMISO.BIN': 'FILMISO_A'}      # FILM 2 = 800, FILM 3 = 1600
+FI_LOW_CARD = {'ISOLOCK.BIN': 'ISOLOCK_BIN', 'FILMISO.BIN': 'FILMISO_LOW'}   # FILM 2 = L80, FILM 3 = L100
+FI_LINE = lambda rest: r'^Film ISO: code file 1; film ISO file \(1 valid, 2 bad, 0 none\) ' + rest
+FI_HOOK_STOCK = 'expect:mem:603f1ea1=f1e6831f8c'   # the camera's Set(id, value) as stock: nothing written
+FI_HOOK_IN = 'expect:mem:603f1ea1=dc'              # the card file's jump (its opcode, written last)
+FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   # hl_ok: no medium mounted
+
+
+def film_iso_waits_for_the_first_look(hits):
+    """Film ISO: from switch-on nothing of it before the first look (cm_go): ISOLOCK.BIN is opened (pi_open) and
+    checked (pi_tagref) only after it."""
+    names = [h[0] for h in hits]
+    first = names.index('cm_go') if 'cm_go' in names else len(names)
+    early = sorted({n for n in names[:first] if n != 'cm_go'})
+    errors = [f'Film ISO code ran before the first look: {early}'] if early else []
+    if 'cm_go' not in names:
+        errors.append('no first look (cm_go)')
+    for n in ('pi_open', 'pi_tagref'):
+        if n not in names[first:]:
+            errors.append(f'{n} did not run after the first look')
+    return errors
+
+
 TESTS = {
     'boot-smoke': [
         Boot('s1 wait wait poweroff', expect=[
@@ -1955,6 +1993,105 @@ TESTS = {
     'film-roll-waits-for-the-first-look': [
         Boot('wait wait s1 wait wait s1 wait wait poweroff', card=FR_CARD,
              watch=('cm_go', 'fc_open', 'fc_tagref'), hits=film_roll_waits_for_the_first_look),
+    ],
+    # Film ISO: FILM 2 has ISO 800 in FILMISO.BIN: picking it (ISO Auto before) sets 800 at once, as the panel closes
+    'film-iso-film-sets-its-iso': [
+        Boot(f's1 wait wait {FI_FILM_1} {FI_NEXT} {FI_ISO_IS(2048)} {FI_CLOSE} s1 wait wait poweroff', card=FI_CARD,
+             expect=[r'^Now: P, .*ISO 800,', FI_LINE(r"1; this film's set ISO: ISO 800; ISO put back 2,")]),
+    ],
+    # ... FILM 1 has none: ISO stays as it was (Auto), nothing written
+    'film-iso-film-without-iso-leaves-iso-alone': [
+        Boot(f's1 wait wait {FI_FILM_1} {FI_ISO_IS(0)} {FI_CLOSE} s1 wait wait poweroff', card=FI_CARD,
+             expect=[r'^Now: P, .*ISO Auto,', FI_LINE(r"1; this film's set ISO: none; ISO put back 0,")]),
+    ],
+    # ... the code file but no FILMISO.BIN: no hold anywhere, the camera as before
+    'film-iso-no-iso-file-leaves-iso-alone': [
+        Boot(f's1 wait wait {FI_FILM_2} {FI_ISO_IS(0)} s1 wait wait poweroff', card={**FI_CARD, 'FILMISO.BIN': None},
+             expect=[r'^Now: P, .*ISO Auto,', FI_LINE(r"0; this film's set ISO: none; ISO put back 0,")]),
+    ],
+    # ... FILM 2 (800) -> FILM 3 (1600) -> FILM 4 (none): each at once; the ISO from before (Auto) back after FILM 3
+    'film-iso-film-to-film-at-once': [
+        Boot(f's1 wait wait {FI_FILM_1} {FI_NEXT} {FI_ISO_IS(2048)} {FI_NEXT} {FI_ISO_IS(2304)} {FI_NEXT} {FI_ISO_IS(0)} '
+             f'{FI_CLOSE} s1 wait wait poweroff', card=FI_CARD,
+             expect=[FI_LINE(r"1; this film's set ISO: none; .*earlier ISO kept: none \(given back 1\)")]),
+    ],
+    # ... the panel's ISO cell, both dials, and its ISO screen: ISO stays 800 (the card file's hook in Set)
+    'film-iso-held-at-the-panel': [
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait {FI_ISO_CELL} main+1 wait {FI_ISO_IS(2048)} sub+1 wait '
+             f'{FI_ISO_IS(2048)} ok wait main+1 wait {FI_ISO_IS(2048)} ok wait wait s1 wait wait poweroff', card=FI_CARD,
+             expect=[r'^Now: P, .*ISO 800,', FI_LINE(r".*; ISO put back 2, held 3, refused 0;")]),
+    ],
+    # ... power off and on: the hold stays and the ISO from before is remembered (camera memory M); then a card
+    # without FILMISO.BIN: no hold, the earlier ISO (Auto) back at the first half-press
+    'film-iso-earlier-iso-comes-back': [
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[r'^Now: P, .*ISO 800,']),
+        Boot(f'wait wait s1 wait wait {FI_ISO_IS(2048)} poweroff',
+             expect=[FI_LINE(r"1; this film's set ISO: ISO 800; ISO put back 0, .*earlier ISO kept: ISO Auto \(given back 0\)")]),
+        Boot(f'wait wait s1 wait wait {FI_ISO_IS(0)} poweroff', card={'FILMISO.BIN': None},
+             expect=[r'^Now: P, .*ISO Auto,', FI_LINE(r"0; .*earlier ISO kept: none \(given back 1\)")]),
+    ],
+    # ... and a card without the code file: the flashed fallback gives it back
+    'film-iso-no-code-file-gives-the-earlier-iso-back': [
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[r'^Now: P, .*ISO 800,']),
+        Boot(f'wait wait s1 wait wait {FI_ISO_IS(0)} {FI_HOOK_STOCK} poweroff', card={'ISOLOCK.BIN': None},
+             expect=[r'^Now: P, .*ISO Auto,', r'^Film ISO: code file 2, earlier ISO back without it 1']),
+    ],
+    # ... and switching on with no card at all (om-emu: the card's mount words cleared before the first half-press):
+    # no code can load, the flashed fallback gives the earlier ISO back
+    'film-iso-no-card-gives-the-earlier-iso-back': [
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[r'^Now: P, .*ISO 800,']),
+        Boot(f'wait wait {FI_NO_CARD} s1 wait wait {FI_ISO_IS(0)} {FI_HOOK_STOCK} poweroff', no_log=True),
+    ],
+    # ... video is free: a video boot does nothing (no put-back, the earlier ISO still kept even with the file gone);
+    # the next photo boot gives it back
+    'film-iso-video-free': [
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[r'^Now: P, .*ISO 800,']),
+        Boot('wait wait wait s1 wait wait poweroff', card={'FILMISO.BIN': None}, photo_switch=PHOTO_SWITCH_VIDEO,
+             expect=[FI_LINE(r".*; ISO put back 0, held 0, refused 0; earlier ISO kept: ISO Auto \(given back 0\)")]),
+        Boot('wait wait s1 wait wait poweroff', expect=[FI_LINE(r".*earlier ISO kept: none \(given back 1\)")]),
+    ],
+    # ... nothing before the first look (the start-up rule): the card file is opened only after it, and the camera's
+    # Set keeps its stock bytes until then
+    'film-iso-waits-for-the-first-look': [
+        Boot(f'wait wait {FI_HOOK_STOCK} s1 wait wait {FI_HOOK_IN} poweroff', card=FI_CARD,
+             watch=('cm_go', 'pi_open', 'pi_tagref'), hits=film_iso_waits_for_the_first_look),
+    ],
+    # ... ISO L80 / L100 are the camera's own values: its panel steps from Auto to L80 = 1194, L100 = 1280, then
+    # ISO 200 = 1536, as the firmware's table (research/NOTES.md); no hold here
+    'film-iso-low-values-are-the-cameras': [
+        Boot(f's1 wait wait {FI_ISO_CELL} main+1 wait {FI_ISO_IS(1194)} main+1 wait {FI_ISO_IS(1280)} main+1 wait '
+             f'{FI_ISO_IS(1536)} poweroff', card={**FI_CARD, 'FILMISO.BIN': None}),
+    ],
+    # ... FILM 2 = L80, FILM 3 = L100 in FILMISO.BIN: each set at once (from Auto), and Auto back with FILM 4 (none)
+    'film-iso-low-film-to-film-at-once': [
+        Boot(f's1 wait wait {FI_FILM_1} {FI_NEXT} {FI_ISO_IS(1194)} {FI_NEXT} {FI_ISO_IS(1280)} {FI_NEXT} {FI_ISO_IS(0)} '
+             f'{FI_CLOSE} s1 wait wait poweroff', card=FI_LOW_CARD,
+             expect=[FI_LINE(r"1; this film's set ISO: none; .*earlier ISO kept: none \(given back 1\)")]),
+    ],
+    # ... L80 held: the panel's ISO cell, both dials, and its ISO screen leave it at L80
+    'film-iso-low-held-at-the-panel': [
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait {FI_ISO_CELL} main+1 wait {FI_ISO_IS(1194)} sub+1 wait '
+             f'{FI_ISO_IS(1194)} ok wait main+1 wait {FI_ISO_IS(1194)} ok wait wait s1 wait wait poweroff', card=FI_LOW_CARD,
+             expect=[r'^Now: P, .*ISO 80,', FI_LINE(r"1; this film's set ISO: ISO 80; ISO put back 2, held 3, refused 0;")]),
+    ],
+    # ... the user's own ISO (here L100, set on the panel) is kept while an L80 film holds, and comes back without it
+    'film-iso-low-own-iso-comes-back': [
+        Boot(f's1 wait wait {FI_ISO_CELL} main+1 wait main+1 wait {FI_ISO_IS(1280)} {FI_ISO_CELL_BACK} s1 wait wait '
+             'poweroff', card={**FI_CARD, 'FILMISO.BIN': None}),
+        Boot(f'wait wait s1 wait wait {FI_FILM_2} {FI_ISO_IS(1194)} s1 wait wait poweroff', card=FI_LOW_CARD,
+             expect=[r'^Now: P, .*ISO 80,', FI_LINE(r"1; this film's set ISO: ISO 80; .*earlier ISO kept: ISO 100 ")]),
+        Boot(f'wait wait s1 wait wait {FI_ISO_IS(1280)} poweroff', card={'FILMISO.BIN': None},
+             expect=[r'^Now: P, .*ISO 100,', FI_LINE(r"0; .*earlier ISO kept: none \(given back 1\)")]),
+    ],
+    # ... a value that is not one of the camera's (1195, next to L80's 1194): the whole file is refused, ISO left alone
+    'film-iso-iso-outside-the-list-refused': [
+        Boot(f's1 wait wait {FI_FILM_2} {FI_ISO_IS(0)} s1 wait wait poweroff', card={**FI_CARD, 'FILMISO.BIN': 'FILMISO_OUT'},
+             expect=[r'^Now: P, .*ISO Auto,', FI_LINE(r"2; this film's set ISO: none; ISO put back 0,")]),
+    ],
+    # ... a code file built for another firmware (its tag changed): refused, nothing of it runs, Set stays stock
+    'film-iso-code-file-of-another-firmware-refused': [
+        Boot(f's1 wait wait {FI_FILM_2} {FI_ISO_IS(0)} {FI_HOOK_STOCK} s1 wait wait poweroff',
+             card={**FI_CARD, 'ISOLOCK.BIN': 'ISOLOCK_OTHER'}, expect=[r'^Film ISO: code file 6, ']),
     ],
     'halation-radius-row-kept-with-grain': [
         Boot(f's1 wait wait {OPEN_RADIUS}' + ' right wait' * 2 + ' down wait right wait right wait'
@@ -3952,6 +4089,22 @@ def main():
         b = bytearray(fb.read_bytes()); b[-16] ^= 1
         fixtures['FILMROLL_OTHER'] = out / 'fixtures' / 'FILMROLL_OTHER.BIN'
         fixtures['FILMROLL_OTHER'].write_bytes(bytes(b))
+    ib = build / 'ISOLOCK.BIN'                                        # Film ISO: the build's code file, one with another
+    if ib.exists():                                                   # firmware's tag, FILMISO.BIN with made-up ISOs
+        d = out / 'fixtures'
+        fixtures['ISOLOCK_BIN'] = ib
+        b = bytearray(ib.read_bytes()); b[-16] ^= 1
+        fixtures['ISOLOCK_OTHER'] = d / 'ISOLOCK_OTHER.BIN'
+        fixtures['ISOLOCK_OTHER'].write_bytes(bytes(b))
+        lk = looks.read_bytes()
+        for k, isos in (('FILMISO_A', {1: 800, 2: 1600}), ('FILMISO_LOW', {1: 80, 2: 100})):
+            fixtures[k] = d / f'{k}.BIN'
+            fixtures[k].write_bytes(mkfilmiso.build(lk, isos))
+        b = bytearray(mkfilmiso.build(lk, {1: 800}))                  # FILM 2's ISO -> 1195 (not a camera value), CRC
+        struct.pack_into('<H', b, 16 + 8 + 4, 1195)                   # fixed: refused for the value alone
+        struct.pack_into('<I', b, 8, zlib.crc32(bytes(b[12:])) & 0xffffffff)
+        fixtures['FILMISO_OUT'] = d / 'FILMISO_OUT.BIN'
+        fixtures['FILMISO_OUT'].write_bytes(bytes(b))
     names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]

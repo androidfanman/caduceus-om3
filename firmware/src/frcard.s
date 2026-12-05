@@ -199,5 +199,6 @@ fc_txt:
  LGS fc_l1s
  movbu (fc_st),d0
  LGD
+ call pi_txt,[d2,d3,a2,a3],24     /* Film ISO's line (isocard.s; .ext13, lg_now's, is full) */
  FRJ fc_txt1, FB_TXT, a3
  ret [d2,d3,a2,a3],24
