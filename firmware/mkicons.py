@@ -997,3 +997,14 @@ def crop_label_streams():
     out += [(46, 34, encode11(bytes(picture([(t, 24, 28)], 46, 34).flatten()), 46, 34)) for t in CROP_LABELS]
     out += [(160, 48, encode11(bytes(cell_picture(t).flatten()), 160, 48)) for t in CROP_LABELS]
     return out
+
+
+PEAK_W, PEAK_H = 74, 34                     # peaking from the menu: the size of the camera's [HDMI] indicator
+
+
+def peak_picture():
+    """"PEAK" for the shooting screen's top row while button peaking is on (firmware/src/peakhooks.s pk_pic): our own
+    lettering in the camera's OSD style (DejaVu Sans Condensed, white fill 10, soft 11 / 12, a 2 px dark edge 7), the
+    size of the [HDMI] indicator, as a type-11 stream. No camera graphics copied."""
+    px = picture([('PEAK', 22, 28)], PEAK_W, PEAK_H, 0.92, (0.20, 0.40, 0.60))
+    return encode11([int(v) for v in px.flatten()], PEAK_W, PEAK_H)

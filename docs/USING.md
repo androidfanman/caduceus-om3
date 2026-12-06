@@ -251,6 +251,25 @@ Photo modes only (P, A, S, M, B and the custom modes): in video and S&Q the leve
 happens with Fn Lever Function set to Off, or with the lever used as a power lever. A Drive mode the shooting mode
 doesn't allow is left as it is. Nothing to put on the card: it's kept in the camera's memory. Not in a release yet.
 
+## Peaking from the menu (test build)
+
+Two rows at the bottom of the camera's **MF Assist** page (AF tab › 7. MF › MF Assist) change how the peaking you
+switch on with a button (a button set to **Peaking**) behaves:
+
+- **Peaking at half-press:** **Off** (as the camera came), **Keep on** (peaking stays on while you half-press; it goes
+  off for the shot and comes back after), or **Half-press only** (after the button, peaking shows only while you
+  half-press).
+- **Peaking stays on:** **On** brings the button's peaking back by itself after the menu, the control panel, the mode
+  dial or a lens change; pressing the button again switches it off. With a manual lens (no contacts) it comes on at
+  the first half-press after you switch the camera on. Photo modes only.
+
+Press **OK** on a row to step to its next choice. While the first row is not Off and the button's peaking is on,
+**PEAK** shows in the top row of the shooting screen. Both rows start Off, and the camera keeps your choices.
+
+The rows work on the **button's** peaking only. The camera's own MF Assist › **Peaking** (peaking when you turn the
+focus ring in manual focus) is not changed: with it On, the focus ring's peaking comes on by itself in MF and the
+Peaking button switches it off. Set it to Off if you want the button and these rows to decide.
+
 ## Questions
 
 See the [questions and answers](FAQ.md): no films in the list, settings that don't show in the photo, freezes, lost changes, video and more.

@@ -36,6 +36,7 @@
  * No store into the loaded image; stores: STATE (2x), the heap block, stack frames.
  */
  .include "screeninfo.inc"        /* screen info: ids, SICHK */
+ .include "peakmenu.inc"          /* peaking from the menu: its ids, PKCHK (peakmenu.s) */
 .section .hook_color,"ax"
  jmp hl_pp
 .section .hook_shutter,"ax"
@@ -3119,7 +3120,7 @@ st_get:
 4:
  jmp fl_tt
 st_stk:
- jmp fv_chk                        /* fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
+ jmp pk_str                        /* peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
 cr_stk:
  mov d0,d2
  call str_lang,[],0
@@ -23517,6 +23518,8 @@ bl_v:                             /* the value */
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
  .include "frcard.s"              /* Film Rolls on the card: the loader and the stubs (ext4, ext15) */
  .include "isocard.s"             /* Film ISO: ISOLOCK.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
+ .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */
+ .include "peakmenu.s"            /* peaking from the menu: the MF Assist rows, the hooks, PEAK, stays on (ext16) */
  .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */
  .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext15) */
  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */

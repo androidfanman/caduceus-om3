@@ -106,8 +106,11 @@ XB_SRC = HERE / 'src' / 'xblock.s'
 XB_L1, XB_L2 = 0x10000000, 0x12345670          # the code block is linked at both; fields that move = relocations
 ROOT = HERE.parent                               # card files: card/mkguides.py (pictures), card/mklabels.py
 # data words (flash image, patched at build time): stock target -> our symbol
-WORDS = {0x60e57480: (0x60b86de7, 'cv_get'), 0x60e57490: (0x60b86e09, 'sl_cnt'), 0x60e57494: (0x60b87031, 'sl_vbi'), 0x60e57510: (0x60b86e44, 'si_dfl'), 0x60e57478: (0x60b8781f, 'si_sv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
-         0x60e5749c: (0x60b86a01, 'sl_sel'),   # v0.23 sliders: the facade answers go through sl_* first (-> ed_get / pf_cnt / pf_vbi / stock)
+# peaking from the menu: the facade's GetValue / count / value by index / default / SetValue / selectable words go to
+# peakmenu.s's pk_w* first (its two rows' ids there, every other id on to cv_get / sl_cnt / sl_vbi / si_dfl / si_sv /
+# sl_sel as before)
+WORDS = {0x60e57480: (0x60b86de7, 'pk_wget'), 0x60e57490: (0x60b86e09, 'pk_wcnt'), 0x60e57494: (0x60b87031, 'pk_wvbi'), 0x60e57510: (0x60b86e44, 'pk_wdfl'), 0x60e57478: (0x60b8781f, 'pk_wsv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
+         0x60e5749c: (0x60b86a01, 'pk_wsel'),   # v0.23 sliders: the facade answers go through sl_* first (-> ed_get / pf_cnt / pf_vbi / stock)
          **{a + 4: (0x6122393a, 'ed_init') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
          **{a + 44: (0x6122661b, 'ed_info') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
          **{a + 36: (0x61225d52, 'ed_event') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
@@ -362,6 +365,9 @@ def build(defaults, testfile, out):
     (out / 'mixtab.inc').write_text('\n'.join(rgbpics.mixtables()) + '\n')   # colour mix: the Mix page's tables
     import gridlines                          # #104 framing-lines-3: the Cross / Ticks list pictures (.ext16)
     (out / 'fgpics.inc').write_text(gridlines.pics_inc())
+    pay = mkicons.peak_picture()                 # peaking from the menu: "PEAK" (peakhooks.s pk_pay)
+    (out / 'peakpic.inc').write_text(f' .set PK_PAYLEN, {len(pay)}\n' + ''.join(
+        ' .byte ' + ', '.join(str(b) for b in pay[i:i + 16]) + '\n' for i in range(0, len(pay), 16)))
     (out / 'films.inc').write_text('.balign 4\nfl_top:\n' + db(mkicons.pack4(mkicons.film_top())) + 'fl_tops:\n' +
                                    db(mkicons.pack4(mkicons.film_top(True))) + 'fl_dig:\n' +
                                    ''.join(db(mkicons.pack4(d)) for d in digs) +
@@ -507,6 +513,7 @@ def build(defaults, testfile, out):
     import gridlines                     # #104 framing lines: Cross / Ticks in the Displayed Grid lists (after ext15: its list is there)
     gridlines.apply(m, o, sy, log=lambda t: print(t, file=sys.stderr))
     gridlines.place_s4(m, o, blobs['.ext16'], log=lambda t: print(t, file=sys.stderr))   # framing-lines-3: section 4's gap (GX5)
+    peak_menu_rows(m, o, sy)                             # peaking from the menu: the MF Assist page's two rows (.ext16)
     # v0.23 new Picture Mode choice rows (Noise Filter, Shading Comp.): the item table (17 x 40 B at 0x6154c2a8) -> it_tab
     # (the stock 17, then our 4), at both lookups (mov table,a0 ... cmp 17,d1); the rows join the column's 9 row switches
     IT = 0x6154c2a8
@@ -1067,6 +1074,52 @@ def build(defaults, testfile, out):
     (out / 'build.json').write_text(json.dumps(rep, indent=1))
     print(json.dumps({k: v for k, v in rep.items() if k != 'symbols'}, indent=1))
     return syms
+
+
+# Peaking from the menu (src/peakmenu.s): the camera's MF Assist page (AF tab, 7. MF, MF Assist; menu id 0x20) gets two
+# rows after Magnify, Peaking and Focus Indicator, as screen info's pages get theirs: the page's item list (36 B
+# records {u32 sid, u16 4, u16 label, u32 handler, u32 choices, u32 n, u32 0, u32 handler, 8 B 0}; menu table entry
+# {id, items, n, ..}), its row list (u16 sids; row table entry {mode, rows, n}) and its OK table (24 B {1, u16 row, 0,
+# func, 8, choice screen, 0}; descriptor {entries, n}) move to copies in .ext16 with our rows added. Row 1 has its own
+# three choices (12 B {u32 value, u16 4, u16 label, u32 handler}: Off, "Keep on", "Half-press only"); row 2 uses the
+# camera's Off / On list. OK on our rows calls pk_ok0 / pk_ok1, which step the value in place.
+PK_ENT, PK_ITEMS, PK_ROWE, PK_ROWS = 0x6158f15c, 0x6158ddf4, 0x61529d24, 0x6152982a
+PK_OFFON, PK_H = 0x6158b0c8, 0x6158aeb4
+PK_OKD, PK_OKT = 0x6150f6a4, 0x6150c5bc
+
+
+def peak_menu_rows(m, o, sy):
+    u32 = lambda a, n=1: struct.unpack_from('<%dI' % n, m, o(a))
+    PKB, ST = sy['PKB'], sy['ST_PK0']
+
+    def put(name, size, data):
+        a = sy[name]
+        assert len(data) == size and not any(m[o(a):o(a) + size]), (name, len(data))
+        m[o(a):o(a) + size] = data
+    assert u32(PK_ENT, 3) == (0x20, PK_ITEMS, 3), 'MF Assist page entry not stock'
+    recs = bytes(m[o(PK_ITEMS):o(PK_ITEMS) + 36 * 3])
+    assert [struct.unpack_from('<I', recs, 36 * k)[0] for k in range(3)] == [283, 566, 1892]
+    pk = recs[36:72]                                    # MF Assist > Peaking's record: Off / On
+    assert struct.unpack_from('<IHHIIIIIII', pk) == (566, 4, 2198, PK_H, PK_OFFON, 2, 0, PK_H, 0, 0), pk.hex()
+    ch = bytes(m[o(PK_OFFON):o(PK_OFFON) + 24])
+    assert [struct.unpack_from('<IHHI', ch, 12 * k) for k in range(2)] == [(0, 4, 1460, PK_H), (1, 4, 198, PK_H)]
+    r1, r2 = bytearray(pk), bytearray(pk)
+    struct.pack_into('<IHH', r1, 0, PKB, 4, ST)
+    struct.pack_into('<II', r1, 12, sy['pk_ch3'], 3)
+    struct.pack_into('<IHH', r2, 0, PKB + 1, 4, ST + 1)
+    put('pk_items', 36 * 5, recs + bytes(r1) + bytes(r2))
+    put('pk_ch3', 36, ch[:12] + struct.pack('<IHHI', 1, 4, ST + 2, PK_H) + struct.pack('<IHHI', 2, 4, ST + 3, PK_H))
+    assert u32(PK_ROWE, 3) == (0x11a, PK_ROWS, 3) and struct.unpack_from('<3H', m, o(PK_ROWS)) == (283, 566, 1892)
+    put('pk_ord', 10, struct.pack('<5H', 283, 566, 1892, PKB, PKB + 1))
+    struct.pack_into('<II', m, o(PK_ENT) + 4, sy['pk_items'], 5)
+    struct.pack_into('<II', m, o(PK_ROWE) + 4, sy['pk_ord'], 5)
+    assert u32(PK_OKD, 2) == (PK_OKT, 3), 'MF Assist OK table not stock'
+    okt = bytes(m[o(PK_OKT):o(PK_OKT) + 72])
+    assert [struct.unpack_from('<IHHIIII', okt, 24 * k) for k in range(3)] == \
+        [(1, r, 0, 0, 8, 493 + k, 0) for k, r in enumerate((283, 566, 1892))], okt.hex()
+    put('pk_okt', 120, okt + b''.join(struct.pack('<IHHIIII', 1, PKB + k, 0, sy['pk_ok%d' % k], 0, 0, 0)
+                                       for k in range(2)))
+    struct.pack_into('<II', m, o(PK_OKD), sy['pk_okt'], 5)
 
 
 def make_xblock(out, sy, xtag):

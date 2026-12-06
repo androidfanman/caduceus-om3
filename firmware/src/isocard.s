@@ -69,9 +69,10 @@ pi_csr:                           /* the 5 bytes the hook replaced, then on in t
  jmp (a0)
 
 /* pi_fchp: `call pi_fchp,[d2,d3,a2,a3],24` from lg_pr in fc_hp's place (no room in .ext13 for a call more): Film
- * Rolls' fc_hp, then pi_hp in this frame */
+ * Rolls' fc_hp, peaking from the menu's pk_hp (peakmenu.s), then pi_hp in this frame */
 pi_fchp:
  call fc_hp,[d2,d3,a2,a3],24
+ call pk_hp,[d2,d3,a2,a3],24      /* peaking from the menu: its rows, its hooks (peakmenu.s) */
  jmp pi_hp
 
 /* pi_fix: `call pi_fix,[d2,d3,a2,a3],24` from rc_go after cm_go (a2 = P) */
@@ -82,6 +83,7 @@ pi_fchp:
  ret [d2,d3,a2,a3],24
 /* pi_txt: `call pi_txt,[d2,d3,a2,a3],24` from lg_now: the load, then the block's lines (or the fallback's count) */
 pi_txt:
+ call pk_txt,[d2,d3,a2,a3],24     /* peaking from the menu: its line (peakhooks.s) */
  LGS pi_l1
  movbu (pi_st),d0
  LGD
