@@ -12983,4 +12983,7 @@ where the released `ar_list` already lives) listed in `LATE_RELEASED` as data wo
 
 Not covered by the emulator: other buttons than Delete (om-emu's Fn / AF-ON keys do not reach the button functions),
 S / M / A with real dials, movie, playback, the menu entry in movie, any timing. Open: the movie screen's special path
-(`0x6122d2c9` / `0x6122d2ee`, lever id 1) is not hooked. Camera test: next.
+(`0x6122d2c9` / `0x6122d2ee`, lever id 1) is not hooked.
+
+**Camera-tested 2026-12-07: PASS** (package dial-swap-1, a build of 9abf12f; owner: "that works amazing!!!"). Which of the
+checklist's items (buttons, modes, movie, playback) were tried was not said; the card's log was written before any press.
