@@ -11,6 +11,7 @@ __pycache__/
 !releases/*/TONES.BIN
 !releases/*/LOOKS.BIN
 !releases/*/LABELS.BIN
+!releases/*/ISOLOCK.BIN
 
 # web app (build output is published as looklab/)
 webapp/node_modules/
