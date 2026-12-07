@@ -238,8 +238,8 @@ Pick a film without one, or take the card out, and the ISO you had before comes 
 A mode that doesn't allow the film's ISO (the camera refuses it) keeps its own until the mode or film changes.
 
 The ISO is chosen for each film in LookLab and saved to the card as `FILMISO.BIN`, next to the films; the code is
-`ISOLOCK.BIN` from the release. Without them the camera works as before. In the v0.41-beta8 test version the camera's
-side is in; LookLab's ISO choice is not out yet (`card/mkfilmiso.py` makes `FILMISO.BIN` meanwhile).
+`ISOLOCK.BIN` from the release. Without them the camera works as before. From the v0.41-beta8 test version; in
+LookLab, pick the ISO in the film's Film ISO row and choose "v0.41-beta8 or later" under Export › Firmware on the camera.
 
 ## The Fn lever keeps Drive and Subject Detection (#31, from v0.41-beta8)
 

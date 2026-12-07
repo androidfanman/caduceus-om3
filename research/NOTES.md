@@ -12944,3 +12944,7 @@ ISOs were already set; no debug log read after this flash). This is the first ca
 v0.41-beta8 (a GitHub pre-release); `firmware/patch.py --release v0.41-beta8` rebuilds the tested package byte for
 byte. Not seen on the camera: Film ISO with a `FILMISO.BIN` made by `card/mkfilmiso.py` (the tested card's file came
 from the maintainer's own tool, the same format); LookLab does not write the file yet.
+
+**2026-12-06, later:** LookLab sets each film's ISO and writes `FILMISO.BIN` (#133 on `main`, live): its file equals
+`card/mkfilmiso.py`'s byte for byte on a made-up list (LookLab's test, and a second run by hand). Not camera-tested: a
+card written by LookLab. The release notes, changelog and guide on this branch say so.

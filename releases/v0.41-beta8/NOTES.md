@@ -27,13 +27,16 @@ you switch on with a button (a button set to **Peaking**) behaves:
 - **Different from before:** it is always on, there is no switch. Until you set them apart, both positions have the
   same Drive and Subject Detection.
 
-**New: Film ISO (the camera's side)**
+**New: Film ISO**
 - A film sim can have an ISO of its own, like a roll of film (L80, L100, 200 to 102400): while that film is the Picture
   Mode, the camera holds its ISO in the photo modes, and gives your own ISO back with a film that has none.
 - It needs two files in `OM3MOD` on the card: `ISOLOCK.BIN` (its code, made with this version: the launcher puts it in
-  `OM3MOD`) and `FILMISO.BIN` (each film's ISO). **LookLab cannot set a film's ISO yet:** that comes in a later
-  update. Until then `card/mkfilmiso.py` makes `FILMISO.BIN` for those who want to try it. Without the files the
-  camera works as before.
+  `OM3MOD`) and `FILMISO.BIN` (each film's ISO). Without the files the camera works as before.
+- **Set each film's ISO in [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/)** (since 2026-12-06): the
+  **Film ISO** row under the film's name. Choose **"v0.41-beta8 or later"** under Export › Firmware on the camera, then
+  Save to card: LookLab writes `FILMISO.BIN` with your films. LookLab's file is made the same way, byte for byte, as
+  `card/mkfilmiso.py` makes it; a card written by LookLab itself has not been tried on a camera yet, so please report
+  anything odd.
 
 **Film Rolls is not in this version** (as in beta5): it is being reworked.
 

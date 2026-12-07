@@ -8,7 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
-| [v0.41-beta8](#v041-beta8-test-version) | 2026-12-06 (test version) | Peaking from the menu (two MF Assist rows and a PEAK sign); the Fn lever keeps Drive and Subject Detection for each position (#31); Film ISO, the camera's side |
+| [v0.41-beta8](#v041-beta8-test-version) | 2026-12-06 (test version) | Peaking from the menu (two MF Assist rows and a PEAK sign); the Fn lever keeps Drive and Subject Detection for each position (#31); Film ISO (a film's own ISO, set in LookLab) |
 | [v0.41-beta7](#v041-beta7-test-version) | 2026-12-01 (test version) | Swapping cards swaps films: a card's films are taken whenever they differ from the camera's |
 | [v0.41-beta6](#v041-beta6-test-version) | 2026-12-01 (test version) | Film Grain, Grain Size and Halation Radius come with your films from LookLab (CURVES.BIN) |
 | [v0.41-beta5](#v041-beta5-test-version) | 2026-11-30 (test version) | No restart loop when switched on at the viewfinder (#124); a card's CURVES.BIN no longer wipes your films' curves (#125); Film Rolls left out for now |
@@ -75,10 +75,10 @@ camera-tested 2026-12-06 (test build beta8-1, this same build).
     changed. Set it to Off if you want the button and the rows to decide in manual focus.
 - **The Fn lever keeps Drive and Subject Detection** ([#31](https://github.com/androidfanman/caduceus-om3/issues/31)):
   each lever position remembers its own, in the photo modes; video and S&Q are left alone. Always on, no switch.
-- **Film ISO, the camera's side:** a film sim can carry its own ISO (L80, L100, 200 to 102400), held while that film is
-  the Picture Mode in the photo modes. Needs `ISOLOCK.BIN` (in this version's `OM3MOD`) and `FILMISO.BIN` on the card;
-  LookLab cannot write `FILMISO.BIN` yet (`card/mkfilmiso.py` makes one meanwhile). Without them the camera works as
-  before.
+- **Film ISO:** a film sim can carry its own ISO (L80, L100, 200 to 102400), held while that film is the Picture Mode
+  in the photo modes. Needs `ISOLOCK.BIN` (in this version's `OM3MOD`) and `FILMISO.BIN` on the card; without them the
+  camera works as before. LookLab sets each film's ISO and writes `FILMISO.BIN` since 2026-12-06 (the Film ISO row;
+  Export › Firmware on the camera "v0.41-beta8 or later").
 - Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
 - The Firmware Version screen shows "0.41-b8".
 

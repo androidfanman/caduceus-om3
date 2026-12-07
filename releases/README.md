@@ -5,7 +5,7 @@ card files it needs, the expected checksums, and short notes. No OM firmware is 
 
 | Version | What's new | Status |
 |---|---|---|
-| [v0.41-beta8](v0.41-beta8/NOTES.md) | Test version: v0.41-beta7 plus peaking from the menu (two MF Assist rows and a PEAK sign), the Fn lever keeping Drive and Subject Detection for each position (#31), and Film ISO's camera side (`ISOLOCK.BIN`) | Test version (pre-release), camera-tested |
+| [v0.41-beta8](v0.41-beta8/NOTES.md) | Test version: v0.41-beta7 plus peaking from the menu (two MF Assist rows and a PEAK sign), the Fn lever keeping Drive and Subject Detection for each position (#31), and Film ISO (`ISOLOCK.BIN`; each film's ISO from LookLab) | Test version (pre-release), camera-tested |
 | [v0.41-beta7](v0.41-beta7/NOTES.md) | Test version: v0.41-beta6 plus swapping cards swaps films (a card's films are taken whenever they differ from the camera's) | Test version (pre-release), camera-tested |
 | [v0.41-beta6](v0.41-beta6/NOTES.md) | Test version: v0.41-beta5 plus Film Grain, Grain Size and Halation Radius carried from LookLab in CURVES.BIN | Test version (pre-release), camera-tested |
 | [v0.41-beta5](v0.41-beta5/NOTES.md) | Test version: v0.41-beta4 plus the fix for the restart loop when switched on at the viewfinder (#124) and the curves-file fix (#125); Film Rolls left out for now | Test version (pre-release), camera-tested |
