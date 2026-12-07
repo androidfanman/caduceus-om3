@@ -228,11 +228,13 @@ Goal: a key that puts ISO / WB on the dials while the Fn lever keeps another job
   | mode | position 1 front / rear | position 2 front / rear |
   |---|---|---|
   | P | 70 / 71 | 1302 / 1303 |
-  | A | 72 / 73 | 1306 / 1307 |
-  | S | 74 / 75 | 1304 / 1305 |
+  | S | 72 / 73 | 1306 / 1307 |
+  | A | 74 / 75 | 1304 / 1305 |
   | M | 76 / 77 | 1308 / 1309 |
 
-  Codes: **1578 = ISO, 1701 = WB** (P position 2 stock), 86 = Ps, 1697 / 1699 = shutter / aperture (by mode).
+  Codes: **1578 = ISO, 1701 = WB** (P position 2 stock), 86 = Ps, 1697 = aperture (A's list, 0x6061748e), 1699 =
+  shutter speed (S's). (2026-12-07: the S and A rows were swapped here before; checked in om-emu with
+  feature/min-shutter-a, see research/NOTES.md "Lowest S/S on a dial in A".)
 - **sid 534 = the lever state**: the read made for `CameraCommon::getLeverSwitchState` (method name table
   `0x60367898`) is `GetValue(534)`; the key dispatcher compares 534 with 5 / 7 (`0x610830c9`) and the lever module
   (`0x6108c...`) reads it most. om-emu: 534 = 4 throughout.
