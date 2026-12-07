@@ -271,6 +271,34 @@ The rows work on the **button's** peaking only. The camera's own MF Assist › *
 focus ring in manual focus) is not changed: with it On, the focus ring's peaking comes on by itself in MF and the
 Peaking button switches it off. Set it to Off if you want the button and these rows to decide.
 
+## Dial Swap: a button that swaps the dials (from v0.41-beta9)
+
+**Dial Swap** is a new choice in every Button Function list (Custom Menu › Button Settings › Button Function), just
+after Off. A press gives the front and rear dials the jobs you set for the Fn lever's position 2 in Custom Menu › Dial
+Settings › Dial Function (each mode has its own); another press gives back position 1's. The dial marks on the
+shooting screen move with it at once, as when you flip the lever.
+
+- The lever wins: flipping the Fn lever ends a swap, so after a flip the dials always do what the lever says.
+- With Fn Lever Function mode1 the button swaps whatever the lever chose; with mode2 or Off the button alone switches.
+- Every power-on starts unswapped. Nothing to put on the card.
+
+## A minimum shutter speed on a dial in A (from v0.41-beta9)
+
+In A mode a dial can set the camera's own **ISO-A Lowest S/S** (Shooting Menu 1 › 3. ISO/Noise Reduction: the slowest
+shutter speed Auto ISO lets A use before it raises the ISO). Choose **ISO-A Lowest S/S** for a dial in Custom Menu ›
+Dial Settings › Dial Function › **A** (on either dial, on either Fn lever position; it moves with the lever and Dial
+Swap like any other choice).
+
+- Turn that dial to step the minimum in 1/3 steps from 60" to 1/8000. **Off** (the camera's "Auto", as it came) is one
+  step below 60". From Off, a step toward faster speeds switches it on at the speed it last had (1/250 the first time);
+  a step toward slower speeds while Off does nothing.
+- While you turn, and for about 2 s after, the minimum shows lit in the shutter speed's place with the dial's mark, as
+  S mode shows its speed. Then the screen is the camera's own again (the metered speed).
+- The exposure is the camera's own: with ISO Auto the camera keeps the shutter at or faster than the minimum and raises
+  the ISO; once the ISO reaches its upper limit the shutter goes slower. With a fixed ISO, or a film with its own ISO
+  (Film ISO), the minimum has no effect, as on the camera without Caduceus.
+- P, S, M and video are unchanged. The camera keeps the value over power off.
+
 ## Questions
 
 See the [questions and answers](FAQ.md): no films in the list, settings that don't show in the photo, freezes, lost changes, video and more.

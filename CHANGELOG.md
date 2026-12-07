@@ -8,6 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
+| [v0.41-beta9](#v041-beta9-test-version) | 2026-12-07 (test version) | Dial Swap: a button that swaps the dials' jobs as the Fn lever does; a minimum shutter speed in A on a dial (the camera's ISO-A Lowest S/S, shown while you turn) |
 | [v0.41-beta8](#v041-beta8-test-version) | 2026-12-06 (test version) | Peaking from the menu (two MF Assist rows and a PEAK sign); the Fn lever keeps Drive and Subject Detection for each position (#31); Film ISO (a film's own ISO, set in LookLab) |
 | [v0.41-beta7](#v041-beta7-test-version) | 2026-12-01 (test version) | Swapping cards swaps films: a card's films are taken whenever they differ from the camera's |
 | [v0.41-beta6](#v041-beta6-test-version) | 2026-12-01 (test version) | Film Grain, Grain Size and Halation Radius come with your films from LookLab (CURVES.BIN) |
@@ -62,6 +63,21 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 Versions are named v0.N from v0.18 on. Earlier builds were called "test N" while they were tried on the camera; the
 same number is used here (test 17 = v0.17).
+
+## v0.41-beta9 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta8 plus two features for the dials,
+camera-tested 2026-12-07.
+- **Dial Swap:** a new Button Function (just after Off in every list). A press gives the dials their Fn lever
+  position-2 jobs (Custom Menu › Dial Function), another press gives position 1's back; the dial marks move at once.
+  Flipping the lever ends a swap. Every power-on starts unswapped.
+- **A minimum shutter speed on a dial in A:** a new choice in Custom Menu › Dial Function › A, **ISO-A Lowest S/S**,
+  on either dial and lever position (it moves with Dial Swap). Turning that dial steps the camera's own ISO-A Lowest
+  S/S from 60" to 1/8000 in 1/3 steps; Off (the camera's Auto, the default) is one step below 60". For about 2 s after
+  each step the minimum shows lit in the shutter speed's place with the dial's mark. Works with ISO Auto, as the
+  camera's own setting: with a fixed ISO or a film's own ISO it has no effect; at the ISO upper limit the shutter goes
+  slower.
+- Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
+- The Firmware Version screen shows "0.41-b9".
 
 ## v0.41-beta8 (test version)
 A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta7 plus three features,

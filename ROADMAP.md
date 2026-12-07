@@ -66,6 +66,8 @@ Feature parity with Caduceus for the E-P7: [docs/PARITY.md](docs/PARITY.md).
 |---|---|---|
 | **Fn lever stores more settings** ([#31](https://github.com/androidfanman/caduceus-om3/issues/31)) | Each Fn lever position keeps its own subject detection and drive mode, in the photo modes (video and S&Q are left alone). | In the v0.41-beta8 test version |
 | **Peaking from the menu** | Two rows on the camera's MF Assist page for the peaking a button switches on: keep it on while half-pressed, or show it only while half-pressed; and bring it back by itself after the menu, the panel or a lens change. A PEAK sign in the top row while it is on. | In the v0.41-beta8 test version |
+| **Dial Swap** | A Button Function that swaps the dials' jobs as the Fn lever does in mode1 (position 2's Dial Function and back); the lever ends a swap. | In the v0.41-beta9 test version |
+| **Minimum shutter speed on a dial in A** | ISO-A Lowest S/S as a Dial Function choice for A: a dial sets the slowest speed Auto ISO lets A use (Off, 60" .. 1/8000), shown while you turn. | In the v0.41-beta9 test version |
 | **ISO Auto and WB Lock keys** ([#52](https://github.com/androidfanman/caduceus-om3/issues/52), [#77](https://github.com/androidfanman/caduceus-om3/pull/77), [#78](https://github.com/androidfanman/caduceus-om3/pull/78), by ryanbughuang) | Two new button functions, offered as pull requests. | In progress |
 | **Touchscreen Delete button in Playback** ([#49](https://github.com/androidfanman/caduceus-om3/issues/49)) | A touch Delete button in playback. | Requested |
 
