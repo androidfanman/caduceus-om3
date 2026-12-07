@@ -32,9 +32,10 @@
  *   event is kept by ds_k1 at the dispatcher's start. A toggle only for a press (phase 0 in the key table 0x612f3100)
  *   from the key handler (the dispatcher's caller 0x61084dc4), at most one per 250 ms: one press reaches the dispatcher
  *   twice, and other callers only ask what a button does (the private f-stop button's lesson, camera-tested there).
- * - The menu: build.py dial_swap_menu adds DS_CODE, just before Off, to every Button Function list (stills: Fn, the
- *   other function buttons, L-Fn, Delete, ▲ ◀ ▶ ▼; movie: the same rows but the arrow pad's two small lists), with
- *   our name and help line (ds_str) and the row's value picture (ds_ic), all in copies in ds_buf.
+ * - The menu: build.py dial_swap_menu adds DS_CODE, just after Off (every stock entry keeps its place), to every
+ *   Button Function list (stills: Fn, the other function buttons, L-Fn, Delete, ▲ ◀ ▶ ▼; movie: the same rows but
+ *   the arrow pad's two small lists), with our name and help line (ds_str) and the row's value picture (ds_ic), all
+ *   in copies in ds_buf.
  * - The debug log: "Dial Swap: on|off, presses N, ended by the lever M, other callers K". */
  .set DS_CODE, 3990               /* our function code (no stock table holds it; the dial rows use 3800 / 3900 + n) */
  .set DS_KTAB, 0x612f3100         /* key events: 259 x {event, key, phase (0 the press), group mask, code} */

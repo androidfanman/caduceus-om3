@@ -12969,7 +12969,7 @@ What was found (analysis + emulator):
 - Redraw at once: a press sends what a lever move sends (object `0x612fcefd`, vtable +536, d0 = the lever position read
   through `0x612fcee9` +236), GUI message 65929.
 - Button Function lists: 18 validator records (`0x6061912c` table) and 26 picker variants (11 stills, 15 movie) get
-  copies with code 3990 just before Off. The movie arrow-pad lists 1281 / 1283 (7 codes) are left alone.
+  copies with code 3990 just after Off (2026-12-07: after, not before, so every stock entry keeps its place). The movie arrow-pad lists 1281 / 1283 (7 codes) are left alone.
 - om-emu: boots with Fn Lever Function = mode2 (534 = 4) and the lever on 2 (`lever:0`); Delete reaches the button
   functions (#97's note). In mode2 the Dial Function screen's position 2 can be edited with INFO there (no patch).
 - Gotcha: `jmp 0x6122d65c` with a number assembles as a relative offset (the emulator crashed at boot). Use linker

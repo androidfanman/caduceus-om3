@@ -1246,8 +1246,8 @@ FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   
 PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
                      ' ok wait up up up right ok wait menu wait menu wait')
 PK_STOP = '60cedf72'
-# Dial Swap: the same Delete row -> Dial Swap (the entry just before Off in its picker: one left), back to shooting.
-DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left ok wait menu wait menu wait'
+# Dial Swap: the same Delete row -> Dial Swap (the entry just after Off in its picker: one right), back to shooting.
+DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right ok wait menu wait menu wait'
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 PK_CLEAR_16 = '60c0cf20'
 PK_ENV = (('CAMAPP', '3'),)

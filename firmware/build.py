@@ -1141,7 +1141,8 @@ def peak_menu_rows(m, o, sy):
 
 
 def dial_swap_menu(m, o, sy):
-    """Dial Swap (feature/dial-swap, dialswap.s): DS_CODE in every Button Function list, just before Off (3200). The
+    """Dial Swap (feature/dial-swap, dialswap.s): DS_CODE in every Button Function list, just after Off (3200), so every stock entry (Off
+    included) keeps its place in the picker. The
     lists cannot grow in place, so each one moves to a copy in ds_buf: the buttons' allowed codes (validator records
     0x6061912c, 20 B {u16 sid, u16 128, u32 list, u32 0, u16 bytes, u16 2}), the pickers' name / picture / help lists
     (variants 0x61571ba0, 24 B {key, n, titles, labels, help, ...}; 12 B entries {code, id << 16 | type, obj}) and the
@@ -1181,7 +1182,7 @@ def dial_swap_menu(m, o, sy):
         if r[2] not in done:
             codes = list(struct.unpack_from(f'<{r[4] // 2}H', m, o(r[2])))
             assert OFF in codes and CODE not in codes, (sid, codes[-3:])
-            codes.insert(codes.index(OFF), CODE)
+            codes.insert(codes.index(OFF) + 1, CODE)
             done[r[2]] = (put(struct.pack(f'<{len(codes)}H', *codes), 2), 2 * len(codes))
         struct.pack_into('<HHIIHH', m, o(a), sid, 128, done[r[2]][0], 0, done[r[2]][1], 2)
     # the pickers' lists: every variant on the stills (55) or movie (35) lists
@@ -1190,7 +1191,7 @@ def dial_swap_menu(m, o, sy):
         cs = [struct.unpack_from('<I', e)[0] for e in ents]
         assert CODE not in cs and OFF in cs, hex(lst)
         obj = struct.unpack_from('<I', ents[cs.index(OFF)], 8)[0]
-        ents.insert(cs.index(OFF), struct.pack('<3I', CODE, kind, obj))
+        ents.insert(cs.index(OFF) + 1, struct.pack('<3I', CODE, kind, obj))
         return put(b''.join(ents)), n + 1
     TIT, LAB, HLP = (ST0 << 16) | 4, (IC << 16) | 0xc, ((ST0 + 1) << 16) | 4
     newp, nv = {}, 0
