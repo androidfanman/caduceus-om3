@@ -1435,7 +1435,7 @@ TESTS = {
     # marked (screen updates with the dial's mark on the shutter speed).
     'lowest-ss-faster-step-turns-it-on': [   # Auto -> the camera's own default speed, 1/250 (2048), shown lit
         Boot(f'{LS_SET} sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^Lowest S/S: 2048, dial steps 1, turned on 1, turned off 0, shown [1-9]\d*$']),
+            r'^Lowest S/S: 2048, dial steps 1, turned on 1, turned off 0, shown [1-9]\d*, marked [1-9]\d*$']),
     ],
     'lowest-ss-slower-step-at-auto-does-nothing': [   # Auto is the slow end: nothing changes, nothing shown
         Boot(f'{LS_SET} sub+1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
