@@ -207,6 +207,9 @@ p.warn { background: #2e2510; color: #f1e3bf; border-left: 3px solid #f2c25c; pa
 .ed-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-start; margin-bottom: 12px; }
 .ed-head .field.grow { flex: 1 1 200px; }
 .ed-head input { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 15px; }
+.film-iso-row { display: flex; align-items: center; gap: 10px; }
+.film-iso-row select { width: auto; }
+.film-iso .warn { margin: 4px 0 0; }
 .ed-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 21px; }
 .group { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; margin-bottom: 12px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; align-self: flex-start; }

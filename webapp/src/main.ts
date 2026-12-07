@@ -10,6 +10,7 @@ import { History } from './history';
 import { fromLibrary, libraryOrigin, resetLook } from './reset';
 import { ASPECTS, cropRect, filmWbKelvin, lastHalation, renderLook } from './preview';
 import { makeZip } from './zip';
+import { ISO_VALUES, applyFilmIsoBin, filmIsoBin, isoName, readFilmIsoBin } from './filmiso';
 import { applyCurvesBin, curvesBin, readCurvesBin } from './curvesbin';
 import { rrpreset } from './rapidraw';
 import { c1Style, lrPreset } from './presetexport';
@@ -1024,11 +1025,12 @@ function wbModeRow(l: Look, changed: () => void): HTMLElement {
 /** The firmware chosen under Export › Firmware on the camera (v0.28 or later by default, from the v0.28 release). Settings a firmware can't
  *  take are left out of the preview as they are left out of its LOOKS.BIN: split toning before v0.26; Halation, Tone
  *  Balance, the film's WB mode and Blacks / Whites past ±5 before v0.28 (split toning then in whole v0.26 steps). */
-const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41'];
+const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42'];
 const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 28; };
 const om3Fw25 = () => fwSetting() >= 25;
 const om3Fw28 = () => fwSetting() >= 28;
 const om3Fw41 = () => fwSetting() >= 41;   // card grain: CURVES.BIN v2 carries Film Grain 1..5, Grain Size and Halation Radius
+const om3Fw42 = () => fwSetting() >= 42;   // Film ISO: FILMISO.BIN with the card files
 function splitPv(l: Look): Look {
   const fw = fwSetting();
   if (fw >= 28) return l;
@@ -1992,6 +1994,29 @@ function om3FilmPicker(into?: { k: number; v: number }) {
   modal(into ? `Film sim for ${at(into.k, into.v)}` : 'Film sims', body);
 }
 
+/** Film ISO (firmware v0.41-beta8): the ISO the camera holds while this film is picked, saved as OM3MOD/FILMISO.BIN. */
+function filmIsoRow(l: Look, changed: () => void) {
+  const warn = h('p', { class: 'warn', role: 'status' });
+  const showWarn = () => {
+    warn.hidden = !l.film_iso || om3Fw42();
+    warn.replaceChildren(h('b', {}, 'Needs firmware v0.41-beta8: '), 'the export is set to an older firmware, so the ISO is not saved to the card. Choose "v0.41-beta8 or later" under Export › Firmware on the camera.');
+  };
+  const sel = h('select', {
+    'aria-label': 'Film ISO',
+    onchange: (e: Event) => {
+      const v = Number((e.target as HTMLSelectElement).value);
+      if (v) l.film_iso = v; else delete l.film_iso;
+      showWarn(); changed();
+    },
+  }, h('option', { value: '', selected: !l.film_iso }, 'None (the camera\'s own ISO)'),
+  ...ISO_VALUES.map(([n]) => h('option', { value: String(n), selected: l.film_iso === n }, isoName(n))));
+  showWarn();
+  return h('div', { class: 'field film-iso' },
+    h('label', { class: 'film-iso-row' }, h('span', { class: 'lbl' }, 'Film ISO'), sel),
+    h('span', { class: 'help' }, 'Like a roll of film: while this film is picked, the camera holds this ISO in photos (not video) and gives your own ISO back with a film that has none. Needs Caduceus v0.41-beta8 or later, with its ISOLOCK.BIN in OM3MOD.'),
+    warn);
+}
+
 function renderOm3Editor(l: Look) {
   // v0.21: Grain with Glow / Clarity or an Art Effect takes the camera's slow route: say so next to the Grain setting
   const grainWarn = h('p', { class: 'warn', role: 'status' });
@@ -2031,12 +2056,14 @@ function renderOm3Editor(l: Look) {
           class: 'share-btn', title: film ? `Restore the ${film.name} film sim's values` : orig ? `Restore the built-in "${orig.name}" values (OM-3 version)` : 'Set every value to neutral',
           onclick: () => {
             const r = film ? Object.assign(filmLook(film), { name: l.name }) : toOm3(resetLook(l, LIBRARY, [])).look ?? blankProfile(l.name);
+            if (l.film_iso) r.film_iso = l.film_iso; else delete r.film_iso;   // the film's ISO is not one of its values: kept
             O.bank[k][v] = r; save(); renderAll();
             toast(film ? `"${r.name}" restored to the ${film.name} film sim` : orig ? `"${r.name}" restored to the built-in values` : `"${l.name}" reset to neutral`);
           },
         }, 'Reset look'),
         h('button', { class: 'share-btn', onclick: () => saveFilm(l), title: 'Keep a copy of this look in Film sims › User created, to add it again later' }, 'Save film sim'),
         h('button', { class: 'share-btn', onclick: () => om3ShareProfile(l), title: 'Share this look as a link' }, 'Share'))),
+    filmIsoRow(l, changed),
     h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Notes'),
       h('textarea', {
         rows: 3, maxlength: 400, placeholder: 'What the look is for…', onchange: checkpoint,
@@ -2196,8 +2223,8 @@ async function om3OnFile(e: Event) {
   input.value = '';
   // Several files at once (the card's LOOKS.BIN with its CURVES.BIN): the looks first, then the curves and mix on them.
   const read = await Promise.all(files.map(async (f) => ({ f, bytes: new Uint8Array(await f.arrayBuffer()) })));
-  const isCurves = (b: Uint8Array) => b.length >= 4 && String.fromCharCode(...b.subarray(0, 4)) === 'OM3K';
-  read.sort((a, b) => Number(isCurves(a.bytes)) - Number(isCurves(b.bytes)));
+  const after = (b: Uint8Array) => (b.length >= 4 && ['OM3K', 'OMPI'].includes(String.fromCharCode(...b.subarray(0, 4))) ? 1 : 0);   // CURVES.BIN, FILMISO.BIN
+  read.sort((a, b) => after(a.bytes) - after(b.bytes));
   for (const { f, bytes } of read) await om3OpenOne(f, bytes);
 }
 async function om3OpenOne(f: File, bytes: Uint8Array) {
@@ -2206,6 +2233,7 @@ async function om3OpenOne(f: File, bytes: Uint8Array) {
   try {
     if (magic === 'OM3P') { const bk = readProfiles(bytes, om3Fw28()); replaceBank(bk, `Opened ${f.name} (${bk.flat().filter(Boolean).length} looks)`); return; }
     if (magic === 'OM3K') { om3OpenCurves(bytes, f.name); return; }
+    if (magic === 'OMPI') { om3OpenFilmIso(bytes, f.name); return; }
     if (magic === 'OM3N') { toast('That is NAMES.BIN (the name pictures). Open LOOKS.BIN instead: it holds the names too.', 'err'); return; }
     if (bytes[0] === 0xff && bytes[1] === 0xd8) {                                  // v0.27: a JPEG from the camera: its om3.1. code
       const txt = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, 262144)));
@@ -2219,7 +2247,7 @@ async function om3OpenOne(f: File, bytes: Uint8Array) {
     if (isOneLook(j)) { placeLook({ look: parseLook(j, f.name), changed: [], dropped: [] }); return; }
     if (isRecipe(j)) { placeLook({ look: lookFromRecipe(j), changed: [], dropped: [] }); return; }   // a readable recipe with its photo code
     throw new Error('not an OM-3 file');
-  } catch (err) { toast(`Not an OM-3 LOOKS.BIN, CURVES.BIN or looks file: ${(err as Error).message}`, 'err'); }
+  } catch (err) { toast(`Not an OM-3 LOOKS.BIN, CURVES.BIN, FILMISO.BIN or looks file: ${(err as Error).message}`, 'err'); }
 }
 /** One look's JSON (a look as it leaves the tool, schema caduceus-om3-look/N, or the same fields without the schema). */
 const isOneLook = (j: unknown): j is Record<string, unknown> => !!j && typeof j === 'object' && !Array.isArray(j)
@@ -2231,6 +2259,14 @@ function om3OpenCurves(bytes: Uint8Array, name: string) {
   if (!matched) { toast(`${name} was saved for other looks: none of these ${looks} matches it. Open the LOOKS.BIN saved with it first, or both together.`, 'err'); return; }
   save(); renderAll();
   toast(`Curves and colour mix from ${name} on ${matched} of ${looks} looks${matched < looks ? ' (the others were changed since, or come from another set)' : ''}`);
+}
+
+/** FILMISO.BIN (firmware v0.41-beta8): each film's ISO, back on the looks of the LOOKS.BIN it was saved with. */
+function om3OpenFilmIso(bytes: Uint8Array, name: string) {
+  const { matched, looks } = applyFilmIsoBin(O.bank, profilesBin(O.bank, 28), readFilmIsoBin(bytes));
+  if (!matched) { toast(`${name} was saved for other looks: none of these ${looks} matches it. Open the LOOKS.BIN saved with it first, or both together.`, 'err'); return; }
+  save(); renderAll();
+  toast(`Film ISOs from ${name} on ${matched} of ${looks} looks${matched < looks ? ' (the others were changed since, or come from another set)' : ''}`);
 }
 
 async function om3OnGradeFile(e: Event) {
@@ -2489,7 +2525,7 @@ function om3ExportDialog() {
     fw = Number((e.target as HTMLSelectElement).value) as Fw;
     try { localStorage.setItem('caduceus.om3.fw', String(fw)); } catch { /* storage blocked */ }
     renderEditor(); schedulePreview(); wbNote();   // v0.26: split toning shows only with the v0.26 export; v0.28 its settings
-  } }, h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 or later (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
+  } }, h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 or later (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
   const wbBig = O.bank.flat().filter((l) => l?.wb && Math.max(Math.abs(l.wb.a_b), Math.abs(l.wb.g_m)) > 5).map((l) => l!.name);
   const wbBox = h('p', { class: 'warn' });
   const v28 = O.bank.flat().filter((l) => l && v28Parts(l).length).map((l) => `${l!.name} (${v28Parts(l!).join(', ')})`);
@@ -2508,7 +2544,8 @@ function om3ExportDialog() {
   const cardFiles = async () => {
     const lb = looksBin();
     return [{ name: 'LOOKS.BIN', data: lb }, { name: 'NAMES.BIN', data: await namesBin(O.bank) as Uint8Array },
-      ...(fw >= 28 ? [{ name: 'CURVES.BIN', data: curvesBin(lb, O.bank, fw >= 41) }] : []), ...rollFiles()];
+      ...(fw >= 28 ? [{ name: 'CURVES.BIN', data: curvesBin(lb, O.bank, fw >= 41) }] : []),
+      ...(fw >= 42 ? [{ name: 'FILMISO.BIN', data: filmIsoBin(lb, O.bank) }] : []), ...rollFiles()];
   };
   const busy = async (b: HTMLButtonElement, f: () => Promise<void>) => { b.disabled = true; try { await f(); } catch (e) { toast((e as Error).message, 'err'); } finally { b.disabled = probs.length > 0; } };
   const looks = O.bank.flat().filter(Boolean) as Look[];
@@ -2536,7 +2573,7 @@ function om3ExportDialog() {
       ? h('div', { class: 'problems-box' }, h('b', {}, `${probs.length} problem(s) to fix first:`), h('ul', { class: 'problems' }, ...probs.slice(0, 12).map((p) => h('li', {}, fmt(p)))))
       : h('p', { class: 'ok' }, `✓ ${n} looks pass the camera's checks (Caduceus for OM-3 v0.19 or later; NR, Glow / Clarity and Art Effects need v0.20, Grain and lens correction v0.21, Sharp v0.22, split toning v0.26, Halation, Tone Balance, the WB mode and Blacks / Whites past ±5 v0.28; the export leaves out what the chosen firmware can't take; on v0.17–v0.18 use the PROFILES.BIN file below).`),
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
+      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.41-beta8 adds FILMISO.BIN (each film\'s ISO; the camera needs that release\'s ISOLOCK.BIN in OM3MOD too); v0.41-beta6 Film Grain, Grain Size and Halation Radius in CURVES.BIN; v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
       fwSel),
     wbBox,
     h('div', { class: 'ex-row' },
@@ -2552,16 +2589,17 @@ function om3ExportDialog() {
       })()),
     rollRow,
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Save to the SD card'), h('p', { class: 'help' }, 'Pick the card (or its OM3MOD folder): writes OM3MOD/LOOKS.BIN and NAMES.BIN, and for v0.28 or later CURVES.BIN (from v0.30 the camera reads each film\'s RGB curves and colour mix from it; from v0.41-beta6 also its Film Grain, Grain Size and Halation Radius). Up to v0.28 this replaces the looks on the card, including ones made on the camera: Open… the card\'s LOOKS.BIN first to keep those. From v0.29 the camera keeps its own films and changes in its memory and takes these films only when they differ from its own (up to v0.41-beta6: only a set it never had). Chrome / Edge.')),
+      h('div', {}, h('b', {}, 'Save to the SD card'), h('p', { class: 'help' }, 'Pick the card (or its OM3MOD folder): writes OM3MOD/LOOKS.BIN and NAMES.BIN, and for v0.28 or later CURVES.BIN (from v0.30 the camera reads each film\'s RGB curves and colour mix from it; from v0.41-beta6 also its Film Grain, Grain Size and Halation Radius), and for v0.41-beta8 or later FILMISO.BIN (each film\'s ISO). Up to v0.28 this replaces the looks on the card, including ones made on the camera: Open… the card\'s LOOKS.BIN first to keep those. From v0.29 the camera keeps its own films and changes in its memory and takes these films only when they differ from its own (up to v0.41-beta6: only a set it never had). Chrome / Edge.')),
       toCard),
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Card folder (.zip)'), h('p', { class: 'help' }, 'OM3MOD/LOOKS.BIN, OM3MOD/NAMES.BIN, OM3MOD/CURVES.BIN (v0.28 or later) and the looks file. Unzip at the card root (never into DCOLYMP/).')),
+      h('div', {}, h('b', {}, 'Card folder (.zip)'), h('p', { class: 'help' }, 'OM3MOD/LOOKS.BIN, OM3MOD/NAMES.BIN, OM3MOD/CURVES.BIN (v0.28 or later), OM3MOD/FILMISO.BIN (v0.41-beta8 or later) and the looks file. Unzip at the card root (never into DCOLYMP/).')),
       zip),
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Single files'), h('p', { class: 'help' }, 'LOOKS.BIN: the 20 looks. NAMES.BIN: their names as the camera shows them under the wheel ("Empty" for unused numbers). CURVES.BIN (v0.30): each film\'s RGB curves and colour mix, made for this LOOKS.BIN: save them together. To bring a card\'s films back here with their curves and mix, Open… its LOOKS.BIN and CURVES.BIN together. All go in OM3MOD/. Still on firmware v0.17–v0.18? It reads the same looks as PROFILES.BIN.')),
+      h('div', {}, h('b', {}, 'Single files'), h('p', { class: 'help' }, 'LOOKS.BIN: the 20 looks. NAMES.BIN: their names as the camera shows them under the wheel ("Empty" for unused numbers). CURVES.BIN (v0.30): each film\'s RGB curves and colour mix, made for this LOOKS.BIN: save them together. FILMISO.BIN (v0.41-beta8): each film\'s ISO, made for this LOOKS.BIN too. To bring a card\'s films back here with their curves, mix and ISOs, Open… its LOOKS.BIN with CURVES.BIN and FILMISO.BIN together. All go in OM3MOD/. Still on firmware v0.17–v0.18? It reads the same looks as PROFILES.BIN.')),
       h('div', { class: 'ex-btns' },
         h('button', { disabled: probs.length > 0, onclick: () => download('LOOKS.BIN', looksBin()) }, 'LOOKS.BIN'),
         h('button', { disabled: probs.length > 0 || fw < 28, title: 'Firmware v0.30: the films\' RGB curves and colour mix, for the LOOKS.BIN above', onclick: () => download('CURVES.BIN', curvesBin(looksBin(), O.bank, fw >= 41)) }, 'CURVES.BIN'),
+        h('button', { disabled: probs.length > 0 || fw < 42, title: 'Firmware v0.41-beta8: each film\'s ISO, for the LOOKS.BIN above', onclick: () => download('FILMISO.BIN', filmIsoBin(looksBin(), O.bank)) }, 'FILMISO.BIN'),
         h('button', { disabled: probs.length > 0, title: 'For firmware v0.17–v0.18', onclick: () => download('PROFILES.BIN', profilesBin(O.bank, 20)) }, 'PROFILES.BIN'),
         names)),
     h('div', { class: 'ex-row' },
