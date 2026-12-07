@@ -229,7 +229,7 @@ until you've shot it and wound it back, and you only see the photos after the re
 **The roll log:** `OM3MOD/FILMROLL/ROLLS.TXT` lists every roll: its film, ISO, length, frames shot and the numbers of
 its photos. The roll you're shooting is kept on the card (`ROLL.BIN`), so it survives switching off.
 
-## A film's own ISO (Film ISO, test build)
+## A film's own ISO (Film ISO, from v0.41-beta8)
 
 A film sim can have an ISO of its own, like a roll of film: ISO L80, L100, or 200 to 102400. While that film is the
 Picture Mode, the camera holds its ISO in the photo modes (P, A, S, M, B and the custom modes): the ISO changes to it
@@ -238,9 +238,10 @@ Pick a film without one, or take the card out, and the ISO you had before comes 
 A mode that doesn't allow the film's ISO (the camera refuses it) keeps its own until the mode or film changes.
 
 The ISO is chosen for each film in LookLab and saved to the card as `FILMISO.BIN`, next to the films; the code is
-`ISOLOCK.BIN` from the release. Without them the camera works as before. Not in a release yet.
+`ISOLOCK.BIN` from the release. Without them the camera works as before. In the v0.41-beta8 test version the camera's
+side is in; LookLab's ISO choice is not out yet (`card/mkfilmiso.py` makes `FILMISO.BIN` meanwhile).
 
-## The Fn lever keeps Drive and Subject Detection (#31, test build)
+## The Fn lever keeps Drive and Subject Detection (#31, from v0.41-beta8)
 
 Each position of the Fn lever remembers its own **Drive** mode and **Subject Detection**, as the camera already does
 for the AF settings in mode2. Set them while the lever is on a position, any way you like (menu, super control panel,
@@ -249,9 +250,9 @@ off works too: the right ones are there when it comes on, with no half-press nee
 
 Photo modes only (P, A, S, M, B and the custom modes): in video and S&Q the lever does what the camera does. Nothing
 happens with Fn Lever Function set to Off, or with the lever used as a power lever. A Drive mode the shooting mode
-doesn't allow is left as it is. Nothing to put on the card: it's kept in the camera's memory. Not in a release yet.
+doesn't allow is left as it is. Nothing to put on the card: it's kept in the camera's memory. From the v0.41-beta8 test version.
 
-## Peaking from the menu (test build)
+## Peaking from the menu (from v0.41-beta8)
 
 Two rows at the bottom of the camera's **MF Assist** page (AF tab › 7. MF › MF Assist) change how the peaking you
 switch on with a button (a button set to **Peaking**) behaves:

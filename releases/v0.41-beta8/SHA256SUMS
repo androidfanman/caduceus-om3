@@ -1,0 +1,7 @@
+8c133084414533159f587bf46bfb4152714c4074312a47c8d8503e33d605696d  OLY_E_147_1100_0000_0000.BIN (official OM-3 firmware 1.1, the input; also downloaded as OLY_E_147_1100_0000_0000_3.BIN)
+f16020182f84cff65f58152590abaf1f321f74406b3d22e7e78bd05de09faafd  DCOLYMP/E1479999.BIN (what patch.py makes; GUIDES / LABELS / TONES are built into it from v0.29)
+ea9bd9ca89e27400efabf08fe83aa40d8e93fec83a66d4e30a6bb1490374d237  OM3MOD/ISOLOCK.BIN (Film ISO's code, made with this firmware: keep it with it; used only with a FILMISO.BIN on the card)
+4c009f9c0e2f62f00bf5eb994b13c031ce34d3f2f2f7526d5d563ba8ac352291  OM3MOD/CURVES.BIN (optional, as v0.30 and v0.40: the 20 standard films regraded with Color Mix and RGB curves; the camera takes it once at a half-press)
+ee3f1bdef6083ffcfbf88e1c9617adbea10af0594d03424214baf5ed1cd70365  OM3MOD/LOOKS.BIN (optional: the 20 standard film sims, as v0.29; the camera takes them once, if it never had this set)
+29aa0c06c2fd15011e190cd08e25bc0738f629d43b759f95b86bead736a91359  OM3MOD/DEBUG.TXT (optional: turns the debug log on; leave it off the card normally)
+4867fb68038c913a946579624b26b9dd79d27b0b6ed813eda51207c789ee579c  caduceus-om3-photo-code-kit.zip (for developers: read the film recipe from photos; as v0.41-beta)

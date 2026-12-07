@@ -8,6 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
+| [v0.41-beta8](#v041-beta8-test-version) | 2026-12-06 (test version) | Peaking from the menu (two MF Assist rows and a PEAK sign); the Fn lever keeps Drive and Subject Detection for each position (#31); Film ISO, the camera's side |
 | [v0.41-beta7](#v041-beta7-test-version) | 2026-12-01 (test version) | Swapping cards swaps films: a card's films are taken whenever they differ from the camera's |
 | [v0.41-beta6](#v041-beta6-test-version) | 2026-12-01 (test version) | Film Grain, Grain Size and Halation Radius come with your films from LookLab (CURVES.BIN) |
 | [v0.41-beta5](#v041-beta5-test-version) | 2026-11-30 (test version) | No restart loop when switched on at the viewfinder (#124); a card's CURVES.BIN no longer wipes your films' curves (#125); Film Rolls left out for now |
@@ -61,6 +62,25 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 Versions are named v0.N from v0.18 on. Earlier builds were called "test N" while they were tried on the camera; the
 same number is used here (test 17 = v0.17).
+
+## v0.41-beta8 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta7 plus three features,
+camera-tested 2026-12-06 (test build beta8-1, this same build).
+- **Peaking from the menu:** two rows at the bottom of the camera's MF Assist page (AF tab › 7. MF › MF Assist) for the
+  peaking a button switches on. **Peaking at half-press:** Off (as stock), Keep on (stays on while half-pressed), or
+  Half-press only (shows only while half-pressed). **Peaking stays on:** On brings it back by itself after the menu,
+  the control panel, the mode dial, playback or a lens change. **PEAK** shows in the shooting screen's top row while
+  the first row is not Off and the button's peaking is on. Both rows start Off.
+  - Known: the rows work on the button's peaking only; the camera's own MF Assist › Peaking (the focus ring's) is not
+    changed. Set it to Off if you want the button and the rows to decide in manual focus.
+- **The Fn lever keeps Drive and Subject Detection** ([#31](https://github.com/androidfanman/caduceus-om3/issues/31)):
+  each lever position remembers its own, in the photo modes; video and S&Q are left alone. Always on, no switch.
+- **Film ISO, the camera's side:** a film sim can carry its own ISO (L80, L100, 200 to 102400), held while that film is
+  the Picture Mode in the photo modes. Needs `ISOLOCK.BIN` (in this version's `OM3MOD`) and `FILMISO.BIN` on the card;
+  LookLab cannot write `FILMISO.BIN` yet (`card/mkfilmiso.py` makes one meanwhile). Without them the camera works as
+  before.
+- Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
+- The Firmware Version screen shows "0.41-b8".
 
 ## v0.41-beta7 (test version)
 A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta6 plus one change, camera-tested

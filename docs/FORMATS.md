@@ -138,7 +138,7 @@ camera; the whole-profile reset makes it follow again. Firmware v0.30 .. v0.41-b
 the version 1), so LookLab writes v2 only when its export is set to v0.41-b6 or later; `card/mkcurves.py` writes v2
 when a film has a `"grain"`.
 
-## FILMISO.BIN v1 (176 bytes, Film ISO, not released)
+## FILMISO.BIN v1 (176 bytes, Film ISO, from v0.41-beta8)
 
 Each film's own ISO, for Film ISO (code `OM3MOD/ISOLOCK.BIN`, `firmware/src/isoblock.s`). Written by LookLab with
 `LOOKS.BIN`; `card/mkfilmiso.py` makes the same bytes from a `LOOKS.BIN` and the films' ISOs.
