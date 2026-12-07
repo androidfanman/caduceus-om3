@@ -1431,14 +1431,15 @@ TESTS = {
              expect=[r'^Dial Swap: off, presses 0, ended by the lever 0, other callers 0$']),
     ],
     # Lowest S/S on a dial (minss.s), in A (mode dial 1): LS_SET puts it on the rear dial (position 1). om-emu's rear
-    # dial: sub-1 = a step faster, sub+1 = slower. The log line: value (Auto or APEX Tv x 256), steps, on, off, shown.
+    # dial: sub-1 = a step faster, sub+1 = slower. The log line: value (Auto or APEX Tv x 256), steps, on, off, shown,
+    # marked (screen updates with the dial's mark on the shutter speed).
     'lowest-ss-faster-step-turns-it-on': [   # Auto -> the camera's own default speed, 1/250 (2048), shown lit
         Boot(f'{LS_SET} sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
             r'^Lowest S/S: 2048, dial steps 1, turned on 1, turned off 0, shown [1-9]\d*$']),
     ],
     'lowest-ss-slower-step-at-auto-does-nothing': [   # Auto is the slow end: nothing changes, nothing shown
         Boot(f'{LS_SET} sub+1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^Lowest S/S: Auto, dial steps 1, turned on 0, turned off 0, shown 0$']),
+            r'^Lowest S/S: Auto, dial steps 1, turned on 0, turned off 0, shown 0, marked [1-9]\d*$']),
     ],
     'lowest-ss-steps-in-thirds': [   # on, then two steps faster: 1/400 (2218)
         Boot(f'{LS_SET} sub-1 wait sub-1 wait sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
@@ -1458,11 +1459,17 @@ TESTS = {
     ],
     'lowest-ss-on-position-2-not-without-the-swap': [   # the same without the press: the rear dial keeps position 1's job
         Boot(f'{LS_SET2}{LS_DEL} sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A,
-             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0$', r'^Dial Swap: off, presses 0,']),
+             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked 0$',
+                     r'^Dial Swap: off, presses 0,']),
     ],
     'lowest-ss-not-assigned-leaves-a-alone': [   # behaviour left alone: not chosen, the dials as stock
         Boot('s1 wait wait sub-1 wait main+1 wait sub+1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A,
-             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0$']),
+             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked 0$']),
+    ],
+    'lowest-ss-dial-marks-the-speed-at-rest': [   # on a dial, never turned: the metered speed gets the dial's mark
+        # (lit), the setting's value is not shown (owner, 2026-12-07: "so I know what function I am using")
+        Boot(f'{LS_SET} s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked [1-9]\d*$']),
     ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),

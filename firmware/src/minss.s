@@ -22,9 +22,10 @@
  *   A only (only A's dial lists can hold the choice), for LS_SHOW after each step of it shows ISO-A Lowest S/S in the
  *   shutter speed's place instead of the metered speed, with the dial's mark (front ▼ 2 / rear ◠ 1) over it, so the
  *   camera draws it lit as S's dial-set speed (its own display codes, table 0x61545af8). At rest, and while it is
- *   Auto, the screen is the camera's own (a mark at rest would light the metered speed too: om-emu). Not before the
- *   first shutter event (start-up left alone).
- * - The debug log: "Lowest S/S: Auto|<Tv>, dial steps N, turned on K, turned off J, shown M". */
+ *   Auto, the metered speed stays in its place with that dial's mark over it, so it is lit (owner, 2026-12-07: "so I
+ *   know what function I am using"; min-shutter-1 left it unmarked). Not before the first shutter event (start-up
+ *   left alone).
+ * - The debug log: "Lowest S/S: Auto|<Tv>, dial steps N, turned on K, turned off J, shown M, marked L". */
  .set LS_ID, 1173                 /* ISO-A Lowest S/S: the speed (APEX Tv x 256) */
  .set LS_SW, 1172                 /* ISO-A Lowest S/S: 0 Auto, 1 the speed */
  .set LS_SLOW, -1536              /* 60", the slowest speed the setting takes */
@@ -133,9 +134,6 @@ ls_sv:
  * shutter speed's at (88,sp): +0 display code, +4 shown, +5 dial-set highlight, +7 2 = seconds, +20 dial mark).
  * d0 / d1 / a0 / a1 free, d2 / d3 / a2 / a3 kept. On to pk_si as si_upd went. */
 ls_upd:
- movbu (ls_adj),d0
- cmp 0,d0
- beq 9f                           /* at rest (no step of it within LS_SHOW): the camera's own screen, nothing done */
  movhu (STATE),d0
  cmp 0,d0
  beq 9f                           /* before the first shutter event: nothing (start-up left alone) */
@@ -148,24 +146,26 @@ ls_upd:
  movbu (4,a0),d0
  cmp 1,d0
  bne 9f                           /* the shutter speed not on this display */
- mov (USCLK),d0                   /* counts down */
- mov (ls_t),d1
- sub d0,d1
- cmp LS_SHOW,d1
- bcs 0f
- clr d0                           /* LS_SHOW over: at rest again */
- movbu d0,(ls_adj)
- bra 9f
-0:
  movm [d2,d3,a2,a3],(sp)
  add -12,sp                       /* (0) call slot, (4) MDR */
  mov mdr,d0
  mov d0,(4,sp)
- mov LS_SW,d0
- call sget,[],4
+ clr d2                           /* d2: 1 = show the setting's value (a step of it within LS_SHOW) */
+ movbu (ls_adj),d0
  cmp 0,d0
- beq 8f                           /* Auto ("Off"): the camera's own screen */
-ls_ua:                            /* (a label for the emulator tests: just stepped, the speed on, the shutter speed shown) */
+ beq 0f
+ mov (USCLK),d0                   /* counts down */
+ mov (ls_t),d1
+ sub d0,d1
+ cmp LS_SHOW,d1
+ bcc 1f
+ mov 1,d2
+ bra 0f
+1:
+ clr d0                           /* LS_SHOW over: the value goes, the mark stays */
+ movbu d0,(ls_adj)
+0:
+ls_ua:                            /* (a label for the emulator tests: the shutter speed shown) */
  mov LS_EVF,d0                    /* the front dial's job now (lever, Dial Swap and all; only A's lists can hold ours,
                                    * so this is A) */
  call LS_DJOB,[d2,d3,a2,a3],20
@@ -176,8 +176,20 @@ ls_ua:                            /* (a label for the emulator tests: just stepp
  call LS_DJOB,[d2,d3,a2,a3],20
  mov 1,d3                         /* ◠ */
  cmp LS_ID,d0
- bne 8f                           /* no dial has it now (the menu's own row stepped it): nothing */
+ bne 8f                           /* no dial has it now: the camera's own screen */
 1:
+ mov (12 + 16 + 88,sp),a2         /* the shutter speed's buffer */
+ movbu d3,(20,a2)                 /* the dial's mark over it, always while a dial has it (owner, 2026-12-07): the
+                                   * camera draws a marked value lit, as S's speed, so at rest the metered speed is lit */
+ mov (ls_nmk),d0
+ inc d0
+ mov d0,(ls_nmk)
+ cmp 0,d2
+ beq 8f                           /* at rest: the metered speed, lit */
+ mov LS_SW,d0
+ call sget,[],4
+ cmp 0,d0
+ beq 8f                           /* Auto ("Off"): the metered speed, lit */
  mov LS_ID,d0
  call sget,[],4
  exth d0
@@ -192,7 +204,6 @@ ls_ua:                            /* (a label for the emulator tests: just stepp
  bne 3b
  bra 8f                           /* not in the table: as it was */
 4:
- mov (12 + 16 + 88,sp),a2         /* the shutter speed's buffer */
  mov (4,a0),d1
  mov d1,(a2)                      /* the display code */
  clr d1
@@ -203,7 +214,6 @@ ls_ua:                            /* (a label for the emulator tests: just stepp
  movbu d1,(7,a2)
  mov 1,d1
  movbu d1,(5,a2)
- movbu d3,(20,a2)                 /* the dial's mark over it: the camera draws a marked value lit, as S's speed */
 ls_um:                            /* (for the tests: shown) */
  mov (ls_nsh),d0
  inc d0
@@ -262,6 +272,9 @@ ls_log:
  LGS ls_l5
  mov (ls_nsh),d0
  LGD
+ LGS ls_l6
+ mov (ls_nmk),d0
+ LGD
  ret [d2,d3,a2,a3],24
 
  .balign 4
@@ -278,6 +291,8 @@ ls_noff:
  .long 0                          /* steps that turned it back to Auto */
 ls_nsh:
  .long 0                          /* screen updates that showed it */
+ls_nmk:
+ .long 0                          /* screen updates that put a dial's mark on the shutter speed */
 ls_adj:
  .byte 0                          /* 1 = a step within LS_SHOW */
 ls_l1:
@@ -292,6 +307,8 @@ ls_l4:
  .asciz ", turned off "
 ls_l5:
  .asciz ", shown "
+ls_l6:
+ .asciz ", marked "
  .balign 2
 ls_t_name:                        /* "ISO-A Lowest S/S" (UTF-16), the camera's own name for the setting */
  .short 73, 83, 79, 45, 65, 32, 76, 111, 119, 101, 115, 116, 32, 83, 47, 83, 0
