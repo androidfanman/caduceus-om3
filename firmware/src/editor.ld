@@ -26,6 +26,22 @@ SECTIONS {
   .hook_dp1     0x6054fffd : { *(.hook_dp1) }     /* #91: the per-photo Detail / Drive Priority choice (development parameters +323) */
   .hook_dp2     0x60558041 : { *(.hook_dp2) }     /* #91: the same choice for capture+7482 */
   .hook_fl      0x6108c7a4 : { *(.hook_fl) }      /* #31 fl1: changeLeverSwitch's end -> fnl_g (notes the flip) */
+  .hook_dsk     0x61083040 : { *(.hook_dsk) }     /* Dial Swap: the button dispatcher's key event -> ds_k1 */
+  .hook_dsv     0x61083052 : { *(.hook_dsv) }     /* Dial Swap: the button's function code -> ds_val */
+  .hook_dsr     0x61083554 : { *(.hook_dsr) }     /* Dial Swap: the dial-job table pick -> ds_res */
+  .hook_dss     0x610836d8 : { *(.hook_dss) }     /* Dial Swap: exposure compensation's dial set-up -> ds_sel */
+  .hook_dm1     0x6124433d : { *(.hook_dm1) }     /* Dial Swap: the shooting screen's dial marks -> ds_m1 .. ds_m3 */
+  .hook_dm2     0x61244ae3 : { *(.hook_dm2) }
+  .hook_dm3     0x61245084 : { *(.hook_dm3) }
+  .hook_df1     0x6122d5b9 : { *(.hook_df1) }     /* Dial Swap: the screen state's dial jobs, 9 modes -> ds_f1 .. ds_f9 */
+  .hook_df2     0x6122d67c : { *(.hook_df2) }
+  .hook_df3     0x6122d73f : { *(.hook_df3) }
+  .hook_df4     0x6122d802 : { *(.hook_df4) }
+  .hook_df5     0x6122d8c5 : { *(.hook_df5) }
+  .hook_df6     0x6122d986 : { *(.hook_df6) }
+  .hook_df7     0x6122da47 : { *(.hook_df7) }
+  .hook_df8     0x6122db08 : { *(.hook_df8) }
+  .hook_df9     0x6122db7e : { *(.hook_df9) }
   .hook_tone    0x605197d7 : { *(.hook_tone) }
   .hook_fx      0x60555e50 : { *(.hook_fx) }
   .hook_lv      0x6046b8bb : { *(.hook_lv) }
@@ -182,6 +198,41 @@ FL_BACK       = 0x6108c7aa;   /* #31 fl1: changeLeverSwitch after its first stor
 FL_BACK2      = 0x6108c7b0;   /* #31 fl1: after its second store */
 FNL_FAC       = 0x60b8696a;   /* #31 fl2: the settings facade -> a0 (vtable +40 = selectable: d0 id, d1 value -> d0 1 / 0) */
 FNL_MOV       = 0x610b6882;   /* #31 fl2: the lever handler's own movie check (d0 1 = movie) */
+DS_K1F        = 0x610830c9;   /* Dial Swap: the dispatcher's key -> button setting walk */
+DS_K1B        = 0x61083046;   /* ... after that call (mov d0,d3) */
+DS_FULL       = 0x610831c2;   /* ... the button's full flag */
+DS_VB         = 0x61083059;   /* ... after that call (cmp 1,d0) */
+DS_VE         = 0x6108306b;   /* ... the dispatcher's end (mov d2,d0; ret) */
+DS_RESF       = 0x610835de;   /* ... the dial-job table pick */
+DS_RB         = 0x6108355a;   /* ... after it (cmp 0,a2) */
+DS_S1         = 0x6108376c;   /* ... 0x6108369f's position-1 tables */
+DS_S2         = 0x610836e6;   /* ... its position-2 tables */
+DS_LEVO       = 0x60b3351a;   /* the dial marks' lever object (its +236: the lever's position, 0 = position 1) */
+DS_MKQ        = 0x61246c97;   /* the dial marks' "lever does nothing here" question (1 = position 1) */
+DS_M1A        = 0x61244369;   /* the screen builders' position-1 / position-2 branches (dialswap.s ds_m1..ds_m3) */
+DS_M1B        = 0x612443c5;
+DS_M2A        = 0x61244b0f;
+DS_M2B        = 0x61244b6b;
+DS_M3A        = 0x612450b2;
+DS_M3B        = 0x6124517f;
+DS_F_D604     = 0x6122d604;   /* the state filler's position-1 / position-2 branches (dialswap.s ds_f1..ds_f9) */
+DS_F_D65C     = 0x6122d65c;
+DS_F_D6C7     = 0x6122d6c7;
+DS_F_D71F     = 0x6122d71f;
+DS_F_D78A     = 0x6122d78a;
+DS_F_D7E2     = 0x6122d7e2;
+DS_F_D84D     = 0x6122d84d;
+DS_F_D8A5     = 0x6122d8a5;
+DS_F_D910     = 0x6122d910;
+DS_F_D968     = 0x6122d968;
+DS_F_D9D1     = 0x6122d9d1;
+DS_F_DA29     = 0x6122da29;
+DS_F_DA92     = 0x6122da92;
+DS_F_DAEA     = 0x6122daea;
+DS_F_DB53     = 0x6122db53;
+DS_F_DBC9     = 0x6122dbc9;
+DS_F_DC20     = 0x6122dc20;
+DS_OBJ        = 0x610c86ae;   /* an object's instance (a0 its descriptor), as the lever handler uses it */
 FD2_BACK      = 0x60558046;   /* #91: after its call at 0x60558041 */
 OS_FOPEN      = 0x608d4d22;
 OS_FCLOSE     = 0x608d4d2b;

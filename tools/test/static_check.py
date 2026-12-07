@@ -329,6 +329,13 @@ LATE_RELEASED = {
     **{f'patch site {a}': {'ar_list'} for a in ('0x6061a33c', '0x6061a378', '0x6061a454', '0x6061a468')},
     **{f'patch site {a}': {'dm_list'} for a in ('0x6061a350', '0x6061a364', '0x6061a38c', '0x6061a580')},
     **{f'patch site {a}': {'dm_plist'} for a in ('0x6061a51c', '0x6061a530', '0x6061a544', '0x6061a56c')},
+    # Dial Swap (dialswap.s, build.py dial_swap_menu): the Button Function validator records point at their lists
+    # copied into ds_buf with code 3990 added. Data words, like ar_list's above; ds_buf is section 5, copied before
+    # section 6 where ar_list (released) already lives. Not camera-tested yet.
+    **{f'patch site {a}': {'ds_buf'} for a in (
+        '0x6061a2d8', '0x6061a2ec', '0x6061a300', '0x6061a314', '0x6061a328', '0x6061a33c', '0x6061a378', '0x6061a3a0',
+        '0x6061a440', '0x6061a454', '0x6061a468', '0x6061a4b8', '0x6061a4cc', '0x6061a4e0', '0x6061a4f4', '0x6061a508',
+        '0x6061a594', '0x6061a634')},
 }
 _STOP = {'ret', 'retf', 'rets', 'rti', 'rtm', 'trap'}
 _BCC = {'beq', 'bne', 'bgt', 'bge', 'ble', 'blt', 'bhi', 'bcc', 'bls', 'bcs', 'bvc', 'bvs', 'bnc', 'bns'}

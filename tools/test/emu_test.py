@@ -1246,6 +1246,9 @@ FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   
 PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
                      ' ok wait up up up right ok wait menu wait menu wait')
 PK_STOP = '60cedf72'
+# Dial Swap: the same Delete row -> Dial Swap (the entry just before Off in its picker: one left), back to shooting.
+DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left ok wait menu wait menu wait'
+FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 PK_CLEAR_16 = '60c0cf20'
 PK_ENV = (('CAMAPP', '3'),)
 PK_STOCK = ('expect:mem:60cc3c75=dd6ea20200e020 expect:mem:60cc49ae=a501c80e expect:mem:60cc5057=a501c80d '
@@ -1387,6 +1390,34 @@ TESTS = {
             r'^#31 events:.* \| ev3 missed flip fn \d+ pos2 \| ev3 drive kept for the position left (\d+) pos2 \| .*'
             r'ev3 drive put back (?!\1)\d+ pos2']),      # ev3: the release before; om-emu's own lever check then flips
                                                           # back to its lever (position 1), as the poke left them apart
+    ],
+    # Dial Swap (dialswap.s): Delete set to Dial Swap (DS_DELETE). om-emu starts with Fn Lever Function = mode2 (534 = 4),
+    # the lever on position 2, so the dials have position 1's jobs; a press gives them position 2's (as mode1's flip).
+    # The resolver's table is checked where ds_res hands it back (0x6108355a, a2): FRONT_POS1 / FRONT_POS2.
+    'dial-swap-press-switches': [
+        Boot(f's1 wait wait {DS_DELETE} s1 wait wait delete wait s1 wait wait poweroff', expect=[
+            r'^Dial Swap: on, presses 1, ended by the lever 0, other callers \d+$']),   # others: the key's other events
+    ],
+    'dial-swap-front-dial-takes-position-2-job': [
+        Boot(f's1 wait wait {DS_DELETE} s1 wait wait delete wait hit:6108355a:a2={FRONT_POS2} main+1 wait expect:hit '
+             's1 wait wait poweroff', expect=[r'^Dial Swap: on, presses 1,']),
+    ],
+    'dial-swap-second-press-switches-back': [
+        Boot(f's1 wait wait {DS_DELETE} s1 wait wait delete wait wait delete wait hit:6108355a:a2={FRONT_POS1} main+1 '
+             'wait expect:hit s1 wait wait poweroff', expect=[r'^Dial Swap: off, presses 2, ended by the lever 0,']),
+    ],
+    'dial-swap-screen-follows-at-a-press': [   # the screen's state filler takes its position-2 branch (ds_f8 ->
+        # 0x6122db53), so the screen picks the camera's position-2 marks builder; before the press it took 0x6122dc20
+        Boot(f's1 wait wait {DS_DELETE} s1 wait wait hit:6122db53:d0=1 delete wait expect:hit s1 wait wait poweroff',
+             expect=[r'^Dial Swap: on, presses 1,']),
+    ],
+    'dial-swap-ended-by-the-lever': [               # the lever's flip (fnlever.s) ends it; gate opened as fn-lever's
+        Boot(f'poke:a32de58c=ff030000 s1 wait wait {DS_DELETE} s1 wait wait delete wait lever:1 wait s1 wait wait '
+             'poweroff', expect=[r'^Dial Swap: off, presses 1, ended by the lever 1,']),
+    ],
+    'dial-swap-not-assigned-leaves-the-dials': [    # behaviour left alone: Delete not set to it, dials as stock
+        Boot(f's1 wait wait delete wait hit:6108355a:a2={FRONT_POS1} main+1 wait expect:hit s1 wait wait poweroff',
+             expect=[r'^Dial Swap: off, presses 0, ended by the lever 0, other callers 0$']),
     ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),

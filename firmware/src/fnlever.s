@@ -50,6 +50,7 @@ fnl_g:                             /* jmp from .hook_fl, in changeLeverSwitch's 
 .section .ext16,"ax"
 fnl_flip:                          /* from fnl_g: d2 function, d3 position (kept); d0, d1, a0, a1, MDR free */
  mov d3,(FL_POS)                  /* the stock 0x6108c7aa */
+ call ds_lev,[],0                 /* Dial Swap: the lever wins, a swap ends (dialswap.s) */
  mov (fnl_nf),d0
  inc d0
  mov d0,(fnl_nf)
@@ -475,6 +476,7 @@ fnl_mv:                            /* `call fnl_mv,[d2,d3,a2,a3],20`, d0 where: 
  movbu (fnl_rec + 16),d0
  cmp d3,d0
  beq 8b
+ call ds_lev,[],0                 /* Dial Swap: a lever move, even a missed one, ends a swap (dialswap.s) */
  mov (FL_FN),d0                   /* 'M' missed flip: the function, as a flip's note */
  asl 16,d0
  or 77,d0

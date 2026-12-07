@@ -96,6 +96,23 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_dp1': (0x6054fffd, bytes.fromhex('dd5faa0000f028')),   # #91: call 0x6055aa5c,[d2,d3,a2,a3],40 (the Detail / Drive Priority choice -> development parameters +323)
          '.hook_dp2': (0x60558041, bytes.fromhex('cd1b2af028')),       # #91: the same call (-> capture+7482)
          '.hook_fl': (0x6108c7a4, bytes.fromhex('fc89d8f7b762')),     # #31 listening fl1: changeLeverSwitch's end, mov d2,(0x62b7f7d8)
+         # Dial Swap (src/dialswap.s): the button dispatcher's key event and function code, the dial-job table pick
+         '.hook_dsk': (0x61083040, bytes.fromhex('8ccd8800f014')),     # mov d3,d0; call 0x610830c9,[d2,d3,a2,a3],20
+         '.hook_dsv': (0x61083052, bytes.fromhex('828ccd6e01c008')),   # mov d0,d2; mov d3,d0; call 0x610831c2,[d2,d3],8
+         '.hook_dsr': (0x61083554, bytes.fromhex('cd8a00f01c92')),     # call 0x610835de,[d2,d3,a2,a3],28; mov a0,a2
+         '.hook_dss': (0x610836d8, bytes.fromhex('a008c805cc9000')),   # cmp 8,d0; beq +5; jmp 0x6108376c
+         '.hook_dm1': (0x6124433d, bytes.fromhex('5844a004c828')),     # mov (68,sp),d0; cmp 4,d0; beq 0x61244369
+         '.hook_dm2': (0x61244ae3, bytes.fromhex('5844a004c828')),     # mov (68,sp),d0; cmp 4,d0; beq 0x61244b0f
+         '.hook_dm3': (0x61245084, bytes.fromhex('589ca004c82a')),     # mov (156,sp),d0; cmp 4,d0; beq 0x612450b2
+         '.hook_df1': (0x6122d5b9, bytes.fromhex('5844a004c806')),     # mov (68,sp),d0; cmp 4,d0; beq +6
+         '.hook_df2': (0x6122d67c, bytes.fromhex('5844a004c806')),     # mov (68,sp),d0; cmp 4,d0; beq +6
+         '.hook_df3': (0x6122d73f, bytes.fromhex('5844a004c806')),     # mov (68,sp),d0; cmp 4,d0; beq +6
+         '.hook_df4': (0x6122d802, bytes.fromhex('5844a004c806')),     # mov (68,sp),d0; cmp 4,d0; beq +6
+         '.hook_df5': (0x6122d8c5, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         '.hook_df6': (0x6122d986, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         '.hook_df7': (0x6122da47, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         '.hook_df8': (0x6122db08, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         '.hook_df9': (0x6122db7e, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
          '.hook_bga': (0x6123825e, bytes.fromhex('dd9156ecfff01c')),   # border preview: grid builder 0x612380bf's grid read (call 0x610fd8ef,[d2,d3,a2,a3],28)
          '.hook_bgb': (0x611cb433, bytes.fromhex('ddbc24f3fff01c')),   # the same in grid builder 0x611cb359
          '.hook_bgc': (0x611e44d7, bytes.fromhex('dd1894f1fff01c')),   # the same in grid builder 0x611e4221
@@ -973,6 +990,7 @@ def build(defaults, testfile, out):
     a = 0x6139e26c + 16 * 1                                         # picker title icon 1
     assert u32(a, 4) == (0xffff, 7, 7, 1), hex(a)
     struct.pack_into('<I', m, o(a) + 12, DEL_IC)
+    dial_swap_menu(m, o, sy)                               # Dial Swap (dialswap.s): every Button Function list
     # the ▲ / ◀ pictures (our drawing, firmware/mkicons.py)
     sys.path.insert(0, str(ROOT / 'firmware'))
     import mkicons
@@ -1120,6 +1138,86 @@ def peak_menu_rows(m, o, sy):
     put('pk_okt', 120, okt + b''.join(struct.pack('<IHHIIII', 1, PKB + k, 0, sy['pk_ok%d' % k], 0, 0, 0)
                                        for k in range(2)))
     struct.pack_into('<II', m, o(PK_OKD), sy['pk_okt'], 5)
+
+
+def dial_swap_menu(m, o, sy):
+    """Dial Swap (feature/dial-swap, dialswap.s): DS_CODE in every Button Function list, just before Off (3200). The
+    lists cannot grow in place, so each one moves to a copy in ds_buf: the buttons' allowed codes (validator records
+    0x6061912c, 20 B {u16 sid, u16 128, u32 list, u32 0, u16 bytes, u16 2}), the pickers' name / picture / help lists
+    (variants 0x61571ba0, 24 B {key, n, titles, labels, help, ...}; 12 B entries {code, id << 16 | type, obj}) and the
+    rows' value pictures (item records, 28 B, label list at +12 / its count at +16). Runs after the arrow and Delete
+    passes, so it copies the lists they made. The movie arrow pad's own short lists (1281 / 1283, 7 functions) and the
+    arrow-pad mode (key 7 / 23) stay as they are."""
+    sys.path.insert(0, str(ROOT / 'firmware'))
+    import mkicons
+    u32 = lambda a, n=1: struct.unpack_from(f'<{n}I', m, o(a))
+    CODE, OFF, ST0, IC = sy['DS_CODE'], 3200, sy['DS_ST0'], sy['DS_IC']
+    at, end = sy['ds_buf'], sy['ds_bend']
+    def put(data, align=4):
+        nonlocal at
+        at = (at + align - 1) & ~(align - 1)
+        assert at + len(data) <= end, 'ds_buf full'
+        m[o(at):o(at) + len(data)] = data
+        a_, at = at, at + len(data)
+        return a_
+    # the row's value picture "Dial Swap", in the camera's value-picture style
+    px = mkicons.value_picture('Dial Swap')
+    h, w = px.shape
+    st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
+    pa = put(st_, 8)
+    d = sy['ds_icd']
+    assert struct.unpack_from('<6H', m, o(d)) == (14, 0, 0, 8, 0, 0)
+    struct.pack_into('<6H3I', m, o(d), 14, w, h, 8, 0, 0, len(st_), pa + 0x40000000, 0)
+    # the allowed codes
+    VAL = 0x6061912c
+    vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
+    STILLS = [47, 48, 1292, 49, 1964, 50, 52, 53, 51, 56, sy['DL_SID']]
+    MOVIE = [1272, 1273, 1278, 1274, 1965, 1291, sy['DL_MSID']]
+    done = {}
+    for sid in STILLS + MOVIE:
+        a = vrec[sid]
+        r = struct.unpack_from('<HHIIHH', m, o(a))
+        assert r[0] == sid and r[1] == 128 and r[3] == 0 and r[5] == 2, (sid, r)
+        if r[2] not in done:
+            codes = list(struct.unpack_from(f'<{r[4] // 2}H', m, o(r[2])))
+            assert OFF in codes and CODE not in codes, (sid, codes[-3:])
+            codes.insert(codes.index(OFF), CODE)
+            done[r[2]] = (put(struct.pack(f'<{len(codes)}H', *codes), 2), 2 * len(codes))
+        struct.pack_into('<HHIIHH', m, o(a), sid, 128, done[r[2]][0], 0, done[r[2]][1], 2)
+    # the pickers' lists: every variant on the stills (55) or movie (35) lists
+    def plus(lst, n, kind):
+        ents = [bytes(m[o(lst) + 12 * k:o(lst) + 12 * k + 12]) for k in range(n)]
+        cs = [struct.unpack_from('<I', e)[0] for e in ents]
+        assert CODE not in cs and OFF in cs, hex(lst)
+        obj = struct.unpack_from('<I', ents[cs.index(OFF)], 8)[0]
+        ents.insert(cs.index(OFF), struct.pack('<3I', CODE, kind, obj))
+        return put(b''.join(ents)), n + 1
+    TIT, LAB, HLP = (ST0 << 16) | 4, (IC << 16) | 0xc, ((ST0 + 1) << 16) | 4
+    newp, nv = {}, 0
+    for i in range(32):
+        V = 0x61571ba0 + 24 * i
+        key, n, t, l, hp = u32(V, 5)
+        if (n, t) in ((55, 0x61570e08), (35, 0x615710c0)):
+            if (t, l, hp) not in newp:
+                (t2, n2), (l2, _), (h2, _) = plus(t, n, TIT), plus(l, n, LAB), plus(hp, n, HLP)
+                newp[(t, l, hp)] = (n2, t2, l2, h2)
+            struct.pack_into('<4I', m, o(V) + 4, *newp[(t, l, hp)])
+            nv += 1
+    assert nv == 26 and len(newp) == 2, (nv, len(newp))    # 11 stills + 15 movie picker variants; two new lists (stills, movie)
+    # the rows' value pictures (stills: the arrow pass's records; movie: the Delete pass's)
+    newl, nr = {}, 0
+    for hdr, rows in ((0x61569064, STILLS), (0x61569078, MOVIE)):
+        ip, ni = u32(hdr + 4, 2)
+        for k in range(ni):
+            r = ip + 28 * k
+            if u32(r)[0] not in rows:
+                continue
+            lst, n = u32(r + 12, 2)
+            if lst not in newl:
+                newl[lst] = plus(lst, n, LAB)
+            struct.pack_into('<2I', m, o(r) + 12, *newl[lst])
+            nr += 1
+    assert nr == len(STILLS) + len(MOVIE), nr
 
 
 def make_xblock(out, sy, xtag):
