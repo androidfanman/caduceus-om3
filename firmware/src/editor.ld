@@ -42,6 +42,8 @@ SECTIONS {
   .hook_df7     0x6122da47 : { *(.hook_df7) }
   .hook_df8     0x6122db08 : { *(.hook_df8) }
   .hook_df9     0x6122db7e : { *(.hook_df9) }
+  .hook_msr1    0x6128f5ab : { *(.hook_msr1) }    /* Lowest S/S on a dial: the Dial Function screen's A rings -> ls_rg */
+  .hook_msr2    0x6128f5ba : { *(.hook_msr2) }
   .hook_tone    0x605197d7 : { *(.hook_tone) }
   .hook_fx      0x60555e50 : { *(.hook_fx) }
   .hook_lv      0x6046b8bb : { *(.hook_lv) }
@@ -232,6 +234,8 @@ DS_F_DAEA     = 0x6122daea;
 DS_F_DB53     = 0x6122db53;
 DS_F_DBC9     = 0x6122dbc9;
 DS_F_DC20     = 0x6122dc20;
+LS_DJOB       = 0x610834f4;   /* Lowest S/S on a dial (minss.s): a dial event -> its job's code now (lever, Dial Swap and all) */
+LS_RGB        = 0x6128f685;   /* ... the Dial Function screen's ring set-up, after the count (mov (16,sp),a0; mov d0,(52,a0)) */
 DS_OBJ        = 0x610c86ae;   /* an object's instance (a0 its descriptor), as the lever handler uses it */
 FD2_BACK      = 0x60558046;   /* #91: after its call at 0x60558041 */
 OS_FOPEN      = 0x608d4d22;

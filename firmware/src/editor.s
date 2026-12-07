@@ -3120,7 +3120,7 @@ st_get:
 4:
  jmp fl_tt
 st_stk:
- jmp ds_str                        /* Dial Swap: its two strings (dialswap.s ds_str), then peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
+ jmp ls_str                        /* Lowest S/S on a dial: its name (minss.s ls_str), then Dial Swap: its two strings (dialswap.s ds_str), then peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
 cr_stk:
  mov d0,d2
  call str_lang,[],0
@@ -13549,6 +13549,7 @@ lg_sum:
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
  call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s) */
  call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
+ call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
  LGS vg_l1                        /* gentler Shading s1: our vignettes */
  mov (vg_n),d0
  LGD
@@ -16753,7 +16754,7 @@ ar_ic:                            /* .hook_ic: our ▲ / ◀ / ▲◀▶▼ pict
  add d1,a0
  retf [],0
 1:
- jmp ds_ic                        /* Dial Swap's row picture (dialswap.s ds_ic), then crop modes: our labels (crop.s), then ic_get */
+ jmp ls_ic                        /* Lowest S/S on a dial: its Dial Function picture (minss.s ls_ic), then Dial Swap's row picture (dialswap.s ds_ic), then crop modes: our labels (crop.s), then ic_get */
  .set AR_IC0, 0x7fe0              /* clear of Caduceus' 0x7f80..0x7fc3 (PR #26's ▲ id) */
  .balign 4
 ar_ent:
@@ -23528,3 +23529,4 @@ bl_v:                             /* the value */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */
  .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */
+.include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */

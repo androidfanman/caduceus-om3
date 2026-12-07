@@ -336,6 +336,9 @@ LATE_RELEASED = {
         '0x6061a2d8', '0x6061a2ec', '0x6061a300', '0x6061a314', '0x6061a328', '0x6061a33c', '0x6061a378', '0x6061a3a0',
         '0x6061a440', '0x6061a454', '0x6061a468', '0x6061a4b8', '0x6061a4cc', '0x6061a4e0', '0x6061a4f4', '0x6061a508',
         '0x6061a594', '0x6061a634')},
+    # Lowest S/S on a dial (minss.s, build.py min_shutter_menu): A's four Dial Function validator records (sids 74 / 75 /
+    # 1304 / 1305) point at their list copied into ls_buf with 1173 added. Data words, as ds_buf's above (section 5).
+    **{f'patch site {a}': {'ls_buf'} for a in ('0x6061e66c', '0x6061e680', '0x6061e694', '0x6061e6a8')},
 }
 _STOP = {'ret', 'retf', 'rets', 'rti', 'rtm', 'trap'}
 _BCC = {'beq', 'bne', 'bgt', 'bge', 'ble', 'blt', 'bhi', 'bcc', 'bls', 'bcs', 'bvc', 'bvs', 'bnc', 'bns'}

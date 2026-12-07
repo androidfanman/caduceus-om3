@@ -113,6 +113,9 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_df7': (0x6122da47, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
          '.hook_df8': (0x6122db08, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
          '.hook_df9': (0x6122db7e, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         # Lowest S/S on a dial (src/minss.s): the Dial Function screen's A page, its two up / down rings
+         '.hook_msr1': (0x6128f5ab, bytes.fromhex('fcccc4e23760ca77')),  # mov 0x6037e2c4,d0; bra 0x6128f628
+         '.hook_msr2': (0x6128f5ba, bytes.fromhex('fcccfce23760ca68')),  # mov 0x6037e2fc,d0; bra 0x6128f628
          '.hook_bga': (0x6123825e, bytes.fromhex('dd9156ecfff01c')),   # border preview: grid builder 0x612380bf's grid read (call 0x610fd8ef,[d2,d3,a2,a3],28)
          '.hook_bgb': (0x611cb433, bytes.fromhex('ddbc24f3fff01c')),   # the same in grid builder 0x611cb359
          '.hook_bgc': (0x611e44d7, bytes.fromhex('dd1894f1fff01c')),   # the same in grid builder 0x611e4221
@@ -991,6 +994,7 @@ def build(defaults, testfile, out):
     assert u32(a, 4) == (0xffff, 7, 7, 1), hex(a)
     struct.pack_into('<I', m, o(a) + 12, DEL_IC)
     dial_swap_menu(m, o, sy)                               # Dial Swap (dialswap.s): every Button Function list
+    min_shutter_menu(m, o, sy)                             # Lowest S/S on a dial (minss.s): A's Dial Function choices
     # the ▲ / ◀ pictures (our drawing, firmware/mkicons.py)
     sys.path.insert(0, str(ROOT / 'firmware'))
     import mkicons
@@ -1219,6 +1223,63 @@ def dial_swap_menu(m, o, sy):
             struct.pack_into('<2I', m, o(r) + 12, *newl[lst])
             nr += 1
     assert nr == len(STILLS) + len(MOVIE), nr
+
+
+def min_shutter_menu(m, o, sy):
+    """Lowest S/S on a dial (feature/min-shutter-a, minss.s): ISO-A Lowest S/S' speed (setting 1173) as an eighth
+    choice for A's dials in Custom Menu > Dial Function, after the stock seven. Three lists, each moved to a copy in
+    ls_buf with one more entry: the allowed codes of A's four dial rows (validator records 0x6061912c, sids 74 / 75 /
+    1304 / 1305, list 0x6061748e, used by them only), and the Dial Function screen's A page (descriptor 0x6156e068:
+    its names and pictures, 12 B {code, id << 16 | type, obj}, and their counts). The page's up / down rings are
+    minss.s ls_ring (.hook_msr1 / 2). Checks the speed table ls_upd reads (0x61545af8, 87 {Tv, display code})."""
+    sys.path.insert(0, str(ROOT / 'firmware'))
+    import mkicons
+    u32 = lambda a, n=1: struct.unpack_from(f'<{n}I', m, o(a))
+    CODE, ST0, IC = sy['LS_ID'], sy['LS_ST0'], sy['LS_IC']
+    STOCK = (3200, 1697, 2, 17, 1701, 1578, 1632)
+    at, end = sy['ls_buf'], sy['ls_bend']
+    def put(data, align=4):
+        nonlocal at
+        at = (at + align - 1) & ~(align - 1)
+        assert at + len(data) <= end, 'ls_buf full'
+        m[o(at):o(at) + len(data)] = data
+        a_, at = at, at + len(data)
+        return a_
+    # the screen's picture for the choice, in the camera's value-picture style
+    px = mkicons.value_picture('Lowest S/S')
+    h, w = px.shape
+    st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
+    pa = put(st_, 8)
+    d = sy['ls_icd']
+    assert struct.unpack_from('<6H', m, o(d)) == (14, 0, 0, 8, 0, 0)
+    struct.pack_into('<6H3I', m, o(d), 14, w, h, 8, 0, 0, len(st_), pa + 0x40000000, 0)
+    # A's allowed codes
+    VAL, LST = 0x6061912c, 0x6061748e
+    vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
+    assert struct.unpack_from('<7H', m, o(LST)) == STOCK
+    na = put(struct.pack('<8H', *STOCK, CODE), 2)
+    for sid in (74, 75, 1304, 1305):
+        r = struct.unpack_from('<HHIIHH', m, o(vrec[sid]))
+        assert r == (sid, 128, LST, 0, 14, 2), (sid, r)
+        struct.pack_into('<HHIIHH', m, o(vrec[sid]), sid, 128, na, 0, 16, 2)
+    users = [i for i in range(1712) if struct.unpack_from('<I', m, o(VAL) + 20 * i + 4)[0] == LST]
+    assert not users, users                                         # nothing else used A's list
+    # the Dial Function screen's A page
+    D = 0x6156e068
+    idx, tl, ll, cnt, ob = u32(D, 5)
+    assert (idx, tl, ll, cnt) == (1, 0x6156dad8, 0x6156ddb4, 0x70007), (idx, hex(tl), hex(ll), hex(cnt))
+    def plus(lst, kind):
+        ents = bytes(m[o(lst):o(lst) + 84])
+        cs = struct.unpack_from('<21I', ents)[0::3]
+        objs = set(struct.unpack_from('<21I', ents)[2::3])
+        assert cs == STOCK and len(objs) == 1, (hex(lst), cs, objs)
+        return put(ents + struct.pack('<3I', CODE, kind, objs.pop()))
+    struct.pack_into('<5I', m, o(D), 1, plus(tl, (ST0 << 16) | 4), plus(ll, (IC << 16) | 0xc), 0x80008, ob)
+    # the speed table ls_upd reads
+    tv = struct.unpack_from('<174i', m, o(sy['LS_TVT']))
+    assert sy['LS_TVN'] == 87 and tv[:2] == (-1536, 6000) and tv[-2:] == (3840, 3200000), (tv[:2], tv[-2:])
+    sp = struct.unpack_from('<58h', m, o(0x606174f6))                # 1173's 58 speeds, 60" .. 1/8000: each in the table
+    assert sp[0] == -1536 and sp[-1] == 3328 and set(sp) <= set(tv[0::2]), sp
 
 
 def make_xblock(out, sy, xtag):

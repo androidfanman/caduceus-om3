@@ -313,7 +313,7 @@ pk_wget:
  jmp cv_get
 pk_wsv:
  PKCHK pk_sv
- jmp si_sv
+ jmp ls_sv                        /* Lowest S/S on a dial (minss.s), then si_sv as before */
 pk_wcnt:
  PKCHK pk_cnt
  jmp sl_cnt

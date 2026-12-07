@@ -152,6 +152,7 @@ MODE_DIAL_M = 9
 MODE_DIAL_B = 8
 MODE_DIAL_C5 = 3
 MODE_DIAL_C4 = 4
+MODE_DIAL_A = 1
 UI_MODE_DIAL = 0xa32d9d0c    # the mode dial's position (cm_gnow)
 # The movie position, set explicitly: om-emu 0819080 (2026-11-14) reads an unset switch as photo, so a test that left it
 # unset ran in photo (v0.30 test 8, emulator).
@@ -1249,6 +1250,16 @@ PK_STOP = '60cedf72'
 # Dial Swap: the same Delete row -> Dial Swap (the entry just after Off in its picker: one right), back to shooting.
 DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right ok wait menu wait menu wait'
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
+# Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box
+# set to ISO-A Lowest S/S (up three times from the stock Exposure Comp.), back to shooting.
+LS_SET = ('s1 wait wait menu wait' + ' left' * 12 + ' wait down wait ok wait ok wait down wait ok wait up wait up wait up '
+          'wait ok wait s1 wait wait')
+# ... its position-2 rear box (the third) instead: ISO by default, down three times (WB, CWB Kelvin, ours).
+LS_SET2 = ('s1 wait wait menu wait' + ' left' * 12 + ' wait down wait ok wait ok wait down wait ok wait right wait right '
+           'wait down wait down wait down wait ok wait s1 wait wait')
+# ... then Delete set to Dial Swap from there (the menu opens again on Custom Menu 1, Dial Settings: Button Settings is
+# just above; DS_DELETE's own path starts from the P menu's first page and does not reach it after LS_SET2).
+LS_DEL = (' menu wait up wait ok wait ok wait' + ' down' * 10 + ' wait ok wait right wait ok wait s1 wait wait')
 PK_CLEAR_16 = '60c0cf20'
 PK_ENV = (('CAMAPP', '3'),)
 PK_STOCK = ('expect:mem:60cc3c75=dd6ea20200e020 expect:mem:60cc49ae=a501c80e expect:mem:60cc5057=a501c80d '
@@ -1418,6 +1429,40 @@ TESTS = {
     'dial-swap-not-assigned-leaves-the-dials': [    # behaviour left alone: Delete not set to it, dials as stock
         Boot(f's1 wait wait delete wait hit:6108355a:a2={FRONT_POS1} main+1 wait expect:hit s1 wait wait poweroff',
              expect=[r'^Dial Swap: off, presses 0, ended by the lever 0, other callers 0$']),
+    ],
+    # Lowest S/S on a dial (minss.s), in A (mode dial 1): LS_SET puts it on the rear dial (position 1). om-emu's rear
+    # dial: sub-1 = a step faster, sub+1 = slower. The log line: value (Auto or APEX Tv x 256), steps, on, off, shown.
+    'lowest-ss-faster-step-turns-it-on': [   # Auto -> the camera's own default speed, 1/250 (2048), shown lit
+        Boot(f'{LS_SET} sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^Lowest S/S: 2048, dial steps 1, turned on 1, turned off 0, shown [1-9]\d*$']),
+    ],
+    'lowest-ss-slower-step-at-auto-does-nothing': [   # Auto is the slow end: nothing changes, nothing shown
+        Boot(f'{LS_SET} sub+1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^Lowest S/S: Auto, dial steps 1, turned on 0, turned off 0, shown 0$']),
+    ],
+    'lowest-ss-steps-in-thirds': [   # on, then two steps faster: 1/400 (2218)
+        Boot(f'{LS_SET} sub-1 wait sub-1 wait sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^Lowest S/S: 2218, dial steps 3, turned on 1, turned off 0, shown']),
+    ],
+    'lowest-ss-past-60s-turns-it-off': [   # on at 1/250, 42 steps to 60", one more: Auto; two more: still Auto
+        Boot(f'{LS_SET} sub-1 wait' + ' sub+1' * 45 + ' wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^Lowest S/S: Auto, dial steps 46, turned on 1, turned off 1, shown']),
+    ],
+    'lowest-ss-stops-at-1-8000': [   # on at 1/250, 15 steps to 1/8000 (3328), five more: still 1/8000 (the camera's own end)
+        Boot(f'{LS_SET} sub-1 wait' + ' sub-1' * 20 + ' wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^Lowest S/S: 3328, dial steps 21, turned on 1, turned off 0, shown']),
+    ],
+    'lowest-ss-on-position-2-follows-dial-swap': [   # on the rear dial's position-2 box; a Dial Swap press brings it
+        Boot(f'{LS_SET2}{LS_DEL} delete wait sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A,
+             expect=[r'^Lowest S/S: 2048, dial steps 1, turned on 1,', r'^Dial Swap: on, presses 1,']),
+    ],
+    'lowest-ss-on-position-2-not-without-the-swap': [   # the same without the press: the rear dial keeps position 1's job
+        Boot(f'{LS_SET2}{LS_DEL} sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A,
+             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0$', r'^Dial Swap: off, presses 0,']),
+    ],
+    'lowest-ss-not-assigned-leaves-a-alone': [   # behaviour left alone: not chosen, the dials as stock
+        Boot('s1 wait wait sub-1 wait main+1 wait sub+1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A,
+             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0$']),
     ],
     'films-from-camera-memory': [
         Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),
