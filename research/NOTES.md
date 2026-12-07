@@ -13038,3 +13038,11 @@ together with it, the front dial, the lever's own flip, movie, timing.
 The card's log shows the build ran with every card file matching and the minimum at 853 (1/10 s); it was written
 before any dial step. Which checklist items were tried (front dial, lever, Film ISO, movie) was not said.
 Owner's decision (2026-12-07): the 2 s view while turning stays ("2 seconds is enough, keep it as is"); no display at rest.
+
+## 2026-12-07: v0.41-beta9 (`try/v0.41-beta9`) camera-tested
+
+v0.41-beta8 + Dial Swap + Lowest S/S on a dial in A, VERSION v0.41-b9. Test build beta9-1 (E1479999 00804c71…,
+ISOLOCK.BIN ebdeb9b4…): **camera-tested** (owner, 2026-12-07: "Works, publish it"; the card's log: Build v0.41-b9,
+card files all matching, Dial Swap 7 presses, Lowest S/S 26 dial steps). The two features were camera-tested before as
+their own test builds (the same code, VERSION v0.41-b8). Released as v0.41-beta9 (a GitHub pre-release);
+`firmware/patch.py --release v0.41-beta9` rebuilds the tested package byte for byte.
