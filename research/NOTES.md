@@ -12988,7 +12988,7 @@ S / M / A with real dials, movie, playback, the menu entry in movie, any timing.
 **Camera-tested 2026-12-07: PASS** (package dial-swap-1, a build of 9abf12f; owner: "that works amazing!!!"). Which of the
 checklist's items (buttons, modes, movie, playback) were tried was not said; the card's log was written before any press.
 
-## 2026-12-07: Lowest S/S on a dial in A (branch `feature/min-shutter-a` on `feature/dial-swap`; emulator only, not camera-tested)
+## 2026-12-07: Lowest S/S on a dial in A (branch `feature/min-shutter-a` on `feature/dial-swap`; camera-tested PASS 2026-12-07)
 
 Owner's ask (Phase 2 of "A improvements"): a minimum shutter speed in A set with a dial, shown in the stock style,
 lit while adjusted, Off by default (as stock), moving with Dial Swap. Owner's choices (2026-12-07): the engine is the
@@ -13033,3 +13033,7 @@ words into `ls_buf` listed in `LATE_RELEASED` (as Dial Swap's `ds_buf`).
 
 Not covered by the emulator: the exposure itself (that the camera holds the minimum and raises ISO), Film ISO
 together with it, the front dial, the lever's own flip, movie, timing.
+
+**Camera-tested 2026-12-07: PASS** (package min-shutter-1, a build of 05eec09; owner: "That works really really well.").
+The card's log shows the build ran with every card file matching and the minimum at 853 (1/10 s); it was written
+before any dial step. Which checklist items were tried (front dial, lever, Film ISO, movie) was not said.
