@@ -13037,3 +13037,4 @@ together with it, the front dial, the lever's own flip, movie, timing.
 **Camera-tested 2026-12-07: PASS** (package min-shutter-1, a build of 05eec09; owner: "That works really really well.").
 The card's log shows the build ran with every card file matching and the minimum at 853 (1/10 s); it was written
 before any dial step. Which checklist items were tried (front dial, lever, Film ISO, movie) was not said.
+Owner's decision (2026-12-07): the 2 s view while turning stays ("2 seconds is enough, keep it as is"); no display at rest.
