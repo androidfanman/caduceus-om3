@@ -1251,8 +1251,12 @@ PK_STOP = '60cedf72'
 DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right ok wait menu wait menu wait'
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 # Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box
-# set to ISO-A Lowest S/S (up three times from the stock Exposure Comp.), back to shooting.
+# set to ISO-A Lowest S/S (up four times from the stock Exposure Comp.: F-number, Off, ISO-A Upper Limit, ours), back
+# to shooting.
 LS_SET = ('s1 wait wait menu wait' + ' left' * 12 + ' wait down wait ok wait ok wait down wait ok wait up wait up wait up '
+          'wait up wait ok wait s1 wait wait')
+# ... set to ISO-A Upper Limit instead (up three times: the ring's last entry, after Lowest S/S).
+LU_SET = ('s1 wait wait menu wait' + ' left' * 12 + ' wait down wait ok wait ok wait down wait ok wait up wait up wait up '
           'wait ok wait s1 wait wait')
 # ... its position-2 rear box (the third) instead: ISO by default, down three times (WB, CWB Kelvin, ours).
 LS_SET2 = ('s1 wait wait menu wait' + ' left' * 12 + ' wait down wait ok wait ok wait down wait ok wait right wait right '
@@ -1464,7 +1468,29 @@ TESTS = {
     ],
     'lowest-ss-not-assigned-leaves-a-alone': [   # behaviour left alone: not chosen, the dials as stock
         Boot('s1 wait wait sub-1 wait main+1 wait sub+1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A,
-             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked 0$']),
+             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked 0$',
+                     r'^ISO upper limit: 3328, dial steps 0, stopped at the default 0, shown 0, marked 0$']),
+    ],
+    # ISO upper limit on a dial (minss.s lu_*), in A: LU_SET puts it on the rear dial (position 1). The camera's
+    # default limit is ISO 25600 (Sv 3328), its default ISO 200 (1536); sub-1 = a step up (mode 1), sub+1 = down.
+    # The log line: the limit (APEX Sv x 256), steps, steps stopped at the default, shown, marked.
+    'iso-limit-dial-step-up': [   # 25600 -> 32000 (3413), shown lit
+        Boot(f'{LU_SET} sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^ISO upper limit: 3413, dial steps 1, stopped at the default 0, shown [1-9]\d*, marked [1-9]\d*$']),
+    ],
+    'iso-limit-stops-at-the-default': [   # 21 steps down to ISO 200 (the default), 4 more: stopped there
+        Boot(f'{LU_SET}' + ' sub+1' * 25 + ' wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^ISO upper limit: 1536, dial steps 25, stopped at the default 4,']),
+    ],
+    'iso-limit-stops-at-102400': [   # 6 steps up to 102400 (3840), 4 more: still 102400 (the camera's own end)
+        Boot(f'{LU_SET}' + ' sub-1' * 10 + ' wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^ISO upper limit: 3840, dial steps 10, stopped at the default 0,']),
+    ],
+    'iso-limit-dial-marks-the-iso-at-rest': [   # on a dial, never turned: the ISO gets the mark, the limit not shown;
+        # the shutter speed left alone
+        Boot(f'{LU_SET} s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
+            r'^ISO upper limit: 3328, dial steps 0, stopped at the default 0, shown 0, marked [1-9]\d*$',
+            r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked 0$']),
     ],
     'lowest-ss-dial-marks-the-speed-at-rest': [   # on a dial, never turned: the metered speed gets the dial's mark
         # (lit), the setting's value is not shown (owner, 2026-12-07: "so I know what function I am using")

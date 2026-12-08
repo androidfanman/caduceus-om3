@@ -1236,6 +1236,7 @@ def min_shutter_menu(m, o, sy):
     import mkicons
     u32 = lambda a, n=1: struct.unpack_from(f'<{n}I', m, o(a))
     CODE, ST0, IC = sy['LS_ID'], sy['LS_ST0'], sy['LS_IC']
+    CODE2, ST2, IC2 = sy['LU_ID'], sy['LU_ST0'], sy['LU_IC']           # ISO upper limit (min-shutter-mark): a ninth
     STOCK = (3200, 1697, 2, 17, 1701, 1578, 1632)
     at, end = sy['ls_buf'], sy['ls_bend']
     def put(data, align=4):
@@ -1246,22 +1247,22 @@ def min_shutter_menu(m, o, sy):
         a_, at = at, at + len(data)
         return a_
     # the screen's picture for the choice, in the camera's value-picture style
-    px = mkicons.value_picture('Lowest S/S')
-    h, w = px.shape
-    st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
-    pa = put(st_, 8)
-    d = sy['ls_icd']
-    assert struct.unpack_from('<6H', m, o(d)) == (14, 0, 0, 8, 0, 0)
-    struct.pack_into('<6H3I', m, o(d), 14, w, h, 8, 0, 0, len(st_), pa + 0x40000000, 0)
+    for text, d in (('Lowest S/S', sy['ls_icd']), ('ISO Limit', sy['lu_icd'])):
+        px = mkicons.value_picture(text)
+        h, w = px.shape
+        st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
+        pa = put(st_, 8)
+        assert struct.unpack_from('<6H', m, o(d)) == (14, 0, 0, 8, 0, 0)
+        struct.pack_into('<6H3I', m, o(d), 14, w, h, 8, 0, 0, len(st_), pa + 0x40000000, 0)
     # A's allowed codes
     VAL, LST = 0x6061912c, 0x6061748e
     vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
     assert struct.unpack_from('<7H', m, o(LST)) == STOCK
-    na = put(struct.pack('<8H', *STOCK, CODE), 2)
+    na = put(struct.pack('<9H', *STOCK, CODE, CODE2), 2)
     for sid in (74, 75, 1304, 1305):
         r = struct.unpack_from('<HHIIHH', m, o(vrec[sid]))
         assert r == (sid, 128, LST, 0, 14, 2), (sid, r)
-        struct.pack_into('<HHIIHH', m, o(vrec[sid]), sid, 128, na, 0, 16, 2)
+        struct.pack_into('<HHIIHH', m, o(vrec[sid]), sid, 128, na, 0, 18, 2)
     users = [i for i in range(1712) if struct.unpack_from('<I', m, o(VAL) + 20 * i + 4)[0] == LST]
     assert not users, users                                         # nothing else used A's list
     # the Dial Function screen's A page
@@ -1273,13 +1274,21 @@ def min_shutter_menu(m, o, sy):
         cs = struct.unpack_from('<21I', ents)[0::3]
         objs = set(struct.unpack_from('<21I', ents)[2::3])
         assert cs == STOCK and len(objs) == 1, (hex(lst), cs, objs)
-        return put(ents + struct.pack('<3I', CODE, kind, objs.pop()))
-    struct.pack_into('<5I', m, o(D), 1, plus(tl, (ST0 << 16) | 4), plus(ll, (IC << 16) | 0xc), 0x80008, ob)
+        ob_ = objs.pop()
+        return put(ents + struct.pack('<6I', CODE, kind[0], ob_, CODE2, kind[1], ob_))
+    struct.pack_into('<5I', m, o(D), 1, plus(tl, ((ST0 << 16) | 4, (ST2 << 16) | 4)),
+                     plus(ll, ((IC << 16) | 0xc, (IC2 << 16) | 0xc)), 0x90009, ob)
     # the speed table ls_upd reads
     tv = struct.unpack_from('<174i', m, o(sy['LS_TVT']))
     assert sy['LS_TVN'] == 87 and tv[:2] == (-1536, 6000) and tv[-2:] == (3840, 3200000), (tv[:2], tv[-2:])
     sp = struct.unpack_from('<58h', m, o(0x606174f6))                # 1173's 58 speeds, 60" .. 1/8000: each in the table
     assert sp[0] == -1536 and sp[-1] == 3328 and set(sp) <= set(tv[0::2]), sp
+    # 112's list (ISO-A upper limit) and the ISO numbers ls_upd shows for it
+    r = struct.unpack_from('<HHIIHH', m, o(vrec[CODE2]))
+    assert r == (CODE2, 128, sy['LU_LST'], 0, 2 * sy['LU_N'], 2), r
+    sv = struct.unpack_from(f"<{sy['LU_N']}h", m, o(sy['LU_LST']))
+    iso = struct.unpack_from(f"<{sy['LU_N']}I", m, o(sy['lu_iso']))
+    assert sv[0] == 1536 and sv[-1] == 3840 and all(round(3.125 * 2 ** (v / 256) / i, 2) in (0.97, 0.98, 0.99, 1.0, 1.01, 1.02, 1.03) for v, i in zip(sv, iso)), (sv, iso)
 
 
 def make_xblock(out, sy, xtag):
