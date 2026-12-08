@@ -13078,3 +13078,8 @@ dial", A only, shown like Lowest S/S (iso-limit-1, d0b5286). Code: `firmware/src
 Tests (emulator): `lowest-ss-dial-marks-the-speed-at-rest`, `iso-limit-dial-step-up`, `-stops-at-the-default`,
 `-stops-at-102400`, `-dial-marks-the-iso-at-rest`; the not-assigned test checks the limit too. Not covered: the
 exposure, the front dial, the lever's own flip, movie, timing.
+
+**Camera-tested 2026-12-07: PASS** (package iso-limit-1, a build of d0b5286; owner: "Works well"). The card's log: this
+build ran with all card files matching, "nothing unusual"; Lowest S/S 11 dial steps (now 1280, 1/30; shown 70, marked
+279), ISO upper limit 11 dial steps (now 2816, ISO 6400; shown 62, marked 139), Dial Swap 1 press. This covers
+min-shutter-mark-1's change too (in the same build).
