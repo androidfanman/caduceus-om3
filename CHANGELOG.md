@@ -8,7 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
-| [v0.41-beta9](#v041-beta9-test-version) | 2026-12-07 (test version) | Dial Swap: a button that swaps the dials' jobs as the Fn lever does; a minimum shutter speed in A on a dial (the camera's ISO-A Lowest S/S, shown while you turn) |
+| [v0.41-beta9](#v041-beta9-test-version) | 2026-12-07 (test version; updated as b9.1) | Dial Swap: a button that swaps the dials' jobs as the Fn lever does; a minimum shutter speed and an ISO upper limit in A on a dial (the camera's ISO-A Lowest S/S and Upper Limit) |
 | [v0.41-beta8](#v041-beta8-test-version) | 2026-12-06 (test version) | Peaking from the menu (two MF Assist rows and a PEAK sign); the Fn lever keeps Drive and Subject Detection for each position (#31); Film ISO (a film's own ISO, set in LookLab) |
 | [v0.41-beta7](#v041-beta7-test-version) | 2026-12-01 (test version) | Swapping cards swaps films: a card's films are taken whenever they differ from the camera's |
 | [v0.41-beta6](#v041-beta6-test-version) | 2026-12-01 (test version) | Film Grain, Grain Size and Halation Radius come with your films from LookLab (CURVES.BIN) |
@@ -76,8 +76,12 @@ camera-tested 2026-12-07.
   each step the minimum shows lit in the shutter speed's place with the dial's mark. Works with ISO Auto, as the
   camera's own setting: with a fixed ISO or a film's own ISO it has no effect; at the ISO upper limit the shutter goes
   slower.
+- **Updated the same day as b9.1:** a new choice in Dial Function › A, **ISO-A Upper Limit** ("ISO Limit"): a dial
+  steps the camera's ISO-Auto upper limit from 200 to 102400 in 1/3 steps (it stops at the ISO-A default); while a
+  dial has it the ISO is lit with the dial's mark, and for about 2 s after a click the limit shows in its place. The
+  shutter speed now also stays lit with the mark while a dial is on ISO-A Lowest S/S.
 - Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
-- The Firmware Version screen shows "0.41-b9".
+- The Firmware Version screen shows "0.41-b9.1" (the first beta 9: "0.41-b9").
 
 ## v0.41-beta8 (test version)
 A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta7 plus three features,

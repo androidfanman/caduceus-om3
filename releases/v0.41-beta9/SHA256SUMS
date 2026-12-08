@@ -1,6 +1,6 @@
 8c133084414533159f587bf46bfb4152714c4074312a47c8d8503e33d605696d  OLY_E_147_1100_0000_0000.BIN (official OM-3 firmware 1.1, the input; also downloaded as OLY_E_147_1100_0000_0000_3.BIN)
-00804c717c3f9dd51e5471f3b9e489bcadbecf1a980f058c8ebcc68535c2445c  DCOLYMP/E1479999.BIN (what patch.py makes; GUIDES / LABELS / TONES are built into it from v0.29)
-ebdeb9b45709dc796f2ac8231020160a075d79ebb1527d039640a70b2c4fd029  OM3MOD/ISOLOCK.BIN (Film ISO's code, made with this firmware: keep it with it; used only with a FILMISO.BIN on the card)
+faefae270487f0643d4aa70cb5a8ba6d9d24ca96d3a85f7604cc2470eade8d6f  DCOLYMP/E1479999.BIN (what patch.py makes; GUIDES / LABELS / TONES are built into it from v0.29)
+614ef71e0c187138a551c050d0a5975912eeea92f0436194915d8092f5ef0e4e  OM3MOD/ISOLOCK.BIN (Film ISO's code, made with this firmware: keep it with it; used only with a FILMISO.BIN on the card)
 4c009f9c0e2f62f00bf5eb994b13c031ce34d3f2f2f7526d5d563ba8ac352291  OM3MOD/CURVES.BIN (optional, as v0.30 and v0.40: the 20 standard films regraded with Color Mix and RGB curves; the camera takes it once at a half-press)
 ee3f1bdef6083ffcfbf88e1c9617adbea10af0594d03424214baf5ed1cd70365  OM3MOD/LOOKS.BIN (optional: the 20 standard film sims, as v0.29; the camera takes them once, if it never had this set)
 29aa0c06c2fd15011e190cd08e25bc0738f629d43b759f95b86bead736a91359  OM3MOD/DEBUG.TXT (optional: turns the debug log on; leave it off the card normally)

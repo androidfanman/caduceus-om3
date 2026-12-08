@@ -292,12 +292,26 @@ Swap like any other choice).
 - Turn that dial to step the minimum in 1/3 steps from 60" to 1/8000. **Off** (the camera's "Auto", as it came) is one
   step below 60". From Off, a step toward faster speeds switches it on at the speed it last had (1/250 the first time);
   a step toward slower speeds while Off does nothing.
-- While you turn, and for about 2 s after, the minimum shows lit in the shutter speed's place with the dial's mark, as
-  S mode shows its speed. Then the screen is the camera's own again (the metered speed).
+- While a dial has it, the shutter speed is lit with that dial's mark, so you can see which dial sets it. For about 2 s
+  after a click, the minimum shows in the shutter speed's place, as S mode shows its speed; then the metered speed
+  comes back, still lit.
 - The exposure is the camera's own: with ISO Auto the camera keeps the shutter at or faster than the minimum and raises
   the ISO; once the ISO reaches its upper limit the shutter goes slower. With a fixed ISO, or a film with its own ISO
   (Film ISO), the minimum has no effect, as on the camera without Caduceus.
 - P, S, M and video are unchanged. The camera keeps the value over power off.
+
+## An ISO upper limit on a dial in A (from v0.41-beta9, b9.1)
+
+In A mode a dial can also set the camera's own **ISO-Auto upper limit** (Shooting Menu 1 › 3. ISO/Noise Reduction ›
+ISO-A Upper/Default, the first number: the highest ISO Auto ISO may use). Choose **ISO-A Upper Limit** (the box says
+"ISO Limit") for a dial in Custom Menu › Dial Settings › Dial Function › **A**, on either dial and lever position.
+
+- Turn that dial to step the limit in 1/3 steps from ISO 200 to 102400. It stops at the ISO-A default (the second
+  number), so the limit is never below it.
+- While a dial has it, the ISO on the shooting screen is lit with that dial's mark. For about 2 s after a click, the
+  limit shows in the ISO's place; then the ISO the camera picked comes back, still lit.
+- Only with ISO Auto. Together with ISO-A Lowest S/S on the other dial: the shutter stays at or faster than the
+  minimum while the ISO rises to the limit; past it, the shutter goes slower.
 
 ## Questions
 
