@@ -3,9 +3,11 @@
 
   notes.py split [FILE]  move the "## " sections below the marker in research/NOTES.md (or FILE) into entries
   notes.py index         write research/notes/INDEX.md from the entries
-  notes.py check         exit 1 if an entry's header is wrong, INDEX.md is stale or NOTES.md holds sections
+  notes.py check         exit 1 if an entry's header is wrong, INDEX.md is stale, NOTES.md holds sections, or an
+                         area summary has a dead link or is older than its area's newest entry
 
 An entry is research/notes/YYYY-MM-DD-slug.md: a header, then the section as written, starting at its "## " line.
+An area summary is research/notes/areas/AREA.md: what is true now in that area, each fact linked to its entries.
 """
 import re
 import sys
@@ -15,6 +17,8 @@ RESEARCH = Path(__file__).resolve().parent.parent
 NOTES_DIR = RESEARCH / "notes"
 INDEX = NOTES_DIR / "INDEX.md"
 NOTEBOOK = RESEARCH / "NOTES.md"
+SUMMARIES = NOTES_DIR / "areas"
+NO_SUMMARY = ("misc", "releases", "bugs")  # cut across every area: the index serves them
 MARKER = "<!-- notes.py split: sections below this line become entries -->"
 
 STATUSES = ("camera-tested", "emulator", "browser", "analysis", "record", "unstated")
@@ -185,6 +189,7 @@ def render_index():
              "`date status areas [title](file)`. Grep it: `grep ' grain' research/notes/INDEX.md`, or",
              "`grep -l 'TITLE' research/notes/*.md` for a section title quoted elsewhere. Statuses and areas:",
              "[`../README.md`](../README.md).", "",
+             "Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.", "",
              "Areas: " + ", ".join(f"{a} ({n})" for a, n in sorted(counts.items())), ""]
     for p, f, heading in es:
         lines.append(f"- {f['date']} {f['status']} {','.join(f['areas'])} [{short_title(heading)}]({p.name})")
@@ -210,10 +215,42 @@ def check():
         bad.append("INDEX.md is stale: run python3 research/tools/notes.py index")
     if NOTEBOOK.exists():
         text = NOTEBOOK.read_text()
-        if MARKER in text and sections(text.split(MARKER, 1)[1].splitlines(True))[1]:
+        above, _, below = text.partition(MARKER)
+        if sections(above.splitlines(True))[1]:
+            bad.append("NOTES.md is retired: move its '## ' sections below the marker line, then run "
+                       "python3 research/tools/notes.py split")
+        elif sections(below.splitlines(True))[1]:
             bad.append("NOTES.md has sections below the marker: run python3 research/tools/notes.py split")
+    bad += check_summaries()
     print("\n".join(bad) or "notes: ok")
     return 1 if bad else 0
+
+
+def check_summaries():
+    bad, newest = [], {}
+    for p, f, _ in entries():
+        for a in (f or {}).get("areas", []):
+            newest[a] = max(newest.get(a, ""), f["date"])
+    for area in AREAS:
+        path = SUMMARIES / f"{area}.md"
+        if area in NO_SUMMARY:
+            continue
+        if not path.exists():
+            continue
+        fields, body = read_header(path)
+        through = (fields or {}).get("through", "")
+        if not re.fullmatch(r"20\d\d-\d\d-\d\d", through):
+            bad.append(f"areas/{area}.md: the header needs 'through: YYYY-MM-DD'")
+        elif newest.get(area, "") > through:
+            bad.append(f"areas/{area}.md is through {through}, but {area} has entries up to {newest[area]}: "
+                       f"fold them in, then set 'through: {newest[area]}'")
+        for link in sorted(set(re.findall(r"\]\(\.\./([^)#]+)\)", body))):
+            if not (NOTES_DIR / link).exists():
+                bad.append(f"areas/{area}.md: dead link ../{link}")
+    for path in SUMMARIES.glob("*.md") if SUMMARIES.exists() else []:
+        if path.stem not in AREAS:
+            bad.append(f"areas/{path.name}: not an area in notes.py AREAS")
+    return bad
 
 
 if __name__ == "__main__":

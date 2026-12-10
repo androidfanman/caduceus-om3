@@ -5,7 +5,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 `grep -l 'TITLE' research/notes/*.md` for a section title quoted elsewhere. Statuses and areas:
 [`../README.md`](../README.md).
 
-Areas: borders (12), bugs (66), buttons-dials (22), code-space (14), crop (27), custom-modes (10), debug-log (5), film-rolls (22), films (53), grain (29), halation (18), looklab (14), menus (45), misc (2), performance (12), releases (82), screen-info (8), shading (5), split-tone (16), start-up (12), tone-colour (48), tooling (6), video (2)
+Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
+
+Areas: borders (12), bugs (66), buttons-dials (23), code-space (14), crop (27), custom-modes (11), debug-log (5), film-rolls (22), films (53), grain (29), halation (18), looklab (14), menus (45), misc (2), performance (12), releases (82), screen-info (8), shading (5), split-tone (16), start-up (12), tone-colour (48), tooling (6), video (2)
 
 - 2026-12-08 camera-tested releases [v0.41-beta9 updated as b9.1 (`try/v0.41-beta9`)](2026-12-08-v0-41-beta9-updated-as-b9-1-try-v0-41-beta9.md)
 - 2026-12-07 emulator buttons-dials,performance,releases [after beta9: the speed stays lit for Lowest S/S, and ISO-A Upper Limit on a dial in A (branch `feature/min-shutter-mark`; not camera-tested)](2026-12-07-after-beta9-the-speed-stays-lit-for-lowest-s.md)
@@ -203,6 +205,7 @@ Areas: borders (12), bugs (66), buttons-dials (22), code-space (14), crop (27), 
 - 2026-11-15 camera-tested video,bugs [Video freeze at the first half-press in video](2026-11-15-video-freeze-at-the-first-half-press-in-video.md)
 - 2026-11-15 emulator films,tone-colour [Per-film R / G / B tone curves: build](2026-11-15-per-film-r-g-b-tone-curves-build.md)
 - 2026-11-15 emulator custom-modes [Per-mode settings p1: each custom mode keeps its own copy of everything](2026-11-15-per-mode-settings-p1-each-custom-mode-keeps.md)
+- 2026-11-14 analysis custom-modes [Every setting of ours kept per custom mode: research and plan](2026-11-14-every-setting-kept-per-custom-mode-plan.md)
 - 2026-11-14 emulator screen-info,menus [Screen info, design step: the stock Info Settings menu and the INFO cycle](2026-11-14-screen-info-design-step-the-stock-info.md)
 - 2026-11-14 record screen-info [Screen info build s1: paused by the owner, resumed as s2 above](2026-11-14-screen-info-build-s1-paused-by-the-owner.md)
 - 2026-11-14 emulator films,film-rolls [Film Mode, step 2 of the research: frames left on the screen, and the open design points](2026-11-14-film-mode-step-2-of-the-research-frames-left.md)
@@ -242,6 +245,7 @@ Areas: borders (12), bugs (66), buttons-dials (22), code-space (14), crop (27), 
 - 2026-11-11 camera-tested looklab [Control Panel preview fitted to the camera](2026-11-11-control-panel-preview-fitted-to-the-camera.md)
 - 2026-11-11 camera-tested films [Film sims graded on the camera](2026-11-11-film-sims-graded-on-the-camera.md)
 - 2026-11-10 analysis buttons-dials,releases [v0.27 "buttons" release: plan and first research](2026-11-10-v0-27-buttons-release-plan-and-first-research.md)
+- 2026-11-09 camera-tested buttons-dials [OM-3 1.1: arrow keys and Button Function](2026-11-09-arrow-keys-and-button-function.md)
 - 2026-11-09 emulator split-tone [Split toning sp1: two wheels](2026-11-09-split-toning-sp1-two-wheels.md)
 - 2026-11-09 record releases [v0.25 released](2026-11-09-v0-25-released.md)
 - 2026-11-09 emulator split-tone [Split toning probe st1](2026-11-09-split-toning-probe-st1.md)

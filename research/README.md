@@ -7,7 +7,11 @@ graphics are stored here. The tools make them from the official firmware file yo
 ## Finding something
 
 The lab notebook is [`notes/`](notes/): one file per entry, each a dated finding, test or decision with every
-address, result and dead end. Start from [`notes/INDEX.md`](notes/INDEX.md), one line per entry, newest first:
+address, result and dead end.
+
+Start from the area's summary, [`notes/areas/AREA.md`](notes/areas/), if it has one yet. It says what is true now, what is proven and
+how, the code and addresses, the dead ends and what is still open, each fact linked to its entries. Open an entry
+only for its detail. To search the entries, use [`notes/INDEX.md`](notes/INDEX.md), one line per entry, newest first:
 
 ```sh
 grep ' halation' research/notes/INDEX.md            # every entry on an area
@@ -15,8 +19,8 @@ grep -l 'Picture-mode sliders' research/notes/*.md   # a section title quoted in
 grep -l '0x60415216' research/notes/*.md             # every entry naming an address
 ```
 
-Read the entries for an area before changing it, newest first: a later entry often corrects an earlier one. Each
-entry's header says what kind of evidence it holds (`status`, below). Never report an `emulator` or `analysis`
+Read the area summary before changing an area, then the entries it links for the part you touch. A later entry
+often corrects an earlier one. Each entry's header says what kind of evidence it holds (`status`, below). Never report an `emulator` or `analysis`
 result as a camera result.
 
 [`../docs/DEVELOPER_NOTES.md`](../docs/DEVELOPER_NOTES.md) is the cleaned-up summary per release.
@@ -46,9 +50,11 @@ except to correct it. A new file per entry means two branches never conflict ove
 
    `branch` and `issues` are optional. Put the date in the file name and header, not in the heading. Entries moved
    from the old notebook also carry `seq`, their place in it, and `dated` when their date was worked out.
-3. Run `python3 research/tools/notes.py index`, then `python3 research/tools/notes.py check`. Commit `INDEX.md` with
-   the entry.
-4. A camera result for an earlier build gets its own short entry pointing to the build's entry by file name.
+3. Update the summary of each area the entry names that has one, `notes/areas/AREA.md` (below), and set its
+   `through:` to the entry's date.
+4. Run `python3 research/tools/notes.py index`, then `python3 research/tools/notes.py check`. Commit the entry,
+   `INDEX.md` and the summaries together.
+5. A camera result for an earlier build gets its own short entry pointing to the build's entry by file name.
 
 ### Status
 
@@ -70,9 +76,30 @@ new area is added there first: `grain`, `halation`, `shading`, `split-tone`, `fi
 `borders`, `crop`, `buttons-dials`, `screen-info`, `menus`, `debug-log`, `code-space`, `start-up`, `video`,
 `custom-modes`, `looklab`, `performance`, `bugs`, `releases`, `tooling`, `misc`.
 
+### Area summaries
+
+`notes/areas/AREA.md` holds what is true now in one area. `misc`, `releases` and `bugs` get none: they cut across
+the others. Summaries are written as work needs them: if an area has none yet and you read its entries for a task,
+write its summary from what you read, in the same change. Keep its sections in this order:
+
+- A header with `area:` and `through:`, the date of the newest entry the summary covers. `check` fails when an
+  area has a newer entry, so a new entry always comes with a summary update.
+- **Now:** one fact per line, true today, ending with its status and entry link: `(camera-tested, [round 9c](../FILE.md))`.
+- **Code and addresses:** a table of what a developer needs to change the area.
+- **Rules and dead ends:** what was tried and dropped, and why. Never drop one of these.
+- **Open:** unknowns, pending camera tests, known bugs.
+- **History:** one line per milestone, oldest first.
+
+When a new entry changes a fact, rewrite the line under **Now**. Do not add a second one. Copy the status the entry
+gives for that fact, never a stronger one.
+
 ### If `check` fails
 
 - `INDEX.md is stale`: run `python3 research/tools/notes.py index`.
+- `areas/AREA.md is through DATE, but AREA has entries up to DATE`: read the newer entries, fold what they change
+  into the summary, then set `through:` to the date `check` names.
+- `dead link`: an entry was renamed. Fix the link to the entry's new file name.
+- `NOTES.md is retired`: a `## ` section was added above the marker. Move it below the marker, then run `split`.
 - `NOTES.md has sections below the marker`: someone appended to the old notebook, often through a merge from a branch
   older than `notes/`. Run `python3 research/tools/notes.py split`: it moves each `## ` section into its own entry
   and guesses the header from the heading. Check each new entry's `status` and `areas` against its text.
@@ -93,10 +120,10 @@ or change the paths to yours.
 
 | Path | Kind | What it is |
 |---|---|---|
-| [`notes/`](notes/) | live | The lab notebook, one file per entry. [`INDEX.md`](notes/INDEX.md) lists them. |
+| [`notes/`](notes/) | live | The lab notebook, one file per entry. [`areas/`](notes/areas/) holds a summary per area, [`INDEX.md`](notes/INDEX.md) lists every entry. |
 | [`TESTING.md`](TESTING.md) | live | Deterministic firmware tests (emulator only): how to run `tools/test/emu_test.py` (emulator tests plus the static build checks of `tools/test/static_check.py`), the pull request check, what om-emu can check, what to test next, and which past regressions it would catch. |
 | [`setup.sh`](setup.sh) | live | Sets up the firmware workspace. See "Setting up" below. |
-| `tools/` | live | `notes.py` (the notebook's index and checks), `oe_decode.py` (decode the firmware container), `sections.py` (its sections and free tails), `check_anchors.py` (check anchor addresses), `dis.sh` (disassemble a range), `parity/` (the E-P7 / OM-3 feature table, 2026-11-09). |
+| `tools/` | live | `notes.py` (the notebook's index and checks), `notes_hook.py` (the Claude Code hook that runs them), `oe_decode.py` (decode the firmware container), `sections.py` (its sections and free tails), `check_anchors.py` (check anchor addresses), `dis.sh` (disassemble a range), `parity/` (the E-P7 / OM-3 feature table, 2026-11-09). |
 | `border/` | live | Photo borders: `model.py`, the exact model of `bd_run`; `emu_check.py` checks the firmware against it in om-emu. |
 | `colourmix/` | live | `model.py`, the exact model of the colour mix matrix `mx_go` (`firmware/src/colourmix.inc`). |
 | `rgbcurves/` | live | `model.py`, the exact model of the per-film R / G / B curves (`cv_prm` / `cv_d`). |
@@ -107,17 +134,26 @@ or change the paths to yours.
 | `film-grading/` | live | Film looks graded on the camera (2026-11-11): the measured slider response, the camera model and the solver behind `webapp/scripts/films.py` `GRADED`. See its README. |
 | `showcase/` | live | Makes the tour's pictures (`make.sh`). See its README. |
 | `emulator/` | live | More om-emu scripts. The main driver `session_ed1.mjs` and `card_add_file.py` / `card_get_file.py` are in `../tools/emulator/`. Here: `gapprobe.mjs` (which RAM the firmware writes), `nav.mjs` and `trace_edit.mjs` (walk and trace the UI), `issue54_sim.py` (#54's dial turn simulated), `slice_test.py`, `alias.mjs`, `session_probe2.mjs`. |
-| [`BUTTONS.md`](BUTTONS.md) | record | Arrow keys and Button Function (2026-11-09, static analysis): the press pipeline, its tables, the up key. |
-| `upkey/` | record | Assignable up key for stills (2026-11-10, camera-tested as a test build on v0.26.2): `make_upkey.py`, hooks `up.s` / `upic.s` (`assemble.sh`), om-emu driver `drive.mjs`. Notes: `BUTTONS.md`. |
+| `upkey/` | record | Assignable up key for stills (2026-11-10, camera-tested as a test build on v0.26.2): `make_upkey.py`, hooks `up.s` / `upic.s` (`assemble.sh`), om-emu driver `drive.mjs`. Notes: `notes/2026-11-09-arrow-keys-and-button-function.md`. |
 | `screeninfo/` | record | Shooting-screen items (2026-11-14, emulator only): probe hooks `hk_set.s` and `hk_upd.s`, `mkimg.py` (emulator-only probe images), `run.sh`. |
-| `per-mode-settings/` | record | `PLAN.md`: every setting kept per custom mode, research and plan (2026-11-14). |
-| `sdload/` | record | `native2.s`, a native SD-load path, and `port_native2.py`, which turns it into a block for `editor.s` (v0.25). |
 | `porting/` | record | Map E-P7 1.1 addresses (Caduceus for the E-P7) to OM-3 1.1 code by instruction-shape matching. |
-| `osd/` | record | The camera's OSD picture format (type-11 streams) and the first guide and label makers. The current ones are `card/mkguides.py` and `card/mklabels.py`. |
+| `archive/osd/` | record | The camera's OSD picture format (type-11 streams) and the first guide and label makers. The current ones are `card/mkguides.py` and `card/mklabels.py`. |
+| `archive/sdload/` | record | `native2.s`, a native SD-load path, and `port_native2.py`, which turns it into a block for `editor.s` (v0.25). |
 | `archive/editor-tests/` | record | Every editor test build from test 1 to v0.20 test 7, sources and build scripts. |
 | `archive/experiments/` | record | Later experiment trees (grain routes `g21`, `gdx`, `glog`, `gprepo`, `gw`, `gwA`; looks `gz`, `gz2`) as patches against v0.21, plus standalone variant sources. |
 | `archive/early/` | record | The first proof of concept and early window, grain, frame, looks and profiles scripts. |
-| [`NOTES.md`](NOTES.md) | record | The old single-file notebook, now a pointer to `notes/`. |
+| [`NOTES.md`](NOTES.md), [`BUTTONS.md`](BUTTONS.md) | record | Pointers to where these documents moved. |
+
+### Moved
+
+Older entries, docs and source comments may name these paths:
+
+| Was | Now |
+|---|---|
+| `research/NOTES.md`, "TITLE" | the entry in `notes/` whose heading is TITLE: `grep -l 'TITLE' research/notes/*.md` |
+| `research/BUTTONS.md` | `notes/2026-11-09-arrow-keys-and-button-function.md`, headings one level down |
+| `research/per-mode-settings/PLAN.md` | `notes/2026-11-14-every-setting-kept-per-custom-mode-plan.md`, headings one level down |
+| `research/osd/`, `research/sdload/` | `research/archive/osd/`, `research/archive/sdload/` |
 
 Work in progress lives on branches, not here: `feature/...` for features meant to ship, `experiment/...` for tests
 that answer a question. See their README banners.

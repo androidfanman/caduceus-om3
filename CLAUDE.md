@@ -27,8 +27,9 @@ Branches: `main` = released and safe. `feature/...` = work meant to ship (README
 
 ## Before you start
 
-1. Read the entries in `research/notes/` for the area you will touch (`grep ' AREA' research/notes/INDEX.md`), and `docs/DEVELOPER_NOTES.md` for the
-   current release.
+1. Read `research/notes/areas/AREA.md` for the area you will touch, then the entries it links for the part you
+   change, and `docs/DEVELOPER_NOTES.md` for the current release. No summary yet: read the area's entries
+   (`grep ' AREA' research/notes/INDEX.md`) and write the summary from them (`research/README.md`, "Area summaries").
 2. Check `docs/FILM_SIMULATION_ROADMAP.md` and `ROADMAP.md` for status, and the branch list for work in progress.
 3. State what is known and how: "camera-tested" (seen on a real OM-3), "emulator only", or "analysis / guess".
    Never present emulator results or guesses as camera results.
@@ -136,7 +137,9 @@ in twenty minutes.
 
 Chats get summarized from time to time, so the repo, not the chat, is the memory. Regularly (after each camera result
 or milestone, and before a summary):
-- new findings → a new entry in `research/notes/` (`research/README.md`, "Adding a note")
+- new findings → a new entry file in `research/notes/`, plus an update to each area summary it names that exists
+  (`research/README.md`, "Adding a note"). Never write to `research/NOTES.md`: it is retired. A hook runs
+  `research/tools/notes.py check` after each change in `research/notes/`: fix what it reports before going on.
 - feature status → `docs/FILM_SIMULATION_ROADMAP.md` / `ROADMAP.md`
 - half-done work → the branch README banner and a commit on that branch
 - then ask the owner before pushing (see Rules)
