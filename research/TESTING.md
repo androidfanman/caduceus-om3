@@ -252,7 +252,7 @@ Two om-emu features match bug classes this project has hit before.
 
 - **Unloaded ranges.** `session.mjs` defaults to `--loaded auto`. Its summary lists, under `patch_audit.unloaded`,
   every patched byte the camera's boot does not load. On the camera those bytes are stale RAM. The sliders test in
-  `research/NOTES.md` put code there and passed in the emulator.
+  `research/notes/2026-11-07-picture-mode-sliders-research.md` put code there and passed in the emulator.
 - **Start-up tasks.** `patch_audit.tasks` lists firmware tasks a patch starts at power-on. The om-emu README names
   v0.27's film loader as its example. That loader broke the start-up rule in `CLAUDE.md`.
 
@@ -320,7 +320,7 @@ release. `--all-releases` rebuilt all 23 releases byte for byte in 44 s. All pas
 | `static:hook-sections`: every `.hook_*` section in `firmware/src/editor.s` has a hook entry, and the reverse | A hook assembled but not placed, or placed but not built | |
 | `static:loader-end`: the loader's end word, read back from the image, covers every section that uses it | Code past the loaded end, such as `.ext11` beyond 0x60f99800 | |
 | `static:start-up-copy` (#124, 2026-11-30): the loader's end word for section 6 is at most 0x60fbd000 | A work area or buffer put back into the loaded range, or the range grown without a camera test: the viewfinder starts later at switch-on | The delay itself is camera-only (om-emu does not run the section loader). |
-| `static:section-order` (crop round 7b, 2026-11-17; fix/section-gates): from each hook and changed patch site in sections 1..5, follows our code's direct jumps, calls and branches (objdump of `p.elf`, `-z`) and flags any later-section address reached or named, and any pointer into our later code. It keeps going past each crossing, with the later section as the new floor, so a path from section 5 on into 6 is found (hook_tone -> tone -> st_run). A jump or call right after `mov (0xa32de58c),dN; and MASK,dN; beq/bne` passes for any section up to MASK's lowest bit (the camera marks sections ready in order) | A hook on a path that runs while the camera starts jumping into code not copied yet, such as crop round 7's 0x6057fb1b, which boot-looped the camera; on main 78a809e: hook_mx, hook_tone (and its st_run), hook_lv | Indirect jumps and calls (`jmp (aN)`, `calls (aN)`) are not followed. The released paths it finds besides those three are listed in `LATE_RELEASED` (the shutter hook's, behind `hl_ok` / STATE; the stills hooks; the validator words): audited in research/NOTES.md "Section order audit" (2026-11-17), not proven. Needs the toolchain's objdump. |
+| `static:section-order` (crop round 7b, 2026-11-17; fix/section-gates): from each hook and changed patch site in sections 1..5, follows our code's direct jumps, calls and branches (objdump of `p.elf`, `-z`) and flags any later-section address reached or named, and any pointer into our later code. It keeps going past each crossing, with the later section as the new floor, so a path from section 5 on into 6 is found (hook_tone -> tone -> st_run). A jump or call right after `mov (0xa32de58c),dN; and MASK,dN; beq/bne` passes for any section up to MASK's lowest bit (the camera marks sections ready in order) | A hook on a path that runs while the camera starts jumping into code not copied yet, such as crop round 7's 0x6057fb1b, which boot-looped the camera; on main 78a809e: hook_mx, hook_tone (and its st_run), hook_lv | Indirect jumps and calls (`jmp (aN)`, `calls (aN)`) are not followed. The released paths it finds besides those three are listed in `LATE_RELEASED` (the shutter hook's, behind `hl_ok` / STATE; the stills hooks; the validator words): audited in research/notes/2026-11-17-section-order-audit-released-paths-from.md (2026-11-17), not proven. Needs the toolchain's objdump. |
 | `static:release-rebuild`: `firmware/patch.py --release` rebuilds the newest release, and the `SHA256SUMS` line matches | An unintended change to a shipped release | |
 | `static:section-order` (crop round 7b, 2026-11-17): from each hook and changed patch site in sections 1..5, follows our code's direct jumps, calls and branches (objdump of `p.elf`) and flags any later-section address reached or named, and any pointer into our later code; a jump or call right after `mov (0xa32de58c),dN; and BIT,dN; beq/bne` with that section's bit is a gate and passes | A hook on a path that runs while the camera starts jumping into code not copied yet, such as crop round 7's 0x6057fb1b, which boot-looped the camera | Indirect jumps and calls (`jmp (aN)`, `calls (aN)`) are not followed. The released paths it finds (21 entries in v0.30.x and border preview 1: the shutter hook, the picture pipeline's hooks, 13 menu and grain words) are listed in `LATE_RELEASED`, not proven: they start normally on the camera. Needs the toolchain's objdump. |
 
@@ -394,7 +394,7 @@ more work than the tests above.
 
 ## Past regressions
 
-From `git log` on all branches, `CHANGELOG.md`, `research/NOTES.md`, and the GitHub issues. "Catchable" means an
+From `git log` on all branches, `CHANGELOG.md`, `research/notes/`, and the GitHub issues. "Catchable" means an
 emulator test as proposed here would have failed. "Maybe" means it depends on a path the emulator models in part.
 
 | Where | Symptom | Catchable | Test that would catch it |
@@ -477,6 +477,6 @@ calling convention accounts for three. Settings kept per mode and across boots i
 - om-emu `emu/README.md`: the "Scripted sessions" section and the patch audit.
 - om-emu `emu/bin/session.mjs`: its usage comment.
 - `tools/emulator/session_ed1.mjs`, `research/setup.sh`, and `firmware/build.py`.
-- `research/NOTES.md`: the sliders test, lk6 and lk7, the strips regression, C9 and C10, and the video freeze.
+- `research/notes/`: the sliders test, lk6 and lk7, the strips regression, C9 and C10, and the video freeze.
 - `CHANGELOG.md`, `git log --all`, and GitHub issues #5 to #53.
 - The remap-delete-button session's emulator runs, 2026-11-15.

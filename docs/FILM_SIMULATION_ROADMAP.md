@@ -5,7 +5,7 @@ stock straight out of the camera, and that load and shoot like a roll of film.
 
 Last updated 2026-11-19 (checked against v0.40, the latest release). Update the
 status column as work moves, and add findings to the research log at the end (details go in
-[`research/NOTES.md`](../research/NOTES.md)). The general roadmap is [`ROADMAP.md`](../ROADMAP.md).
+[`research/notes/`](../research/notes/INDEX.md)). The general roadmap is [`ROADMAP.md`](../ROADMAP.md).
 
 **Effort:** Low = a few sessions on known hooks · Medium = new firmware work on parts we already understand ·
 Large = a new area of the firmware · Hard = no camera feature to borrow, everything drawn or computed by us.
@@ -66,7 +66,7 @@ Efforts are estimates from what we know of the firmware today.
 | Photo-to-look instructions | Build a look from any photo, opened by a link. | Low | Done | [`docs/PHOTO_TO_LOOK.md`](PHOTO_TO_LOOK.md), tested end to end 2026-11-07. |
 | Preview matched to the camera | LookLab shows what the OM-3 will give. | Low | **Done (2026-11-11, live)** | Fitted to the camera's measured slider response; a closer match for Shading, grain, Border, Glow, Sharpness and Contrast from calibration cards on the camera in v0.40. |
 | Film looks graded on the camera | Every film look measured and fitted to the OM-3's own response, so the camera gives what was meant. | Medium | **Camera testing (2026-11-11)** | The 20 were camera-tested on a colour chart, then regraded with Color Mix and RGB curves in v0.30; the other 42 are fitted with the camera model, not yet shot. [`research/film-grading/`](../research/film-grading/README.md). |
-| Colour-matched films | 18 films graded against film scans of a colour chart; the standard 20 = these 18 + CineStill 800T and Kodachrome 64. | Medium | **In LookLab (2026-11-13); camera testing** | `research/NOTES.md` "Colour-matched films". |
+| Colour-matched films | 18 films graded against film scans of a colour chart; the standard 20 = these 18 + CineStill 800T and Kodachrome 64. | Medium | **In LookLab (2026-11-13); camera testing** | `research/notes/2026-11-13-colour-matched-films.md` "Colour-matched films". |
 
 ## Already done
 
@@ -98,7 +98,7 @@ Efforts are estimates from what we know of the firmware today.
 
 ## Research log
 
-Newest first. Full details in [`research/NOTES.md`](../research/NOTES.md).
+Newest first. Full details in [`research/notes/`](../research/notes/INDEX.md).
 
 | Date | Topic | Finding |
 |---|---|---|

@@ -186,7 +186,7 @@ port from. Even when one comes out, it would be a new port, done by someone who 
 - **PEN E-P7:** there's a sister project, [Caduceus for the E-P7](https://github.com/cakelesscoder/caduceus-ep7), by
   cakelesscoder. Caduceus for OM-3 grew out of it.
 - **Want to port it yourself?** If you own another OM SYSTEM or Olympus camera and are comfortable with low-level
-  work, the research notes ([`research/NOTES.md`](research/NOTES.md)), the tools and the emulator set-up here are a
+  work, the research notes ([`research/notes/`](research/notes/INDEX.md)), the tools and the emulator set-up here are a
   good starting point. Say hello on [Discord](https://discord.gg/fKpcKGsNPY) or in a GitHub issue.
 
 Please don't flash an OM-3 file on any other camera: the launcher refuses other firmware files, and a wrong file can
@@ -209,7 +209,7 @@ stop a camera from starting.
   (`VITE_DEFAULT_CAMERA=om3 npm run build`, then copy `dist/` to `looklab/`).
 - `tools/emulator/`: test harness for [om-emu](https://github.com/flatpanda/om-emu) (E147 model).
 - [docs/DEVELOPER_NOTES.md](docs/DEVELOPER_NOTES.md): addresses, hooks and the test history.
-- [research/](research/README.md): the full lab notebook (`research/NOTES.md`: every address, test and dead end),
+- [research/](research/README.md): the full lab notebook (`research/notes/`: every address, test and dead end),
   firmware and emulator tools, and archived experiments.
 - [docs/FILM_SIMULATION_ROADMAP.md](docs/FILM_SIMULATION_ROADMAP.md) and [ROADMAP.md](ROADMAP.md) (shown as the [roadmap page](https://androidfanman.github.io/caduceus-om3/pages/roadmap/)): plans and status.
 - `pages/`: the guide pages on GitHub Pages (install, using, faq, roadmap, changelog; shared style in `pages/site/`); they show `docs/INSTALL.md`, `docs/USING.md`, `docs/FAQ.md`, `ROADMAP.md` and `CHANGELOG.md`, so edit those files.

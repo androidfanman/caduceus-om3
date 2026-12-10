@@ -1,7 +1,7 @@
 # Film grading on the camera (2026-11-11)
 
 How the Control Panel's film looks were graded so the OM-3 gives what was meant, from colour-checker photos taken on
-the owner's camera. Lab notebook entry: `../NOTES.md`, "Film sims graded on the camera".
+the owner's camera. Lab notebook entry: `../notes/2026-11-11-film-sims-graded-on-the-camera.md`.
 
 ## Files
 
