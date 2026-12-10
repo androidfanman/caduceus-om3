@@ -7,14 +7,16 @@ own update server for it with --download); the script checks it byte for byte, a
 update package and checks the result against the expected checksum. Pure Python 3.8+, no extra packages.
 Without --release it makes the newest version, and when run from a terminal it offers the older ones.
 
-Output (in --out, default "SD card files" next to this script):
-  DCOLYMP/E1479999.BIN   the modified firmware: copy the DCOLYMP folder to the top of the SD card
-  OM3MOD/GUIDES.BIN      page labels for the wheel editor (from v0.20 also the Extras code: keep it with its firmware;
-                         up to v0.28: from v0.29 it, LABELS.BIN and TONES.BIN are built into the firmware)
-  OM3MOD/LABELS.BIN      the Extras dial labels (v0.20)
-  OM3MOD/TONES.BIN       the split toning pages' guides (v0.26)
-  OM3MOD/ISOLOCK.BIN     Film ISO's code (a film sim's own ISO, with LookLab's FILMISO.BIN): keep it with its firmware
+Output, in --out (default "SD card files" next to this script), all for the SD card:
+  DCOLYMP/E1479999.BIN   the modified firmware
+  OM3MOD/*.BIN           every card file the release ships (LOOKS.BIN, CURVES.BIN; up to v0.28 also GUIDES.BIN,
+                         LABELS.BIN, TONES.BIN): keep them with their firmware
+  README.txt             the install steps in six lines
+and next to it, in "Keep on your computer", never for the card:
   restore/E1479999.BIN   the official firmware under the SD-update name, to go back to stock
+  VERSION.txt            which version this is
+  README.txt             what these are and how to go back to stock
+Copy DCOLYMP and OM3MOD to the top of the SD card: that is the whole install.
 
 With no --stock, it looks for the official file next to this script, in the project folder and in Downloads, and
 otherwise asks OM's update server for it (the download is checked byte for byte like a local file).
@@ -29,6 +31,32 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 STOCK_NAME = 'OLY_E_147_1100_0000_0000.BIN'           # the name OM's update server gives the 1.1 file
 STOCK_NAMES = (STOCK_NAME, 'OLY_E_147_1100_0000_0000_3.BIN')   # the same file under the name earlier downloads used
+KEEP_DIR = 'Keep on your computer'
+CARD_README = '''Caduceus for OM-3: put the update on the camera
+
+1. Copy the two folders DCOLYMP and OM3MOD to the top of the SD card, next to DCIM.
+2. Put the card in the camera (battery fully charged, camera off).
+3. Hold the OK button and switch the camera on. A steady light means it is installing (up to 5 minutes): wait.
+   A blinking light means it is finished.
+4. Switch the camera off, put the card back in your computer and delete DCOLYMP/E1479999.BIN from it.
+5. Switch the camera on and half-press the shutter once. Your films load then.
+
+The camera's original firmware is in the folder "Keep on your computer", next to this one. Use it to go back to stock.
+Full guide: https://androidfanman.github.io/caduceus-om3/pages/install/
+'''
+KEEP_README = '''Caduceus for OM-3: keep this folder on your computer. Do not copy it to the SD card.
+
+restore/E1479999.BIN  the camera's own firmware (OM-3 firmware 1.1), unchanged.
+VERSION.txt           which version of Caduceus you made.
+
+To go back to the camera's own firmware:
+1. Copy restore/E1479999.BIN into the DCOLYMP folder on the SD card (make the folder at the top of the card if it
+   is not there). Replace the file that is there.
+2. Battery fully charged, camera off: hold OK and switch the camera on. Wait until the light blinks.
+3. Delete DCOLYMP/E1479999.BIN from the card afterwards.
+
+Full guide: https://androidfanman.github.io/caduceus-om3/pages/install/#going-back-to-the-cameras-own-firmware
+'''
 PERM = [1, 3, 0, 2, 6, 4, 7, 5, 11, 10, 9, 8, 13, 14, 12, 15]          # decoded[i] = encoded[PERM[i]] ^ 0xff per 16 B
 INV = [PERM.index(i) for i in range(16)]
 FLIP = bytes(255 - i for i in range(256))
@@ -129,6 +157,7 @@ def find_stock():
 def white_frames(comp, spec):
     """The Frame Art Effect layers made white (frames.py: white outside the stock window, our own JPEG bytes). Only the
     16-byte groups of the changed layers are decoded and re-encoded; the trailer checksum is moved by their sum."""
+    sys.path.insert(0, str(HERE))              # Python's embeddable build leaves the script's folder off sys.path
     import frames
     base = int(spec['base'], 16)
     enc, trl = bytearray(comp['enc']), bytearray(comp['trl'])
@@ -186,6 +215,91 @@ def apply(raw, patch):
     return pkg
 
 
+RECENT_RELEASES = 5
+CARD_FOLDERS = ('DCOLYMP', 'OM3MOD')
+
+
+def card_candidates():
+    """SD cards that are plugged in: a drive or mount holding a DCIM folder, looked for at the usual places only."""
+    if sys.platform == 'win32':
+        roots = [Path(f'{c}:\\') for c in 'DEFGHIJKLMNOPQRSTUVWXYZ']
+    elif sys.platform == 'darwin':
+        roots = list(Path('/Volumes').glob('*'))
+    else:
+        user = Path.home().name
+        roots = [m for pat in (f'/media/{user}/*', f'/run/media/{user}/*', '/media/*', '/mnt/*') for m in Path('/').glob(pat[1:])]
+    found = []
+    for r in roots:
+        try:
+            if (r / 'DCIM').is_dir() and r not in found:
+                found.append(r)
+        except OSError:
+            pass
+    return found
+
+
+def sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def copy_to_card(out, card):
+    """Copy DCOLYMP and OM3MOD from the SD card files folder onto the card (DCIM is never touched), then read every
+    copied file back and compare its sha256. Returns the files that did not match."""
+    bad = []
+    for folder in CARD_FOLDERS:
+        for src in sorted((out / folder).rglob('*')):
+            if not src.is_file():
+                continue
+            dst = card / src.relative_to(out)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+            if sha256_file(dst) != sha256_file(src):
+                bad.append(dst)
+    return bad
+
+
+def ask(question, default=''):
+    try:
+        return input(question).strip() or default
+    except EOFError:
+        return default
+
+
+def offer_card(out, card_arg):
+    """The wizard's last step. Opt-in: nothing is written to a card unless the user types y (or gives --card)."""
+    if card_arg:
+        card = Path(card_arg)
+    elif sys.stdin.isatty():
+        if ask('\nCopy the files to the SD card now? Put the card in the computer first. [y/N]: ').lower() not in ('y', 'yes'):
+            return
+        cards = card_candidates()
+        if not cards:
+            card = ask('No SD card found (a drive with a DCIM folder). Type its path, or press Enter to copy by hand: ')
+            if not card:
+                return
+            card = Path(card)
+        elif len(cards) == 1:
+            card = cards[0]
+        else:
+            for i, c in enumerate(cards, 1):
+                print(f'  {i}) {c}')
+            n = ask(f'Which one? [1-{len(cards)}]: ')
+            if not n.isdigit() or not 1 <= int(n) <= len(cards):
+                print('Skipped: copy the folders by hand.')
+                return
+            card = cards[int(n) - 1]
+    else:
+        return
+    if not (card / 'DCIM').is_dir():
+        print(f'Skipped: {card} has no DCIM folder, so it does not look like the camera\'s card. Copy the folders by hand.')
+        return
+    bad = copy_to_card(out, card)
+    if bad:
+        print('Some files did not copy correctly: ' + ', '.join(str(b) for b in bad) + '\n  Try again, or copy the folders by hand.')
+    else:
+        print(f'Copied DCOLYMP and OM3MOD to {card} and checked every file. Eject the card properly before taking it out.')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--stock', help=f'the official {STOCK_NAME}')
@@ -196,19 +310,23 @@ def main():
     rels = sorted((d.name for d in (ROOT / 'releases').iterdir() if (d / 'patch.json').is_file()), key=vkey)
     ap.add_argument('--release', choices=rels, help='version to make (default: the newest, ' + rels[-1] + ')')
     ap.add_argument('--out', default=str(ROOT / 'SD card files'))
+    ap.add_argument('--card', help='an SD card (its top folder): copy DCOLYMP and OM3MOD onto it after building')
     a = ap.parse_args()
     rel = a.release
     if not rel:
         rel = rels[-1]
         if len(rels) > 1 and sys.stdin.isatty():
-            try:
-                ans = input(f'Version to make [{rel}; older: {", ".join(reversed(rels[:-1]))}]: ').strip()
-            except EOFError:
-                ans = ''
-            if ans:
+            recent = list(reversed(rels))[:RECENT_RELEASES]
+            print('Caduceus for OM-3: which version?')
+            for i, v in enumerate(recent, 1):
+                print(f'  {i}) {v}' + ('  (newest)' if i == 1 else ''))
+            ans = ask('Press Enter for the newest, or type a number (an older version: type its name): ')
+            if ans.isdigit() and 1 <= int(ans) <= len(recent):
+                rel = recent[int(ans) - 1]
+            elif ans:
                 ans = ans if ans.startswith('v') else 'v' + ans
                 if ans not in rels:
-                    print(f'Stopped: there is no release {ans} (choose from {", ".join(rels)}).')
+                    print(f'Stopped: there is no release {ans} (choose from {", ".join(recent)}, or an older one from releases/).')
                     return 1
                 rel = ans
     rdir = ROOT / 'releases' / rel
@@ -240,20 +358,23 @@ def main():
         print('Stopped:', e)
         return 1
     out = Path(a.out)
-    cards = [n for n in ('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN', 'ISOLOCK.BIN') if (rdir / n).is_file()]   # page labels + Extras code (v0.20), Extras dial labels (v0.20), split toning guides (v0.26); none from v0.29 (built into the firmware); Film ISO's card code
-    for sub in ('DCOLYMP', 'restore') + (('OM3MOD',) if cards else ()):
-        (out / sub).mkdir(parents=True, exist_ok=True)
+    cards = sorted(f.name for f in rdir.glob('*.BIN'))
+    keep = out.parent / KEEP_DIR
+    for d in (out / 'DCOLYMP', keep / 'restore') + ((out / 'OM3MOD',) if cards else ()):
+        d.mkdir(parents=True, exist_ok=True)
     (out / 'DCOLYMP' / 'E1479999.BIN').write_bytes(pkg)
-    (out / 'restore' / 'E1479999.BIN').write_bytes(raw)
+    (keep / 'restore' / 'E1479999.BIN').write_bytes(raw)
     for name in cards:
         shutil.copyfile(rdir / name, out / 'OM3MOD' / name)
-    (out / 'VERSION.txt').write_text(f'{patch["name"]} {patch["version"]}\n')
+    (out / 'README.txt').write_text(CARD_README)
+    (keep / 'README.txt').write_text(KEEP_README)
+    (keep / 'VERSION.txt').write_text(f'{patch["name"]} {patch["version"]}\n')
     print(f'Done ({patch["version"]}): {out}')
-    if cards:
-        print('  Copy DCOLYMP and OM3MOD to the top of the SD card, then hold OK while turning the camera on.')
-    else:
-        print('  Copy DCOLYMP to the top of the SD card (this version needs no OM3MOD files), then hold OK while turning the camera on.')
-    print('  restore/E1479999.BIN is the official firmware: put it in DCOLYMP instead to go back to stock.')
+    print('  Copy the folders DCOLYMP and OM3MOD to the top of the SD card, next to DCIM.')
+    print('  Then hold OK while turning the camera on. There is nothing else to download.')
+    print(f'  Not for the card: {keep}')
+    print('  Keep that folder on your computer. It holds the official firmware, to go back to stock.')
+    offer_card(out, a.card)
     return 0
 
 

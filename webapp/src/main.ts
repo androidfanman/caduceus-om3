@@ -2033,7 +2033,7 @@ function om3InstallDialog() {
       step('Download Caduceus for OM-3',
         h('p', {}, 'Open the ', link(`${OM3_GH}/releases/latest`, 'latest release'), ', download ', h('b', {}, 'Source code (zip)'), ' and unzip it. There is no firmware file to download: OM\'s licence means you build it yourself from the official firmware.')),
       step('Build',
-        h('p', {}, 'Run ', code('firmware/patch.py'), ' (the guide shows how). It gets OM\'s official firmware, applies the patch, checks every file and writes an ', code('SD card files'), ' folder: copy ', code('DCOLYMP'), ' and ', code('OM3MOD'), ' to the root of the card (from v0.29 only ', code('DCOLYMP'), ': the rest is built into the firmware). Keep ', code('restore/'), ' on your computer.')),
+        h('p', {}, 'Run ', code('firmware/patch.py'), ' (the guide shows how). It gets OM\'s official firmware, applies the patch, checks every file and writes an ', code('SD card files'), ' folder: copy ', code('DCOLYMP'), ' and ', code('OM3MOD'), ' (the 20 films are in it) to the root of the card, next to ', code('DCIM'), '. Keep the ', code('Keep on your computer'), ' folder (the official firmware, to go back) on your computer.')),
       step('Your looks: LOOKS.BIN + NAMES.BIN (optional)',
         h('p', {}, 'Looks can be made on the camera itself (Film page). To use the ones here instead:'),
         h('ol', { class: 'substeps' },

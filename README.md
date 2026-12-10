@@ -58,12 +58,11 @@ Open-source firmware patches for the OM-3 on firmware 1.1, part of the
 About 15 minutes. **[Step-by-step install guide](https://androidfanman.github.io/caduceus-om3/pages/install/)**. In short:
 
 1. **Check** the camera is an OM-3 on firmware **1.1** (*Setup › Firmware*), with a fully charged battery.
-2. **Download** this project (**Code › Download ZIP**) and unzip it.
-3. **Make the update file:** double-click `Make SD card files (Mac).command` or `Make SD card files (Windows).bat`.
+2. **Download** `caduceus-om3-vX-install.zip` from the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under Assets) and unzip it.
+3. **Make the update file:** double-click `Make SD card files (Mac).command`, `Make SD card files (Windows).bat` or `Make SD card files (Linux).sh`.
    It gets OM's official firmware from OM's server and adds Caduceus to it.
-4. **Copy** the `DCOLYMP` folder to the top of the SD card. For the film sims, put `LOOKS.BIN` (from the
-   [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest)) in a folder `OM3MOD` on the card;
-   updating from an earlier version, keep your `OM3MOD` files: the camera copies them into its memory once.
+4. **Copy** the two folders `DCOLYMP` and `OM3MOD` from the new `SD card files` folder to the top of the SD card.
+   Nothing else to download: the film sims are in `OM3MOD`.
 5. **Update the camera:** camera off, **hold OK** and switch on. Steady light = writing (up to about five minutes, don't
    touch anything); blinking = done.
 
