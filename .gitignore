@@ -16,3 +16,5 @@ __pycache__/
 # web app (build output is published as looklab/)
 webapp/node_modules/
 webapp/dist/
+python-portable/
+Keep on your computer/

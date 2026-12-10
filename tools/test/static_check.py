@@ -166,6 +166,16 @@ def release_order(v):
     return [int(x) for x in num.split('.')], pre == '', pre
 
 
+def card_layout_problems(rel, out):
+    """What patch.py must leave in its output folder: DCOLYMP and OM3MOD (every .BIN of the release) to copy, a README.txt,
+    and the stock firmware in 'Keep on your computer' next to the output folder, never inside it."""
+    want = [f'OM3MOD/{f.name}' for f in sorted((RELEASES / rel).glob('*.BIN'))]
+    want += ['README.txt'] + [f'../Keep on your computer/{n}' for n in ('README.txt', 'VERSION.txt', 'restore/E1479999.BIN')]
+    probs = [f'{rel}: patch.py output has no {w}' for w in want if not (out / w).is_file()]
+    probs += [f'{rel}: {d} is inside the card folder' for d in ('restore', 'Keep on your computer') if (out / d).exists()]
+    return probs
+
+
 def release_rebuild(build, stock, all_releases=False):
     if hashlib.sha256(pathlib.Path(stock).read_bytes()).hexdigest() == MAIN_SHA:
         raise Skip('--stock must be the official .BIN file, not the decoded block')
@@ -187,10 +197,12 @@ def release_rebuild(build, stock, all_releases=False):
             continue
         t0 = time.time()
         with tempfile.TemporaryDirectory() as tmp:
-            r = subprocess.run([py, str(PATCH_PY), '--release', rel, '--stock', str(stock), '--out', tmp],
+            r = subprocess.run([py, str(PATCH_PY), '--release', rel, '--stock', str(stock), '--out', str(pathlib.Path(tmp) / 'SD card files')],
                                capture_output=True, text=True, timeout=RELEASE_TIMEOUT_S)
-            pkg = pathlib.Path(tmp) / PACKAGE_PATH
+            pkg = pathlib.Path(tmp) / 'SD card files' / PACKAGE_PATH
             got = hashlib.sha256(pkg.read_bytes()).hexdigest() if pkg.is_file() else None
+            if r.returncode == 0:
+                fails += card_layout_problems(rel, pathlib.Path(tmp) / 'SD card files')
         took = time.time() - t0
         print(f'  {rel}: {"match" if got == want else "MISMATCH"} in {took:.1f} s')
         if got != want:
