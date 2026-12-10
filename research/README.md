@@ -76,8 +76,14 @@ new area is added there first: `grain`, `halation`, `shading`, `split-tone`, `fi
 - `NOTES.md has sections below the marker`: someone appended to the old notebook, often through a merge from a branch
   older than `notes/`. Run `python3 research/tools/notes.py split`: it moves each `## ` section into its own entry
   and guesses the header from the heading. Check each new entry's `status` and `areas` against its text.
-- A merge conflict in `NOTES.md` from such a branch: keep this branch's `NOTES.md`, paste the other branch's new
-  sections below the marker, then run `split`.
+- A merge conflict in `NOTES.md` from such a branch:
+  1. List the branch's new sections: `git diff $(git merge-base HEAD OTHER) OTHER -- research/NOTES.md`.
+  2. Keep this branch's pointer file: `git checkout --ours research/NOTES.md`.
+  3. Paste the new `## ` sections below its marker line, then run `python3 research/tools/notes.py split`.
+  4. Check each new entry's `status` and `areas` against its text.
+  5. If the branch changed text in an older section, make the same change in that entry's file
+     (`grep -l 'HEADING' research/notes/*.md`).
+  6. Run `python3 research/tools/notes.py check`, then `git add research/NOTES.md research/notes`.
 
 ## Folders
 
