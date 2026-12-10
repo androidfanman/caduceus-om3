@@ -201,7 +201,8 @@ def release_rebuild(build, stock, all_releases=False):
                                capture_output=True, text=True, timeout=RELEASE_TIMEOUT_S)
             pkg = pathlib.Path(tmp) / 'SD card files' / PACKAGE_PATH
             got = hashlib.sha256(pkg.read_bytes()).hexdigest() if pkg.is_file() else None
-            fails += card_layout_problems(rel, pathlib.Path(tmp) / 'SD card files')
+            if r.returncode == 0:
+                fails += card_layout_problems(rel, pathlib.Path(tmp) / 'SD card files')
         took = time.time() - t0
         print(f'  {rel}: {"match" if got == want else "MISMATCH"} in {took:.1f} s')
         if got != want:

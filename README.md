@@ -154,7 +154,7 @@ Coming next: see the [roadmap](https://androidfanman.github.io/caduceus-om3/page
 - Every change is tested in an emulator of the camera before it goes on a camera. The camera's SD update (hold
   **OK** while switching on) is proven on the OM-3, for Caduceus and for going back to the official firmware.
 - Use a full battery and don't interrupt the update. A failed write can leave the camera unable to start.
-- Keep the restore file the launcher makes (`restore/E1479999.BIN`): flashing it puts the camera back to stock 1.1.
+- Keep the restore file the launcher makes (`Keep on your computer/restore/E1479999.BIN`): flashing it puts the camera back to stock 1.1.
 - If something misbehaves, copy the card's `OM3MOD` folder to your computer, delete it from the card and try again (from
   v0.29 your films are in the camera, so this doesn't lose them). If that doesn't help, flash the restore file.
 

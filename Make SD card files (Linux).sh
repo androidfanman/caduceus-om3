@@ -1,7 +1,8 @@
 #!/bin/bash
 # Double-click (choose "Run" or "Run in Terminal" if asked): makes the Caduceus for OM-3 update file from OM's
 # official OM-3 firmware 1.1. Uses the system's Python 3 when it has one; otherwise downloads a portable Python.
-cd "$(dirname "$0")"
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+cd "$(dirname "$SELF")"
 
 # A file manager may start this without a terminal. Open one, so the questions and the result can be seen.
 if [ ! -t 0 ] && [ -z "$CADUCEUS_IN_TERMINAL" ]; then
@@ -9,8 +10,9 @@ if [ ! -t 0 ] && [ -z "$CADUCEUS_IN_TERMINAL" ]; then
   for t in x-terminal-emulator gnome-terminal konsole xfce4-terminal mate-terminal kitty alacritty xterm; do
     command -v "$t" >/dev/null 2>&1 || continue
     case "$t" in
-      gnome-terminal|mate-terminal) exec "$t" -- "$0" "$@" ;;
-      *) exec "$t" -e "$0" "$@" ;;
+      gnome-terminal|mate-terminal) exec "$t" -- "$SELF" "$@" ;;
+      xfce4-terminal) exec "$t" -x "$SELF" "$@" ;;
+      *) exec "$t" -e "$SELF" "$@" ;;
     esac
   done
 fi

@@ -7,11 +7,11 @@ own update server for it with --download); the script checks it byte for byte, a
 update package and checks the result against the expected checksum. Pure Python 3.8+, no extra packages.
 Without --release it makes the newest version, and when run from a terminal it offers the older ones.
 
-Output, in --out (default "SD card files" next to this script), all for the SD card:
+Output, in --out (default "SD card files" in the project folder), all for the SD card:
   DCOLYMP/E1479999.BIN   the modified firmware
-  OM3MOD/*.BIN           every card file the release ships (LOOKS.BIN, CURVES.BIN; up to v0.28 also GUIDES.BIN,
-                         LABELS.BIN, TONES.BIN): keep them with their firmware
-  README.txt             the install steps in six lines
+  OM3MOD/*.BIN           every card file the release ships (LOOKS.BIN, CURVES.BIN, ISOLOCK.BIN;
+                         up to v0.28 also GUIDES.BIN, LABELS.BIN, TONES.BIN): keep them with their firmware
+  README.txt             the install steps
 and next to it, in "Keep on your computer", never for the card:
   restore/E1479999.BIN   the official firmware under the SD-update name, to go back to stock
   VERSION.txt            which version this is
@@ -217,6 +217,7 @@ def apply(raw, patch):
 
 RECENT_RELEASES = 5
 CARD_FOLDERS = ('DCOLYMP', 'OM3MOD')
+LOOKS_FILE = Path('OM3MOD') / 'LOOKS.BIN'
 
 
 def card_candidates():
@@ -242,13 +243,14 @@ def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def copy_to_card(out, card):
-    """Copy DCOLYMP and OM3MOD from the SD card files folder onto the card (DCIM is never touched), then read every
-    copied file back and compare its sha256. Returns the files that did not match."""
+def copy_to_card(out, card, skip=()):
+    """Copy DCOLYMP and OM3MOD from the SD card files folder onto the card (DCIM is never touched; files whose path
+    relative to out is in skip are left alone), then read every copied file back and compare its sha256. Returns the
+    files that did not match."""
     bad = []
     for folder in CARD_FOLDERS:
         for src in sorted((out / folder).rglob('*')):
-            if not src.is_file():
+            if not src.is_file() or src.relative_to(out) in skip:
                 continue
             dst = card / src.relative_to(out)
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -268,7 +270,7 @@ def ask(question, default=''):
 def offer_card(out, card_arg):
     """The wizard's last step. Opt-in: nothing is written to a card unless the user types y (or gives --card)."""
     if card_arg:
-        card = Path(card_arg)
+        card = Path(card_arg).expanduser()
     elif sys.stdin.isatty():
         if ask('\nCopy the files to the SD card now? Put the card in the computer first. [y/N]: ').lower() not in ('y', 'yes'):
             return
@@ -277,7 +279,7 @@ def offer_card(out, card_arg):
             card = ask('No SD card found (a drive with a DCIM folder). Type its path, or press Enter to copy by hand: ')
             if not card:
                 return
-            card = Path(card)
+            card = Path(card.strip().strip('"\'')).expanduser()
         elif len(cards) == 1:
             card = cards[0]
         else:
@@ -293,7 +295,19 @@ def offer_card(out, card_arg):
     if not (card / 'DCIM').is_dir():
         print(f'Skipped: {card} has no DCIM folder, so it does not look like the camera\'s card. Copy the folders by hand.')
         return
-    bad = copy_to_card(out, card)
+    skip = ()
+    if (out / LOOKS_FILE).is_file() and (card / LOOKS_FILE).is_file():
+        if not sys.stdin.isatty():
+            skip = (LOOKS_FILE,)
+        elif ask('The card already has OM3MOD/LOOKS.BIN (your films). Replace it with this version\'s films? [y/N]: ').lower() not in ('y', 'yes'):
+            skip = (LOOKS_FILE,)
+        if skip:
+            print('  Kept the card\'s own LOOKS.BIN.')
+    try:
+        bad = copy_to_card(out, card, skip)
+    except OSError as e:
+        print(f'Could not copy to {card}: {e}\n  Copy the folders by hand.')
+        return
     if bad:
         print('Some files did not copy correctly: ' + ', '.join(str(b) for b in bad) + '\n  Try again, or copy the folders by hand.')
     else:

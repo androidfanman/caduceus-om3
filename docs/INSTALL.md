@@ -44,7 +44,7 @@ server, checks it, adds the Caduceus changes and checks the result.
    blocks it, open *System Settings › Privacy & Security*, scroll down and click **Open Anyway**.)
 2. You don't need to install anything. If the Mac has no Python, the launcher downloads a portable copy (about 22 MB,
    once, checked against its checksum) into a `python-portable` folder next to it. You can delete that folder afterwards.
-3. A Terminal window opens and lists the five newest versions. Press **Return** for the newest.
+3. A Terminal window opens. It makes the version in the zip. (From the whole project download it lists the five newest versions: press Return for the newest.)
 4. Wait until it says **Done**, then press any key to close the window.
 
 **On Windows**
@@ -53,12 +53,13 @@ server, checks it, adds the Caduceus changes and checks the result.
    **More info**, then **Run anyway**.
 2. You don't need to install anything. If the computer has no Python, the launcher downloads Python's official portable
    copy (about 10 MB, once, checked against its checksum) into a `python-portable` folder next to it. You can delete that folder afterwards.
-3. It lists the five newest versions. Press **Enter** for the newest.
+3. It makes the version in the zip. (From the whole project download it lists the five newest versions: press Enter for the newest.)
 4. Wait until it says **Done**, then close the window.
 
 **On Linux:** in the unzipped folder, double-click **`Make SD card files (Linux).sh`** (choose *Run* or *Run in
 Terminal* if the file manager asks), or run it from a terminal. It works like the Mac and Windows launchers: no
-install needed, and it uses the system's Python when there is one.
+install needed, and it uses the system's Python when there is one. If there is no Python 3, it downloads a portable
+copy (about 60 MB, once, x86_64 and ARM64 only) into a `python-portable` folder.
 
 The launcher makes two new folders next to it:
 
@@ -148,8 +149,7 @@ ignores a film set it already has and keeps your changes. The notes below say wh
 
 ## Going back to an older version
 
-Run the launcher again and type the version you want instead of pressing Return (all versions are listed in
-[releases](../releases/README.md)). Copy `DCOLYMP` and the version's own `GUIDES.BIN`, `LABELS.BIN` and `TONES.BIN`
+Download that version's own install zip from its release page (older releases without one: the whole project, Code › Download ZIP), run its launcher, and copy the files as in step 3. Copy `DCOLYMP` and the version's own `GUIDES.BIN`, `LABELS.BIN` and `TONES.BIN`
 to the card, and update the camera as in step 4. Versions before v0.29 read your films from the card again: the card's
 `LOOKS.BIN`, `EDITS.BIN` and `BUNDLES.BIN` as they were when you installed v0.29 (v0.29 keeps its changes in the
 camera's memory, which older versions don't read).

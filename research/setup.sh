@@ -84,8 +84,8 @@ if [ ! -f "$STOCK" ] && [ -t 0 ]; then                  # someone at a terminal:
     read -r -p "> " ans || break
     if [ -z "$ans" ]; then
       echo "asking OM's update server ..."
-      (python3 "$REPO/firmware/patch.py" --download --out "$WORK/stock/patched-tmp" >/dev/null 2>&1) || true
-      take "$WORK/stock/patched-tmp/restore/E1479999.BIN" >/dev/null || echo "  the download did not work here: type a path instead"
+      (python3 "$REPO/firmware/patch.py" --download --out "$WORK/stock/patched-tmp/SD card files" >/dev/null 2>&1) || true
+      take "$WORK/stock/patched-tmp/Keep on your computer/restore/E1479999.BIN" >/dev/null || echo "  the download did not work here: type a path instead"
       rm -rf "$WORK/stock/patched-tmp"
     else
       take "$ans" || true
