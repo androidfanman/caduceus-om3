@@ -93,7 +93,7 @@ Split toning row. The Film Roll row takes the slot of the Tone Balance row, whic
 
 **Space used in the flashed firmware:** .ext4 1744/1776, .ext8 452/512, .ext15 139192/139264. Little is left.
 
-**Lab notebook:** `research/NOTES.md`, "Film Rolls on the SD card, A1-A4 and D1" (and the Film Rolls v2 notes carried over from the old branch).
+**Lab notebook:** `research/notes/2026-11-24-film-rolls-on-the-sd-card-a1-a4-and-d1.md` (and the Film Rolls v2 notes carried over from the old branch).
 
 ## Flash once (owner, 2026-11-24)
 

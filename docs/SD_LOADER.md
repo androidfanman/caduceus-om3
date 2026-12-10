@@ -32,8 +32,8 @@ shutter event) after power-on. This patch adds a small worker task that loads it
 ## Where the code lives
 
 `firmware/src/editor.s`, last block (`sdl_*`, section `.ext4`); `firmware/src/editor.ld` (two hook sections and twelve stock
-function addresses); `firmware/build.py` (`HOOKS`). The block is `research/sdload/native2.s` renamed with
-`research/sdload/port_native2.py` (`sdl_` prefix, sections mapped onto `.hook_hb` / `.hook_hr` / `.ext4`, `STATE` and the
+function addresses); `firmware/build.py` (`HOOKS`). The block is `research/archive/sdload/native2.s` renamed with
+`research/archive/sdload/port_native2.py` (`sdl_` prefix, sections mapped onto `.hook_hb` / `.hook_hr` / `.ext4`, `STATE` and the
 medium words reused from `editor.ld`); the original keeps its own gate (`gate`) which here is `pr_gate`.
 
 **Room.** `.ext4` had 16 free bytes; the worker is 391 bytes. `nm_load`, `nm_pick` and `nm_path` (the `NAMES.BIN` loader)
