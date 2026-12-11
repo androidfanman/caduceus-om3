@@ -147,3 +147,11 @@ own log buffer), read it back (matched), and restored it to 0. No flash write (t
 "not support"), so power-off reverts any RAM write. So over USB in MTP we can both read and patch the loaded RAM
 region live, without reflashing. Not yet done: writing into our code/hook region to change behaviour, then shoot
 unplugged and read back.
+
+**Camera-tested 2026-12-10: the no-reflash loop works.** With DEBUG.TXT on the card: over USB (MTP) wrote "USB!" over
+the first 4 bytes of lg_ver (0x60f8eb9d) with mem_put1; unplugged (camera left on); a half-press built the log;
+replugged and read lg_buf. The log's "Build:" line read "Build: USB!1-b9.1 (beta 9.1: ...)" (shutter event 2, 1 log
+write this power-on). So a RAM edit to our loaded region, made over USB without reflashing, was used by the running
+firmware. `verrestore` put "v0.4" back (power-off reverts it too). This proves the iterate-without-reflash loop for
+data in the loaded region: edit over USB -> unplug -> shoot -> replug -> read. Still a data edit, not executable code;
+a code-byte change is the next thing to try if wanted.
