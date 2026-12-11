@@ -8,6 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
+| [v0.41](#v041) | 2026-12-11 | Everything from the v0.41 test versions: new Picture Mode pages, photo code om3.2, Film ISO, peaking from the menu, the Fn lever keeping Drive and Subject Detection (#31), Dial Swap, ISO-A Lowest S/S and Upper Limit on a dial, the whole Border band in live view (#127), plus Channel Swap and one films file (FILMS.BIN, CODE.BIN); fixes for #105, #114, #116, #117, #124, #125 |
 | [v0.41-beta9](#v041-beta9-test-version) | 2026-12-07 (test version; updated as b9.1) | Dial Swap: a button that swaps the dials' jobs as the Fn lever does; a minimum shutter speed and an ISO upper limit in A on a dial (the camera's ISO-A Lowest S/S and Upper Limit) |
 | [v0.41-beta8](#v041-beta8-test-version) | 2026-12-06 (test version) | Peaking from the menu (two MF Assist rows and a PEAK sign); the Fn lever keeps Drive and Subject Detection for each position (#31); Film ISO (a film's own ISO, set in LookLab) |
 | [v0.41-beta7](#v041-beta7-test-version) | 2026-12-01 (test version) | Swapping cards swaps films: a card's films are taken whenever they differ from the camera's |
@@ -63,6 +64,25 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 Versions are named v0.N from v0.18 on. Earlier builds were called "test N" while they were tried on the camera; the
 same number is used here (test 17 = v0.17).
+
+## v0.41
+2026-12-11. v0.40.3 plus everything from the v0.41 test versions (alpha, beta to beta9.1), the Border band preview
+(#127, by crombach), Channel Swap and one films file; camera-tested as v0.41-rc1 (the build before its release name).
+- **Channel Swap:** a new last row in COLOR 1-4 › Picture Mode (Off, R-G, G-B, R-B, GBR, BRG) that swaps the camera's
+  colour channels before the film's colour mix, for false-colour looks such as infrared film. Photos only. A film from
+  LookLab can carry its own swap (`CURVES.BIN` v2 byte 19); firmware up to v0.41-beta9 refuses a file with one set.
+- **One films file:** `OM3MOD/FILMS.BIN` holds `LOOKS.BIN`, `NAMES.BIN`, `CURVES.BIN` and `FILMISO.BIN`; the camera
+  reads its parts first and the separate files otherwise. Film ISO's code is `CODE.BIN` (was `ISOLOCK.BIN`). The
+  release ships `FILMS.BIN` and `CODE.BIN`; the launcher keeps your own films (it asks) and takes the old separate
+  files off the card. LookLab writes it with "v0.41 or later".
+- **The whole Border band in live view** (#127, by crombach): in live view, in the viewfinder at every EVF Style and
+  on the COLOR / FILM pages.
+- From the test versions: the new Picture Mode pages and photo code om3.2 (alpha, beta); Film Rolls left out (beta5);
+  grain and radius in `CURVES.BIN` (beta6); swapping cards swaps films (beta7); Film ISO, peaking from the menu and the
+  Fn lever's Drive / Subject Detection (#31) (beta8); Dial Swap, ISO-A Lowest S/S and Upper Limit on a dial (beta9);
+  Cross and Ticks (#104); Remaining Movie Time as its own row; fixes for #105, #114, #116, #117, #124, #125.
+- Known: EVF Style 1 is shifted off centre; RAW Data Edit of a film's RAW came out without its Film Grain once.
+- The Firmware Version screen shows "0.41".
 
 ## v0.41-beta9 (test version)
 A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta8 plus two features for the dials,

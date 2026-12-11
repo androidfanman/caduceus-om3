@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  Latest: <b>v0.40.3</b> (2026-11-23) &nbsp;·&nbsp; Test version: <b>v0.41-beta9</b> (pre-release)
+  Latest: <b>v0.41</b> (2026-12-11)
 </p>
 
 ## What it does
@@ -35,7 +35,7 @@
 - **Your films in Picture Mode:** FILM 1–20 appear after COLOR 1–4, each with its own name. 20 film sims come with it.
 - **A colour editor on the camera:** Color Mix, RGB curves, hue, saturation and brightness for 12 colours, split
   toning, Blacks and Whites, WB shift, Sharpness, Noise Filter, Shading, Glow / Clarity, Halation and Color Grain.
-- **Make films on your computer** in the [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/), with a preview, then copy one file (`LOOKS.BIN`) to the card: the camera takes films it never had.
+- **Make films on your computer** in the [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/), with a preview, then Save to card (one file, `FILMS.BIN`, from v0.41): the camera takes the card's films when they differ from its own.
 - **Your films live in the camera:** the films, your changes to them and the Extras settings are kept in the camera's
   own memory (from v0.29), so any SD card works, even a blank one, or none at all (v0.29.1).
 - **Your buttons and Creative Dial:** all four arrow keys in Button Function, and each Creative Dial position set to
