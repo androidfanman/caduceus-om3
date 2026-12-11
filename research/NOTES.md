@@ -106,3 +106,8 @@ close. Not sent yet: first trace 0x902a sub 0x34 and what opening does (0x600692
 - Probe: `research/tools/adj-probe/AdjProbe.cs` (Windows, WPD MTP vendor commands; build with the .NET 4 `csc.exe`).
   It can send only the fixed sequence 0x9034(1, 0xa55a), 0x902a(0x34), 0x9034(2), closing whenever the open
   succeeded. `VendorOps.cs` lists the advertised vendor opcodes.
+
+**Camera-tested 2026-12-10 (OM-3, MTP mode, Windows WPD, `AdjProbe.exe --send`): the factory USB channel is open.**
+0x9034(1, 0xa55a) -> 0x2001; 0x902a(0x34) -> 4 bytes `02 00 04 00` (u16 2, u16 4), 0x2001; 0x9034(2) -> 0x2001.
+So in MTP mode a computer can open the factory session with no password and run 0x902a sub-commands. The shell
+(0x902b sub 0x0f, then 0x902a sub 0x2f) is the next step, not tried. Meaning of the two USB-info values not traced.
