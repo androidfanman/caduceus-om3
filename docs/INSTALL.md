@@ -82,7 +82,8 @@ If it says **Stopped** instead of Done, nothing was written: see [If something g
 
 1. Put the camera's SD card in your computer. (The launcher can also copy the files for you: when it asks
    *Copy the files to the SD card now?*, type `y`. It only writes `DCOLYMP` and `OM3MOD`, checks every file after
-   copying, and never touches `DCIM`. If you press Enter instead, copy by hand as below.)
+   copying, and never touches `DCIM`. If the card already has your own films, it asks before replacing them; press
+   Enter to keep them. If you press Enter at the first question instead, copy by hand as below.)
 2. Copy the two folders **`DCOLYMP`** and **`OM3MOD`** from `SD card files` to the **top of the card**, next to the
    `DCIM` folder (not inside it). If the card already has an `OM3MOD` folder, let the new files merge into it.
    The films are in `OM3MOD`: there is nothing else to download. The camera copies them into its own memory at the first
@@ -95,10 +96,15 @@ The card should now look like this:
 ```
 DCIM/
 DCOLYMP/E1479999.BIN
-OM3MOD/LOOKS.BIN
-OM3MOD/CURVES.BIN
-OM3MOD/ISOLOCK.BIN   (some versions have fewer files: copy whatever the folder holds)
+OM3MOD/FILMS.BIN
+OM3MOD/CODE.BIN
 ```
+
+(Up to v0.41-beta9 the films were `LOOKS.BIN` and `CURVES.BIN`, and the code `ISOLOCK.BIN`: copy whatever the folder
+holds.) **Copying by hand onto a card that already has your own films:** `FILMS.BIN` brings this version's films, and
+the camera takes them over yours. To keep yours, copy only `DCOLYMP` and `CODE.BIN`, or open your films in the
+LookLab afterwards and Save to card. The old `LOOKS.BIN`, `CURVES.BIN`, `NAMES.BIN`, `FILMISO.BIN` and `ISOLOCK.BIN` can
+go once the card has `FILMS.BIN` and `CODE.BIN` (the launcher's copy and the LookLab's Save to card take them off).
 
 <!-- picture: the SD card's folders in Finder / Explorer -->
 

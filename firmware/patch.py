@@ -9,7 +9,8 @@ Without --release it makes the newest version, and when run from a terminal it o
 
 Output, in --out (default "SD card files" in the project folder), all for the SD card:
   DCOLYMP/E1479999.BIN   the modified firmware
-  OM3MOD/*.BIN           every card file the release ships (LOOKS.BIN, CURVES.BIN, ISOLOCK.BIN;
+  OM3MOD/*.BIN           every card file the release ships (FILMS.BIN and CODE.BIN from v0.41-beta10;
+                         LOOKS.BIN, CURVES.BIN, ISOLOCK.BIN before;
                          up to v0.28 also GUIDES.BIN, LABELS.BIN, TONES.BIN): keep them with their firmware
   README.txt             the install steps
 and next to it, in "Keep on your computer", never for the card:
@@ -218,6 +219,49 @@ def apply(raw, patch):
 RECENT_RELEASES = 5
 CARD_FOLDERS = ('DCOLYMP', 'OM3MOD')
 LOOKS_FILE = Path('OM3MOD') / 'LOOKS.BIN'
+FILMS_FILE = Path('OM3MOD') / 'FILMS.BIN'          # v0.41-beta10: the films' card files in one (card/mkfilms.py)
+OWN_PARTS = ('LOOKS.BIN', 'NAMES.BIN', 'FILMISO.BIN')   # the user's own films, their names and ISOs
+OLD_CODE = Path('OM3MOD') / 'ISOLOCK.BIN'           # Film ISO's card code up to v0.41-beta9; CODE.BIN from beta10
+
+
+def films_parts(data):
+    """The parts of a FILMS.BIN ('OMFS' | u16 1 | u16 n | n x {name[12], u32 offset, u32 size} | parts), or None."""
+    if len(data) < 8 or data[:4] != b'OMFS' or struct.unpack_from('<HH', data, 4)[0] != 1:
+        return None
+    n = struct.unpack_from('<H', data, 6)[0]
+    if not 1 <= n <= 16 or len(data) < 8 + 20 * n:
+        return None
+    parts = {}
+    for i in range(n):
+        name, off, size = struct.unpack_from('<12sII', data, 8 + 20 * i)
+        if off + size > len(data):
+            return None
+        parts[name.rstrip(b'\0').decode('ascii', 'replace')] = data[off:off + size]
+    return parts
+
+
+def films_bin(parts):
+    """A FILMS.BIN holding parts (name -> bytes), as card/mkfilms.py makes it."""
+    head = 8 + 20 * len(parts)
+    body, table, off = b'', b'', head
+    for name, data in parts.items():
+        table += struct.pack('<12sII', name.encode('ascii'), off, len(data))
+        pad = (-len(data)) % 4
+        body += data + bytes(pad)
+        off += len(data) + pad
+    return b'OMFS' + struct.pack('<HH', 1, len(parts)) + table + body
+
+
+def card_films(card):
+    """The card's own films, as the camera reads them: each of OWN_PARTS from the card's FILMS.BIN, else its own file."""
+    own = {}
+    if (card / FILMS_FILE).is_file():
+        own = {k: v for k, v in (films_parts((card / FILMS_FILE).read_bytes()) or {}).items() if k in OWN_PARTS}
+    for n in OWN_PARTS:
+        f = card / 'OM3MOD' / n
+        if n not in own and f.is_file():
+            own[n] = f.read_bytes()
+    return own
 
 
 def card_candidates():
@@ -260,6 +304,19 @@ def copy_to_card(out, card, skip=()):
     return bad
 
 
+def tidy_card(card):
+    """After FILMS.BIN went on the card: take off the separate files it now holds (the camera reads its parts first)
+    and Film ISO's old code file ISOLOCK.BIN (CODE.BIN replaces it)."""
+    held = films_parts((card / FILMS_FILE).read_bytes()) or {}
+    gone = [card / 'OM3MOD' / n for n in held if (card / 'OM3MOD' / n).is_file()]
+    if (card / OLD_CODE).is_file():
+        gone.append(card / OLD_CODE)
+    for f in gone:
+        f.unlink()
+    if gone:
+        print('  Removed from OM3MOD (now in FILMS.BIN, or replaced by CODE.BIN): ' + ', '.join(f.name for f in gone))
+
+
 def ask(question, default=''):
     try:
         return input(question).strip() or default
@@ -295,8 +352,16 @@ def offer_card(out, card_arg):
     if not (card / 'DCIM').is_dir():
         print(f'Skipped: {card} has no DCIM folder, so it does not look like the camera\'s card. Copy the folders by hand.')
         return
-    skip = ()
-    if (out / LOOKS_FILE).is_file() and (card / LOOKS_FILE).is_file():
+    skip, films = (), None
+    if (out / FILMS_FILE).is_file():
+        own = card_films(card)
+        if 'LOOKS.BIN' in own:
+            if not sys.stdin.isatty() or ask('The card already has your films. Replace them with this version\'s films? [y/N]: ').lower() not in ('y', 'yes'):
+                rel = films_parts((out / FILMS_FILE).read_bytes()) or {}
+                films = films_bin({**own, **{k: v for k, v in rel.items() if k not in OWN_PARTS}})
+                skip = (FILMS_FILE,)
+                print('  Kept the card\'s own films (in FILMS.BIN, with this version\'s curves).')
+    elif (out / LOOKS_FILE).is_file() and (card / LOOKS_FILE).is_file():
         if not sys.stdin.isatty():
             skip = (LOOKS_FILE,)
         elif ask('The card already has OM3MOD/LOOKS.BIN (your films). Replace it with this version\'s films? [y/N]: ').lower() not in ('y', 'yes'):
@@ -305,6 +370,12 @@ def offer_card(out, card_arg):
             print('  Kept the card\'s own LOOKS.BIN.')
     try:
         bad = copy_to_card(out, card, skip)
+        if films is not None:
+            (card / FILMS_FILE).write_bytes(films)
+            if hashlib.sha256((card / FILMS_FILE).read_bytes()).digest() != hashlib.sha256(films).digest():
+                bad.append(card / FILMS_FILE)
+        if (out / FILMS_FILE).is_file() and not bad:
+            tidy_card(card)
     except OSError as e:
         print(f'Could not copy to {card}: {e}\n  Copy the folders by hand.')
         return

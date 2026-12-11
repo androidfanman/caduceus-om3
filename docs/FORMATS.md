@@ -140,7 +140,7 @@ when a film has a `"grain"`.
 
 ## FILMISO.BIN v1 (176 bytes, Film ISO, from v0.41-beta8)
 
-Each film's own ISO, for Film ISO (code `OM3MOD/ISOLOCK.BIN`, `firmware/src/isoblock.s`). Written by LookLab with
+Each film's own ISO, for Film ISO (code `OM3MOD/CODE.BIN`, `ISOLOCK.BIN` up to v0.41-beta9; `firmware/src/isoblock.s`). Written by LookLab with
 `LOOKS.BIN`; `card/mkfilmiso.py` makes the same bytes from a `LOOKS.BIN` and the films' ISOs.
 
 | Offset | Size | Field |
@@ -167,8 +167,27 @@ check, so an ISO never moves to another film. The ISO from before the hold is ke
 image offset 0x3CC00: `OMPL`, u16 setting 6 + 1 (0 none), u16 setting 1701, u32 the word at +4 xor 0xa5a55a5a, u32 0)
 and given back when the film has none, the file is gone or no card is in.
 
-`ISOLOCK.BIN` is code, not data: built with the firmware (`firmware/build.py`, as `FILMROLL.BIN`), ending in a tag
+`CODE.BIN` (`ISOLOCK.BIN` up to v0.41-beta9) is code, not data: built with the firmware (`firmware/build.py`, as `FILMROLL.BIN`), ending in a tag
 that ties it to that exact firmware build; the camera does not run one built for another.
+
+## FILMS.BIN v1 (the films' card files in one, from v0.41-beta10)
+
+`OM3MOD/FILMS.BIN` holds other card files as parts, so the card needs one file for the films. Written by LookLab
+(firmware choice "v0.41-beta10 or later") and by `card/mkfilms.py`; read by `firmware/src/filmsfile.s`.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `OMFS` |
+| 4 | 2 | version 1 |
+| 6 | 2 | n, the number of parts (1..16) |
+| 8 | 20 × n | entries: name (12 bytes, ASCII, NUL-padded, e.g. `LOOKS.BIN`), u32 offset from the file's start, u32 size |
+| 8 + 20n | | the parts, each from a 4-byte boundary |
+
+The camera's reads of `C:\OM3MOD\<name>` (mode `r`) for a name FILMS.BIN holds get that part, as if it were the file:
+the same checks, sizes and seeks. A name it does not hold, no FILMS.BIN, or a FILMS.BIN with the wrong magic, version or
+count reads the separate file as before; a part's entry with an offset inside the table is ignored. So a part wins over
+the separate file of the same name. LookLab writes `LOOKS.BIN`, `NAMES.BIN`, `CURVES.BIN` and `FILMISO.BIN` in it;
+writes, `EDITS.BIN`, `BUNDLES.BIN`, the debug log and Film Rolls' files stay separate.
 
 ## EDITS.BIN (1648 bytes, v0.24)
 
