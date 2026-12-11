@@ -80,6 +80,7 @@ static class U {
     const uint LOG_BUF = 0x60f8c670, LOG_SIZE = 9216;   // lg_buf / lg_bend - lg_buf in every build so far
     const string LOG_HEADER = "Caduceus for OM-3 debug log";
     const uint VERSION_STR = 0x60f8eb9d, VERSION_MAX = 0x60;   // lg_ver: the build's VERSION line
+    const uint FWVER_STR = 0x60f968ba, FWVER_MAX = 15;        // fv_ver: version on the Firmware Version screen (UTF-16)
     static IPortableDevice dev;
 
     static IPortableDeviceValues NewValues() {
@@ -175,12 +176,22 @@ static class U {
         return Encoding.ASCII.GetString(b, 0, e);
     }
     static void Stamp(byte[] four) { for (uint i = 0; i < 4; i++) PutByte(VERSION_STR + i, four[i]); }
+    static string AsciiUtf16(uint addr, uint chars) {
+        var sb = new StringBuilder(); var b = ReadMem(addr, chars * 2);
+        for (uint i = 0; i < chars; i++) { byte lo = b[i * 2]; if (lo == 0) break; sb.Append((char)lo); }
+        return sb.ToString();
+    }
+    static void SetFwVer(string text) {
+        for (uint i = 0; i < text.Length && i < FWVER_MAX; i++) { PutByte(FWVER_STR + i * 2, (byte)text[(int)i]); PutByte(FWVER_STR + i * 2 + 1, 0); }
+        PutByte(FWVER_STR + (uint)text.Length * 2, 0); PutByte(FWVER_STR + (uint)text.Length * 2 + 1, 0);
+    }
 
     static int Main(string[] a) {
-        if (a.Length < 2 || !(a[1] == "log" || a[1] == "version" || a[1] == "writetest" || a[1] == "verstamp" || a[1] == "verrestore" || (a[1] == "read" && a.Length == 4))) {
+        if (a.Length < 2 || !(a[1] == "log" || a[1] == "version" || a[1] == "writetest" || a[1] == "verstamp" || a[1] == "verrestore" || (a[1] == "fwset" && a.Length >= 3) || (a[1] == "read" && a.Length == 4))) {
             Console.WriteLine("usage: Om3Usb DEVICE_PATH writetest        (prove the write path, self-restoring)");
             Console.WriteLine("       Om3Usb DEVICE_PATH verstamp         (write USB! over the version string in RAM)");
             Console.WriteLine("       Om3Usb DEVICE_PATH verrestore       (put v0.4 back)");
+            Console.WriteLine("       Om3Usb DEVICE_PATH fwset STRING     (version on the camera's Firmware Version screen)");
             Console.WriteLine("       Om3Usb DEVICE_PATH version          (the running build's name)");
             Console.WriteLine("usage: Om3Usb DEVICE_PATH log [OUT.TXT]   (the Caduceus debug log, live)");
             Console.WriteLine("       Om3Usb DEVICE_PATH read ADDR LEN   (hex; prints a hex dump)");
@@ -191,7 +202,12 @@ static class U {
         bool opened = false;
         try {
             NoData(OP_ADJ_SESSION, SESSION_OPEN, SKIP_TAKE_INIT); opened = true;
-            if (a[1] == "verstamp" || a[1] == "verrestore") {
+            if (a[1] == "fwset") {
+                Console.WriteLine("fw version before: {0}", AsciiUtf16(FWVER_STR, FWVER_MAX));
+                SetFwVer(a[2]);
+                Console.WriteLine("fw version after : {0}", AsciiUtf16(FWVER_STR, FWVER_MAX));
+                return 0;
+            } else if (a[1] == "verstamp" || a[1] == "verrestore") {
                 byte[] four = a[1] == "verstamp" ? new byte[] { 0x55, 0x53, 0x42, 0x21 } : new byte[] { 0x76, 0x30, 0x2e, 0x34 };
                 Console.WriteLine("version before: {0}", Ascii(VERSION_STR, 32));
                 Stamp(four);
