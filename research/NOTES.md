@@ -67,3 +67,5 @@ connection):** the camera shows up as USB VID 0x33A2, PID 0x0136. The PID table 
 0x612e5aa0; not the "mode 6" of the opcode gate). Its DeviceInfo lists 15 vendor opcodes: 0x94cd..0x94db only. So the
 factory set (0x9001..0x902b) is **not advertised** in RAW mode. The atlas calls the console "unadvertised" on the
 E-M10 IV, so a device may still accept it: only sending one read-only 0x902a request would tell. Not tried.
+Same day, MTP mode: PID 0x012F (`mtp` in the PID table), 23 vendor opcodes: 0x9700..0x970e, 0x9119, 0x911c,
+0x9120..0x9125. The factory set (0x9001..0x902b) is not advertised in MTP mode either.
