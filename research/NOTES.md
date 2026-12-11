@@ -60,3 +60,10 @@ Open, in order of promise: (1) find the `MDO_USR_DEBUG_SHELL` handler behind the
 sub-command gate; (2) find what sets mode 6; (3) a camera probe: from a computer, open a PTP session in the camera's
 normal USB mode, send 0x902a sub 0x34 (`MDI_GET_USB_INFO`, read-only) and see if it answers 0x2001 (OK) or 0x2005
 (not supported). That one answer settles whether the factory USB channel is open without a factory mode.
+
+**Camera, 2026-12-10 (OM-3 on USB in the menu's RAW mode, read on Windows through WPD; nothing sent but the standard
+connection):** the camera shows up as USB VID 0x33A2, PID 0x0136. The PID table at 0x612e5af8 (name / PID) gives
+0x0136 = `pcapl`, so the menu's RAW mode is the firmware's PC-application mode (mode number 0x0b in the table at
+0x612e5aa0; not the "mode 6" of the opcode gate). Its DeviceInfo lists 15 vendor opcodes: 0x94cd..0x94db only. So the
+factory set (0x9001..0x902b) is **not advertised** in RAW mode. The atlas calls the console "unadvertised" on the
+E-M10 IV, so a device may still accept it: only sending one read-only 0x902a request would tell. Not tried.
