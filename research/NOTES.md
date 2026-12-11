@@ -168,3 +168,8 @@ running firmware reads; patching an executable instruction is still untried.
 mode gate at 0x618ce576 rejects kind 11) would gain nothing: there is no live-while-shooting path over USB on this
 body. The hook idea is dropped. The usable loop stays: edit / read over USB -> unplug (camera on) -> shoot -> replug
 -> read.
+
+**Camera-tested 2026-12-10: power-off reverts a RAM edit.** After `fwset USB-TEST`, a power cycle restored the
+Firmware Version line to "0.41-b9.1" with no action from us. Confirms every write through this channel is RAM-only and
+undone by turning the camera off. A Linux/macOS port of the tool (`research/tools/adj-probe/om3usb.py`, pyusb) is
+written but untested on hardware; the Windows tool is the tested reference.
