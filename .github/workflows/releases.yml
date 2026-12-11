@@ -21,7 +21,7 @@ jobs:
         run: |
           for d in releases/v*/; do
             v=$(basename "$d")
-            files=$(ls "$d"patch.json "$d"GUIDES.BIN "$d"LABELS.BIN "$d"TONES.BIN "$d"LOOKS.BIN "$d"DEBUG.TXT "$d"*.zip "$d"SHA256SUMS 2>/dev/null || true)
+            files=$(ls "$d"patch.json "$d"GUIDES.BIN "$d"LABELS.BIN "$d"TONES.BIN "$d"LOOKS.BIN "$d"FILMS.BIN "$d"CODE.BIN "$d"DEBUG.TXT "$d"*.zip "$d"SHA256SUMS 2>/dev/null || true)
             if gh release view "$v" >/dev/null 2>&1; then
               # already published: only add files that are missing from it (never replaces one)
               have=$(gh release view "$v" --json assets -q '.assets[].name')

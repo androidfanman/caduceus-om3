@@ -20,6 +20,7 @@ from provenance import source_digest  # noqa: E402
 sys.path.insert(0, str(REPO / 'card'))
 import mkcurves  # noqa: E402
 import mkfilmiso  # noqa: E402
+import mkfilms  # noqa: E402   FILMS.BIN, the films' card files in one
 import build as fwbuild  # noqa: E402
 _spec = importlib.util.spec_from_file_location('curves_model', REPO / 'research/rgbcurves/model.py')
 curves_model = importlib.util.module_from_spec(_spec)
@@ -798,6 +799,11 @@ FIXTURES = {
     # #86: set B, every film another (the 20 records in reverse order, names "B ..."); set ONE, only films 19 and 20
     # changed (their records swapped, names kept)
     'LOOKS_B': lambda looks, names: other_set(looks, names, range(19, -1, -1), 'B '),
+    # FILMS.BIN, the films' card files as parts (card/mkfilms.py)
+    'FILMS_B': lambda looks, names: mkfilms.build({'LOOKS.BIN': FIXTURES['LOOKS_B'](looks, names)}),
+    'FILMS_SAME': lambda looks, names: mkfilms.build({'LOOKS.BIN': looks}),
+    'FILMS_CURVES_A': lambda looks, names: mkfilms.build({'LOOKS.BIN': looks, 'CURVES.BIN': FIXTURES['CURVES_A'](looks, names)}),
+    'FILMS_NOT': lambda looks, names: b'OMFX' + mkfilms.build({'CURVES.BIN': FIXTURES['CURVES_A'](looks, names)})[4:],
     'LOOKS_ONE': lambda looks, names: other_set(looks, names, [*range(18), 19, 18]),
     'LOOKS_WB': lambda looks, names: film_wb_set(looks, FILMS_WB),
     'LOOKS_WB_NEW': lambda looks, names: film_wb_set(looks, FILMS_WB_NEW),
@@ -1257,7 +1263,7 @@ ABKT_TICK = lambda code: 0x62952724 + 4 * code
 ABKT_COLOR1, ABKT_CREATOR = 0x417, 0x249
 ABKT_LIST = 'menu wait' + ' right wait' * 17 + ' down wait' * 4 + ' ok wait down wait ok wait'
 ABKT_OUT = ' menu wait menu wait menu wait menu wait'
-# Film ISO (firmware/src/isocard.s, isoblock.s): card files OM3MOD/ISOLOCK.BIN (the code, from the build) and
+# Film ISO (firmware/src/isocard.s, isoblock.s): card files OM3MOD/CODE.BIN (the code, from the build) and
 # OM3MOD/FILMISO.BIN (each film's own ISO, card/mkfilmiso.py; LookLab writes the same). The films are the release's
 # LOOKS.BIN, with made-up ISOs. Settings: 1701 = the ISO as picked, 6 = the ISO in use (Sv x 256: 800 = 2048,
 # 1600 = 2304, L80 = 1194, L100 = 1280; 0 = Auto). From COLOR 1 on the shooting screen, with the super control panel
@@ -1271,8 +1277,8 @@ FI_FILM_2 = f'{FI_FILM_1} {FI_NEXT} {FI_CLOSE}'
 FI_ISO_CELL = 'ok wait up wait up wait right wait right wait right wait'
 FI_ISO_CELL_BACK = 'left wait left wait left wait down wait down wait'   # the panel's cursor back on Picture Mode
 FI_ISO_IS = lambda v: f'expect:val:1701={v} expect:val:6={v}'
-FI_CARD = {'ISOLOCK.BIN': 'ISOLOCK_BIN', 'FILMISO.BIN': 'FILMISO_A'}      # FILM 2 = 800, FILM 3 = 1600
-FI_LOW_CARD = {'ISOLOCK.BIN': 'ISOLOCK_BIN', 'FILMISO.BIN': 'FILMISO_LOW'}   # FILM 2 = L80, FILM 3 = L100
+FI_CARD = {'CODE.BIN': 'ISOLOCK_BIN', 'FILMISO.BIN': 'FILMISO_A'}      # FILM 2 = 800, FILM 3 = 1600
+FI_LOW_CARD = {'CODE.BIN': 'ISOLOCK_BIN', 'FILMISO.BIN': 'FILMISO_LOW'}   # FILM 2 = L80, FILM 3 = L100
 FI_LINE = lambda rest: r'^Film ISO: code file 1; film ISO file \(1 valid, 2 bad, 0 none\) ' + rest
 FI_HOOK_STOCK = 'expect:mem:603f1ea1=f1e6831f8c'   # the camera's Set(id, value) as stock: nothing written
 FI_HOOK_IN = 'expect:mem:603f1ea1=dc'              # the card file's jump (its opcode, written last)
@@ -1344,7 +1350,7 @@ PK_LINE = lambda r1, r2, hooks, kept, only=0, showed=0, pc=None, pa=None: (
 
 
 def film_iso_waits_for_the_first_look(hits):
-    """Film ISO: from switch-on nothing of it before the first look (cm_go): ISOLOCK.BIN is opened (pi_open) and
+    """Film ISO: from switch-on nothing of it before the first look (cm_go): CODE.BIN is opened (pi_open) and
     checked (pi_tagref) only after it."""
     names = [h[0] for h in hits]
     first = names.index('cm_go') if 'cm_go' in names else len(names)
@@ -2432,7 +2438,7 @@ TESTS = {
     # ... and a card without the code file: the flashed fallback gives it back
     'film-iso-no-code-file-gives-the-earlier-iso-back': [
         Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[r'^Now: P, .*ISO 800,']),
-        Boot(f'wait wait s1 wait wait {FI_ISO_IS(0)} {FI_HOOK_STOCK} poweroff', card={'ISOLOCK.BIN': None},
+        Boot(f'wait wait s1 wait wait {FI_ISO_IS(0)} {FI_HOOK_STOCK} poweroff', card={'CODE.BIN': None},
              expect=[r'^Now: P, .*ISO Auto,', r'^Film ISO: code file 2, earlier ISO back without it 1']),
     ],
     # ... and switching on with no card at all (om-emu: the card's mount words cleared before the first half-press):
@@ -2490,7 +2496,7 @@ TESTS = {
     # ... a code file built for another firmware (its tag changed): refused, nothing of it runs, Set stays stock
     'film-iso-code-file-of-another-firmware-refused': [
         Boot(f's1 wait wait {FI_FILM_2} {FI_ISO_IS(0)} {FI_HOOK_STOCK} s1 wait wait poweroff',
-             card={**FI_CARD, 'ISOLOCK.BIN': 'ISOLOCK_OTHER'}, expect=[r'^Film ISO: code file 6, ']),
+             card={**FI_CARD, 'CODE.BIN': 'ISOLOCK_OTHER'}, expect=[r'^Film ISO: code file 6, ']),
     ],
     # Peaking from the menu (peakmenu.s): the two MF Assist rows
     # the rows as they come (Off, Off): the camera as stock, nothing of ours put in
@@ -2634,6 +2640,35 @@ TESTS = {
         Boot('wait wait s1 wait wait poweroff', expect=[RADIUS_LINE('Medium'), GRAIN_2_MEDIUM]),
         Boot(f'wait wait s1 wait wait {OPEN_RADIUS}' + ' left wait' * 2 + ' menu wait wait s1 wait wait poweroff',
              expect=[RADIUS_LINE('Bloom'), GRAIN_2_MEDIUM]),
+    ],
+    # One films file (filmsfile.s): OM3MOD/FILMS.BIN holds the films' card files as parts. A part is read as
+    # its own file would be; it wins over that file; a name FILMS.BIN does not hold, or a FILMS.BIN that is not one,
+    # leaves the card's own file as before.
+    'films-file-carries-the-looks': [
+        Boot(BOOT1_ASSIGN_C1),
+        Boot('wait wait s1 wait wait poweroff', expect=[NEW_SET_LINE(20)], card={'LOOKS.BIN': None, 'FILMS.BIN': 'FILMS_B'}),
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 0, ']),
+    ],
+    'films-file-wins-over-its-own-file': [
+        Boot(BOOT1_ASSIGN_C1),
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 0, '],
+             card={'LOOKS.BIN': 'LOOKS_B', 'FILMS.BIN': 'FILMS_SAME'}),
+    ],
+    'films-file-carries-the-curves': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': None, 'FILMS.BIN': 'FILMS_CURVES_A'},
+             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1)]),
+    ],
+    'films-file-without-a-part-leaves-its-own-file': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A', 'FILMS.BIN': 'FILMS_SAME'},
+             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1)]),
+    ],
+    'films-file-not-one-is-left-alone': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': None, 'FILMS.BIN': 'FILMS_NOT'},
+             expect=[FILM_2_LINE, *ck_line('no', 'none', 0, 15, 0)]),
+    ],
+    'films-file-carries-the-film-iso': [
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card={**FI_CARD, 'FILMISO.BIN': None, 'FILMS.BIN': 'FILMS_ISO_A'},
+             expect=[r'^Now: P, .*ISO 800,']),
     ],
     'curves-file-kept-in-camera': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
@@ -4688,7 +4723,7 @@ def main():
         b = bytearray(fb.read_bytes()); b[-16] ^= 1
         fixtures['FILMROLL_OTHER'] = out / 'fixtures' / 'FILMROLL_OTHER.BIN'
         fixtures['FILMROLL_OTHER'].write_bytes(bytes(b))
-    ib = build / 'ISOLOCK.BIN'                                        # Film ISO: the build's code file, one with another
+    ib = build / 'CODE.BIN'                                        # Film ISO: the build's code file, one with another
     if ib.exists():                                                   # firmware's tag, FILMISO.BIN with made-up ISOs
         d = out / 'fixtures'
         fixtures['ISOLOCK_BIN'] = ib
@@ -4704,6 +4739,8 @@ def main():
         struct.pack_into('<I', b, 8, zlib.crc32(bytes(b[12:])) & 0xffffffff)
         fixtures['FILMISO_OUT'] = d / 'FILMISO_OUT.BIN'
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
+        fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
+        fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
     names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]

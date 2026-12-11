@@ -5,7 +5,7 @@ firmware file, plus a neutral BUNDLES.BIN. Users don't need this: patch.py appli
 v0.20 also: the white Frame layers in component 2 (frames.py), the Extras code block (src/xblock.s, linked twice to
 list its relocations) appended to GUIDES.BIN (card/mkguides.py pictures), and LABELS.BIN (card/mklabels.py).
 Outputs in NEW_DIR: E1479999.BIN, main.bin, GUIDES.BIN, LABELS.BIN, BUNDLES.BIN, build.json, xblock.json; card code
-files FILMROLL/FILMROLL.BIN (Film Rolls) and ISOLOCK.BIN (Film ISO: src/isoblock.s, to OM3MOD/ on the card).
+files FILMROLL/FILMROLL.BIN (Film Rolls) and CODE.BIN (Film ISO: src/isoblock.s, to OM3MOD/ on the card).
 
 usage: build.py --stock OLY_E_147_1100_0000_0000_3.BIN --toolchain BINUTILS_BUILD_DIR --out NEW_DIR
        (BINUTILS_BUILD_DIR = a binutils build for --target=mn10300-elf: gas/as-new, ld/ld-new, binutils/objcopy, binutils/nm-new)
@@ -1039,15 +1039,15 @@ def build(defaults, testfile, out):
     (out / 'FILMROLL').mkdir(exist_ok=True)
     (out / 'FILMROLL' / 'FILMROLL.BIN').write_bytes(frb)
     print('FILMROLL.BIN %d bytes, tag %#x' % (len(frb), frtag))
-    # Film ISO on the card: ISOLOCK.BIN's tag = 'I' + 3 bytes of the image's SHA-256 (isocard.s pi_tagref), then the file
+    # Film ISO on the card: CODE.BIN's tag = 'I' + 3 bytes of the image's SHA-256 (isocard.s pi_tagref), then the file
     tr = sy['pi_tagref']
     assert m[o(tr):o(tr) + 2] == b'\xfc\xc8' and struct.unpack_from('<I', m, o(tr) + 2)[0] == 0x49000000
     istag = 0x49000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
     struct.pack_into('<I', m, o(tr) + 2, istag)
-    isb = link_block(out, sy, istag, IB_SRC, 'pb', 'ISOLOCK.BIN', 'isoblock.json', ('pb_',))
-    assert 64 <= len(isb) <= 8192, ('ISOLOCK.BIN', len(isb), 'the loader (isocard.s pi_hp) takes 64..8192 bytes')
-    (out / 'ISOLOCK.BIN').write_bytes(isb)
-    print('ISOLOCK.BIN %d bytes, tag %#x' % (len(isb), istag))
+    isb = link_block(out, sy, istag, IB_SRC, 'pb', 'CODE.BIN', 'isoblock.json', ('pb_',))
+    assert 64 <= len(isb) <= 8192, ('CODE.BIN', len(isb), 'the loader (isocard.s pi_hp) takes 64..8192 bytes')
+    (out / 'CODE.BIN').write_bytes(isb)
+    print('CODE.BIN (Film ISO\'s card code; ISOLOCK.BIN up to v0.41-beta9) %d bytes, tag %#x' % (len(isb), istag))
     g = bytearray((out / 'pictures.bin').read_bytes()); assert g[:4] == b'OM3G' and len(g) % 4 == 0
     g += xblock
     struct.pack_into('<I', g, 4, len(g)); struct.pack_into('<I', g, 8, zlib.crc32(bytes(g[12:])) & 0xffffffff)
@@ -1363,7 +1363,7 @@ def make_xblock(out, sy, xtag):
 
 FB_SRC = HERE / 'src' / 'frblock.s'
 FB_L1, FB_L2 = 0x10000000, 0x12345670          # the card code files (Film Rolls, Film ISO), linked at both, as the code block
-IB_SRC = HERE / 'src' / 'isoblock.s'           # Film ISO's card code, OM3MOD/ISOLOCK.BIN
+IB_SRC = HERE / 'src' / 'isoblock.s'           # Film ISO's card code, OM3MOD/CODE.BIN
 
 
 def make_frblock(out, sy, frtag):
@@ -1380,7 +1380,7 @@ def make_frblock(out, sy, frtag):
 
 
 def link_block(out, sy, tag, src, name, label, js, prefixes):
-    """A card code file (FILMROLL.BIN, ISOLOCK.BIN): assemble src, link it at two bases with the firmware's symbols
+    """A card code file (FILMROLL.BIN, CODE.BIN): assemble src, link it at two bases with the firmware's symbols
     (from p.elf), list the 32-bit fields that move, check the relocation, pack [code | relocations | {tag, end - code,
     code, n}]. The source starts at _start, keeps its relocation count at {name}_nrel and ends at fb_end."""
     subprocess.run([P.AS, '-I', out, '-o', out / f'{name}.o', src], check=True)
