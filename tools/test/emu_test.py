@@ -641,6 +641,8 @@ PICTURE_MODE_IDLE_30S = (f'{OPEN_PICTURE_MODE} {WAITS(12)}{PICTURE_MODE} down {W
 PANEL_IDLE_8S = f's1 wait wait ok {PANEL} {WAITS(8)}{SHOOTING} poweroff'
 WHEEL_DIAL_KEEPS_OPEN = lambda dial: f'{OPEN_WHEEL} ' + f'{dial}+1 {WAITS(9)}' * 4 + f'{PICTURE_MODE} poweroff'
 PICTURE_MODE_KEEPS_OPEN = lambda token: f'{OPEN_PICTURE_MODE} {token} {WAITS(9)}{PICTURE_MODE} poweroff'
+# These tests count the idle time in tokens, so they take the driver's fixed wait after every token (SETTLE=0).
+FIXED_WAIT = (('SETTLE', '0'),)
 WHITE_BALANCE_IDLE_8S = f'{OPEN_WHITE_BALANCE} {WHITE_BALANCE} down {WAITS(9)}{SHOOTING} poweroff'
 # A touch re-arms the screen's idle time through shared code (0x612a8db3, our s_tch). In Picture Mode a tap on the
 # COLOR 2 tab gives 30 s. A tap on the super control panel goes through the same code and keeps its 8 s.
@@ -2953,31 +2955,31 @@ TESTS = {
         Boot(WHEEL_SAT_GUIDES),
     ],
     'picture-mode-closes-after-30-s-idle': [
-        Boot(PICTURE_MODE_IDLE_30S),
+        Boot(PICTURE_MODE_IDLE_30S, env=FIXED_WAIT),
     ],
     'super-control-panel-closes-after-8-s-idle': [
-        Boot(PANEL_IDLE_8S),
+        Boot(PANEL_IDLE_8S, env=FIXED_WAIT),
     ],
     'picture-mode-rear-dial-restarts-the-idle-time': [
-        Boot(WHEEL_DIAL_KEEPS_OPEN('main')),
+        Boot(WHEEL_DIAL_KEEPS_OPEN('main'), env=FIXED_WAIT),
     ],
     'picture-mode-front-dial-restarts-the-idle-time': [
-        Boot(WHEEL_DIAL_KEEPS_OPEN('sub')),
+        Boot(WHEEL_DIAL_KEEPS_OPEN('sub'), env=FIXED_WAIT),
     ],
     'picture-mode-up-key-restarts-the-idle-time': [
-        Boot(PICTURE_MODE_KEEPS_OPEN('up')),
+        Boot(PICTURE_MODE_KEEPS_OPEN('up'), env=FIXED_WAIT),
     ],
     'picture-mode-touch-restarts-the-idle-time': [
-        Boot(PICTURE_MODE_TOUCH_30S),
+        Boot(PICTURE_MODE_TOUCH_30S, env=FIXED_WAIT),
     ],
     'super-control-panel-touch-keeps-8-s': [
-        Boot(PANEL_TOUCH_8S),
+        Boot(PANEL_TOUCH_8S, env=FIXED_WAIT),
     ],
     'function-screen-touch-keeps-8-s': [
-        Boot(FUNCTION_TOUCH_8S),
+        Boot(FUNCTION_TOUCH_8S, env=FIXED_WAIT),
     ],
     'white-balance-closes-after-8-s-idle': [
-        Boot(WHITE_BALANCE_IDLE_8S),
+        Boot(WHITE_BALANCE_IDLE_8S, env=FIXED_WAIT),
     ],
     'color-wheel-dial-step-writes-the-cursor-only': [
         Boot(WHEEL_STEP_WRITES_CURSOR),
@@ -3756,6 +3758,32 @@ def run_cropq(emu, build, out, card0):
         if got != want:
             errors.append(f'0x6110130d file type {ft}, record mode {mode}: {got}, not {want}')
     return CROPQ, errors
+SETTLE = 'settle-ends-where-the-fixed-wait-ends'
+# Keys with no wait between them, so the driver's settle decides when each next key goes in.
+SETTLE_TOKENS = 's1 wait wait ok ok down down down info info info info main+1 sub+1 fhash:end s1 poweroff'
+
+
+def run_settle(emu, build, out, card0):
+    """The same keys from a blank camera, once with the driver's settle and once with its fixed wait (SETTLE=0):
+    every step's state, the last screen and the debug log are the same."""
+    d = out / SETTLE
+    runs = {}
+    for name, env in (('settle', ()), ('fixed', (('SETTLE', '0'),))):
+        (d / name).mkdir(parents=True, exist_ok=True)
+        (d / name / 'nv.bin').unlink(missing_ok=True)
+        _, lines, errs, fatal = run_boot(emu, build, d / name, 1, Boot(SETTLE_TOKENS, env=env), card0, {})
+        if fatal or errs:
+            return SETTLE, [f'{name}: {e}' for e in [fatal, *errs] if e]
+        steps = json.loads((d / name / 'boot1.json').read_text())['log']
+        screen = [l for l in (d / name / 'boot1.log').read_text().splitlines() if l.startswith('FHASH ')]
+        runs[name] = steps, screen, lines
+    errors = []
+    for what, a, b in zip(('step states', 'last screen', 'debug log'), runs['settle'], runs['fixed']):
+        if a != b:
+            errors.append(f'{what} differ between settle and fixed wait ({SETTLE}/settle, {SETTLE}/fixed)')
+    return SETTLE, errors
+
+
 def run_graintile(emu, build, out, card0):
     """tg_fill on GRAINTILE_CASES (size, the tile's bus address), FLUSH stubbed: the tile equals the model's byte for
     byte, the fast way (band + strips) taken only when the tile is in one window segment, and no failure."""
@@ -4728,7 +4756,7 @@ DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSA
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -4786,7 +4814,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -4841,6 +4869,8 @@ def main():
                 return run_gates(emu, build, d, card0)
             if n == GRAINTILE:
                 return run_graintile(emu, build, d, card0)
+            if n == SETTLE:
+                return run_settle(emu, build, d, card0)
             if n in DIRECT:
                 return DIRECT[n](emu, build, d, card0)
             first = shared.get((k, boot_key(TESTS[n][0])))
