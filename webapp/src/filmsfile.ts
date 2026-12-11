@@ -1,4 +1,4 @@
-// FILMS.BIN (firmware v0.41-beta10; docs/FORMATS.md "FILMS.BIN", reference card/mkfilms.py): the films' card files in
+// FILMS.BIN (firmware v0.41; docs/FORMATS.md "FILMS.BIN", reference card/mkfilms.py): the films' card files in
 // one. 'OMFS' | u16 1 | u16 n (1..16) | n entries {name[12] NUL-padded, u32 offset, u32 size} | the parts, each from a
 // 4-byte boundary. The camera reads a part as it would OM3MOD/<name>; a name the file does not hold comes from its own
 // file as before.
