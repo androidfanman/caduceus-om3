@@ -138,11 +138,14 @@ static class U {
         Check(Response(Send(CMD_END, v => v.SetStringValue(ref ck, ctx))), "0x" + op.ToString("x4") + " end");
     }
 
+    // Run one shell command, return what it printed.
+    static string ShellText(string cmd) {
+        Write(OP_MODEL_DATA_OUT, Encoding.ASCII.GetBytes(cmd), SUB_SHELL_CMD, SHELL_CAPTURE_AND_RUN);
+        return Encoding.ASCII.GetString(Read(OP_MODEL_DATA_IN, SUB_SHELL_OUTPUT, SHELL_READ_AND_FREE));
+    }
     // One mdump4 through the shell: returns the bytes it printed (32-bit words, little-endian).
     static byte[] Dump(uint addr, uint len) {
-        string cmd = string.Format("mdump4 {0:x} {1:x}", addr, len);
-        Write(OP_MODEL_DATA_OUT, Encoding.ASCII.GetBytes(cmd), SUB_SHELL_CMD, SHELL_CAPTURE_AND_RUN);
-        string text = Encoding.ASCII.GetString(Read(OP_MODEL_DATA_IN, SUB_SHELL_OUTPUT, SHELL_READ_AND_FREE));
+        string text = ShellText(string.Format("mdump4 {0:x} {1:x}", addr, len));
         var bytes = new List<byte>();
         foreach (Match m in Regex.Matches(text, @"^([0-9a-f]{8}):((?: [0-9a-f]{8}){1,4})", RegexOptions.Multiline)) {
             foreach (var w in m.Groups[2].Value.Trim().Split(' ')) bytes.AddRange(BitConverter.GetBytes(Convert.ToUInt32(w, 16)));
@@ -158,9 +161,19 @@ static class U {
         return all.GetRange((int)(addr - start), (int)len).ToArray();
     }
 
+    // Write one 32-bit word (mem_put4) and return the value the shell echoed back.
+    static uint Put(uint addr, uint val) {
+        string text = ShellText(string.Format("mem_put4 {0:x} {1:x}", addr, val));
+        var m = Regex.Match(text, @"return\s+([0-9a-f]+)");
+        if (!m.Success) throw new Exception("mem_put4: no echo; output: " + text.Trim());
+        return Convert.ToUInt32(m.Groups[1].Value, 16);
+    }
+    static uint Get(uint addr) { var b = ReadMem(addr, 4); return BitConverter.ToUInt32(b, 0); }
+
     static int Main(string[] a) {
-        if (a.Length < 2 || !(a[1] == "log" || a[1] == "version" || (a[1] == "read" && a.Length == 4))) {
-            Console.WriteLine("usage: Om3Usb DEVICE_PATH version          (the running build's name)");
+        if (a.Length < 2 || !(a[1] == "log" || a[1] == "version" || a[1] == "writetest" || (a[1] == "read" && a.Length == 4))) {
+            Console.WriteLine("usage: Om3Usb DEVICE_PATH writetest        (prove the write path, self-restoring)");
+            Console.WriteLine("       Om3Usb DEVICE_PATH version          (the running build's name)");
             Console.WriteLine("usage: Om3Usb DEVICE_PATH log [OUT.TXT]   (the Caduceus debug log, live)");
             Console.WriteLine("       Om3Usb DEVICE_PATH read ADDR LEN   (hex; prints a hex dump)");
             return 2;
@@ -170,7 +183,21 @@ static class U {
         bool opened = false;
         try {
             NoData(OP_ADJ_SESSION, SESSION_OPEN, SKIP_TAKE_INIT); opened = true;
-            if (a[1] == "read") {
+            if (a[1] == "writetest") {
+                Put(LOG_BUF + 0x100, 0);   // clear the marker left by an earlier aborted run
+                uint target = LOG_BUF + 0x200, marker = 0xa5a5a5a5;
+                uint before = Get(target);
+                Console.WriteLine("{0:x8}: before   = {1:x8}", target, before);
+                if (before != 0) throw new Exception("target not zero; aborting to stay reversible");
+                uint echo = Put(target, marker);
+                Console.WriteLine("{0:x8}: wrote    = {1:x8} (shell echoed {2:x8})", target, marker, echo);
+                uint after = Get(target);
+                Console.WriteLine("{0:x8}: readback = {1:x8} -> {2}", target, after, after == marker ? "WRITE WORKS" : "MISMATCH");
+                uint rEcho = Put(target, before);
+                uint restored = Get(target);
+                Console.WriteLine("{0:x8}: restored = {1:x8} -> {2}", target, restored, restored == before ? "ok" : "RESTORE FAILED");
+                return (after == marker && restored == before) ? 0 : 1;
+            } else if (a[1] == "read") {
                 uint addr = Convert.ToUInt32(a[2], 16), len = Convert.ToUInt32(a[3], 16);
                 var b = ReadMem(addr, len);
                 for (int i = 0; i < b.Length; i += 16) {

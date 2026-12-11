@@ -139,3 +139,11 @@ address in every local build). On the camera: 64 bytes at 0x60021020 match the d
 "v0.41-b9.1 (beta 9.1: b9 + ISO Limit dial, lit S/S mark)", so this reads our patch's own RAM; the 9 KiB log read
 took about 4 s and found the buffer empty (all zeros: DEBUG.TXT off or no half-press yet). `mdump4` rounds its start
 down to 16 bytes; the reader allows for it.
+
+**Camera-tested 2026-12-10: the write path works (RAM, power-cycle reversible).** `mem_put4 <hexaddr> <hexval>`
+parses both as hex (0x6004a56f, "%x"), does one 32-bit store (0x60057de6: `*(u32*)addr = val`), and echoes the stored
+value as "return %x" (variable width). `Om3Usb.exe writetest` wrote 0xa5a5a5a5 to lg_buf+0x200 (a zeroed spot in our
+own log buffer), read it back (matched), and restored it to 0. No flash write (the shell's flash-exec path reports
+"not support"), so power-off reverts any RAM write. So over USB in MTP we can both read and patch the loaded RAM
+region live, without reflashing. Not yet done: writing into our code/hook region to change behaviour, then shoot
+unplugged and read back.
