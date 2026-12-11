@@ -67,9 +67,13 @@ static class P {
     static readonly Guid COMMON = new Guid("F0422A9C-5DC8-4440-B5BD-5DF28835658A");
     static readonly Guid MTPEXT = new Guid("4D545058-1A2E-4106-A357-771E0819FC56");
     const uint CMD_NO_DATA = 12, CMD_READ = 13, CMD_READ_DATA = 15, CMD_END = 17;
-    const uint OP_ADJ_SESSION = 0x9034, OP_MODEL_DATA_IN = 0x902a;
+    const uint CMD_WRITE = 14, CMD_WRITE_DATA = 16;
+    const uint OP_ADJ_SESSION = 0x9034, OP_MODEL_DATA_IN = 0x902a, OP_MODEL_DATA_OUT = 0x902b;
     const uint SESSION_OPEN = 1, SESSION_CLOSE = 2, SKIP_TAKE_INIT = 0xa55a, SUB_GET_USB_INFO = 0x34;
-    const uint READ_LIMIT = 64;
+    const uint SUB_SHELL_CMD = 0x0f, SUB_SHELL_OUTPUT = 0x2f, SHELL_CAPTURE_AND_RUN = 0x3, SHELL_READ_AND_FREE = 0;
+    const string SHELL_HELP = "help";
+    const uint READ_LIMIT = 16385;
+    static byte[] lastRead;
     static IPortableDevice dev;
 
     static IPortableDeviceValues NewValues() {
@@ -117,22 +121,47 @@ static class P {
             });
             var dk2 = K(MTPEXT, 1012); IntPtr outp; uint got; rr.GetBufferValue(ref dk2, out outp, out got);
             var bytes = new byte[got]; Marshal.Copy(outp, bytes, 0, (int)got); Marshal.FreeCoTaskMem(outp); Marshal.FreeCoTaskMem(buf);
-            Console.WriteLine("  data: {0}", BitConverter.ToString(bytes));
+            lastRead = bytes;
+            if (got <= 64) Console.WriteLine("  data: {0}", BitConverter.ToString(bytes));
         }
         uint c = Response(Send(CMD_END, v => v.SetStringValue(ref ck, ctx)));
         Console.WriteLine("  response 0x{0:x4}", c); return c;
     }
 
+    static uint Write(uint op, byte[] data, params uint[] ps) {
+        Console.Write("send 0x{0:x4} ({1}) with {2} data bytes ... ", op, string.Join(", ", Array.ConvertAll(ps, x => "0x" + x.ToString("x"))), data.Length);
+        var r = Send(CMD_WRITE, v => { SetOp(v, op, ps); var sk = K(MTPEXT, 1007); v.SetUnsignedLargeIntegerValue(ref sk, (ulong)data.Length); });
+        var ck = K(MTPEXT, 1006); string ctx; r.GetStringValue(ref ck, out ctx);
+        IntPtr buf = Marshal.AllocCoTaskMem(data.Length); Marshal.Copy(data, 0, buf, data.Length);
+        var wr = Send(CMD_WRITE_DATA, v => {
+            v.SetStringValue(ref ck, ctx);
+            var nk = K(MTPEXT, 1010); v.SetUnsignedIntegerValue(ref nk, (uint)data.Length);
+            var dk = K(MTPEXT, 1012); v.SetBufferValue(ref dk, buf, (uint)data.Length);
+        });
+        Marshal.FreeCoTaskMem(buf);
+        var wk = K(MTPEXT, 1011); uint written; wr.GetUnsignedIntegerValue(ref wk, out written);
+        Console.WriteLine("{0} written", written);
+        uint c = Response(Send(CMD_END, v => v.SetStringValue(ref ck, ctx)));
+        Console.WriteLine("  response 0x{0:x4}", c); return c;
+    }
+
     static int Main(string[] a) {
-        if (a.Length < 1) { Console.WriteLine("usage: AdjProbe DEVICE_PATH [--send]"); return 2; }
-        Console.WriteLine("plan: 0x9034(1, 0xa55a) open, 0x902a(0x34) USB info, 0x9034(2) close");
-        if (a.Length < 2 || a[1] != "--send") { Console.WriteLine("dry run: nothing sent (add --send)"); return 0; }
+        if (a.Length < 2 || (a[1] != "usbinfo" && a[1] != "help")) { Console.WriteLine("usage: AdjProbe DEVICE_PATH usbinfo|help [--send]"); return 2; }
+        bool help = a[1] == "help";
+        Console.WriteLine(help
+            ? "plan: 0x9034(1, 0xa55a) open, 0x902b(0x0f, 0x3) shell \"help\", 0x902a(0x2f, 0) read output, 0x9034(2) close"
+            : "plan: 0x9034(1, 0xa55a) open, 0x902a(0x34) USB info, 0x9034(2) close");
+        if (a.Length < 3 || a[2] != "--send") { Console.WriteLine("dry run: nothing sent (add --send)"); return 0; }
         dev = (IPortableDevice)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("728a21c5-3d9e-48d7-9810-864848f0f404")));
         dev.Open(a[0], NewValues());
         bool opened = false;
         try {
             opened = NoData(OP_ADJ_SESSION, SESSION_OPEN, SKIP_TAKE_INIT) == 0x2001;
-            if (opened) Read(OP_MODEL_DATA_IN, SUB_GET_USB_INFO);
+            if (opened && !help) Read(OP_MODEL_DATA_IN, SUB_GET_USB_INFO);
+            if (opened && help && Write(OP_MODEL_DATA_OUT, System.Text.Encoding.ASCII.GetBytes(SHELL_HELP), SUB_SHELL_CMD, SHELL_CAPTURE_AND_RUN) == 0x2001) {
+                Read(OP_MODEL_DATA_IN, SUB_SHELL_OUTPUT, SHELL_READ_AND_FREE);
+                if (lastRead != null) { System.IO.File.WriteAllBytes("shell-output.txt", lastRead); Console.WriteLine("output saved to shell-output.txt"); }
+            }
             else Console.WriteLine("session not opened: stopping");
         } catch (Exception e) { Console.WriteLine("error: " + e.Message); }
         finally {

@@ -111,3 +111,10 @@ close. Not sent yet: first trace 0x902a sub 0x34 and what opening does (0x600692
 0x9034(1, 0xa55a) -> 0x2001; 0x902a(0x34) -> 4 bytes `02 00 04 00` (u16 2, u16 4), 0x2001; 0x9034(2) -> 0x2001.
 So in MTP mode a computer can open the factory session with no password and run 0x902a sub-commands. The shell
 (0x902b sub 0x0f, then 0x902a sub 0x2f) is the next step, not tried. Meaning of the two USB-info values not traced.
+- Shell trace (analysis only): 0x902b sub 0x0f with param2 = 3 copies the command, starts output capture
+  (0x60155532: a 16 KiB ring at *(0xa32d3e5c), fed by the console print at 0x60023d0a), prints ":-) " and the
+  command, then runs it through 0x602181c8 (tokenise 0x60218019, dispatch 0x6005867c: `help`, `?`, `ps`, `mdump4`, ...
+  by name). Bit 2 instead sends it to 0x60037598 (256 B, 1000 ms timeout; another shell). No bits: 0x602181e3, which
+  checks for ':' and a 0xa5 flag first. 0x902a sub 0x2f with param2 = 0 reads the ring and frees it. The PC side's data
+  buffer is 0xa5525600, 43008000 bytes, both ways, so a 16 KiB reply cannot overflow it.
+- `AdjProbe.exe DEVICE help --send` sends only: open, 0x902b(0x0f, 3) with "help", 0x902a(0x2f, 0), close.
