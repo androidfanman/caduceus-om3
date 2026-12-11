@@ -20749,7 +20749,7 @@ fopen:                            /* `call fopen,[],4`: a0 path, a1 mode -> a0 h
  mov 0,a0
  ret [],4
 2:
- call OS_FOPEN,[],4
+ call fs_open,[d2,d3,a2,a3],64    /* a part of FILMS.BIN, else the card's own file (filmsfile.s) */
  ret [],4
 
 vf_find:                          /* `call vf_find,[d2,d3,a2,a3],16`: a0 path, a1 mode -> d0 = the bf_tab row of a read
@@ -20840,6 +20840,11 @@ vf_new:                           /* `call vf_new,[d2,d3,a2,a3],20`: d0 = bf_tab
 
 fread:                            /* `call fread,[d2,d3,a2,a3],24`: a0 buffer, d0 item size, d1 count, a1 handle -> d0 items */
  VFCHK a1, 1f
+ mov (a1),d2                      /* a part of FILMS.BIN (filmsfile.s) */
+ cmp 1,d2
+ beq 0f
+ jmp fs_read
+0:
  mov d0,d2
  mov d1,d3
  clr d0
@@ -20931,14 +20936,7 @@ ftell:                            /* `call ftell,[d2,a2,a3],16`: a0 handle -> d0
  call OS_FTELL,[d2,a2,a3],16
  ret [d2,a2,a3],16
 
-fclose:                           /* `call fclose,[d2,a2,a3],16`: a0 handle */
- VFCHK a0, 1f
- clr d0
- mov d0,(a0)
- ret [d2,a2,a3],16
-1:
- call OS_FCLOSE,[d2,a2,a3],16
- ret [d2,a2,a3],16
+/* fclose: in filmsfile.s (ext12) */
 .section .ext12,"ax"
 
  .balign 4
@@ -25053,7 +25051,8 @@ bb_l:
  .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide beside Bloom (ext14) */
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
  .include "frcard.s"              /* Film Rolls on the card: the loader and the stubs (ext4, ext15) */
- .include "isocard.s"             /* Film ISO: ISOLOCK.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
+ .include "isocard.s"             /* Film ISO: CODE.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
+ .include "filmsfile.s"           /* FILMS.BIN, the films' card files in one (ext12) */
  .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */
  .include "peakmenu.s"            /* peaking from the menu: the MF Assist rows, the hooks, PEAK, stays on (ext16) */
  .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */
