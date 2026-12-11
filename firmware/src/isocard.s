@@ -1,13 +1,13 @@
-/* Film ISO: a film sim can carry its own ISO. The flashed part (the card code is isoblock.s -> OM3MOD/ISOLOCK.BIN).
+/* Film ISO: a film sim can carry its own ISO. The flashed part (the card code is isoblock.s -> OM3MOD/CODE.BIN).
  *
  * A film sim (FILM 1-20) may have an ISO of its own, chosen in LookLab and saved to the card as OM3MOD/FILMISO.BIN
  * (format in isoblock.s; card/mkfilmiso.py makes the same bytes). While the active film has one, ISO stays at it in
  * the photo modes; a film without one, video / S&Q, or no file: ISO as before, and the ISO from before the hold comes
- * back. The code is on the card (OM3MOD/ISOLOCK.BIN, built from isoblock.s by firmware/build.py, tied to this exact
+ * back. The code is on the card (OM3MOD/CODE.BIN, built from isoblock.s by firmware/build.py, tied to this exact
  * firmware build by its tag), loaded at the first shutter event with the films in (never at start-up), as Film Rolls'
  * FILMROLL.BIN is (frcard.s). Flashed here: the loader, four stubs (each "loaded? its code, else stock"), the filter
  * for the card file's own hook in the camera's Set(id, value), and the fallback that gives the earlier ISO back when
- * the card has no ISOLOCK.BIN. Without ISOLOCK.BIN and with no earlier ISO kept, nothing here changes a setting.
+ * the card has no CODE.BIN. Without CODE.BIN and with no earlier ISO kept, nothing here changes a setting.
  *
  * Calls in editor.s / frcard.s: lg_pr -> pi_fchp (fc_hp, then pi_hp: every shutter event), rc_go -> pi_fix (a mode
  * change with the films in), gx_map -> pi_pm (a picture-mode change, once its screen closes), fc_txt -> pi_txt (the
@@ -46,7 +46,7 @@ pi_st:                            /* 0 not looked, 1 loaded, 2 no file, 3 bad si
                                    * firmware's */
  .byte 0
 pi_path:
- .asciz "C:\\OM3MOD\\ISOLOCK.BIN"
+ .asciz "C:\\OM3MOD\\CODE.BIN"
 pi_l1:
  .asciz "\r\nFilm ISO: code file "
 pi_l2:
@@ -189,7 +189,7 @@ pi_tagref:
  ret [d2,d3,a2,a3],24
 
  .section .ext12,"ax"             /* (.ext11 is full: section 6 too, called only from pi_hp) */
-/* pi_rst: no block this power-on (no ISOLOCK.BIN, or refused): an earlier ISO kept in M comes back (settings 6 and
+/* pi_rst: no block this power-on (no CODE.BIN, or refused): an earlier ISO kept in M comes back (settings 6 and
  * 1701 through the manager, each when it differs), in a photo mode, and M forgets it. Same frame as pi_hp. */
 pi_rst:
  mov (PI_C),d0

@@ -1,4 +1,4 @@
-/* Film ISO: the card file OM3MOD/ISOLOCK.BIN, our own code, built by firmware/build.py as Film Rolls' FILMROLL.BIN
+/* Film ISO: the card file OM3MOD/CODE.BIN, our own code, built by firmware/build.py as Film Rolls' FILMROLL.BIN
  * is (linked at two bases, every moving 32-bit field listed, the firmware's symbols from its own link). The flashed
  * part (isocard.s) loads it at the first shutter event with the films in, checks its tag, calls entry 0 (relocate in
  * place, start), then sends its stubs here. Entries are 8 bytes apart; each keeps the frame its stub documents.

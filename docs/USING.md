@@ -237,8 +237,8 @@ when the Picture Mode screen closes, and turning ISO on the super control panel 
 Pick a film without one, or take the card out, and the ISO you had before comes back. Video and S&Q are left alone.
 A mode that doesn't allow the film's ISO (the camera refuses it) keeps its own until the mode or film changes.
 
-The ISO is chosen for each film in LookLab and saved to the card as `FILMISO.BIN`, next to the films; the code is
-`ISOLOCK.BIN` from the release. Without them the camera works as before. From the v0.41-beta8 test version; in
+The ISO is chosen for each film in LookLab and saved to the card with the films (in `FILMS.BIN` from v0.41-beta10,
+`FILMISO.BIN` before); the code is `CODE.BIN` from the release (`ISOLOCK.BIN` up to v0.41-beta9). Without them the camera works as before. From the v0.41-beta8 test version; in
 LookLab, pick the ISO in the film's Film ISO row and choose "v0.41-beta8 or later" under Export › Firmware on the camera.
 
 ## The Fn lever keeps Drive and Subject Detection (#31, from v0.41-beta8)
@@ -324,10 +324,12 @@ labels and guides are part of the firmware. The card only brings films in, in th
 
 | File | What it is | Where it comes from |
 |---|---|---|
+| `FILMS.BIN` | From v0.41-beta10: the films and everything that goes with them in one file (`LOOKS.BIN`, `NAMES.BIN`, `CURVES.BIN`, `FILMISO.BIN` inside). The camera reads it first; a card without it works with the separate files as before | The release or LookLab |
+| `CODE.BIN` | From v0.41-beta10: Film ISO's code (keep it with its firmware; `ISOLOCK.BIN` before) | The release |
 | `LOOKS.BIN` | Films FILM 1–20, with their names: the camera takes them when they differ from its own (before v0.41-beta7: once, if it never had that set) | The release or LookLab |
 | `EDITS.BIN`, `BUNDLES.BIN` | Your changes and Extras from versions before v0.29: copied into the camera at the first start | Written by the camera before v0.29 |
 | `GUIDES.BIN`, `LABELS.BIN`, `TONES.BIN` | Code, labels and guides of versions before v0.29 (ignored from v0.29) | The release, before v0.29 |
-| `ISOLOCK.BIN`, `FILMISO.BIN` | Film ISO: its code (keep it with its firmware), and each film's own ISO | The release; LookLab |
+| `ISOLOCK.BIN`, `FILMISO.BIN` | Film ISO up to v0.41-beta9: its code (keep it with its firmware), and each film's own ISO | The release; LookLab |
 | `FILMROLL/` | Film Rolls: its code and drawings (`FILMROLL.BIN`, `ROLLART.BIN`, `SCREENS.BIN`, `WINDOW.BIN`); the camera adds the roll (`ROLL.BIN`, `ROLL2.BIN`) and the roll log (`ROLLS.TXT`) | The release |
 
 [`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) (optional) turns on a debug log: the camera then writes `CADLOG.TXT`. Only
