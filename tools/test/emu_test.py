@@ -793,6 +793,9 @@ FIXTURES = {
     'CURVES_GRAIN_BAD': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:70] + bytes([0x04]) + b[71:]))(
         FIXTURES['CURVES_GRAIN'](looks, names)),
     'CURVES_GRAIN_V1': lambda looks, names: (lambda b: b[:4] + b'\x01' + b[5:])(FIXTURES['CURVES_GRAIN'](looks, names)),
+    # Channel Swap: CURVES_GRAIN with FILM 2's Channel Swap (entry byte 19) R-G; BAD one out of range (6)
+    'CURVES_SWAP': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([1]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
+    'CURVES_SWAP_BAD': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([6]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
     'BUNDLES_HUE': lambda looks, names: fwbuild.make_file({0: {'hue': [3] + [0] * 11, 'light': [0] * 12}}),
     'EDITS_EMPTY': lambda looks, names: edits_file(),
     # #86: set B, every film another (the 20 records in reverse order, names "B ..."); set ONE, only films 19 and 20
@@ -932,7 +935,7 @@ GRAIN_2_COARSE = '^Film Grain on COLOR 1-4: 2 Coarse, Off, Off, Off$'
 OPEN_RADIUS = 'ok wait ok wait' + ' down wait' * 14   # p4: one row less
 # Film Rolls on the card (frcard.s / frblock.s): the Film Roll row is the last of Picture Mode (the 19th) and only there
 # while OM3MOD/FILMROLL/FILMROLL.BIN is loaded; without it 18 rows: the 18th step down wraps to the top (item 111)
-OPEN_ROLL = 'ok wait ok wait' + ' down wait' * 18
+OPEN_ROLL = 'ok wait ok wait' + ' down wait' * 19   # Channel Swap: 19 rows (+ Channel Swap), so 19 steps wrap to the top
 OPEN_END = 'ok wait wait wait wait'                     # a roll at its end: OK opens Picture Mode on the film selection row
 DIAL_BACK = lambda n: ' sub-1 wait wait' * n               # the rear dial there (test 27): 2 frames wound back a click (test 34)
 # a full 24 roll's last frame wound back on the film row: 23 put as wound already (om-emu's own message log overflows
@@ -976,6 +979,9 @@ LEN_UP, LEN_DOWN = 'sub-1 wait wait', 'sub+1 wait wait'  # the rear dial on the 
 #         # the crank (owner, 2026-11-25): with frames shot the row is two
                                                   # "Rewind" cells, one click a frame
 RADIUS_LINE = lambda r: f'^Halation Radius on COLOR 1-4: {r}, Bloom, Bloom, Bloom$'
+# Channel Swap: the Channel Swap row, the 19th (last, after Border); kept in the curves record's flags byte, bits 3..5
+OPEN_SWAP = 'ok wait ok wait' + ' down wait' * 18
+SWAP_LINE = lambda c1: f'^Channel Swap on COLOR 1-4: {c1}, Off, Off, Off$'
 GRAIN_2_MEDIUM = '^Film Grain on COLOR 1-4: 2 Medium, Off, Off, Off$'
 GRAIN_LINE = lambda g: f'^Film Grain on COLOR 1-4: {g}, Off, Off, Off$'
 EDIT_RGB = f'{OPEN_RGB} main+1 wait menu wait wait'
@@ -2255,8 +2261,8 @@ TESTS = {
     # follows (COLOR 1: 24 -> 60, 36 -> 61, none -> 92); Right still steps the film (COLOR 2: 93). How the bounce looks:
     # camera-only
     'film-roll-rear-dial-picks-the-length': [
-        Boot('s1 wait wait ok wait ok wait wait wait up wait wait expect:mem:{hb_item}=0515 down wait wait '   # test 28:
-             'sub-1 wait wait wait expect:mem:{rl_rbody_m}=01 '   # Up wraps to Border (5381): the Film Roll row left out
+        Boot('s1 wait wait ok wait ok wait wait wait up wait wait expect:mem:{hb_item}=fe14 down wait wait '   # test 28:
+             'sub-1 wait wait wait expect:mem:{rl_rbody_m}=01 '   # Up wraps to the last row (Channel Swap: Channel Swap 5374; was Border 5381): the Film Roll row left out
              'expect:mem:{hb_item}=6f00 expect:mem:{fb_akey_m}=3c000000 sub-1 wait wait wait expect:mem:{rl_rbody_m}=02 '
              'expect:mem:{fb_akey_m}=3d000000 sub+1 wait wait wait sub+1 wait wait wait expect:mem:{rl_rbody_m}=00 '
              'expect:mem:{fb_akey_m}=5c000000 right wait wait wait expect:mem:{fb_akey_m}=5d000000 '
@@ -2634,6 +2640,45 @@ TESTS = {
         Boot('wait wait s1 wait wait poweroff', expect=[RADIUS_LINE('Medium'), GRAIN_2_MEDIUM]),
         Boot(f'wait wait s1 wait wait {OPEN_RADIUS}' + ' left wait' * 2 + ' menu wait wait s1 wait wait poweroff',
              expect=[RADIUS_LINE('Bloom'), GRAIN_2_MEDIUM]),
+    ],
+    # Channel Swap: the row writes COLOR 1's swap, kept over a power cycle, back to Off
+    'channel-swap-row-kept': [
+        Boot(f's1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('R-G')]),
+        Boot('wait wait s1 wait wait poweroff', expect=[SWAP_LINE('R-G')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' right wait' * 4 + ' menu wait wait s1 wait wait poweroff',
+             expect=[SWAP_LINE('BRG')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' left wait' * 5 + ' menu wait wait s1 wait wait poweroff',
+             expect=[SWAP_LINE('Off')]),
+    ],
+    # Channel Swap: the swap leaves the film's curves following CURVES.BIN as they were (the flags' other bits);
+    # Channel Swap: with a file, a swap set by hand makes the mix (which carries the swap) the user's own, so a new
+    # file's mix does not reach COLOR 1 ("changed") until the film is picked again or the Mix row is reset
+    'channel-swap-keeps-the-curves-file-flags': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('Off')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait poweroff',
+             expect=[*ck_line('yes', 'the same', 20, 15, 1), SWAP_LINE('R-G')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_B'},
+             expect=[*ck_line('yes', 'taken', 20, 14, 1), SWAP_LINE('R-G')]),
+    ],
+    # Channel Swap: a CURVES.BIN v2 entry's byte 19 gives its film's Channel Swap; it follows the file (with the
+    # mix) until set on the camera, then stays the user's own
+    'channel-swap-follows-the-film': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_SWAP'},
+             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('R-G')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('Off')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_SWAP'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('R-G')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait poweroff',
+             expect=[*ck_line('yes', 'the same', 20, 15, 1), SWAP_LINE('G-B')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('G-B')]),
+    ],
+    'channel-swap-out-of-range-not-valid': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff',
+             card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_SWAP_BAD'},
+             expect=[FILM_2_LINE, *ck_line('no', 'not valid', 0, 15, 0), SWAP_LINE('Off')]),
     ],
     'curves-file-kept-in-camera': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
@@ -3448,7 +3493,7 @@ def run_photocode(emu, build, out, card0):
                             [f'{live0 + 25:#x}', '94'],                      # G: given, Coarse (2 << 3), strength 4
                             [f"{sym['ex_rec'] + 51:#x}", '03']]),            # value 51, the grain level: High
             case('as-built', [[f"{sym['ex_rk']:#x}", 'ffffffff'], [f'{live0 + 25:#x}', '94'],
-                              [f"{sym['ck_bi']:#x}", hx(slot(blt_c, blt_m) + [0xa1]) * 20]])]   # G: 0x80 | Tight << 5 | Fine | 1
+                              [f"{sym['ck_bi']:#x}", hx(slot(blt_c, blt_m) + [0xa1, 0]) * 20]])]   # G: 0x80 | Tight << 5 | Fine | 1; Channel Swap: swap 0
     res = run_ncall(emu, build, d, card0, f's1 wait wait {PICK_FILM_2} s1 wait wait ncall', spec)
     if isinstance(res, str):
         return PHOTOCODE, [res]

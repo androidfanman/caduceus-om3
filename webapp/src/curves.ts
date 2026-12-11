@@ -64,6 +64,20 @@ export function parseCurves(v: unknown): RgbCurves | undefined {
 // grey (firmware mx_go, research/colourmix/model.py). Not in LOOKS.BIN or the photo code yet: set on the camera's Mix row.
 export const MIX_N = 6, MIX_MAX = 7, MIX_UNIT = 8;
 export const flatMix = (): number[] => [0, 0, 0, 0, 0, 0];
+
+/** Channel Swap (the camera's Picture Mode row of that name, firmware v0.41-b9.2): 1 R-G, 2 G-B, 3 R-B swap two
+ *  channels, 4 GBR and 5 BRG turn the three round (absent = Off). Output channel i takes the camera's channel p[i],
+ *  before the colour mix (ours = Mix x P). Kept in CURVES.BIN v2 entry byte 19. */
+export const SWAP_NAMES = ['Off', 'R-G', 'G-B', 'R-B', 'GBR', 'BRG'] as const;
+export const SWAP_P: (number[] | null)[] = [null, [1, 0, 2], [0, 2, 1], [2, 1, 0], [1, 2, 0], [2, 0, 1]];
+export const parseSwap = (v: unknown): number | undefined => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5 ? v as number : undefined);
+/** The colour-mix matrix `mx` (or none) with the swap `s` applied first: Mix x P. Null when both are off. */
+export function withSwap(mx: number[][] | null, s: number | undefined): number[][] | null {
+  const p = s ? SWAP_P[s] : null;
+  if (!p) return mx;
+  const m = mx ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  return m.map((r) => [0, 1, 2].map((c) => r[p.indexOf(c)]));
+}
 export const mixIsFlat = (v?: number[]) => !v || v.every((x) => !x);
 export const hasMix = (l: Look) => !mixIsFlat(l.mix);
 
