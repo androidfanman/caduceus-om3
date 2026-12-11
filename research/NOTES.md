@@ -69,3 +69,29 @@ factory set (0x9001..0x902b) is **not advertised** in RAW mode. The atlas calls 
 E-M10 IV, so a device may still accept it: only sending one read-only 0x902a request would tell. Not tried.
 Same day, MTP mode: PID 0x012F (`mtp` in the PID table), 23 vendor opcodes: 0x9700..0x970e, 0x9119, 0x911c,
 0x9120..0x9125. The factory set (0x9001..0x902b) is not advertised in MTP mode either.
+
+**The trace (same day, analysis only): MTP mode can reach the factory handler; RAW mode cannot.**
+- PC side (TPC, `tpc_p15740_p.c`): an opcode the PC layer does not know goes to 0x618ce576. It reads the connection kind
+  (0x618ca371; same numbers as the mode table 0x612e5aa0: storage 0, print 1, mtp 4, camecon 7, pcmlink 8, pcapl 11,
+  webcam 13). Kinds 7, 11 and 14 answer "not supported" at once. Others ask the factory handler (0x618ce7df,
+  `ADJ_P15740_COM_OPE_CODECHK`), passing list 9 when the kind is 4 (MTP), else 6. List 9 is the short list
+  0x6195315c: 0x9030..0x9034, 0x9029, 0x902a, 0x902b. A listed opcode is then forwarded (0x618ce8b2,
+  `..._VENDOR_OPERATION`). So in MTP mode 0x902a / 0x902b / 0x9034 should reach the factory handler; in the menu's RAW
+  mode (pcapl, 11) nothing does.
+- Factory handler (0x6183bc76): opcodes 0x1002..0x9034, looked up in a hash table at 0x61953548 ({op - 0x1001,
+  handler}): 0x902a -> 0x6183f566, 0x902b -> 0x61841830, 0x9034 -> 0x6183dcca. First a gate: the halfword
+  0x62d31d10 (read by 0x60f1a6a8) must be 1, else only 0x1002 and 0x9034 run and the rest get 0x2003 (session not
+  open). 0x9034 param1 = 1 opens (the same code as 0x1002, 0x6183be43), param1 = 2 closes (0x6183bedb). Opening sets
+  0x62d31d10 = 1 with no password. Param2 = 0xa55a skips a take-function init (`[adj] NOT TAKE_FUNC_COM_INIT`);
+  otherwise 0x61842d34 runs, effect not traced. Opening also calls 0x60069210(1) and 0x61842f0d, effects not traced.
+- Request layout (both dispatchers): (4,req) = PTP param1 = the sub-command, (8..20,req) = params 2..5, (36,req) = data
+  length, (44,req) = data pointer, reply at (48,req) (response code, then params).
+- 0x902b dispatcher 0x61841830: sub-commands 4..28 through a jump table at 0x6195394c (others "not supported"). Sub 15
+  (`MDO_USR_DEBUG_SHELL`, 0x61841bc8): param2 bits. Bit 0 with a 1-byte empty command calls 0x60155532 alone.
+  Otherwise the data (up to 255 bytes) is copied to 0x62d31dbc and NUL-ended. Bit 1 calls 0x602181c8, bit 2 calls
+  0x60037598(cmd, 256, 1000) and signals `S_SHELL`, neither calls 0x602181e3. Which one runs the command and where its
+  output goes (to be read with 0x902a sub 0x2f) is not traced.
+- 0x902a dispatcher 0x6183f566: not traced yet (its sub 0x34 `MDI_GET_USB_INFO` is the read-only candidate).
+
+So the probe, in **MTP mode**: 0x9034 (1, 0xa55a) to open, 0x902a (0x34) as the read-only question, 0x9034 (2) to
+close. Not sent yet: first trace 0x902a sub 0x34 and what opening does (0x60069210, 0x61842f0d).
