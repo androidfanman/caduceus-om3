@@ -33,6 +33,7 @@ const DEMOS: [string, string, (l: Look) => void, (l: Look) => void][] = [
   ['shading', 'portrait', none, (l) => { l.vignette = -5; }],
   ['glow', 'bluehour', none, (l) => { l.effect = { type: 'bloom', strength: 5 }; }],
   ['grain', 'portrait-crop', none, (l) => { l.film_grain = 3; }],
+  ['swap', 'meadow', none, (l) => { l.swap = 1; }],                                           // v0.41: Channel Swap R-G
 ];
 for (const [id, src, a, b] of DEMOS) { render(src, `${id}-a`, a); render(src, `${id}-b`, b); }
 console.log('demos', DEMOS.length);

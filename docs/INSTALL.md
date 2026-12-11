@@ -22,7 +22,8 @@ You need:
 ## Step 1. Download Caduceus
 
 1. Open the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) on GitHub.
-2. Under *Assets*, download **`caduceus-om3-vX-install.zip`** (the X is the version). It is small: only what you need.
+2. Under *Assets*, download **`caduceus-om3-v0.41-install.zip`** (the name carries the version). It is small, a few
+   hundred KB: only what you need.
 3. Unzip the file anywhere, for example on your Desktop. You get a folder called `caduceus-om3-install`.
 
 (Older releases have no install zip. Use the green **Code** button on the
@@ -66,7 +67,8 @@ The launcher makes two new folders next to it:
 ```
 SD card files/               everything for the SD card
   DCOLYMP/                   the update for the camera       → copy to the card
-  OM3MOD/                    the films and their curves      → copy to the card
+  OM3MOD/                    the 20 films (FILMS.BIN) and    → copy to the card
+                             Film ISO's code (CODE.BIN)
   README.txt                 these steps, short
 Keep on your computer/       never copy this to the card
   restore/                   the camera's original firmware (to undo Caduceus)
@@ -87,7 +89,8 @@ If it says **Stopped** instead of Done, nothing was written: see [If something g
 2. Copy the two folders **`DCOLYMP`** and **`OM3MOD`** from `SD card files` to the **top of the card**, next to the
    `DCIM` folder (not inside it). If the card already has an `OM3MOD` folder, let the new files merge into it.
    The films are in `OM3MOD`: there is nothing else to download. The camera copies them into its own memory at the first
-   half-press; after that the card needs nothing of ours. (You can also make your own films in the
+   half-press; after that the films work with any card. Leave `OM3MOD` on this card all the same: a film's own ISO
+   (Film ISO) needs `CODE.BIN` and `FILMS.BIN` there. (You can also make your own films in the
    [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/).)
 3. Eject the card properly before you take it out.
 
@@ -140,6 +143,10 @@ Next: [how to use it](USING.md).
 Do steps 1–5 again with the new version. From v0.29 on, copying both folders (`DCOLYMP` and `OM3MOD`) is always safe: the camera
 ignores a film set it already has and keeps your changes. The notes below say what each older version needed at least:
 
+- **To v0.41 (from any earlier version):** copy both folders. With the launcher's copy, press Enter when it asks about
+  your own films to keep them: it puts them, with their names and ISOs, into the new `FILMS.BIN`. Copying by hand,
+  copy `DCOLYMP` and `OM3MOD/CODE.BIN` only to keep your films, or Save to card from LookLab afterwards (*v0.41 or
+  later*). The old `LOOKS.BIN`, `CURVES.BIN`, `NAMES.BIN`, `FILMISO.BIN` and `ISOLOCK.BIN` can go.
 - **To v0.30 (from v0.29 or later):** copy `DCOLYMP`, and for the 20 films regraded with Color Mix and RGB curves put
   `CURVES.BIN` in `OM3MOD`. The camera takes it at the next half-press and keeps it (you can delete it afterwards);
   curves or a mix you changed yourself on a film stay. Your films, changes and custom modes stay in the camera.
@@ -176,7 +183,7 @@ The camera is then exactly as it came from OM, on firmware 1.1.
 **The camera restarts over and over when you switch it on at the viewfinder.** With Caduceus the viewfinder stays
 black for up to about a second after switching on. If the camera is switched off during that black moment, the next
 switch-on at the viewfinder can restart over and over. Switch the camera off and on again: it then starts normally.
-A fix is being tested for the next beta ([#124](https://github.com/androidfanman/caduceus-om3/issues/124)).
+Fixed from v0.41 ([#124](https://github.com/androidfanman/caduceus-om3/issues/124)): update to the latest version.
 
 **The camera freezes or switches off.** Take the battery out for a few seconds. Then (before v0.29) check that the
 firmware and `OM3MOD/GUIDES.BIN` come from the same version (`VERSION.txt` in `Keep on your computer` says which one you made). If it keeps

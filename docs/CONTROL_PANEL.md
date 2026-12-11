@@ -26,11 +26,12 @@ uploaded.
    correction are not previewed. Art Effects are not used from v0.25. **Split toning** and **Tone Balance** show in the
    preview too; the **WB mode** as if the photo was taken in daylight; **Halation** around bright lights in night
    photos (as on the camera, it fades out in bright daylight photos).
-5. **Export › Save to card…** (Chrome or Edge on a computer) writes `OM3MOD/LOOKS.BIN`, `NAMES.BIN` and, for
-   v0.28 or later, `CURVES.BIN` straight onto the card. **Card folder (.zip)** downloads them. From v0.29 the camera
-   reads `LOOKS.BIN`, and from v0.30 `CURVES.BIN` too. It takes a set
-   of films when it differs from the camera's (up to v0.41-beta6: only if it never had it; change anything to make it new). Keep **Firmware on the camera: v0.28 or later** (older choices leave Halation, Tone Balance, the WB mode and
-   Blacks / Whites past ±5 out).
+5. **Export › Save to card…** (Chrome or Edge on a computer) writes your films straight onto the card. With
+   **Firmware on the camera: v0.41 or later (one FILMS.BIN)** that is one file, `OM3MOD/FILMS.BIN`: the films, their
+   names, curves and Color Mix, Film Grain, Grain Size, Halation Radius, Channel Swap and each film's ISO. The separate
+   `LOOKS.BIN`, `NAMES.BIN`, `CURVES.BIN` and `FILMISO.BIN` are taken off the card. **Card folder (.zip)** downloads the
+   same. For older firmware pick its version: it gets the separate files, and the settings it can't read are left out.
+   The camera takes a set of films when it differs from its own (up to v0.41-beta6: only if it never had it).
 6. On the camera: switch on and half-press the shutter once (that loads your films): they are FILM 1–20 in Picture Mode. A film you changed in the
    LookLab starts as built on the camera; the others keep the changes you made on the camera.
 

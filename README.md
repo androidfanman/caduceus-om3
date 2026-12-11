@@ -1,11 +1,3 @@
-> **Branch `feature/photo-code-3` (2026-11-24): a test, not a release.** A new photo code, `om3.2.` + 60 characters,
-> written alone into the photo's comment: om3.1's settings plus the RGB curves, the colour mix, the Film Grain
-> strength and the Grain Size (`docs/PHOTO_CODE.md`). On test build v0.41-a6; LookLab and the developer kit read both
-> codes and write om3.2. Camera-tested 2026-11-24 (build v0.41-pc3: the code in three photos read back right).
-
-> **Branch `feature/curve-5-points` (2026-11-22): a test, not a release.** Blacks and Whites move into the Highlight &
-> Shadow curve as a third INFO page (Sh / Hi, Mid, Blk / Wht). All of it is camera-tested, through test 7 (v0.40.3-c7, on the Picture Mode combination p1: the page, its curve on all three pages, the five values in the top line, the row's '*' and Reset against the film): `research/NOTES.md`, "Five-point curve" and the 2026-11-22 sections for tests 5 to 7. Test 8 (c8: the row's own INFO guides drawn to the camera's) is emulator only.
-
 <h1 align="center">Caduceus for OM-3</h1>
 
 <p align="center"><strong>Film looks and a color editor, built into the OM SYSTEM OM-3.</strong></p>
@@ -34,21 +26,27 @@ photos.
 
 - **Your films in Picture Mode:** FILM 1–20 come after COLOR 1–4, each with its own name. Caduceus comes with 20 film
   sims.
-- **A color editor on the camera:** Color Mix, RGB curves, and hue, saturation, and brightness for 12 colors. Also
-  split toning, Blacks and Whites, WB compensation, Sharpness, Noise Filter, Shading, Glow / Clarity, Halation, Film
-  Grain, and Border.
-- **Looks in live view:** you see each change while you make it.
+- **A color editor on the camera:** Color Mix, RGB curves, and a color wheel with hue, saturation, and lightness for 12
+  colors. Also split toning, a five-point tone curve with Blacks and Whites, WB compensation, Sharpness, Noise Filter,
+  Shading, Glow / Clarity, Halation, Film Grain, Border, and Channel Swap for false-color looks such as infrared film.
+- **Looks in live view:** you see each change while you make it, the whole Border included.
 - **Crop modes:** XPan (65:24), 21:9, and 5:4, with frame lines in live view.
-- **Make films on your computer** in [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/), with a preview. Save to card (one file, `FILMS.BIN`),
-  and the camera takes the card's films when they differ from its own.
+- **A film's own ISO:** a film can carry its own ISO (L80 to 102400), set in LookLab.
+- **Make films on your computer** in [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/), with a preview.
+  Save to card writes one file, `FILMS.BIN`, and the camera takes the card's films when they differ from its own.
 - **Your films live in the camera:** the camera keeps the films, your changes, and the Extras settings in its own
   memory. Any SD card works, even a blank one, or no card at all.
 - **Custom modes:** C1–C5 each keep their own films and settings.
-- **Your buttons and Creative Dial:** all four arrow keys and the Delete button take a function in Button Function.
-  Each Creative Dial position can be CRT, ART, COLOR, or MONO, with its own film.
-- **Your choice of screen info:** you pick which items the shooting screen shows.
-- **The film in every photo:** each JPEG's EXIF holds the film's name and recipe. LookLab, or a recipe site with the
-  [developer kit](devkit/photo-code/), can open the film from the photo. Playback shows each photo's own film.
+- **Your buttons and dials:** all four arrow keys and the Delete button take a function in Button Function, and a
+  **Dial Swap** button swaps the dials' jobs. The Fn lever keeps its own Drive and Subject Detection for each position.
+  In A, a dial can set Auto ISO's slowest shutter speed or its highest ISO. Each Creative Dial position can be CRT, ART,
+  COLOR, or MONO, with its own film.
+- **Peaking your way:** keep the button's peaking on while you half-press, show it only while you half-press, or have it
+  come back by itself, from the camera's MF Assist menu.
+- **Your choice of screen info:** you pick which items the shooting screen shows, and two more grids (Cross and Ticks)
+  mark the centre.
+- **The film in every photo:** each JPEG's EXIF holds the film's name and full recipe. LookLab, or a recipe site with
+  the [developer kit](devkit/photo-code/), can open the film from the photo. Playback shows each photo's own film.
 
 Open-source firmware patches for the OM-3 on firmware 1.1, part of the
 [Caduceus](https://github.com/cakelesscoder/caduceus-ep7) family.
@@ -65,7 +63,7 @@ Open-source firmware patches for the OM-3 on firmware 1.1, part of the
 About 15 minutes. **[Step-by-step install guide](https://androidfanman.github.io/caduceus-om3/pages/install/)**. In short:
 
 1. **Check** the camera is an OM-3 on firmware **1.1** (*Setup › Firmware*), with a fully charged battery.
-2. **Download** `caduceus-om3-vX-install.zip` from the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under Assets) and unzip it.
+2. **Download** `caduceus-om3-v0.41-install.zip` from the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under **Assets**, a few hundred KB) and unzip it.
 3. **Make the update file:** double-click `Make SD card files (Mac).command`, `Make SD card files (Windows).bat` or `Make SD card files (Linux).sh`.
    It gets OM's official firmware from OM's server and adds Caduceus to it.
 4. **Copy** the two folders `DCOLYMP` and `OM3MOD` from the new `SD card files` folder to the top of the SD card.
@@ -87,17 +85,17 @@ folder and use the camera until the problem happens. Then attach the `OM3MOD/CAD
 
 - Switch on, and your films are ready. Turn the Creative Dial to **COLOR** and open **Picture Mode**. Your films,
   **FILM 1–20**, come after COLOR 1–4.
-- The rows below the film change it at once: Color Mix, RGB, the color wheel (HSL), Split Tone Balance, WB
-  Compensation, Highlight & Shadow, B/W, Contrast, Sharpness, Noise Filter, Vignette Correction, Shading, Glow,
-  Halation, Halation Radius, Film Grain, Grain Size, and Border.
+- The rows below the film change it at once: Color Mix, RGB, the color wheel (HSL), Split toning, WB Compensation,
+  Highlight & Shadow (with Blacks and Whites), Contrast, Sharpness, Noise Filter, Vignette Correction, Shading, Glow,
+  Halation, Halation Radius, Film Grain, Grain Size, Border, and Channel Swap.
 - Each film keeps your changes, also over power off. **Hold OK** on a film to put it back the way it was built.
 - Caduceus works on COLOR 1–4 and the films. The Monochrome profiles keep the camera's own settings.
 
 ## LookLab
 
 **[LookLab](https://androidfanman.github.io/caduceus-om3/looklab/)** is a web page where you make and change your films, with a preview on sample photos or
-your own. It starts with the 20 film sims and has 67 film looks to choose from. Save your films as `LOOKS.BIN` and copy
-the file to the card's `OM3MOD` folder. LookLab uploads nothing, so your work stays in your browser.
+your own. It starts with the 20 film sims and has 67 film looks to choose from. **Save to card** writes your films, with their
+curves and ISOs, as one file, `OM3MOD/FILMS.BIN` (choose *v0.41 or later* under Export › Firmware on the camera). LookLab uploads nothing, so your work stays in your browser.
 **[How to use LookLab](docs/CONTROL_PANEL.md)**.
 
 ## The 20 film sims
@@ -187,8 +185,8 @@ stop a camera from starting.
   `make` alone lists all targets.
 - `firmware/patch.py` and `releases/vX/patch.json`: the user-side patcher (pure Python) and each release's prebuilt
   patch. A patch holds only the bytes this project writes.
-- `card/`: makers for `GUIDES.BIN` (page labels), `LABELS.BIN` (Extras labels), `LOOKS.BIN` (films), and `CURVES.BIN`
-  (Color Mix and RGB curves).
+- `card/`: makers for `GUIDES.BIN` (page labels), `LABELS.BIN` (Extras labels), `LOOKS.BIN` (films), `CURVES.BIN`
+  (Color Mix and RGB curves), `FILMISO.BIN` (each film's ISO) and `FILMS.BIN` (all of these in one file).
 - `tools/mkpatch.py`: makes a release's `patch.json` from a build.
 - `webapp/`: the LookLab source, in TypeScript and Vite ([webapp/README.md](webapp/README.md)). It started from
   cakelesscoder's tool. `looklab/` is its build, which GitHub Pages serves. To rebuild it, run `npm run build` in

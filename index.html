@@ -195,6 +195,8 @@ code { font: 500 .88em var(--mono); background: #262b33; border-radius: 5px; pad
 .get { text-align: center; }
 .get .head { margin: 0 auto 28px; justify-items: center; }
 .get .ctas { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.get-steps { max-width: 760px; margin: 0 auto 28px; text-align: left; padding-left: 22px; display: grid; gap: 8px; color: var(--muted); }
+.get-steps b { color: var(--ink); }
 .caution { margin: 36px auto 0; max-width: 760px; text-align: left; background: var(--warn-bg); border: 1px solid #5a4614; border-radius: 12px; padding: 16px 20px; color: #f1e3bf; font-size: 15px; }
 .caution b { color: var(--warn); }
 
@@ -274,7 +276,7 @@ footer a { color: var(--muted); }
   <a class="brand" href="./">Caduceus for OM-3</a>
   <a class="tab opt" href="#films">Films</a>
   <a class="tab opt" href="#editor">Colour editor</a>
-  <a class="tab opt" href="#v040">New in v0.40</a>
+  <a class="tab opt" href="#v041">New in v0.41</a>
   <a class="tab opt" href="#help">Help</a>
   <a class="tab" href="pages/install/">Install</a>
   <a class="tab" href="looklab/">LookLab</a>
@@ -291,11 +293,12 @@ footer a { color: var(--muted); }
       <h1>Film looks, built into your OM-3.</h1>
       <p class="sub">Caduceus adds 20 film looks and a full colour editor to the camera's own Picture Mode, plus XPan, 21:9 and 5:4 crops. Pick a film, shoot, and the JPEG comes out with that look.</p>
       <div class="ctas">
-        <a class="btn primary" href="#films">See the films</a>
+        <a class="btn primary" href="#v041">New in v0.41</a>
+        <a class="btn" href="#films">See the films</a>
         <a class="btn" href="looklab/">Open LookLab</a>
         <a class="btn" href="pages/install/">How to install</a>
       </div>
-      <div class="facts"><span><b>20</b> film looks, 18 colour matched</span><span><b>17</b> settings per film</span><span><b>3</b> crop modes (v0.40)</span><span><b>Free</b> and open source</span></div>
+      <div class="facts"><span><b>20</b> film looks, 18 colour matched</span><span><b>18</b> settings per film</span><span><b>3</b> crop modes (v0.40)</span><span><b>Free</b> and open source</span></div>
     </div>
     <div class="hero-visual" aria-label="The camera's Picture Mode list stepping through the films, with a photo in each film's look">
       <div class="hero-photo fade" id="heroPhoto">
@@ -311,10 +314,101 @@ footer a { color: var(--muted); }
 
 <main>
 
+<section id="v041">
+  <div class="in">
+    <div class="head">
+      <div class="eyebrow">New in v0.41</div>
+      <h2>Infrared colour, a film’s own ISO, and the camera your way.</h2>
+      <p>Swap the camera’s colour channels for false-colour looks, give each film its own ISO, keep peaking where you want it, and put Auto ISO’s limits on a dial. The colour editor gets new pages, and the whole film comes from LookLab in one file.</p>
+    </div>
+    <div class="crop">
+      <div>
+        <div class="compare" style="--pos: 50%">
+          <img class="before" alt="Sample photo of a mountain valley, original colours" src="pages/showcase/img/demos/swap-a.jpg" loading="lazy">
+          <img class="after" alt="The same photo with Channel Swap R-G: a purple sky and shifted greens" src="pages/showcase/img/demos/swap-b.jpg" loading="lazy">
+          <span class="lab l">Original</span><span class="lab r">Channel Swap R-G</span>
+          <div class="bar"></div>
+          <input type="range" min="0" max="100" value="50" aria-label="Compare the photo without and with Channel Swap R-G">
+        </div>
+        <p class="media-note"><b>LookLab preview</b> on a neutral look: only Channel Swap changes.</p>
+      </div>
+      <div class="crop-text">
+        <h3>Channel Swap: false colour, like infrared film</h3>
+        <p>A new last row in Picture Mode: <b>Off, R-G, G-B, R-B, GBR or BRG</b>. It swaps the camera’s colour channels before the film’s Color Mix, so blue skies turn purple and greens and reds trade places. Combine it with Color Mix and the curves for your own infrared look.</p>
+        <ul>
+          <li>Each COLOR and film keeps its own. Photos only, like Color Mix.</li>
+          <li>A film from LookLab can carry its own swap: pick the film and the row is set.</li>
+        </ul>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: Picture Mode with the Channel Swap row set to R-G" src="pages/showcase/img/screens/v041-swap-rg.png" loading="lazy"></div></div>
+      </div>
+    </div>
+    <div class="three" style="margin-top:44px">
+      <div>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: the colour wheel with the H / S / L bar under it" src="pages/showcase/img/screens/v041-hsl-bar-sat.png" loading="lazy"></div></div>
+        <p class="cap"><b>The colour wheel’s H / S / L bar.</b> Hue, saturation and lightness of the chosen colour, side by side under the wheel. INFO steps between them; past the first colour the dial changes all colours at once.</p>
+      </div>
+      <div>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: Highlight &amp; Shadow as a five-point curve, on its Blacks / Whites page" src="pages/showcase/img/screens/v041-curve-blk-wht.png" loading="lazy"></div></div>
+        <p class="cap"><b>A five-point tone curve.</b> Highlight &amp; Shadow now has Blacks and Whites as its two ends: shadows, midtones, highlights, blacks and whites on one curve, all five values in the top line.</p>
+      </div>
+      <div>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: the Split toning row with its colour bar" src="pages/showcase/img/screens/v041-split-tone.png" loading="lazy"></div></div>
+        <p class="cap"><b>Split toning on its own row.</b> A bar for the tint’s colour, then Shadows, Balance and Highlights; INFO steps them.</p>
+      </div>
+    </div>
+    <div class="three" style="margin-top:44px">
+      <div>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: MF Assist with Peaking at half-press set to Half-press only and Peaking stays on set to On" src="pages/showcase/img/screens/v041-mf-peaking-half-press-only.png" loading="lazy"></div></div>
+        <p class="cap"><b>Peaking your way.</b> Two rows on the camera’s MF Assist page for the peaking a button switches on: keep it on while you half-press, or show it only while you half-press; and have it come back by itself after the menu or playback. <b>PEAK</b> shows on the shooting screen while it’s on.</p>
+      </div>
+      <div>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: Dial Function for A with ISO-A Lowest S/S on a dial" src="pages/showcase/img/screens/v041-dial-a-lowest-ss.png" loading="lazy"></div></div>
+        <p class="cap"><b>Auto ISO’s limits on a dial.</b> In A, a dial can set the slowest shutter speed Auto ISO may use (ISO-A Lowest S/S) or its highest ISO (ISO-A Upper Limit), lit on the shooting screen while you turn.</p>
+      </div>
+      <div>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: the Delete button’s choices with Dial Swap after Off" src="pages/showcase/img/screens/v041-btn-dial-swap-options.png" loading="lazy"></div></div>
+        <p class="cap"><b>Dial Swap.</b> A Button Function that gives the dials their other Fn lever position’s jobs, and back with another press. And the Fn lever now keeps its own Drive and Subject Detection for each position.</p>
+      </div>
+    </div>
+    <div class="three" style="margin-top:44px">
+      <div>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: live view with a white Border band round the picture" src="pages/showcase/img/screens/v041-border-white.png" loading="lazy"></div></div>
+        <p class="cap"><b>The whole Border in live view.</b> The band shows as you frame, black or white, on the rear screen and in the viewfinder; the grid stops at it.</p>
+      </div>
+      <div>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: the shooting screen with the Ticks grid" src="pages/showcase/img/screens/v041-grid-ticks.png" loading="lazy"></div></div>
+        <p class="cap"><b>Cross and Ticks.</b> Two more Displayed Grid choices that mark the centre: a cross, or small ticks at each edge that keep the picture clear. They fit inside the crops.</p>
+      </div>
+      <div>
+        <div class="lcd"><div class="screen"><img alt="Camera screen: Information 1 with the Remaining Movie Time row" src="pages/showcase/img/screens/v041-info1-movie-time.png" loading="lazy"></div></div>
+        <p class="cap"><b>Remaining Movie Time</b> is its own row in your screen info, apart from Remaining Files.</p>
+      </div>
+    </div>
+    <div class="cards" style="margin-top:22px">
+      <div class="card">
+        <h3>A film’s own ISO</h3>
+        <p>Give a film an ISO in LookLab, from L80 to 102400, like a roll of film. While that film is the Picture Mode, the camera holds its ISO in the photo modes; pick another film and your own ISO comes back.</p>
+      </div>
+      <div class="card">
+        <h3>One file for your films</h3>
+        <p>LookLab’s Save to card writes one file, <code>FILMS.BIN</code>: your films with their names, curves, grain, Halation Radius, Channel Swap and ISOs. Swap cards to swap films.</p>
+      </div>
+      <div class="card">
+        <h3>The full recipe in every photo</h3>
+        <p>Each film photo’s code now carries the RGB curves, Color Mix, Film Grain and Grain Size too, so LookLab brings back the whole film from a JPEG.</p>
+      </div>
+      <div class="card">
+        <h3>Simpler to install</h3>
+        <p>A small install zip per release, and no Python to install first. The launcher makes two folders to copy, and the 20 films come with them.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="v040">
   <div class="in">
     <div class="head">
-      <div class="eyebrow">New in v0.40</div>
+      <div class="eyebrow">From v0.40</div>
       <h2>New shapes, borders and our own grain.</h2>
       <p>Three crop modes, a black or white border for each film, film grain with a strength and a size, looks you can watch change in live view, and your own choice of what the shooting screen shows.</p>
     </div>
@@ -444,7 +538,7 @@ footer a { color: var(--muted); }
     <div class="head">
       <div class="eyebrow">Picture Mode rows</div>
       <h2>A colour editor on the camera.</h2>
-      <p>Press OK on a film and its settings run down the left of the screen, five rows to a page, in the order the camera applies them to a photo: the film and its colour first, then white balance and tone, then lens and effects, then grain and the border. Each row has a small picture of what it does. Change any of them on the camera and the photo follows at once; from v0.40 live view follows split toning, Split Tone Balance, the RGB curves and Blacks / Whites as you turn the dials. Pick a setting to see its screen on the camera and what it does to a photo.</p>
+      <p>Press OK on a film and its settings run down the left of the screen, five rows to a page, in the order the camera applies them to a photo: the film and its colour first, then white balance and tone, then lens and effects, then grain and the border. Each row has a small picture of what it does. Change any of them on the camera and the photo follows at once; live view follows split toning, the RGB curves and the tone curve as you turn the dials. Pick a setting to see its screen on the camera and what it does to a photo.</p>
     </div>
     <div class="editor">
       <div class="rows" id="rows" role="tablist" aria-label="Settings"></div>
@@ -623,7 +717,7 @@ footer a { color: var(--muted); }
         <h3>Make your films</h3><p>Start from the standard 20 or build your own in LookLab, and save them to the card (<code>FILMS.BIN</code>, from v0.41).</p></li>
       <li><div class="step-ico" aria-hidden="true">
         <svg viewBox="0 0 48 48"><path d="M14 6h16l8 8v28H14z"/><path d="M19 6v7M24 6v7M29 6v7"/><path d="M20 28l4 4 8-9"/></svg></div>
-        <h3>The camera takes them once</h3><p>Put the file on the card. At the next half-press the camera copies a set it has never had into its memory, and keeps your selection and edits.</p></li>
+        <h3>The camera takes them</h3><p>Put the file on the card. At the next half-press the camera copies the card’s films into its memory when they differ from its own, and keeps your selection and edits. Swap cards, swap films.</p></li>
       <li><div class="step-ico" aria-hidden="true">
         <svg viewBox="0 0 48 48"><rect x="5" y="14" width="38" height="25" rx="4"/><path d="M16 14l3-5h10l3 5"/><circle cx="24" cy="26.5" r="7.5"/></svg></div>
         <h3>Any card works</h3><p>From then on the card needs nothing of ours. A card without an <code>OM3MOD</code> folder works in full: films, Glow, grain and all.</p></li>
@@ -635,7 +729,7 @@ footer a { color: var(--muted); }
       </div>
       <div class="card">
         <h3>Good to know</h3>
-        <p>A camera Reset or an OM firmware update probably clears this memory; the camera then takes a card’s <code>LOOKS.BIN</code> again, as on a first start. Keep a copy of your films. The camera no longer writes film files to the card.</p>
+        <p>A camera Reset or an OM firmware update probably clears this memory; the camera then takes a card’s <code>FILMS.BIN</code> again, as on a first start. Keep a copy of your films. The camera no longer writes film files to the card.</p>
       </div>
     </div>
   </div>
@@ -682,9 +776,15 @@ footer a { color: var(--muted); }
       <h2>Try it on your OM-3.</h2>
       <p>About 15 minutes, on an OM-3 with firmware 1.1 and a full battery.</p>
     </div>
+    <ol class="get-steps">
+      <li><b>Download</b> <code>caduceus-om3-v0.41-install.zip</code> from the latest release (under Assets) and unzip it.</li>
+      <li><b>Double-click</b> the <code>Make SD card files</code> launcher for your computer (Mac, Windows or Linux). It gets OM’s official firmware and adds Caduceus to it.</li>
+      <li><b>Copy</b> the two folders <code>DCOLYMP</code> and <code>OM3MOD</code> to the top of the SD card. The 20 films are in <code>OM3MOD</code>: nothing else to download.</li>
+      <li><b>Hold OK</b> and switch the camera on. Wait for the light to blink (up to about five minutes).</li>
+    </ol>
     <div class="ctas">
       <a class="btn primary" href="pages/install/">Step-by-step install guide</a>
-      <a class="btn" href="https://github.com/androidfanman/caduceus-om3/releases/latest">Download</a>
+      <a class="btn" href="https://github.com/androidfanman/caduceus-om3/releases/latest">Download v0.41</a>
       <a class="btn" href="pages/faq/">FAQ</a>
     </div>
     <div class="caution"><b>Experimental firmware: use at your own risk.</b> This is an unofficial change to your camera's firmware. It can crash or freeze the camera, and no responsibility is accepted for any damage or data loss. It may affect your warranty with OM Digital Solutions. You can always go back to the camera's own firmware.</div>
@@ -918,15 +1018,11 @@ footer a { color: var(--muted); }
   const WHEEL = 'On the camera (emulator screen; <b>wheel drawn by us</b>, the emulator can’t draw it)';
   const HSL_PAGES = [
     { id: 'color', name: 'Color', screen: 'hsl-color', demo: 'hsl-color', labs: ['Original', 'Blue −5'],
-      title: 'Color: saturation per colour', text: 'Saturation for each of the 12 colours, −5 to +5. Here Blue and Blue-cyan are at −5: the shirt loses its colour and nothing else changes. Press INFO to move through the wheel’s pages; one dial picks the colour, the other sets the value.' },
+      title: 'Color: saturation per colour', text: 'Saturation for each of the 12 colours, −5 to +5. Here Blue and Blue-cyan are at −5: the shirt loses its colour and nothing else changes. From v0.41 the H / S / L bar under the wheel shows a colour’s hue, saturation and lightness together; INFO steps between them, one dial picks the colour, the other sets the value.' },
     { id: 'hue', name: 'Hue', screen: 'hsl-hue', demo: 'hsl-hue', labs: ['Original', 'Yellow hue +5'],
       title: 'Hue', text: 'Turns a colour toward its neighbour on the wheel, −5 to +5. Yellow at +5 turns the yellow taxi orange, and leaves the red wall alone.' },
-    { id: 'luminance', name: 'Luminance', screen: 'hsl-luminance', demo: 'hsl-luminance', labs: ['Original', 'Blues −5'],
-      title: 'Luminance', text: 'Darker or brighter, per colour, −5 to +5. The three blues at −5 make the sea and sky deeper.' },
-    { id: 'shadows', name: 'Shadows', screen: 'hsl-shadows', demo: 'hsl-shadows', labs: ['Original', 'Blue shadows 10'],
-      title: 'Shadows (split toning)', text: 'Tints the dark parts of the photo toward one colour, 0 to 10. Here Blue at 10.' },
-    { id: 'highlights', name: 'Highlights', screen: 'hsl-highlights', demo: 'hsl-highlights', labs: ['Original', 'Orange highlights 10'],
-      title: 'Highlights (split toning)', text: 'Tints the bright parts toward one colour, 0 to 10. Here Orange at 10: warm light on the clouds and rocks. Use Shadows and Highlights together for a classic split tone.' },
+    { id: 'luminance', name: 'Lightness', screen: 'hsl-luminance', demo: 'hsl-luminance', labs: ['Original', 'Blues −5'],
+      title: 'Lightness', text: 'Darker or brighter, per colour, −5 to +5. The three blues at −5 make the sea and sky deeper.' },
   ];
   const ROWS = [
     { id: 'film', name: 'Film', screen: 'film-01', before: 'pages/showcase/img/films/meadow-00.jpg', after: 'pages/showcase/img/films/meadow-01.jpg', labs: ['Original', 'FILM 1: Portra 400'], note: '<b>LookLab preview</b> of the film as the camera makes it', group: 'Page 1', pic: 'The film’s number, FILM 1 here.',
@@ -936,14 +1032,12 @@ footer a { color: var(--muted); }
     { id: 'rgb', pic: 'The curve box with three curves.', name: 'RGB curves', tag: 'v0.30', labs: ['Original', 'Blue: point 2 +5, point 4 −4'],
       text: 'A tone curve for each of red, green and blue, with five points from black to white, −7 to +7 each: raise a colour where you want more of it. Here blue goes up in the shadows and down in the highlights, for cool shadows and warm light. INFO picks the colour, the front dial the point, the rear dial its level.' },
     { id: 'hsl', pic: 'A colour pie: the wheel’s 12 colours.', name: 'Color wheel (HSL)', pages: HSL_PAGES },
-    { id: 'tone-balance', pic: 'A dark-to-light bar with a small triangle.', name: 'Split Tone Balance', tag: 'v0.28', labs: ['Split Tone Balance −5', 'Split Tone Balance +5'],
-      text: 'Where the split toning’s two colours meet, −5 to +5: minus lets the shadow colour reach further up, plus the highlight colour further down. Here with cyan shadows and orange highlights.' },
+    { id: 'split', screen: 'v041-split-tone', demo: 'hsl-highlights', name: 'Split toning', tag: 'v0.41', labs: ['Original', 'Orange highlights 10'],
+      text: 'Its own row from v0.41: a bar for the tint’s colour, then Shadows, Balance and Highlights (INFO steps them). Shadows and Highlights tint the dark or the bright parts toward one colour, 0 to 10; Balance moves where the two meet. Here Orange highlights at 10: warm light on the clouds and rocks.' },
     { id: 'wb', group: 'Page 2', pic: 'The camera’s own WB± picture.', name: 'WB Compensation', labs: ['B 7 (blue)', 'A 7 (amber)'],
       text: 'Shifts the colour balance from blue to amber (and green to magenta), −7 to +7, in every white balance mode. Each film also remembers the white balance you last used with it.' },
-    { id: 'curve', pic: 'The camera’s own tone-curve picture.', name: 'Highlight & Shadow', labs: ['Original', 'Shadows +7, Highlights −7'],
-      text: 'The camera’s own tone curve: brighter or darker shadows, midtones and highlights, −7 to +7. Here the shadows open up and the bright clouds come down.' },
-    { id: 'blacks-whites', pic: 'A black and a white square (it used to say “B/W”, which read like black and white).', name: 'Blacks / Whites', tag: 'v0.28', labs: ['Original', 'Blacks +7'],
-      text: 'Blacks and Whites on one grid, −7 to +7 each: left / right for Blacks, up / down for Whites. Plus lifts the blacks or brightens the whites; minus deepens or softens them. Blacks +7 gives the faded look of a print.' },
+    { id: 'curve', screen: 'v041-curve-blk-wht', pic: 'The camera’s own tone-curve picture.', name: 'Highlight & Shadow', tag: 'v0.41', labs: ['Original', 'Shadows +7, Highlights −7'],
+      text: 'A five-point tone curve from v0.41: shadows, midtones and highlights, with Blacks and Whites as its two ends, −7 to +7 each (INFO: Sh / Hi, Mid, Blk / Wht). Here the shadows open up and the bright clouds come down; Blacks +7 gives the faded look of a print.' },
     { id: 'contrast', pic: 'The camera’s own contrast picture.', name: 'Contrast', labs: ['Contrast −2', 'Contrast +2'], text: 'The camera’s own contrast, kept with each film.' },
     { id: 'sharpness', pic: 'The camera’s own sharpness picture.', name: 'Sharpness', labs: ['Off (−5)', '+2'], note: CROP,
       text: '−5 is off, −4 to −1 softer, 0 the camera’s normal, +1 and +2 crisper.' },
@@ -960,7 +1054,9 @@ footer a { color: var(--muted); }
     { id: 'grain-size', pic: 'The camera’s grain picture, with the size under it.', name: 'Grain Size', tag: 'v0.40', labs: ['Fine', 'Coarse'], note: GRAIN,
       text: 'Fine, Medium or Coarse: how big the grain is, at any strength. Both at +5 here.' },
     { id: 'border', pic: 'A small frame.', name: 'Border', tag: 'v0.40', labs: ['Border +3 (white)', 'Border −3 (black)'], note: BORDER,
-      text: 'A border on the photo, −5 to +5, the same width on every side: minus is black, plus is white. JPEG only: the photo keeps its size and the border covers its outer edge, inside the photo at every ratio, crops included; RAW is untouched. In live view a thin frame line shows where its inner edge will be (from the first half-press; not in video).' },
+      text: 'A border on the photo, −5 to +5, the same width on every side: minus is black, plus is white. JPEG only: the photo keeps its size and the border covers its outer edge, inside the photo at every ratio, crops included; RAW is untouched. From v0.41 live view shows the whole band, on the rear screen and in the viewfinder (not in video).' },
+    { id: 'swap', screen: 'v041-swap-rg', name: 'Channel Swap', tag: 'v0.41', labs: ['Original', 'R-G'],
+      text: 'Off, R-G, G-B, R-B, GBR or BRG: swaps the camera’s colour channels before the film’s Color Mix, for false-colour looks such as infrared film. With R-G the blue sky turns purple and greens and reds trade places. Photos only; a film from LookLab can carry its own swap.' },
   ];
   const rowsBox = $('rows'), pagesBox = $('hslPages');
   let curRow = 0, curPage = 0;
