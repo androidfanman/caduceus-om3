@@ -169,10 +169,18 @@ static class U {
         return Convert.ToUInt32(m.Groups[1].Value, 16);
     }
     static uint Get(uint addr) { var b = ReadMem(addr, 4); return BitConverter.ToUInt32(b, 0); }
+    static void PutByte(uint addr, byte val) { ShellText(string.Format("mem_put1 {0:x} {1:x}", addr, val)); }
+    static string Ascii(uint addr, uint len) {
+        var b = ReadMem(addr, len); int e = Array.IndexOf(b, (byte)0, 0, (int)len); if (e < 0) e = (int)len;
+        return Encoding.ASCII.GetString(b, 0, e);
+    }
+    static void Stamp(byte[] four) { for (uint i = 0; i < 4; i++) PutByte(VERSION_STR + i, four[i]); }
 
     static int Main(string[] a) {
-        if (a.Length < 2 || !(a[1] == "log" || a[1] == "version" || a[1] == "writetest" || (a[1] == "read" && a.Length == 4))) {
+        if (a.Length < 2 || !(a[1] == "log" || a[1] == "version" || a[1] == "writetest" || a[1] == "verstamp" || a[1] == "verrestore" || (a[1] == "read" && a.Length == 4))) {
             Console.WriteLine("usage: Om3Usb DEVICE_PATH writetest        (prove the write path, self-restoring)");
+            Console.WriteLine("       Om3Usb DEVICE_PATH verstamp         (write USB! over the version string in RAM)");
+            Console.WriteLine("       Om3Usb DEVICE_PATH verrestore       (put v0.4 back)");
             Console.WriteLine("       Om3Usb DEVICE_PATH version          (the running build's name)");
             Console.WriteLine("usage: Om3Usb DEVICE_PATH log [OUT.TXT]   (the Caduceus debug log, live)");
             Console.WriteLine("       Om3Usb DEVICE_PATH read ADDR LEN   (hex; prints a hex dump)");
@@ -183,7 +191,13 @@ static class U {
         bool opened = false;
         try {
             NoData(OP_ADJ_SESSION, SESSION_OPEN, SKIP_TAKE_INIT); opened = true;
-            if (a[1] == "writetest") {
+            if (a[1] == "verstamp" || a[1] == "verrestore") {
+                byte[] four = a[1] == "verstamp" ? new byte[] { 0x55, 0x53, 0x42, 0x21 } : new byte[] { 0x76, 0x30, 0x2e, 0x34 };
+                Console.WriteLine("version before: {0}", Ascii(VERSION_STR, 32));
+                Stamp(four);
+                Console.WriteLine("version after : {0}", Ascii(VERSION_STR, 32));
+                return 0;
+            } else if (a[1] == "writetest") {
                 Put(LOG_BUF + 0x100, 0);   // clear the marker left by an earlier aborted run
                 uint target = LOG_BUF + 0x200, marker = 0xa5a5a5a5;
                 uint before = Get(target);
