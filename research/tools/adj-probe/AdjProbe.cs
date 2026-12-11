@@ -71,7 +71,11 @@ static class P {
     const uint OP_ADJ_SESSION = 0x9034, OP_MODEL_DATA_IN = 0x902a, OP_MODEL_DATA_OUT = 0x902b;
     const uint SESSION_OPEN = 1, SESSION_CLOSE = 2, SKIP_TAKE_INIT = 0xa55a, SUB_GET_USB_INFO = 0x34;
     const uint SUB_SHELL_CMD = 0x0f, SUB_SHELL_OUTPUT = 0x2f, SHELL_CAPTURE_AND_RUN = 0x3, SHELL_READ_AND_FREE = 0;
-    const string SHELL_HELP = "help";
+    // The only shell commands this probe can send: read-only.
+    static readonly System.Collections.Generic.Dictionary<string, string> SHELL_TESTS = new System.Collections.Generic.Dictionary<string, string> {
+        { "help", "help" },
+        { "mdump", "mdump4 60021020 10" },
+    };
     const uint READ_LIMIT = 16385;
     static byte[] lastRead;
     static IPortableDevice dev;
@@ -146,10 +150,11 @@ static class P {
     }
 
     static int Main(string[] a) {
-        if (a.Length < 2 || (a[1] != "usbinfo" && a[1] != "help")) { Console.WriteLine("usage: AdjProbe DEVICE_PATH usbinfo|help [--send]"); return 2; }
-        bool help = a[1] == "help";
+        if (a.Length < 2 || (a[1] != "usbinfo" && !SHELL_TESTS.ContainsKey(a[1]))) { Console.WriteLine("usage: AdjProbe DEVICE_PATH usbinfo|help|mdump [--send]"); return 2; }
+        bool help = a[1] != "usbinfo";
+        string shellCmd = help ? SHELL_TESTS[a[1]] : null;
         Console.WriteLine(help
-            ? "plan: 0x9034(1, 0xa55a) open, 0x902b(0x0f, 0x3) shell \"help\", 0x902a(0x2f, 0) read output, 0x9034(2) close"
+            ? "plan: 0x9034(1, 0xa55a) open, 0x902b(0x0f, 0x3) shell \"" + shellCmd + "\", 0x902a(0x2f, 0) read output, 0x9034(2) close"
             : "plan: 0x9034(1, 0xa55a) open, 0x902a(0x34) USB info, 0x9034(2) close");
         if (a.Length < 3 || a[2] != "--send") { Console.WriteLine("dry run: nothing sent (add --send)"); return 0; }
         dev = (IPortableDevice)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("728a21c5-3d9e-48d7-9810-864848f0f404")));
@@ -158,7 +163,7 @@ static class P {
         try {
             opened = NoData(OP_ADJ_SESSION, SESSION_OPEN, SKIP_TAKE_INIT) == 0x2001;
             if (opened && !help) Read(OP_MODEL_DATA_IN, SUB_GET_USB_INFO);
-            if (opened && help && Write(OP_MODEL_DATA_OUT, System.Text.Encoding.ASCII.GetBytes(SHELL_HELP), SUB_SHELL_CMD, SHELL_CAPTURE_AND_RUN) == 0x2001) {
+            if (opened && help && Write(OP_MODEL_DATA_OUT, System.Text.Encoding.ASCII.GetBytes(shellCmd), SUB_SHELL_CMD, SHELL_CAPTURE_AND_RUN) == 0x2001) {
                 Read(OP_MODEL_DATA_IN, SUB_SHELL_OUTPUT, SHELL_READ_AND_FREE);
                 if (lastRead != null) { System.IO.File.WriteAllBytes("shell-output.txt", lastRead); Console.WriteLine("output saved to shell-output.txt"); }
             }

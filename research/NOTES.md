@@ -126,3 +126,8 @@ All four requests answered 0x2001. The reply was 1005 bytes: ":-) help", then th
 `OlyTask*`, `OlyEvent*`, `OlySemaphore*`; `initbuff`; `dqsdelay`, `busmes`, `arbit`, `cpulog`, `show_reqq`,
 `shelloff`, `clear`, `dbgsup`, `wdt`, `help`. So a computer can read and write camera memory and inspect tasks live
 over a USB cable, with no card swap and no flashing. Not tried yet: any command but `help`.
+
+**Camera-tested 2026-12-10 (`AdjProbe.exe DEVICE mdump --send`): memory reads over USB are proven.** The shell ran
+`mdump4 60021020 10` (hex address and byte count, 16 bytes a line) and printed
+`60021020: f0fffcfa fef8cbcb 8cfffcfc f8000000`, 32-bit words read little-endian. The decoded main block has
+`fa fc ff f0 cb cb f8 fe fc fc ff 8c 00 00 00 f8` at that address: the same bytes. All requests 0x2001.
