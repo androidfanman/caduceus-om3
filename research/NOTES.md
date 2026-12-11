@@ -95,3 +95,14 @@ Same day, MTP mode: PID 0x012F (`mtp` in the PID table), 23 vendor opcodes: 0x97
 
 So the probe, in **MTP mode**: 0x9034 (1, 0xa55a) to open, 0x902a (0x34) as the read-only question, 0x9034 (2) to
 close. Not sent yet: first trace 0x902a sub 0x34 and what opening does (0x60069210, 0x61842f0d).
+- Opening (0x6183be43) also sets 0xa31936c8 = 1 (0x60069210) and clears the pointer 0x62d31d50 (0x61842f0d). If
+  feature bit 13 (0x60700e3f) is set, it posts event 0x631 and skips the take-function init. Closing (0x6183bedb)
+  clears 0x62d31d10 and, with feature bit 13 set, calls 0x61842d34. Nothing touches calibration, media or flash.
+- 0x902a sub 0x34 (0x6184007f) returns 4 bytes: a u16 from 0x610592be (USB link state from register 0x9a60c70c; it
+  also stores a status in 0xa320e8c0) and a u16 from 0x610617c3(0) (a status asked of another task). Read-only apart
+  from that status variable.
+- 0x902a sub 0x2f (0x6183fe90, `MDI_GET_USR_DEBUG_SHELL`) copies the shell's output buffer (0x6015555e) to the host;
+  param2 bit 0 clear also clears it (0x601555ca).
+- Probe: `research/tools/adj-probe/AdjProbe.cs` (Windows, WPD MTP vendor commands; build with the .NET 4 `csc.exe`).
+  It can send only the fixed sequence 0x9034(1, 0xa55a), 0x902a(0x34), 0x9034(2), closing whenever the open
+  succeeded. `VendorOps.cs` lists the advertised vendor opcodes.
