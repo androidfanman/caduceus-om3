@@ -7,8 +7,16 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (12), bugs (66), buttons-dials (23), code-space (14), crop (27), custom-modes (11), debug-log (5), film-rolls (22), films (53), grain (29), halation (18), looklab (14), menus (45), misc (2), performance (12), releases (82), screen-info (8), shading (5), split-tone (16), start-up (12), tone-colour (48), tooling (6), video (2)
+Areas: borders (20), bugs (67), buttons-dials (23), code-space (15), crop (27), custom-modes (11), debug-log (7), film-rolls (22), films (53), grain (29), halation (18), looklab (14), menus (46), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (13), tone-colour (48), tooling (6), video (2)
 
+- 2026-12-10 camera-tested borders,debug-log [Border band: build 4927520 on the camera, and a diagnostic for the Style 3 flicker](2026-12-10-border-band-still-flickers-at-style-3-diagnostic.md)
+- 2026-12-10 camera-tested borders,debug-log [Border band: flicker gone on the camera, gray line removed, grid lines scaled into the band](2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)
+- 2026-12-09 camera-tested borders,screen-info [Border band: see-through in the viewfinder, fixed with OSD1 at full level](2026-12-09-border-band-see-through-in-the-viewfinder.md)
+- 2026-12-09 emulator borders,code-space [Border band on v0.41-beta9: code space (emulator only; camera test pending)](2026-12-09-border-band-on-v0-41-beta9-code-space.md)
+- 2026-12-09 emulator borders,menus [Border band: flicker past ±5 at viewfinder Style 3, the clear goes round the band (emulator only)](2026-12-09-border-band-flicker-past-5-at-viewfinder-style-3.md)
+- 2026-12-09 camera-tested borders,screen-info [Border band at viewfinder Styles 1 / 2: the gap, the eye switch, Border ±5](2026-12-09-border-band-at-viewfinder-styles-1-and-2.md)
+- 2026-12-09 camera-tested start-up,bugs,borders [Boot loop on build 1b08af8: a section-1 hook jumped into section 6](2026-12-09-boot-loop-from-a-section-1-hook-into-ext12.md)
+- 2026-12-08 record borders [Border band preview (issue #127; camera-tested, see research/border/README.md)](2026-12-08-border-band-preview-issue-127.md)
 - 2026-12-08 camera-tested releases [v0.41-beta9 updated as b9.1 (`try/v0.41-beta9`)](2026-12-08-v0-41-beta9-updated-as-b9-1-try-v0-41-beta9.md)
 - 2026-12-07 emulator buttons-dials,performance,releases [after beta9: the speed stays lit for Lowest S/S, and ISO-A Upper Limit on a dial in A (branch `feature/min-shutter-mark`; not camera-tested)](2026-12-07-after-beta9-the-speed-stays-lit-for-lowest-s.md)
 - 2026-12-07 camera-tested releases [v0.41-beta9 (`try/v0.41-beta9`) camera-tested](2026-12-07-v0-41-beta9-try-v0-41-beta9-camera-tested.md)

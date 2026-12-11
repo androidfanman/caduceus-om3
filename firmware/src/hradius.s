@@ -24,7 +24,7 @@
 
  .set HR_WRK, 0x60fe6000          /* the work area. #124: scratch RAM above section 6's loaded end, after CV_WRK, to
                                    * 0x6103f000 (not loaded; hr_run zeroes what it reads; build.py checks the place) */
- .set HR_MAXC, 81920              /* fine cells (5184 x 3888 = 78,732) */
+ .set HR_MAXC, 78732              /* fine cells: 324 x 243 = the largest frame (5184 x 3888); a bigger frame gets Bloom */
  .set HR_MAXC6, 8192              /* 64 px cells */
  .set HR_EF, HR_WRK               /* Ef, then v, then g (u16) */
  .set HR_QF, HR_EF + 2 * HR_MAXC  /* Qf, then w (u16) */

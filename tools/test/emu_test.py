@@ -141,9 +141,27 @@ PASS_FILE = 'emu-test-pass.json'
 EMU_PIN = REPO / 'tools/emulator/om-emu.pin'   # the om-emu commit the tests expect (research/TESTING.md)
 EMU_PIN_LINE = re.compile(r'([0-9a-f]{40}) (\d{4}-\d{2}-\d{2})')
 EMU_MAX_AGE_DAYS = 7                           # as tools/emulator/om_emu.sh
-# Each session peaks at about 1.3 GB. 4 side by side ran clean on a 32 GB Mac. Runs killed with exit 137 had
-# screenshots in them (research/TESTING.md).
-DEFAULT_JOBS = 4
+# Each session peaks at about 1.3 GB (1.8 GB seen once). Runs killed with exit 137 had screenshots in them
+# (research/TESTING.md), so each job gets JOB_RAM of the machine's memory. SPARE_RAM stays free, and a quarter of the
+# cores (SPARE_CORE_SHARE, rounded up), at least SPARE_CORES.
+JOB_RAM = 3 << 30
+SPARE_RAM = 4 << 30
+SPARE_CORES = 2
+SPARE_CORE_SHARE = 4
+FALLBACK_JOBS = 4
+
+
+def default_jobs():
+    try:
+        ram = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
+    except (AttributeError, ValueError, OSError):
+        return FALLBACK_JOBS
+    cores = (os.process_cpu_count() if hasattr(os, 'process_cpu_count') else os.cpu_count()) or FALLBACK_JOBS + SPARE_CORES
+    spare = max(SPARE_CORES, -(-cores // SPARE_CORE_SHARE))
+    return max(1, min(cores - spare, (ram - SPARE_RAM) // JOB_RAM))
+
+
+DEFAULT_JOBS = default_jobs()
 # Switch positions the driver sets before each boot (session_ed1.mjs PSET0, MODE0).
 PHOTO_SWITCH_PHOTO = 2
 MODE_DIAL_P = 2
@@ -851,6 +869,28 @@ SI_TIME_ON, SI_TIME_OFF = 'expect:pxdiff:350,18,300,450', 'expect:pxsame:350,18,
 BORDER_TO_0 = f'{OPEN_BORDER}' + ' left wait' * 3 + ' expect:p:82=00 menu wait wait s1 wait wait'
 BORDER_TO_M3 = f'{OPEN_BORDER}' + ' left wait' * 3 + ' expect:p:82=fd menu wait wait s1 wait wait'   # black -3
 BORDER_FROM_M3 = f'{OPEN_BORDER}' + ' right wait' * 3 + ' expect:p:82=00 menu wait wait s1 wait wait'
+# #127 band on om-emu's flat Y 11 live view (rear screen, 4:3: the picture x 50..850, the band inside it).
+BAND_WHITE = 'expect:pxy:60,300,200,255'
+BAND_BLACK = 'expect:pxy:60,300,0,5'
+BAND_OUTLINE = 'expect:pxy:51,300,90,115 expect:pxy:60,300,0,5'
+BAND_NO_INNER = 'expect:pxy:74,300,0,5 expect:pxy:300,24,0,5'  # just inside the shipped line (x 76, y 26)
+BAND_OFF = 'expect:pxsame:60,300,300,300'
+BAND_NO_THIN_LINE = 'expect:pxy:75,300,250,255 expect:pxy:76,300,0,15 expect:pxy:300,25,250,255 expect:pxy:300,26,0,15'
+BAND_OFF_VIDEO = 'expect:pxsame:10,250,40,250'
+EVF_OSD_PLANC = 0x9bb8862c   # the VSC's channel 1 (viewfinder) OSD1..3 PLANC: om-emu's E147 VSC + 0x8000 + 0x62c
+BAND_GLYPHS = 'px:522,579,145,576 expect:pxy:522,579,200,230 expect:pxy:145,576,0,5'
+# On the page the right band is in view: Border 3 covers x 824..849, 4 x 816..849 (y 300).
+PAGE_BAND_3 = 'expect:pxy:835,300,200,255'
+PAGE_BAND_4 = 'expect:pxy:820,300,200,255'
+PAGE_BAND_TOP = 'expect:pxy:835,60,200,255'
+PAGE_NOT_4 = 'expect:pxsame:820,300,300,300'
+PAGE_BLACK_3 = 'expect:pxy:835,300,0,5 expect:pxy:849,300,90,115 expect:pxy:825,300,0,5'
+PAGE_OFF = 'expect:pxsame:835,300,300,300'
+# The slider's end pictures (y 554..583) are the Border icon: a black frame in a gray ring at '-' (x 58), a white
+# frame at '+' (x 810), gray sky inside. Shading's own '-' box has a white center and its '+' box a gray one.
+SWATCH_MINUS = 'expect:pxy:58,568,0,5 expect:pxy:56,568,100,130 expect:pxy:70,564,140,155'
+SWATCH_PLUS = 'expect:pxy:810,568,240,255 expect:pxy:820,564,140,155'
+NO_SWATCH = 'expect:pxy:75,570,240,255 expect:pxy:825,570,150,190'
 # gentler Shading: Picture Mode's Shading row (the camera's own, item 5399), the 13th (pm_list); setting 912 = COLOR 1's
 OPEN_SHADING = 'ok wait ok wait' + ' down wait' * 11   # p4: one row less
 SHADING_TO_M3 = f'{OPEN_SHADING}' + ' left wait' * 3 + ' expect:val:912=-3 menu wait wait s1 wait wait'
@@ -945,6 +985,11 @@ EDIT_RGB = f'{OPEN_RGB} main+1 wait menu wait wait'
 # the camera's list 4:3, 16:9, 3:2, 1:1, 3:4, then ours 5:4, XPan, 21:9 (n = 1 16:9, 6 XPan, 7 21:9).
 def PICK_ASPECT(n):
     return 'ok down down right right' + ' main+1 wait' * n
+
+
+# Custom menu > 4. Information > EVF Style (setting 453: 1, 2, 3; om-emu starts at 3), its picker left to Style n, out.
+def EVF_STYLE(n):
+    return 'menu wait left wait left wait ok wait' + ' left wait' * (3 - n) + ' ok wait menu wait s1 wait wait'
 
 
 # Custom menu > Grid Settings > Displayed Grid > thirds (the 4th row), back to shooting.
@@ -1699,9 +1744,155 @@ TESTS = {
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL)],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_1_MEDIUM])],
+    # #127 band: Border +3 paints the picture's outer 26 px white on the shooting screen, -3 black with a gray outer edge.
+    'border-band-white-at-plus': [Boot(f's1 wait wait {BAND_OFF} {BORDER_TO_3} {BAND_WHITE} poweroff')],
+    # The shipped frame line (layer 1, index 125) at the band's inner edge is painted clear while the band shows.
+    'border-band-hides-the-thin-line': [Boot(f's1 wait wait {BORDER_TO_3} {BAND_NO_THIN_LINE} poweroff')],
+    # The thirds lines divide the picture inside the band (76..824, 26..574 at Border 3): x 324 / 575, y 207 / 391. They
+    # end at the band: it is solid where a line crossed it (x 60 / 840, y 10). The thin line stays hidden.
+    'border-band-grid-lines-scaled-into-the-band': [
+        Boot(f's1 wait wait {BORDER_TO_3} {GRID_THIRDS} expect:pxy:324,300,20,32 expect:pxy:450,207,20,32 '
+             f'expect:pxy:60,207,200,255 expect:pxy:840,207,200,255 expect:pxy:324,10,200,255 {BAND_NO_THIN_LINE} poweroff')],
+    'border-band-black-at-minus': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_BLACK} poweroff')],
+    'border-band-black-outline': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_OUTLINE} poweroff')],
+    # The band covers the picture's last column (x1) as it does its last row: the camera's edge line sits on x1, so
+    # the right outline showed 2 px plus the line beside it, the left 1 px plus the line on it (rear 4:3: x 850)
+    'border-band-covers-the-last-column': [Boot(f's1 wait wait {BORDER_TO_M3} expect:pxy:850,300,50,115 poweroff')],
+    'border-band-black-no-inner-line': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_NO_INNER} poweroff')],
+    'border-band-off-at-0': [Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {BORDER_TO_0} {BAND_OFF} poweroff')],
+    # thirds shown: the grid's value is stock again at Border 0, so the line lookup finds its record and the band's
+    # rebuild never ran (the old black band stayed, camera 2026-12-10)
+    'border-band-off-at-0-with-a-grid': [
+        Boot(f's1 wait wait {GRID_THIRDS} {BORDER_TO_M3} {BAND_BLACK} {BORDER_FROM_M3} {BAND_OFF} poweroff')],
+    'border-band-waits-for-the-first-half-press': [
+        Boot(f's1 wait wait {BORDER_TO_3} poweroff'),
+        Boot(f'wait wait {BAND_OFF} s1 wait wait {BAND_WHITE} poweroff'),
+    ],
+    'border-band-not-in-video': [
+        Boot(f's1 wait wait {BORDER_TO_3} poweroff'),
+        Boot(f'wait wait s1 wait wait {BAND_OFF_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+    ],
+    # the bottom info bar's glyphs stay on top of the band: a bright and a black glyph pixel keep their luma at +3.
+    'border-band-under-the-overlay': [Boot(f's1 wait wait {BAND_GLYPHS} {BORDER_TO_3} {BAND_GLYPHS} poweroff')],
+    # #127 swatches: the Border row's slider ends in Shading's layout, a black box under '-' and a white one under '+';
+    # Shading keeps its own pictures after the Border row was open.
+    'border-swatch-minus-black': [Boot(f's1 wait wait {OPEN_BORDER} wait wait {SWATCH_MINUS} poweroff')],
+    'border-swatch-solid-over-the-band': [Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait wait expect:pxy:76,576,80,90 poweroff')],
+    'border-swatch-plus-white': [Boot(f's1 wait wait {OPEN_BORDER} wait wait {SWATCH_PLUS} poweroff')],
+    'no-swatch-on-other-rows': [
+        Boot(f's1 wait wait {OPEN_BORDER} wait wait menu wait wait s1 wait wait {OPEN_SHADING} wait wait {NO_SWATCH} poweroff'),
+    ],
+    # #127 band on the COLOR / FILM page (the Border row open over live view): drawn at page open, redrawn per step.
+    'border-band-on-editor-page': [Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait {PAGE_BAND_3} poweroff')],
+    'border-band-on-profile-open': [
+        Boot(f's1 wait wait {BORDER_TO_3} ok wait ok wait wait {PAGE_BAND_TOP} down wait down wait {PAGE_BAND_TOP} poweroff')],
+    'border-band-not-on-the-menu': [
+        Boot(f's1 wait wait {BORDER_TO_3} ok wait ok wait wait {PAGE_BAND_3} menu wait wait expect:pxy:60,560,0,120 poweroff')],
+    'border-band-wider-step-clears-nothing': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait count:{{bz_both}}:* right wait {PAGE_BAND_4} expect:count:{{bz_both}}=1 poweroff')],
+    'border-band-wider-step-draws-only-the-strip': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait count:{{bz_cpu}}:32 right wait {PAGE_BAND_4} expect:count:{{bz_cpu}}=0 poweroff')],
+    # stock's full layer-0 clear on the page goes round the band, so the band never leaves the screen for a frame (at
+    # viewfinder Style 3 a press past -5 / +5 flickered, camera 2026-12-09; om-emu clears at page open). The clear's
+    # own call clears only inside the band (Border 3 on 3:2: the band 50,0 800 x 599, B 26), and the band is there.
+    'border-band-page-clear-goes-round-the-band': [
+        Boot(f's1 wait wait {BORDER_TO_3} hit:610f74e6:d0=76,d1=26,a1=749 {OPEN_BORDER} wait {PAGE_BAND_3} expect:hit poweroff')],
+    'border-band-redraws-on-step': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait {PAGE_NOT_4} right wait {PAGE_BAND_4} poweroff'),
+    ],
+    'border-band-editor-black-at-minus': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait' + ' left wait' * 6 + f' {PAGE_BLACK_3} poweroff'),
+    ],
+    'border-band-editor-off-at-0': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait' + ' left wait' * 3 + f' {PAGE_OFF} poweroff'),
+    ],
+    'border-band-film-page': [
+        Boot(f's1 wait wait {PICK_FILM_1} s1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait {PAGE_BAND_3} poweroff'),
+    ],
     # border preview: the frame line is there at Border 3 and gone at Border 0 (and not there before the Border).
     'border-preview-on-at-3-off-at-0': [
         Boot(f's1 wait wait {BORDER_LINE_OFF} {BORDER_TO_3} {BORDER_LINE_ON} {BORDER_TO_0} {BORDER_LINE_OFF} poweroff'),
+    ],
+    # #127: after a power-off and the first half-press the band stays on: it once sat in one of layer 0's two
+    # alternating buffers and blinked (camera 2026-12-08).
+    'border-band-steady-after-power-on': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} s1 wait wait poweroff'),
+        Boot(f'wait wait s1 wait wait' + f' wait expect:pxy:200,12,250,255 {BAND_WHITE}' * 8 + ' poweroff'),
+    ],
+    # #127: the viewfinder sets OSD1-3 to level 89 (VSC PLANC 0xb2, 70 %), which made the band see-through there
+    # (camera 2026-12-09). OSD1, the band's plane, keeps the full level (0x100); OSD2 / OSD3 keep the camera's.
+    # #127: the camera's other level write (0x6020dc80, at power-on and after playback) puts the setter's stored
+    # viewfinder level (89) on OSD1 too, past bz_osd1 (see-through after a power-on at the viewfinder, camera 2026-12-10)
+    'border-band-solid-in-the-viewfinder-after-playback': [
+        Boot(f's1 wait wait {OPEN_BORDER} menu wait wait play wait wait play wait wait s1 wait wait '
+             f'expect:mem:{EVF_OSD_PLANC:x}=00010000b2000000b2000000 poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    'border-band-solid-in-the-viewfinder': [
+        Boot(f's1 wait wait {OPEN_BORDER} menu wait wait s1 wait wait expect:mem:{EVF_OSD_PLANC:x}=00010000b2000000b2000000 '
+             'poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    # #127: at viewfinder Styles 1 / 2 OSD1 is not scaled as the grid's layer is, and the band sat 13 px inside the
+    # picture (camera 2026-12-09). 16:9 at Style 1: the picture is x 1..1022, y 59..633 (the stock frame line).
+    'border-band-viewfinder-style-1-at-the-edges': [
+        Boot(f's1 wait wait {BORDER_TO_3} {PICK_ASPECT(1)} poweroff'),
+        Boot(f's1 wait wait {EVF_STYLE(1)} wait expect:pxy:4,300,200,255 expect:pxy:512,62,200,255 '
+             'expect:pxy:1019,300,200,255 expect:pxy:512,630,200,255 poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    # Style 1, the eye moved from the rear screen to the viewfinder: the band moves out to the picture's edges; back on
+    # the rear screen it is where it was (the left band x 0..23).
+    'border-band-viewfinder-style-1-after-the-eye-moves': [
+        Boot(f's1 wait wait {BORDER_TO_3} {PICK_ASPECT(1)} poweroff'),
+        Boot(f's1 wait wait {EVF_STYLE(1)} poweroff', env=(('DEVICE', 'evf'),)),
+        Boot('s1 wait wait eye wait wait expect:pxy:4,300,200,255 expect:pxy:1019,300,200,255 '
+             'tft wait wait expect:pxy:16,240,200,255 expect:pxy:24,240,0,20 poweroff'),
+    ],
+    # Style 1, the eye moved to the viewfinder: the grid's first line (x 364, rows 30..661) is at the viewfinder's
+    # place at once. It was at the rear screen's (x 368, rows 43..650) until the band's next draw, so the camera's later
+    # redraws of parts of the line showed it broken and offset (camera 2026-12-10).
+    'border-band-grid-lines-follow-the-eye-at-once': [
+        Boot(f's1 wait wait {GRID_THIRDS} {BORDER_TO_3} poweroff'),
+        Boot(f's1 wait wait {EVF_STYLE(1)} poweroff', env=(('DEVICE', 'evf'),)),
+        Boot('s1 wait wait eye expect:mem:{bl_r}=6c011e006c019502 poweroff'),
+    ],
+    # Viewfinder Style 1, Border 5: the thirds grid's horizontal lines stop at the band's inner edge, not across it.
+    'border-band-viewfinder-style-1-grid-lines-stop-at-the-band': [
+        Boot(f's1 wait wait {GRID_THIRDS} {BORDER_TO_3} {OPEN_BORDER} right wait right wait expect:p:82=05 menu wait wait s1 wait wait poweroff'),
+        Boot(f's1 wait wait {EVF_STYLE(1)} wait expect:pxy:80,232,200,255 expect:pxy:940,232,200,255 expect:pxy:80,460,200,255 expect:pxy:940,460,200,255 poweroff',
+             env=(('DEVICE', 'evf'),)),
+    ],
+    # Style 1 at 4:3, Border 5: the band is 50 px there (48 was the cap, camera 2026-12-09) and shows, x 62..958.
+    # It covers the picture's last rows, 690 and 691 (a 2 px gap under the band: camera 2026-12-10).
+    'border-band-viewfinder-style-1-border-5': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} right wait right wait expect:p:82=05 menu wait wait s1 wait wait poweroff'),
+        Boot(f's1 wait wait {EVF_STYLE(1)} wait expect:pxy:70,300,200,255 expect:pxy:950,300,200,255 '
+             f'expect:pxy:512,690,200,255 expect:pxy:512,691,200,255 poweroff',
+             env=(('DEVICE', 'evf'),)),
+    ],
+    # The frame line's stand-in pixel (bz_nol) is band-coloured inside the band: as a clear pixel at the band's
+    # unwidened corner it left a see-through hole in the black band at Styles 1 / 2 (om-emu 2026-12-10, 4:3 x 62 y 13)
+    'border-band-viewfinder-style-1-no-hole-at-the-corner': [
+        Boot(f's1 wait wait {GRID_THIRDS} {BORDER_TO_M3} poweroff'),
+        Boot(f's1 wait wait {EVF_STYLE(1)} wait scene:on wait wait expect:pxy:62,13,0,5 expect:pxy:61,13,0,5 poweroff',
+             env=(('DEVICE', 'evf'),)),
+    ],
+    # #127: stock's full layer-0 clear in live view (the info bar shares layer 0 at Styles 1 / 2) puts the band back on
+    # itself (bz_lvt), not only at the next frame-line draw: on the camera the band sometimes stayed off after a
+    # power-on at the viewfinder. om-emu draws the frame line after each clear, so this checks the redraw runs.
+    'border-band-back-after-a-live-view-clear': [
+        Boot(f's1 wait wait {BORDER_TO_M3} {EVF_STYLE(1)} poweroff', env=(('DEVICE', 'evf'),)),
+        Boot(f's1 wait wait count:{{bz_lvt}}:* menu wait wait menu wait wait wait expect:count:{{bz_lvt}}=1 '
+             'expect:pxy:65,300,0,5 poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    # A band at another rect than the one drawn last clears the last one first: after the eye moves, the band can draw
+    # once with the other display's rect (camera 2026-12-09; om-emu clears layer 0 there itself). A wider Border is
+    # another rect; the same band, drawn on, is not.
+    'border-band-clears-the-last-band-at-another-rect': [
+        Boot(f's1 wait wait {BORDER_TO_3} count:{{bz_swp}}:* {OPEN_BORDER} right wait menu wait wait s1 wait wait '
+             f'expect:count:{{bz_swp}}=2 count:{{bz_swp}}:* s1 wait wait expect:count:{{bz_swp}}=0 poweroff')],
+    # The same at Style 3 stays where it was: the left band x 0..24, the picture beside it.
+    'border-band-viewfinder-style-3-unchanged': [
+        Boot(f's1 wait wait {BORDER_TO_3} {PICK_ASPECT(1)} poweroff'),
+        Boot('s1 wait wait wait expect:pxy:10,300,200,255 expect:pxy:40,300,0,20 poweroff', env=(('DEVICE', 'evf'),)),
     ],
     # border preview: after a power-off the line waits for the first half-press (the start-up rule), then shows.
     'border-preview-waits-for-the-first-half-press': [
@@ -2819,6 +3010,19 @@ def record_pass(build):
         print('No pass recorded for the pull request check: commit your changes, then run the suite again')
 
 
+ARG_MAX_ONE = 131072   # Linux's limit on one command-line argument (MAX_ARG_STRLEN)
+
+
+def tokens_arg(tokens, d):
+    """tokens for DRIVER, or @FILE in d when the list is over ARG_MAX_ONE."""
+    if len(tokens.encode()) < ARG_MAX_ONE:
+        return tokens
+    fd, path = tempfile.mkstemp(dir=d, prefix='tokens-', suffix='.txt')
+    os.close(fd)
+    pathlib.Path(path).write_text(tokens)
+    return '@' + path
+
+
 def node(*args, env=None, timeout=BOOT_TIMEOUT_S):
     return subprocess.run(['node', *map(str, args)], env=env, capture_output=True, text=True, timeout=timeout)
 
@@ -2928,7 +3132,7 @@ def run_boot(emu, build, d, i, boot, card, syms, fixtures=None):
         env.update(WTID='1')
     env.update(boot.env)
     try:
-        r = node(DRIVER, emu, build / 'main.bin', card, d / f'boot{i}.json', nxt, tokens, env=env)
+        r = node(DRIVER, emu, build / 'main.bin', card, d / f'boot{i}.json', nxt, tokens_arg(tokens, d), env=env)
     except subprocess.TimeoutExpired:
         return nxt, None, [], f'boot {i}: no result after {BOOT_TIMEOUT_S} s'
     (d / f'boot{i}.log').write_text(r.stdout + r.stderr)
@@ -3131,7 +3335,7 @@ def run_ncall(emu, build, d, card0, tokens, spec):
     (d / 'spec.json').write_text(json.dumps(spec))
     env = {**os.environ, 'OM_EMU_MODEL': MODEL, 'NCALL': str(d / 'spec.json'), 'NOUT': str(d / 'out.json'),
            **writer_env(build)}
-    r = node(DRIVER, emu, build / 'main.bin', card0, d / 'boot.json', d / 'card.omsd', tokens, env=env)
+    r = node(DRIVER, emu, build / 'main.bin', card0, d / 'boot.json', d / 'card.omsd', tokens_arg(tokens, d), env=env)
     (d / 'boot.log').write_text(r.stdout + r.stderr)
     if r.returncode or not (d / 'out.json').exists():
         return f'driver exit {r.returncode}, no ncall result (boot.log)'
@@ -3201,7 +3405,7 @@ def run_frlog(emu, build, out, card0, fixtures):
               f'wait wait wait {roll(2)} s1 wait wait {back(2)} menu wait wait wait wait wait s1 wait wait wait '
               'wait wait poweroff')
     env = {**os.environ, 'OM_EMU_MODEL': MODEL, **writer_env(build)}
-    r = node(DRIVER, emu, build / 'main.bin', card, d / 'boot.json', d / 'card1.omsd', tokens, env=env)
+    r = node(DRIVER, emu, build / 'main.bin', card, d / 'boot.json', d / 'card1.omsd', tokens_arg(tokens, d), env=env)
     (d / 'boot.log').write_text(r.stdout + r.stderr)
     if r.returncode:
         return FRLOG, [f'driver exit {r.returncode} (boot.log)']

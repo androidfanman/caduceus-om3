@@ -20,6 +20,7 @@ Feature parity with Caduceus for the E-P7: [docs/PARITY.md](docs/PARITY.md).
 | **Split toning** | Shadows and Highlights wheels in half steps, plus a Tone Balance row. | **Done (v0.28)** |
 | **Blacks / Whites grid** | One grid row, −7 to +7 each. | **Done (v0.28)** |
 | **White balance per film** | Each film remembers its own WB. | **Done (v0.28)** |
+| **See the whole border, not just its edge** ([#127](https://github.com/androidfanman/caduceus-om3/issues/127)) | The border band itself previewed in live view and on the COLOR / FILM screens, white or black like the Border setting, plus a white and a black marker on the Border slider's ends. | In progress (2026-12-08, `feature/border-127`): camera-tested through five rounds. |
 | **One control panel for all Caduceus cameras** ([#71](https://github.com/androidfanman/caduceus-om3/issues/71)) | One shared panel with each camera as a profile, proposed by cakelesscoder (Caduceus for the E-P7). | In progress |
 | **Film ISO** | A film sim can carry its own ISO (L80, L100, 200–102400), chosen in LookLab: the camera holds it while that film is on in the photo modes, and gives your own ISO back without it. Lives on the SD card (`ISOLOCK.BIN`, `FILMISO.BIN`). | In the v0.41-beta8 test version (the ISO is set in LookLab's Film ISO row) |
 | **Film Rolls** | Shoot a roll: pick a film and 24 / 36 / 72 exposures on the film row; its film and ISO stay until you wind it back with the rear dial; no peeking until then; a roll log on the card. Lives on the SD card. | In the v0.41-beta2 test version |
