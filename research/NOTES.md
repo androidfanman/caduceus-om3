@@ -155,3 +155,10 @@ write this power-on). So a RAM edit to our loaded region, made over USB without 
 firmware. `verrestore` put "v0.4" back (power-off reverts it too). This proves the iterate-without-reflash loop for
 data in the loaded region: edit over USB -> unplug -> shoot -> replug -> read. Still a data edit, not executable code;
 a code-byte change is the next thing to try if wanted.
+
+**Camera-tested 2026-12-10: a RAM edit over USB changed what the camera shows on screen.** fv_ver (0x60f968ba,
+UTF-16, the version on our "Caduceus" line of MENU > wrench 6 > Firmware Version) was overwritten with "USB-TEST" over
+USB (`Om3Usb.exe fwset USB-TEST`, mem_put1 per byte). Unplugged, opened the Firmware Version screen: our line read
+"USB-TEST". So an edit to our loaded region, made over USB with no reflash, is read by the camera's own menu code and
+shown on screen. Cosmetic, power-off reverts (or `fwset 0.41-b9.1`). The no-reflash loop is proven for data the
+running firmware reads; patching an executable instruction is still untried.
