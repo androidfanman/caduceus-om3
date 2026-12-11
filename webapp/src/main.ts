@@ -24,7 +24,7 @@ import {
 } from './om3';
 import { namesBin } from './om3names';
 import { SPLIT_COLOURS, SPLIT_STEPS, fromSteps, toSteps, type Split } from './split';
-import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, curveDelta, flatCurves, flatMix, hasCurves, hasMix, type Channel } from './curves';
+import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, SWAP_NAMES, curveDelta, flatCurves, flatMix, hasCurves, hasMix, type Channel } from './curves';
 import { CAMERA_FILMS, FILMS, FILM_GROUPS, filmLook, filmOf, type Film, type FilmGroup } from './om3films';
 import { parseLook } from './pack';
 import { cubeApply, fitLook, lightroomExtras, lightroomTransform, looksLikeLog, parseCube, parseLightroom, type RGB, type Transform } from './convert';
@@ -898,6 +898,23 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     h('div', { class: 'cam-screen-wrap' }, top, svg), rowsBox);
 }
 
+/** Channel Swap (the camera's Picture Mode row, firmware v0.41-b9.2): swaps two of the camera's colour channels, or
+ *  turns the three round, before the colour mix; for infrared-film looks. Saved in CURVES.BIN v2 (byte 19). */
+function swapRow(l: Look, changed: () => void): HTMLElement {
+  const cur = l.swap ?? 0;
+  const sel = h('select', { 'aria-label': 'Channel Swap for this film', onchange: (e: Event) => {
+    const s = Number((e.target as HTMLSelectElement).value);
+    if (s) l.swap = s; else delete l.swap;
+    renderEditor(); changed(); checkpoint();
+  } }, ...SWAP_NAMES.map((t, i) => h('option', { value: String(i), selected: i === cur }, t)));
+  return h('div', { class: 'group cam rows' },
+    withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Channel Swap'), sel), 'Channel Swap', [
+      'Swaps the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
+      'How to use: pick a swap, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
+      fwLine('Firmware v0.41-b9.2', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Channel Swap row at the end of Picture Mode. Older firmware ignores the whole CURVES.BIN while a film has a swap.')]),
+    cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save the swap to the card.') : null);
+}
+
 /** WB: the camera's fine-tune grid, A–B across and G–M up and down (−7..+7). Click a square, or use the arrow keys. */
 function wbPanel(l: Look, changed: () => void): HTMLElement {
   // As the camera's WB fine-tune screen: a square with a coloured edge per direction (G up, M down, B left, A right),
@@ -1010,7 +1027,7 @@ function splitPv(l: Look): Look {
   if (fw >= 28) return l;
   const c = (v: number) => Math.max(-5, Math.min(5, v));
   const r: Look = { ...l, tone: { ...l.tone, blacks: c(l.tone.blacks), whites: c(l.tone.whites) } };
-  delete r.halation; delete r.tone_balance; delete r.film_wb; delete r.rgb; delete r.mix; delete r.border;
+  delete r.halation; delete r.tone_balance; delete r.film_wb; delete r.rgb; delete r.mix; delete r.border; delete r.swap;
   if (r.split) r.split = fw >= 25 ? { ...r.split, sh: Math.round(r.split.sh), hl: Math.round(r.split.hl) } : undefined;
   if (!r.split) delete r.split;
   return r;
@@ -1657,6 +1674,7 @@ function renderOm3Editor(l: Look) {
       }, l.notes),
       h('span', { id: 'notes-help', class: notesBytes() > NOTE_MAX ? 'help err' : 'help' }, `${notesBytes()} / ${NOTE_MAX} bytes · kept in the looks file (not on the card)`)),
     mixPanel(l, changed),
+    swapRow(l, changed),
     rgbPanel(l, changed),
     hslPanel(l, changed, 'colour'),
     hslPanel(l, changed, 'split'),

@@ -2637,7 +2637,7 @@ pm_list:                          /* item ids, in the order the owner reads them
  /* p4 (owner, 2026-11-23: "We can also now remove the tone balance row as well"): no Tone Balance row (TB_IT); Tone
   * Balance (slot +33) is the Split toning row's Balance step. (v0.41-a2 had Highlight & Shadow before RGB curves; owner
   * on the camera: "Lets place the tone curve back to where is was": v0.41-a3 has it after WB again) */
- .long 111, MX_IT, RG_IT, 5397, ST_IT, AB_IT, 5398, 8, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, RZ_IT, GS_IT, SZ_IT, FR_IT   /* Halation Radius: RZ_IT under Halation (hrrow.s). better grain g2: Film Grain Effect (5400, Off / Low / Med / High) -> our strength slider GS_IT and the Grain Size row SZ_IT. borders: + Border (last).  colour menu (test 7, owner-approved spec): pages of five: the film and its colour in the camera's order (mix, curves, wheel, split tone balance), white balance and tone, detail / lens / light, grain. v0.25: Shading back,
+ .long 111, MX_IT, RG_IT, 5397, ST_IT, AB_IT, 5398, 8, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, RZ_IT, GS_IT, SZ_IT, FR_IT, SW_IT   /* + Channel Swap (last; swaprow.s). Halation Radius: RZ_IT under Halation (hrrow.s). better grain g2: Film Grain Effect (5400, Off / Low / Med / High) -> our strength slider GS_IT and the Grain Size row SZ_IT. borders: + Border (last).  colour menu (test 7, owner-approved spec): pages of five: the film and its colour in the camera's order (mix, curves, wheel, split tone balance), white balance and tone, detail / lens / light, grain. v0.25: Shading back,
                                     Glow / Clarity and Frame rows; AB_IT = the WB grid (no G-M row) */
 .set PM_N, (. - pm_list) / 4
 
@@ -2682,6 +2682,11 @@ pm_list:                          /* item ids, in the order the owner reads them
 .set GSB, 0x7e90                  /* g2: their bar ids + k (row 9: the films' FLB rows end at 0x7e83) */
 .set SZB, 0x7e98
 .set RZ_IT, 5376                  /* Halation Radius: the choice row (class 17: 0 Bloom, 1 Tight, 2 Medium, 3 Wide; hrrow.s) */
+.set SW_IT, 5374                  /* Channel Swap: the Channel Swap row (class 18: 0 Off .. 5 BRG; swaprow.s) */
+.set SWB, 0x7ee8                  /* its bar ids + k (after TBB + 0..3) */
+.set ST_SWT, 0x7f80               /* its strings: "Channel Swap", ST_SW0 + s "Channel Swap: Off" .., ST_SWS + s "Off" .. */
+.set ST_SW0, 0x7f81
+.set ST_SWS, 0x7f87
 .set ST_IT, 5375                  /* the Split toning row: the wheel row (5397) again, on its Shadows / Highlights pages (splitrow.s) */
 .set IC_SP, 0x7f7d                 /* its cell picture (mkicons PICTURES[23], ic_ent 23) */
 .set RZB, 0x7ed8                  /* its bar ids + k (row 13, after Halation's HLB + 0..3; fl_isdef sends them to rz_def) */
@@ -2828,6 +2833,7 @@ it_tab:                           /* the stock 17 item entries (filled by build.
  .long RG_IT, 0, 0, 0, 0x6154bd18, 0x1b, 0, 0, 0, 0             /* rgb-curves: as H&S's entry (item 5398) */
  .long MX_IT, 0, 0, 0, 0x6154bd18, 0x1b, 0, 0, 0, 0             /* colour mix: the same */
  .long RZ_IT, rz_title, rz_l0, 4, 0, rz_l1, 4, 0, rz_l2, 4    /* Halation Radius: a choice row as Grain Size (hrrow.s) */
+ .long SW_IT, sw_title, sw_l0, 6, 0, sw_l1, 6, 0, sw_l2, 6    /* Channel Swap: a choice row as Halation Radius */
  .long ST_IT, 0, 0, 0, 0, 0, 0, sp_cell, 0, 0                  /* Split toning: as the wheel row's entry (item 5397), its own cell picture */
 .section .ext11,"ax"
 bk_title:
@@ -3013,12 +3019,22 @@ gr_lc:
  jmp lc_back                      /* 0x611d19b4: cmp 0,a3 */
 14:
  cmp RZ_IT,d0                     /* Halation Radius (hrrow.s) */
- bne 9b
+ bne 15f
  jmp rz_lc
+15:
+ cmp SW_IT,d0                     /* Channel Swap */
+ bne 9b
+ jmp sw_lc
 
 /* st_get <- jmp from the string getter 0x610f56a6 (its frame: `call ..,[d2],8`; d0 id -> a0 the UTF-16 string):
  * our own strings, else as stock (language index 0x610f56bd, then the table lookup at 0x610f56ac). */
 st_get:
+ cmp ST_SWT,d0                    /* Channel Swap: its strings (swaprow.s sw_str) */
+ bcs 47f
+ cmp ST_SWS + 6,d0
+ bcc 47f
+ jmp sw_str
+47:
  cmp ST_RZT,d0                    /* Halation Radius: its strings (hrrow.s rz_str) */
  bcs 48f
  cmp ST_RZS + 4,d0
@@ -3347,6 +3363,11 @@ sl_slot:
  add -RZB,d2
  cmp 4,d2
  bcs 2f
+ mov 18,d1                        /* Channel Swap: Channel Swap */
+ mov d3,d2
+ add -SWB,d2
+ cmp 4,d2
+ bcs 2f
  mov 1,d1
  cmp 7,d3
  beq 1f
@@ -3389,6 +3410,9 @@ sl_slot:
  mov 17,d1                        /* Halation Radius */
  cmp RZ_IT,d3
  beq 1f
+ mov 18,d1                        /* Channel Swap */
+ cmp SW_IT,d3
+ beq 1f
  mov 13,d1                        /* v0.28 Tone Balance */
  cmp TB_IT,d3
  bne 8f
@@ -3424,6 +3448,11 @@ sl_slot:
 
 /* sl_val: d1 class, a0 slot -> d0 the row's value (Sharp -5..+2, Grain 0..3, NR -2..+1, VigFix -1..0). */
  .macro SL_VAL
+ cmp 18,d1                        /* Channel Swap: Channel Swap 0..5 */
+ bne 78f
+ call sw_eff,[d2,d3,a2],16        /* keeps a3 */
+ bra 99f
+78:
  cmp 17,d1                        /* Halation Radius 0..3 (rz_eff: the curves record's spare byte, bits 5..6) */
  bne 79f
  call rz_eff,[d2,d3,a2],16        /* keeps a3 */
@@ -3725,6 +3754,12 @@ sl_gb:
  exthu d2
  add -RZB,d2
  cmp 4,d2
+ bcs 90f
+ mov 18,a3                        /* Channel Swap */
+ mov d0,d2
+ exthu d2
+ add -SWB,d2
+ cmp 4,d2
  bcc \miss
 90:
  .if \p
@@ -3764,6 +3799,9 @@ sl_cnt:
  beq 6f
  mov 4,d0                         /* 17 Halation Radius Bloom / Tight / Medium / Wide */
  cmp 17,a3
+ beq 6f
+ mov 6,d0                         /* Channel Swap: 18 Channel Swap Off .. BRG */
+ cmp 18,a3
  beq 6f
  mov 11,d0                        /* v0.28: 13 Tone Balance -5..+5 */
  cmp 13,a3
@@ -3814,6 +3852,9 @@ sl_cnt:
  beq 99f
  mov 4,d1                         /* 17 Halation Radius 0, 4 */
  cmp 17,a3
+ beq 99f
+ mov 6,d1                         /* Channel Swap: 18 Channel Swap 0, 6 */
+ cmp 18,a3
  beq 99f
  mov -5,d0                        /* v0.28: 13 Tone Balance -5, 11 */
  mov 11,d1
@@ -4028,8 +4069,13 @@ sl_set0b:
  cmp 14,a3                        /* v0.28 Blacks / Whites grid row: nothing either */
  beq 7f
  cmp 17,a3                        /* Halation Radius -> rz_row (hrrow.s) */
- bne 40f
+ bne 39f
  call rz_row,[d2,d3,a2,a3],40     /* keeps d0, a0, a1, a2 -> d1 0 stored */
+ bra 42f
+39:
+ cmp 18,a3                        /* Channel Swap: Channel Swap -> sw_row (swaprow.s) */
+ bne 40f
+ call sw_row,[d2,d3,a2,a3],40
  bra 42f
 40:
  cmp 15,a3                        /* g2 Film Grain strength / Grain Size -> gs_row */
@@ -6843,7 +6889,10 @@ fl_lbl:
  * (rows 40..75; one digit centred at x 40, two at x 31 and 49), then runs of up to 16 pixels (not past the row's end)
  * as OSD type-11 tokens, five to a 64-bit word. Heap: up to 3 blocks of FL_BLK; block 0 starts with 20 slot words
  * and 20 descriptors <6H3I>. P+TTAB = the slot words (0 = none). ic_get answers IC_FM0 + j through fl_ic. */
- .include "films.inc"             /* fl_top (100 x 40), fl_dig (10 x 20 x 36), 4 bits a pixel, low nibble first */
+ .section .ext16,"ax"              /* Channel Swap: the film pictures moved to section 4's gap (room in .ext11) */
+ .include "films.inc"
+ .section .ext11,"ax"
+                                  /* fl_top (100 x 40), fl_dig (10 x 20 x 36), 4 bits a pixel, low nibble first */
  .include "wheeldef.inc"           /* WLL, XL_W0 (build.py) */
 
 /* fl_emit: `call fl_emit,[],0` from fl_mk (its frame: (24) out, (32) tokens in the word, (36) / (40) the word),
@@ -8796,8 +8845,17 @@ fl_isdef:
  mov d0,d1
  add -RZB,d1
  cmp 4,d1
- bcc 44f
+ bcc 43f
  call rz_def,[d2,d3,a2],16
+ ret [d2,d3,a2],24
+43:
+ mov (4,sp),d0                    /* Channel Swap: its bars -> sw_def (swaprow.s) */
+ exthu d0
+ mov d0,d1
+ add -SWB,d1
+ cmp 4,d1
+ bcc 44f
+ call sw_def,[d2,d3,a2],16
  ret [d2,d3,a2],24
 44:
  mov (4,sp),d0                    /* g2: the Film Grain / Grain Size bars -> gs_def */
@@ -12933,6 +12991,7 @@ lg_now:
  call lg_ckn,[d2,d3,a2,a3],24     /* v0.30 test 10: curves / mix */
  call lg_gsn,[d2,d3,a2,a3],24     /* better grain g2: each COLOR's Film Grain strength and Grain Size */
  call lg_rzn,[d2,d3,a2,a3],24     /* Halation Radius: each COLOR's (hrrow.s) */
+ call lg_swn,[d2,d3,a2,a3],24     /* Channel Swap: each COLOR's Channel Swap (swaprow.s) */
  call fc_txt,[d2,d3,a2,a3],24     /* Film Rolls (frcard.s, the card file) */
 9:
  ret [d2,d3,a2,a3],24
@@ -25003,4 +25062,5 @@ bb_l:
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */
  .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */
+.include "swaprow.s"              /* Channel Swap: the Channel Swap row (ext16) */
 .include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */

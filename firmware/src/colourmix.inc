@@ -20,7 +20,7 @@
 .section .hook_mx,"ax"
  jmp mx_g                         /* stock 0x6051485a: call 0x605144ef,[d2,d3,a2,a3],20. mx_g (editor.s): mx_go once section 6 is in */
 
-.section .ext12,"ax"
+.section .ext16,"ax"                /* Channel Swap: mx_go moved from the full .ext12, with the Channel Swap (swaprow.s) */
 /* mx_go <- .hook_mx, in the matrix function's frame F (84: (84,F) its return address, (96,F) the request R for the
  * caller 0x605196f6); d3 the key, a2 the matrix so far, a0 = d2 = F + 48 the output. Ends as the stock call, then
  * MX_BACK with d2, d3 as they came (the rest of the function uses them). Our frame: movm 16 B, then 32: (0) call slot,
@@ -52,7 +52,7 @@ mx_go:
  add -12,a0
  mov (96 + MXF,sp),a1             /* its request R */
  call lv_ref,[d2,d3,a2,a3],16
- call mx_any,[d2],8               /* no mix on any COLOR: no getter call */
+ call sw_any,[d2],8               /* no mix and no swap on any COLOR: no getter call (swap-row: was mx_any) */
  cmp 0,d0
  beq 80f
  mov 63153,d0                     /* effective COLOR profile number (as st_run) */
@@ -72,8 +72,14 @@ mx_go:
  inc a0
  add -1,d1
  bne 3b
+ movbu (6,a1),d1                  /* swap-row: the flags' swap (bits 3..5 while bit 7 is set) counts too */
+ btst 0x80,d1
+ beq 4f
+ and 0x38,d1
+ or d1,d0
+4:
  cmp 0,d0
- beq 80f                          /* no mix: stock */
+ beq 80f                          /* no mix, no swap: stock */
  movbu (a1),d0                    /* red: M[G][R] (+6), M[B][R] (+12) */
  extb d0
  movbu (1,a1),d1
@@ -140,6 +146,14 @@ mx_go:
  mov 256,d2
  sub d0,d2
  movhu d2,(4 + 16,sp)
+ movbu (6,a1),d1                  /* swap-row: ours = Mix x P (the swap first) */
+ call sw_of,[],0
+ cmp 0,d0
+ beq 5f
+ mov sp,a0
+ add 4,a0
+ call sw_perm,[d2,d3,a2,a3],56
+5:
  mov sp,a0                        /* the free work matrix of the function: F + 8, or F + 28 when the matrix so far */
  mov a0,d0                        /* is there */
  add MXF + 8,d0
@@ -167,6 +181,7 @@ mx_go:
  add 32,sp
  movm (sp),[d2,d3,a2,a3]
  jmp MX_BACK
+.section .ext12,"ax"
 
 /* mx_photo: `call mx_photo,[],0` -> d0 1 in a photo mode (owner, mix test 1's clip: the mix and the curves are for
  * photos only): the mode's code 1..5 / 53..56 / 63 (C5, #116), or, while it is 0 (power-on, or the movie / S&Q position in om-emu),

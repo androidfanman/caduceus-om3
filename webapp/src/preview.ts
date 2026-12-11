@@ -1,5 +1,5 @@
 import { bendSplit } from './split';
-import { mixIsFlat, mixMatrix } from './curves';
+import { mixIsFlat, mixMatrix, withSwap } from './curves';
 // Approximate look preview on 8-bit sRGB images (Canvas 2D, CPU). A rough port of the repo's desktop sim
 // (sim/pipeline.py ColorEngine + grain, sim/film.py WB / tone levels / mono, sim/library_preview.py bloom), applied to
 // already-rendered JPEGs instead of raw files, so it is an approximation of an approximation: good for direction
@@ -190,7 +190,7 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
   const fwg = om3 ? filmWbGain(look.film_wb) : null;          // v0.28: the film's WB mode, as if shot in daylight
   const [gr, gg, gb] = (om3 ? [0, 1, 2].map((c) => 1 + OM3_CAL.wbAB[c] * ab + OM3_CAL.wbGM[c] * gm)
     : [1 + WB_STEP * ab, 1 + WB_STEP * gm, 1 - WB_STEP * ab]).map((v, c) => v * (fwg ? fwg[c] : 1));
-  const mx = om3 && !mono && !mixIsFlat(look.mix) ? mixMatrix(look.mix!) : null;   // OM-3 colour mix: in the camera's colour matrix, after WB
+  const mx = om3 && !mono ? withSwap(!mixIsFlat(look.mix) ? mixMatrix(look.mix!) : null, look.swap) : null;   // + Channel Swap (Mix x P)   // OM-3 colour mix: in the camera's colour matrix, after WB
   const fall = om3 && !look.lens_correction ? lensFalloff(w, h) : null;           // OM-3 Vignette Correction Off: the lens's own corners
   for (let i = 0; i < n; i++) {
     const p = i * 4, q = i * 3;

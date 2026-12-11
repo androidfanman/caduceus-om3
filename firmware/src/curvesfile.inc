@@ -26,8 +26,8 @@
  .set CK_U, 0xa295c520
  .set CK_LEN, 432
  .set CK_MAGIC, 0x4b334d4f        /* "OM3K" */
- .set CK_BSZ, 25                  /* a film's built-in: its 18 curve values (as a slot), its 6 mix values, then (card
-                                     grain) its G */
+ .set CK_BSZ, 26                  /* a film's built-in: its 18 curve values (as a slot), its 6 mix values, then (card
+                                     grain) its G, then its Channel Swap 0..5 */
 
 .section .ext11,"ax"
 
@@ -95,9 +95,15 @@ ck_valid:
  inc d2
  cmp 18,d2
  bcs 4b
- movbu (19,a3),d0
+ movbu (19,a3),d0                 /* Channel Swap: the film's Channel Swap 0..5 (v2 only; 0 in v1) */
  cmp 0,d0
- bne 8f
+ beq 6f
+ cmp 6,d0
+ bcc 8f
+ movbu (4,a2),d1
+ cmp 1,d1
+ beq 8f
+6:
  movbu (18,a3),d0                 /* card grain: G */
  cmp 0,d0
  beq 5f
@@ -187,6 +193,8 @@ ck_mk:
  call ck_cpb,[],0
  movbu (a1),d0                    /* card grain: then the entry's G (0 in v1) */
  movbu d0,(a0)
+ movbu (1,a1),d0                  /* Channel Swap: then its Channel Swap (0 in v1) */
+ movbu d0,(1,a0)
 5:
  inc d2
  cmp 20,d2
@@ -339,6 +347,10 @@ ck_fix:
  add 18,a1
  mov 6,d1
  call ck_cpb,[],0
+ and 0xc7,d2                      /* Channel Swap: the Channel Swap goes with the mix (flags bits 3..5) */
+ movbu (25,a3),d0
+ asl 3,d0
+ or d0,d2
 2:
  btst 4,d2                        /* card grain: G */
  beq 3f
@@ -452,7 +464,13 @@ ck_kset:
  movbu (25,a0),d0
  movbu (24,a3),d1
  sub d1,d0
+ bne 8f
+ movbu (24,a0),d1                 /* Channel Swap: a Channel Swap other than its film's counts too */
+ call sw_of,[],0
+ movbu (25,a3),d1
+ sub d1,d0
  beq 9f
+8:
  mov 1,d0
 9:
  ret [d2,d3,a2,a3],20
@@ -489,6 +507,12 @@ ck_jset:
  mov 6,d1
  call ck_cmp,[d2],8
  or d0,d3
+ mov d2,d1                        /* Channel Swap: with the mix, a Channel Swap other than its film's */
+ call sw_of,[],0
+ movbu (25,a3),d1
+ cmp d1,d0
+ beq 3f
+ mov 1,d3
 3:
  btst 4,d2                        /* better grain g2: a saved Film Grain strength / Grain Size counts too; card grain:
                                      G that does not follow, other than the film's */
