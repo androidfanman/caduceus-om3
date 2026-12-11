@@ -131,3 +131,11 @@ over a USB cable, with no card swap and no flashing. Not tried yet: any command 
 `mdump4 60021020 10` (hex address and byte count, 16 bytes a line) and printed
 `60021020: f0fffcfa fef8cbcb 8cfffcfc f8000000`, 32-bit words read little-endian. The decoded main block has
 `fa fc ff f0 cb cb f8 fe fc fc ff 8c 00 00 00 f8` at that address: the same bytes. All requests 0x2001.
+
+**Live reader, camera-tested 2026-12-10:** `research/tools/adj-probe/Om3Usb.cs` (Windows, .NET 4 `csc.exe`). It opens
+the factory session, sends only `mdump4` (in 2 KiB pieces, under the 16 KiB capture ring), parses the words, and
+closes. `read ADDR LEN` (hex), `version` (lg_ver, 0x60f8eb9d), `log [OUT]` (lg_buf 0x60f8c670, 9216 B; the same
+address in every local build). On the camera: 64 bytes at 0x60021020 match the decoded main block; `version` printed
+"v0.41-b9.1 (beta 9.1: b9 + ISO Limit dial, lit S/S mark)", so this reads our patch's own RAM; the 9 KiB log read
+took about 4 s and found the buffer empty (all zeros: DEBUG.TXT off or no half-press yet). `mdump4` rounds its start
+down to 16 bytes; the reader allows for it.
