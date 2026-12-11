@@ -32,6 +32,31 @@ Found in the decoded main block (strings and tables; addresses are runtime, base
 - **USB vendor path present.** Olympus PTP over USB (`[TPC_OLPTP]`, `ADJ_P15740_COM_VENDOR_OPERATION` string at 0x61994df9),
   plus PTP-IP over Wi-Fi (`PTPIP`, `PTPCOM_EXEC`). Whether a vendor opcode passes text to the shell is not traced.
 
-Open, in order of promise: (1) trace the PTP vendor-operation handler for a shell or memory opcode (0x902A / 0x902B
-per the atlas); (2) trace what `PARAMDT/CP*.CSV` parameters do on this body; (3) find the shell's input task to see if
-anything but serial feeds it.
+**USB vendor commands, traced (same day, analysis only):**
+- Opcode name table 0x61954bb0 ({u16 op, u16 0, u32 name}): standard 0x1001..0x101b, then the factory-adjustment set
+  0x9001..0x902b (`GET_CALIB_DATA`, `SET_CALIB_DATA`, `READ_DATA` 0x9021, `WRITE_DATA` 0x9022, ...,
+  `MODEL_ORIENTED_DATA_NONE / _IN / _OUT` 0x9029 / 0x902a / 0x902b). Name lookup 0x6184597a; the three
+  model-oriented ops have sub-command tables ({u32 sub, u32 name}, end 0xffffffff): 0x9029 at 0x619553ac (74, `MDN_*`),
+  0x902a at 0x61955b48 (66, `MDI_*`, data to the host), 0x902b at 0x61955fa4 (28, `MDO_*`, data from the host).
+- **The shell over USB:** 0x902b sub 0x0f `MDO_USR_DEBUG_SHELL` (send a command) and 0x902a sub 0x2f
+  `MDI_GET_USR_DEBUG_SHELL` (read its output). Also there: 0x902a 0x32 `MDI_GET_ACCUMULATED_LOG`, 0x3c `MDI_READ_DATA`,
+  0x3e `MDI_GETDBGSIODATA`, 0x34 `MDI_GET_USB_INFO`; 0x902b 0x17 `MDO_WRITE_DATA`, 0x18 `MDO_SENDRELOCATECODE`.
+- **Mode gate:** 0x6183ba7f checks an opcode against one of two allowed lists. Mode 6: the full list at 0x61953100
+  (23 ops, u16 op + u16 data-phase type). Any other mode: a short list at 0x6195315c (9 ops: 0x9030..0x9034, 0x9029,
+  0x902a, 0x902b). So the model-oriented ops are allowed outside mode 6 as well. Not traced: what mode 6 is, which USB
+  connection setting (`usb tpc [storage|mtp|camecon|print|pcmlink|webcam|pcapl]`) gives which mode, and whether the
+  sub-commands have their own gate.
+- `TPC_OLPTPAPI` (0x618ce7df op check, 0x618ce8b2 vendor operation) only forwards the request to another task through
+  0x6004f3bd. The code that runs `MDO_USR_DEBUG_SHELL` is not found yet.
+- Shell I/O can be switched: `shell` / `siodbg setting sd1` / `siodbg setting siodbg` (`<am shell sd1>`, strings at
+  0x60090ead..). "sd1" may be the SD interface (the atlas's SDIO lead; `spc isdio vapi` suggests iSDIO cards).
+- The camera also sends 0x902a / 0x902b itself as a PTP initiator (0x618bb662 / 0x618bb6c1, 5 params, expects 0x2001):
+  probably to an accessory, not relevant here.
+- **Danger:** the same command set erases all pictures (`MDN_PICTURE_ALL_ERASE`), formats internal flash
+  (`MDN_ONENAND_STLFORMAT`), and rewrites calibration and Wi-Fi / BLE passwords. A probe must send only read-only
+  sub-commands, chosen by number, and never `SET_*`, `WRITE_*`, erase or format.
+
+Open, in order of promise: (1) find the `MDO_USR_DEBUG_SHELL` handler behind the forward at 0x6004f3bd and any
+sub-command gate; (2) find what sets mode 6; (3) a camera probe: from a computer, open a PTP session in the camera's
+normal USB mode, send 0x902a sub 0x34 (`MDI_GET_USB_INFO`, read-only) and see if it answers 0x2001 (OK) or 0x2005
+(not supported). That one answer settles whether the factory USB channel is open without a factory mode.
