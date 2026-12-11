@@ -20877,7 +20877,7 @@ ftell:                            /* `call ftell,[d2,a2,a3],16`: a0 handle -> d0
  call OS_FTELL,[d2,a2,a3],16
  ret [d2,a2,a3],16
 
-/* fclose: in filmsfile.s (ext11) */
+/* fclose: in filmsfile.s (ext12) */
 .section .ext12,"ax"
 
  .balign 4
@@ -24993,7 +24993,7 @@ bb_l:
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
  .include "frcard.s"              /* Film Rolls on the card: the loader and the stubs (ext4, ext15) */
  .include "isocard.s"             /* Film ISO: CODE.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
- .include "filmsfile.s"           /* FILMS.BIN, the films' card files in one (ext11) */
+ .include "filmsfile.s"           /* FILMS.BIN, the films' card files in one (ext12) */
  .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */
  .include "peakmenu.s"            /* peaking from the menu: the MF Assist rows, the hooks, PEAK, stays on (ext16) */
  .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */

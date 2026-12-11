@@ -8,7 +8,7 @@
  * fs_read for a part's handle; fseek / ftell work on the handle's own size and position as for a built-in file; fclose
  * (here, moved from ext13, which is full) closes the part's card file. A part's handle is one of vf's slots:
  * {offset in FILMS.BIN (>= 28, so never 1, a built-in file's mark), the card file's handle, size, position}. */
-.section .ext11,"ax"
+.section .ext12,"ax"
  .set FS_MAGIC, 0x53464d4f        /* 'OMFS' */
 
 fs_path:
