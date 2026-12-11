@@ -9,7 +9,7 @@ Without --release it makes the newest version, and when run from a terminal it o
 
 Output, in --out (default "SD card files" in the project folder), all for the SD card:
   DCOLYMP/E1479999.BIN   the modified firmware
-  OM3MOD/*.BIN           every card file the release ships (FILMS.BIN and CODE.BIN from v0.41-beta10;
+  OM3MOD/*.BIN           every card file the release ships (FILMS.BIN and CODE.BIN from v0.41;
                          LOOKS.BIN, CURVES.BIN, ISOLOCK.BIN before;
                          up to v0.28 also GUIDES.BIN, LABELS.BIN, TONES.BIN): keep them with their firmware
   README.txt             the install steps
@@ -219,9 +219,9 @@ def apply(raw, patch):
 RECENT_RELEASES = 5
 CARD_FOLDERS = ('DCOLYMP', 'OM3MOD')
 LOOKS_FILE = Path('OM3MOD') / 'LOOKS.BIN'
-FILMS_FILE = Path('OM3MOD') / 'FILMS.BIN'          # v0.41-beta10: the films' card files in one (card/mkfilms.py)
+FILMS_FILE = Path('OM3MOD') / 'FILMS.BIN'          # v0.41: the films' card files in one (card/mkfilms.py)
 OWN_PARTS = ('LOOKS.BIN', 'NAMES.BIN', 'FILMISO.BIN')   # the user's own films, their names and ISOs
-OLD_CODE = Path('OM3MOD') / 'ISOLOCK.BIN'           # Film ISO's card code up to v0.41-beta9; CODE.BIN from beta10
+OLD_CODE = Path('OM3MOD') / 'ISOLOCK.BIN'           # Film ISO's card code up to v0.41-beta9; CODE.BIN from v0.41
 
 
 def films_parts(data):

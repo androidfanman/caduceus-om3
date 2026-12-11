@@ -178,10 +178,10 @@ and given back when the film has none, the file is gone or no card is in.
 `CODE.BIN` (`ISOLOCK.BIN` up to v0.41-beta9) is code, not data: built with the firmware (`firmware/build.py`, as `FILMROLL.BIN`), ending in a tag
 that ties it to that exact firmware build; the camera does not run one built for another.
 
-## FILMS.BIN v1 (the films' card files in one, from v0.41-beta10)
+## FILMS.BIN v1 (the films' card files in one, from v0.41)
 
 `OM3MOD/FILMS.BIN` holds other card files as parts, so the card needs one file for the films. Written by LookLab
-(firmware choice "v0.41-beta10 or later") and by `card/mkfilms.py`; read by `firmware/src/filmsfile.s`.
+(firmware choice "v0.41 or later") and by `card/mkfilms.py`; read by `firmware/src/filmsfile.s`.
 
 | Offset | Size | Field |
 |---|---|---|
