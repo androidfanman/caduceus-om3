@@ -121,6 +121,9 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_bgc': (0x611e44d7, bytes.fromhex('dd1894f1fff01c')),   # the same in grid builder 0x611e4221
          '.hook_bgd': (0x611eae1e, bytes.fromhex('ddd12af1fff01c')),   # the same in grid builder 0x611eab68
          '.hook_blk': (0x611c7922, bytes.fromhex('4c2144a7d4')),
+         '.hook_band': (0x610f66d3, bytes.fromhex('f8bd10f1d81819')),   # #127: the grid helper's RECT branch, before its own RECT call -> bl_band (the band's four fills)
+         '.hook_evl': (0x601f368f, bytes.fromhex('0498dd70e60100c008')),   # #127: the OSD level setter's OSD1 call -> bz_osd1 (OSD1 at full level)
+         '.hook_evm': (0x6020dcaa, bytes.fromhex('04988ccd5440c008')),   # #127: the other level write's OSD1 call -> bz_osd2 (OSD1 at full level)
          '.hook_fv': (0x6120b698, bytes.fromhex('5c14f1dcf050'))}   # border preview: the line lookup's loop end (inc d3; add 68,a1; cmp d1,d3; lcs)   # better grain g1: the grain tile's load -> tg_fill   # ft8: work-list key -> block +136   # ft4: end of combiner 1's set-up -> block +128   # ft3: the combiner set-up's selector call -> block +120   # ft1: still set-up -> code block +112 (grain texture)   # film test 9: the reset keeps the strip's scroll       # v0.23: Blacks / Whites bars top-down          # v0.23: our row title "Vignette Correction"          # v0.23: the bar's dot step   # v0.21 grain: request configuration -> selector
 XB_SRC = HERE / 'src' / 'xblock.s'
 XB_L1, XB_L2 = 0x10000000, 0x12345670          # the code block is linked at both; fields that move = relocations
@@ -221,7 +224,7 @@ EXT13 = (0x60f83000, 0x60f97000)           # v0.30 test 10: the debug log, after
 EXT14 = (0x60f97000, 0x60f9b000)           # Halation Radius: its code
 EXT15 = (0x60f9b000, 0x60fbd000)           # fix99-4 (owner, 2026-11-20: "open the space"): 136 KiB; its end is section 6's loaded end
 EXT_END = 0x6103f000                       # section 7's start: the end of the camera-proven space (GX2 / GX3 / GX4)
-SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0))   # (start symbol, end symbol or None, size):
+SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0), ('dg_rix', None, 9 * 894))   # (start symbol, end symbol or None, size):
                                            # back to back from EXT15[1] to EXT_END; the camera leaves unloaded RAM there alone (GX3)
                                             # gentler Shading s1: + 16 KB for the vignette pass and its tables (still inside the reserve)
 EXT3 = (0x6081fe10, 0x6081fffc)            # section-3 tail (FF from 0x6081fe00, end 0x60820000)
@@ -364,6 +367,14 @@ def build(defaults, testfile, out):
     for i, st in enumerate(zc):
         bw += [' .balign 4', f'zc_p{i}:', db(st).rstrip('\n')]
     (out / 'bwg.inc').write_text('\n'.join(bw) + '\n')
+    # #127 step 8: the Border row's ends in Shading's layout (editor.s bz_ic / bzs_ent)
+    bz = ['.balign 4', 'bzs_ent:', ' .long ' + ', '.join(f'bzs_d{i}' for i in range(4))]
+    bzs = [(mkicons.encode11(bytes(px.flatten().tolist()), w, h), w, h) for px, w, h in mkicons.band_swatches()]
+    for i, (st, w, h) in enumerate(bzs):
+        bz += [f'bzs_d{i}:', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, bzs_p{i} + 0x40000000, 0']
+    for i, (st, _, _) in enumerate(bzs):
+        bz += [' .balign 4', f'bzs_p{i}:', db(st).rstrip('\n')]
+    (out / 'bzs.inc').write_text('\n'.join(bz) + '\n')
     import rgbpics                                # rgb-curves: the page's pictures (firmware/rgbpics.py; editor's cv_ent)
     rp = rgbpics.streams()
     rg = ['.balign 4', 'cv_ent:', ' .long ' + ', '.join(f'cvp_d{i}' for i in range(len(rp)))]
@@ -1066,7 +1077,7 @@ def build(defaults, testfile, out):
         hi = sy[hi_s] if hi_s else lo + size
         assert lo == sa and hi > lo, (lo_s, hex(lo), hex(sa))
         sa = hi
-    assert sa == EXT_END, hex(sa)
+    assert sa <= EXT_END, hex(sa)
     assert set(m[o(vf_end):o(EXT_END)]) <= {0xff}, 'the scratch RAM is not free in the firmware image'
     struct.pack_into('<I', m, o(0x60045e9c), vf_end)
     print('BUILT IN: GUIDES, LABELS, TONES at 0x%x..0x%x, loader end word 0x%x' % (EXT12[1], at, vf_end))

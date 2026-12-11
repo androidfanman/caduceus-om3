@@ -8,6 +8,10 @@
    "addr": "0x611d0be0",
    "len": 8
   },
+  "hook_band": {
+   "addr": "0x610f66d3",
+   "len": 7
+  },
   "hook_bar": {
    "addr": "0x611d1035",
    "len": 12
@@ -167,6 +171,14 @@
   "hook_dsv": {
    "addr": "0x61083052",
    "len": 7
+  },
+  "hook_evl": {
+   "addr": "0x601f368f",
+   "len": 9
+  },
+  "hook_evm": {
+   "addr": "0x6020dcaa",
+   "len": 8
   },
   "hook_ex": {
    "addr": "0x60457578",

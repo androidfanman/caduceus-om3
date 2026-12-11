@@ -31,9 +31,9 @@ Use host paths for `OM3_EMU` and the build folder. A workspace made inside Docke
 The runner makes an emulator card from the build's `GUIDES.BIN` and `LABELS.BIN`, the newest release's `LOOKS.BIN`,
 and `debug-log/DEBUG.TXT`. Each test then boots the build one or more times on a blank camera, carrying the card and
 the camera's settings from boot to boot. It checks the debug log the firmware writes at each half-press. A first
-boot that two or more tests share runs once, and each of those tests starts from its card and settings. Four tests
-run side by side (`--jobs`), and the whole suite takes about a minute and a half: 85 s on a 32 GB Mac, against 153 s with
-two jobs and no shared boots. It prints `pass`, `known`, or `FAIL` per test, with the
+boot that two or more tests share runs once, and each of those tests starts from its card and settings. Tests run
+side by side (`--jobs`): by default a quarter of the machine's cores stay free (at least two), at most one job per 3 GB of memory after 4 GB
+kept free (12 on a 16-core, 54 GB machine; at most 9 on a 32 GB Mac). It prints `pass`, `known`, or `FAIL` per test, with the
 reason, and exits 1 on any `FAIL`. Each test's boots, logs, and cards stay in the `--out` folder.
 
 Options:
@@ -399,6 +399,10 @@ emulator test as proposed here would have failed. "Maybe" means it depends on a 
 
 | Where | Symptom | Catchable | Test that would catch it |
 |---|---|---|---|
+| #127 band, live view (`bl_band`) | after a power-on at the viewfinder, Styles 1 / 2, the band sometimes stayed off until the eye moved, with the grid lines set for it (camera, 2026-12-10): stock's full layer-0 clear (the info bar shares layer 0 there) wiped it, and only the next frame-line draw put it back | No | om-emu draws the frame line again after each such clear; `border-band-back-after-a-live-view-clear` checks that the band goes back on after the clear itself |
+| #127 band, live view (`bl_band`) | a black band blinks between black and gray (camera, 2026-12-08): `bz_ring` left the band color gray until the next frame-line rebuild | No | om-emu rebuilds the frame lines every frame, so the color is reset before the next draw |
+| #127 band, editor page (`bz_page`) | a left press at -5 (or right at +5) makes the band flash off and back (camera, 2026-12-08): the unchanged band was erased and drawn again | No | om-emu does not rebuild the slider on a press past the end of the range, so no redraw runs |
+| #127 band, editor page, viewfinder Style 3 | a press past -5 / +5 flickers the band (camera, 2026-12-09): stock's full layer-0 clear erased it before `bz_tr` drew it again | No | om-emu clears only at page open; `border-band-page-clear-goes-round-the-band` checks that the clear goes round the band |
 | v0.29.5, #53 | Video live view freezes at the first half-press after a photo session | Yes, the code path | `video-boot-after-photo-boot` |
 | v0.29.5, #54 | A live dial turn between M and a custom mode gives COLOR profiles "*" | Yes, with the in-between state poked in | `live-dial-turn-waits-for-the-mode-code` |
 | DS1, #54 | After a live turn to C1 and back, M shows COLOR 1 instead of its own picture mode | No | None, the camera's own picture-mode write at a turn |
