@@ -118,3 +118,11 @@ So in MTP mode a computer can open the factory session with no password and run 
   checks for ':' and a 0xa5 flag first. 0x902a sub 0x2f with param2 = 0 reads the ring and frees it. The PC side's data
   buffer is 0xa5525600, 43008000 bytes, both ways, so a 16 KiB reply cannot overflow it.
 - `AdjProbe.exe DEVICE help --send` sends only: open, 0x902b(0x0f, 3) with "help", 0x902a(0x2f, 0), close.
+
+**Camera-tested 2026-12-10 (OM-3, MTP mode, `AdjProbe.exe DEVICE help --send`): the debug shell works over USB.**
+All four requests answered 0x2001. The reply was 1005 bytes: ":-) help", then the "System Utility COM" list: `ps`;
+`mdump4/2/1`, `mem_get4/2/1`, `mem_put4/2/1`, `ddump4`, `dram`, `dma`; `chgpri`; CPU switch `:0`..`:3`, `:c`; an
+"Ashell" to the ARM side (`:cc`, `:ccr`, `:ccon`, `:ccoff`); `od tsk|stk|sem|flg|dtq|mbx|mbf[1-3]`, `oserr`;
+`OlyTask*`, `OlyEvent*`, `OlySemaphore*`; `initbuff`; `dqsdelay`, `busmes`, `arbit`, `cpulog`, `show_reqq`,
+`shelloff`, `clear`, `dbgsup`, `wdt`, `help`. So a computer can read and write camera memory and inspect tasks live
+over a USB cable, with no card swap and no flashing. Not tried yet: any command but `help`.
