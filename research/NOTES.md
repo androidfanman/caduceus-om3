@@ -29,7 +29,7 @@ Found in the decoded main block (strings and tables; addresses are runtime, base
   0x6181cb65 with status 200 and no body, then returns 0. It reads no command. So on the OM-3 this page does nothing.
 - **Card trigger present.** The DCF code has `PARAMDT` and `CP??????CSV` (strings at 0x60a2d208 / 0x60a2d320 area).
   Which parameter value, if any, starts a diagnostic Wi-Fi network here is not traced.
-- **USB vendor path present.** Olympus PTP over USB (`[TPC_OLPTP]`, `ADJ_P15740_COM_VENDOR_OPERATION` near 0x61994d78),
+- **USB vendor path present.** Olympus PTP over USB (`[TPC_OLPTP]`, `ADJ_P15740_COM_VENDOR_OPERATION` string at 0x61994df9),
   plus PTP-IP over Wi-Fi (`PTPIP`, `PTPCOM_EXEC`). Whether a vendor opcode passes text to the shell is not traced.
 
 Open, in order of promise: (1) trace the PTP vendor-operation handler for a shell or memory opcode (0x902A / 0x902B
