@@ -21,12 +21,19 @@ Feature parity with Caduceus for the E-P7: [docs/PARITY.md](docs/PARITY.md).
 | **Split toning** | Shadows and Highlights wheels in half steps, plus a Tone Balance row. | **Done (v0.28)** |
 | **Blacks / Whites grid** | One grid row, −7 to +7 each. | **Done (v0.28)** |
 | **White balance per film** | Each film remembers its own WB. | **Done (v0.28)** |
+| **See the whole border, not just its edge** ([#127](https://github.com/androidfanman/caduceus-om3/issues/127)) | The border band itself previewed in live view and on the COLOR / FILM screens, white or black like the Border setting, plus a white and a black marker on the Border slider's ends. | In progress (2026-12-08, `feature/border-127`): camera-tested through five rounds. |
 | **One control panel for all Caduceus cameras** ([#71](https://github.com/androidfanman/caduceus-om3/issues/71)) | One shared panel with each camera as a profile, proposed by cakelesscoder (Caduceus for the E-P7). | In progress |
+| **Film ISO** | A film sim can carry its own ISO (L80, L100, 200–102400), chosen in LookLab: the camera holds it while that film is on in the photo modes, and gives your own ISO back without it. Lives on the SD card (`CODE.BIN`, and the ISOs in `FILMS.BIN`; `ISOLOCK.BIN` and `FILMISO.BIN` in the test versions). | Released in v0.41 (2026-12-11; the ISO is set in LookLab's Film ISO row) |
+| **Film Rolls** | Shoot a roll: pick a film and 24 / 36 / 72 exposures on the film row; its film and ISO stay until you wind it back with the rear dial; no peeking until then; a roll log on the card. Lives on the SD card. | Being reworked: in the v0.41-beta2 to beta4 test versions, left out since beta5 and not in v0.41 |
 
 ## Bugs being looked at
 
 | Bug | What happens | Status |
 |---|---|---|
+| **Restart loop when switched on at the viewfinder** ([#124](https://github.com/androidfanman/caduceus-om3/issues/124)) | A switch-off during the viewfinder's black moment at switch-on could make the next switch-on at the viewfinder restart over and over. | Fixed in the v0.41-beta5 test version |
+| **A card's CURVES.BIN wiped your films' curves** ([#125](https://github.com/androidfanman/caduceus-om3/issues/125)) | A card with curves for other films flattened your films' built-in curves and Color Mix. | Fixed in the v0.41-beta5 test version |
+| **Restart with Film Grain and ART BKT** ([#114](https://github.com/androidfanman/caduceus-om3/issues/114)) | A film with Film Grain and ART BKT on restarted the camera at the shutter; nothing was saved. | Fixed in the v0.41-beta4 test version (ART BKT no longer offers COLOR 1-4) |
+| **C5 shows another mode's film** ([#116](https://github.com/androidfanman/caduceus-om3/issues/116), [#117](https://github.com/androidfanman/caduceus-om3/issues/117)) | Turning the dial into C5 kept the previous mode's film; Hold, Color Mix, the curves and Film Rolls didn't work in C5. | Fixed in the v0.41-beta3 test version |
 | **Quick single shots held up** ([#85](https://github.com/androidfanman/caduceus-om3/issues/85)) | With `DEBUG.TXT` on (or Halation on), a quick second press in Single waited for the card. | Fixed in v0.40 (reporter to confirm) |
 | **Custom modes and a new film set** ([#86](https://github.com/androidfanman/caduceus-om3/issues/86)) | A new `LOOKS.BIN` showed the new names with a "*" over the old films' colours. | Fixed in v0.40 |
 | **Video crash** ([#74](https://github.com/androidfanman/caduceus-om3/issues/74)) | Video crashed once on the video dial; no debug log. | Closed (2026-11-18), fixed in v0.40 |
@@ -59,7 +66,11 @@ Feature parity with Caduceus for the E-P7: [docs/PARITY.md](docs/PARITY.md).
 
 | Feature | What it means | Status |
 |---|---|---|
-| **Fn lever stores more settings** ([#31](https://github.com/androidfanman/caduceus-om3/issues/31)) | Each Fn lever position keeps its own subject detection and drive mode. | Requested |
+| **Fn lever stores more settings** ([#31](https://github.com/androidfanman/caduceus-om3/issues/31)) | Each Fn lever position keeps its own subject detection and drive mode, in the photo modes (video and S&Q are left alone). | Released in v0.41 (2026-12-11) |
+| **Peaking from the menu** | Two rows on the camera's MF Assist page for the peaking a button switches on: keep it on while half-pressed, or show it only while half-pressed; and bring it back by itself after the menu, the panel or a lens change. A PEAK sign in the top row while it is on. | Released in v0.41 (2026-12-11) |
+| **Dial Swap** | A Button Function that swaps the dials' jobs as the Fn lever does in mode1 (position 2's Dial Function and back); the lever ends a swap. | Released in v0.41 (2026-12-11) |
+| **Minimum shutter speed on a dial in A** | ISO-A Lowest S/S as a Dial Function choice for A: a dial sets the slowest speed Auto ISO lets A use (Off, 60" .. 1/8000), shown while you turn. | Released in v0.41 (2026-12-11) |
+| **ISO upper limit on a dial in A** | ISO-A Upper Limit as a Dial Function choice for A: a dial sets the highest ISO Auto ISO may use (200 .. 102400), shown while you turn. | Released in v0.41 (2026-12-11) |
 | **ISO Auto and WB Lock keys** ([#52](https://github.com/androidfanman/caduceus-om3/issues/52), [#77](https://github.com/androidfanman/caduceus-om3/pull/77), [#78](https://github.com/androidfanman/caduceus-om3/pull/78), by ryanbughuang) | Two new button functions, offered as pull requests. | In progress |
 | **Touchscreen Delete button in Playback** ([#49](https://github.com/androidfanman/caduceus-om3/issues/49)) | A touch Delete button in playback. | Requested |
 
@@ -83,6 +94,7 @@ working as it does now, and a change of ours that breaks video is still a bug an
 
 | Feature | Released |
 |---|---|
+| Everything from the **v0.41 test versions** (new Picture Mode pages, Film ISO, peaking from the menu, Fn lever #31, Dial Swap, ISO-A on a dial), the **whole Border band in live view** ([#127](https://github.com/androidfanman/caduceus-om3/issues/127)), **Channel Swap** and **one films file** (`FILMS.BIN`) | v0.41 (2026-12-11) |
 | **Halation Radius** (Bloom / Tight / Medium / Wide, [#92](https://github.com/androidfanman/caduceus-om3/discussions/92), by fernandezk26) and faster Halation; **WB compensation kept apart** for films and the camera's own picture modes ([#99](https://github.com/androidfanman/caduceus-om3/issues/99)); playback shows each photo's own film ([#93](https://github.com/androidfanman/caduceus-om3/issues/93)); fixes for [#91](https://github.com/androidfanman/caduceus-om3/issues/91), [#97](https://github.com/androidfanman/caduceus-om3/issues/97) and [#101](https://github.com/androidfanman/caduceus-om3/issues/101) | v0.40.3 (2026-11-23) |
 | **Smoother colour grain** with less red-green speckle, made faster (long bursts with grain keep up) | v0.40.2 (2026-11-19) |
 | **Round film grain** with fewer repeats; a film's **WB Compensation shown in the super control panel** ([#88](https://github.com/androidfanman/caduceus-om3/issues/88)) | v0.40.1 (2026-11-19) |

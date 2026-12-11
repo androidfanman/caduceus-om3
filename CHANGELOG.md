@@ -8,6 +8,17 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
+| [v0.41](#v041) | 2026-12-11 | Everything from the v0.41 test versions: new Picture Mode pages, photo code om3.2, Film ISO, peaking from the menu, the Fn lever keeping Drive and Subject Detection (#31), Dial Swap, ISO-A Lowest S/S and Upper Limit on a dial, the whole Border band in live view (#127), plus Channel Swap and one films file (FILMS.BIN, CODE.BIN); fixes for #105, #114, #116, #117, #124, #125 |
+| [v0.41-beta9](#v041-beta9-test-version) | 2026-12-07 (test version; updated as b9.1) | Dial Swap: a button that swaps the dials' jobs as the Fn lever does; a minimum shutter speed and an ISO upper limit in A on a dial (the camera's ISO-A Lowest S/S and Upper Limit) |
+| [v0.41-beta8](#v041-beta8-test-version) | 2026-12-06 (test version) | Peaking from the menu (two MF Assist rows and a PEAK sign); the Fn lever keeps Drive and Subject Detection for each position (#31); Film ISO (a film's own ISO, set in LookLab) |
+| [v0.41-beta7](#v041-beta7-test-version) | 2026-12-01 (test version) | Swapping cards swaps films: a card's films are taken whenever they differ from the camera's |
+| [v0.41-beta6](#v041-beta6-test-version) | 2026-12-01 (test version) | Film Grain, Grain Size and Halation Radius come with your films from LookLab (CURVES.BIN) |
+| [v0.41-beta5](#v041-beta5-test-version) | 2026-11-30 (test version) | No restart loop when switched on at the viewfinder (#124); a card's CURVES.BIN no longer wipes your films' curves (#125); Film Rolls left out for now |
+| [v0.41-beta4](#v041-beta4-test-version) | 2026-11-27 (test version) | Cross and Ticks in Displayed Grid (#104); no more restarts with Film Grain and ART BKT: ART BKT no longer offers COLOR 1-4 (#114) |
+| [v0.41-beta3](#v041-beta3-test-version) | 2026-11-26 (test version) | C5 brings back its own films at a dial turn (#116, #117), follows Save Settings: Hold, and gets Color Mix, the RGB curves and Film Rolls |
+| [v0.41-beta2](#v041-beta2-test-version) | 2026-11-26 (test version) | Film Rolls: load a roll of 24, 36 or 72 exposures, shoot it, wind it back (its `FILMROLL` folder turns it on); XPan kept after a half-press at start-up (#105); Remaining Movie Time as its own screen-info row |
+| [v0.41-beta](#v041-beta-test-version) | 2026-11-24 (test version) | v0.41-alpha cleaned up (INFO hints on the colour wheel and Split toning bars, only the bar on Split toning's Balance, one INFO guide style) and a new photo code, om3.2, that also carries the RGB curves, Color Mix, Film Grain strength and Grain Size |
+| [v0.41-alpha](#v041-alpha-test-version) | 2026-11-23 (test version) | New Picture Mode pages: the H / S / L bar on the colour wheel, a five-point tone curve (Blacks and Whites in Highlight & Shadow), Split toning on its own row with Balance |
 | [v0.40.3](#v0403) | 2026-11-23 | Halation Radius (Bloom / Tight / Medium / Wide, by fernandezk26) and faster Halation; WB compensation kept apart for films and the camera's own picture modes (#99); fixes: Film Grain on Drive Priority (#91), Magnify in the crop modes (#97), each photo's own film in playback (#93), Delete's long press (#101) |
 | [v0.40.3-beta4](#v0403-beta4-test-version) | 2026-11-21 (test version) | WB compensation kept apart for films and the camera's own picture modes: no half-press needed, the camera's own setting never written by us |
 | [v0.40.3-beta3](#v0403-beta3-test-version) | 2026-11-21 (test version) | Fixes: no shut-down with Film Grain on Drive Priority (#91); Magnify and the Image Aspect screen in the crop modes (#97); the camera's own picture modes keep their own WB compensation (#99); Delete's long press (#101). Replaces beta2 |
@@ -54,6 +65,170 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 Versions are named v0.N from v0.18 on. Earlier builds were called "test N" while they were tried on the camera; the
 same number is used here (test 17 = v0.17).
 
+## v0.41
+2026-12-11. v0.40.3 plus everything from the v0.41 test versions (alpha, beta to beta9.1), the Border band preview
+(#127, by crombach), Channel Swap and one films file; camera-tested as v0.41-rc1 (the build before its release name).
+- **Channel Swap:** a new last row in COLOR 1-4 › Picture Mode (Off, R-G, G-B, R-B, GBR, BRG) that swaps the camera's
+  colour channels before the film's colour mix, for false-colour looks such as infrared film. Photos only. A film from
+  LookLab can carry its own swap (`CURVES.BIN` v2 byte 19); firmware up to v0.41-beta9 refuses a file with one set.
+- **One films file:** `OM3MOD/FILMS.BIN` holds `LOOKS.BIN`, `NAMES.BIN`, `CURVES.BIN` and `FILMISO.BIN`; the camera
+  reads its parts first and the separate files otherwise. Film ISO's code is `CODE.BIN` (was `ISOLOCK.BIN`). The
+  release ships `FILMS.BIN` and `CODE.BIN`; the launcher keeps your own films (it asks) and takes the old separate
+  files off the card. LookLab writes it with "v0.41 or later".
+- **The whole Border band in live view** (#127, by crombach): in live view, in the viewfinder at every EVF Style and
+  on the COLOR / FILM pages.
+- From the test versions: the new Picture Mode pages and photo code om3.2 (alpha, beta); Film Rolls left out (beta5);
+  grain and radius in `CURVES.BIN` (beta6); swapping cards swaps films (beta7); Film ISO, peaking from the menu and the
+  Fn lever's Drive / Subject Detection (#31) (beta8); Dial Swap, ISO-A Lowest S/S and Upper Limit on a dial (beta9);
+  Cross and Ticks (#104); Remaining Movie Time as its own row; fixes for #105, #114, #116, #117, #124, #125.
+- Known: EVF Style 1 is shifted off centre; RAW Data Edit of a film's RAW came out without its Film Grain once.
+- The Firmware Version screen shows "0.41".
+
+## v0.41-beta9 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta8 plus two features for the dials,
+camera-tested 2026-12-07.
+- **Dial Swap:** a new Button Function (just after Off in every list). A press gives the dials their Fn lever
+  position-2 jobs (Custom Menu › Dial Function), another press gives position 1's back; the dial marks move at once.
+  Flipping the lever ends a swap. Every power-on starts unswapped.
+- **A minimum shutter speed on a dial in A:** a new choice in Custom Menu › Dial Function › A, **ISO-A Lowest S/S**,
+  on either dial and lever position (it moves with Dial Swap). Turning that dial steps the camera's own ISO-A Lowest
+  S/S from 60" to 1/8000 in 1/3 steps; Off (the camera's Auto, the default) is one step below 60". For about 2 s after
+  each step the minimum shows lit in the shutter speed's place with the dial's mark. Works with ISO Auto, as the
+  camera's own setting: with a fixed ISO or a film's own ISO it has no effect; at the ISO upper limit the shutter goes
+  slower.
+- **Updated the same day as b9.1:** a new choice in Dial Function › A, **ISO-A Upper Limit** ("ISO Limit"): a dial
+  steps the camera's ISO-Auto upper limit from 200 to 102400 in 1/3 steps (it stops at the ISO-A default); while a
+  dial has it the ISO is lit with the dial's mark, and for about 2 s after a click the limit shows in its place. The
+  shutter speed now also stays lit with the mark while a dial is on ISO-A Lowest S/S.
+- Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
+- The Firmware Version screen shows "0.41-b9.1" (the first beta 9: "0.41-b9").
+
+## v0.41-beta8 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta7 plus three features,
+camera-tested 2026-12-06 (test build beta8-1, this same build).
+- **Peaking from the menu:** two rows at the bottom of the camera's MF Assist page (AF tab › 7. MF › MF Assist) for the
+  peaking a button switches on. **Peaking at half-press:** Off (as stock), Keep on (stays on while half-pressed), or
+  Half-press only (shows only while half-pressed). **Peaking stays on:** On brings it back by itself after the menu,
+  the control panel, the mode dial, playback or a lens change. **PEAK** shows in the shooting screen's top row while
+  the first row is not Off and the button's peaking is on. Both rows start Off.
+  - Known: the rows work on the button's peaking only; the camera's own MF Assist › Peaking (the focus ring's) is not
+    changed. Set it to Off if you want the button and the rows to decide in manual focus.
+- **The Fn lever keeps Drive and Subject Detection** ([#31](https://github.com/androidfanman/caduceus-om3/issues/31)):
+  each lever position remembers its own, in the photo modes; video and S&Q are left alone. Always on, no switch.
+- **Film ISO:** a film sim can carry its own ISO (L80, L100, 200 to 102400), held while that film is the Picture Mode
+  in the photo modes. Needs `ISOLOCK.BIN` (in this version's `OM3MOD`) and `FILMISO.BIN` on the card; without them the
+  camera works as before. LookLab sets each film's ISO and writes `FILMISO.BIN` since 2026-12-06 (the Film ISO row;
+  Export › Firmware on the camera "v0.41-beta8 or later").
+- Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
+- The Firmware Version screen shows "0.41-b8".
+
+## v0.41-beta7 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta6 plus one change, camera-tested
+2026-12-01 (test build card-swap-1, the build before its release name).
+- **Swapping cards swaps films:** a card's `LOOKS.BIN` is taken at the first half-press whenever its films differ from
+  the camera's (since v0.29: only a set the camera never had, so going back to an earlier set did nothing). The same
+  card again changes nothing.
+- **Different from before:** a `LOOKS.BIN` left on any card replaces your films when its films differ; keep one only
+  on cards whose films you want.
+- Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
+- The Firmware Version screen shows "0.41-b7".
+
+## v0.41-beta6 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta5 plus grain and radius in the card
+files, camera-tested 2026-12-01 (test build card-grain-1, the build before its release name).
+- **Grain and radius from LookLab:** `CURVES.BIN` (new version 2) carries each film's Film Grain 1-5, Grain Size and
+  Halation Radius. LookLab writes it with "v0.41-beta6 or later" under Export › Firmware on the camera; firmware up to
+  beta5 refuses it, so "v0.28 or later" still writes the old file.
+- A film's grain and radius from the file follow the file until changed on the camera. Resetting a whole film gives
+  back its own Halation Radius, and the `*` marks compare against the film's own values.
+- Film Rolls still left out; EVF Style 1 and RAW Data Edit's grain as in beta5.
+- The Firmware Version screen shows "0.41-b6".
+
+## v0.41-beta5 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta4 plus two fixes, camera-tested
+2026-11-30, with Film Rolls left out.
+- **No restart loop at the viewfinder (#124):** the camera's start-up copy of its firmware is about half as big, so the
+  viewfinder's black moment at switch-on is shorter; a switch-off during it no longer makes the next switch-on at the
+  viewfinder restart over and over.
+- **Curves kept with another card (#125):** a `CURVES.BIN` is taken only when it fits at least one of the camera's
+  films, so a card with curves for other films no longer flattens your films' curves and Color Mix. One that fits none
+  is not stored.
+- **Film Rolls left out for now:** no `FILMROLL.BIN` in this version; without it the camera behaves as if Film Rolls
+  were not there. It is being reworked.
+- Known: EVF Style 1 is misaligned; RAW Data Edit of a film's RAW came out without its Film Grain once.
+- The Firmware Version screen shows "0.41-b5".
+
+## v0.41-beta4 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta3 plus centre lines and the
+ART BKT fix, camera-tested 2026-11-27 (test build framing-lines-3, the build before its release name).
+- **Cross and Ticks (#104, asked for by jirimachovec):** two more choices, with their own icons, in Custom menu →
+  Grid Settings → Displayed Grid: a centre cross, or short marks at the middle of each edge with a small centre cross.
+  They sit inside the XPan, 21:9 and 5:4 crops and show in video like the camera's own grids.
+- **No restart with Film Grain and ART BKT (#114, reported by ourparhelion-collab):** the ART BKT Setting list no
+  longer offers COLOR 1-4 (a COLOR ticked there is removed at the first half-press), and ART BKT's Art Filter pictures
+  never get our grain, Halation, Border or Shading. Films keep their grain in normal shooting.
+- **Known: EVF Style 1 does not work correctly.** With the viewfinder set to Style 1, the view is misaligned
+  (shifted off centre). A fix is being looked for.
+- Known, being looked into: RAW Data Edit of a film's RAW came out without its Film Grain once on the camera.
+- Film Rolls needs this version's `FILMROLL.BIN` (made for this firmware only).
+- The Firmware Version screen shows "0.41-b4".
+
+## v0.41-beta3 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta2 plus the C5 fixes,
+camera-tested 2026-11-26 (test build fix116-1, the build before its release name).
+- **C5 keeps its own films (#116, #117, reported by zhaochanghaotw-boop):** the camera numbers C5 differently from
+  C1-C4, and since v0.30 a dial turn into C5 with the camera on left the previous mode's films in place. C5 now brings
+  back its own films at every turn, like C1-C4.
+- **Save Settings: Hold on C5** is followed (before, C5 always acted as Reset): a film picked on C5 stays there.
+- **Color Mix, the RGB curves and Film Rolls in C5:** C5 photos now get the film's mix and curves, and a roll counts
+  frames in C5.
+- Film Rolls needs this version's `FILMROLL.BIN` (made for this firmware only).
+- The Firmware Version screen shows "0.41-b3".
+
+## v0.41-beta2 (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-beta plus Film Rolls, the #105 fix
+and a screen-info row, camera-tested 2026-11-26 (test builds fr9 and test 39, the builds before its release name).
+- **Film Rolls** (new; on with the release's `FILMROLL` folder in `OM3MOD`, a normal OM-3 without it): on Picture
+  Mode's film row the rear dial picks a roll of 24, 36 or 72 exposures, with a canister showing the film, its ISO and
+  the length. During a roll the film and the ISO stay the roll's (the film's box speed, at least 200; COLOR 1-4: 400),
+  the shots-remaining number counts the frames left (rear screen and viewfinder), Playback and Image Review wait for
+  the rewind, and a burst stops at the last frame. At the end the shutter locks and a slip says so; OK opens the film
+  row and the rear dial winds the roll back, two frames a click. Then your own ISO comes back and the roll is listed in
+  `OM3MOD/FILMROLL/ROLLS.TXT`. The roll is kept on the card. LookLab's Export › Film Rolls gives your own films a
+  canister and ISO.
+- **XPan kept at start-up (#105, reported by jirimachovec):** a half-press while the camera still starts no longer lets
+  the crop fall back to 16:9; a custom mode's own ratio is kept when you turn the dial to it.
+- **Remaining Movie Time** is its own row in Information 1 / 2 / 3: Remaining Files hides only the photos left. If
+  Remaining Files was unticked, the video time shows again until the new row is unticked.
+- The Firmware Version screen shows "0.41-b2".
+
+## v0.41-beta (test version)
+A test version (a GitHub pre-release; v0.40.3 stays the current version). v0.41-alpha with its Picture Mode pages
+cleaned up and a new photo code, camera-tested 2026-11-23 / 24 (test builds a2 to a6 and pc3, the builds before its
+release name).
+- **INFO hints:** "H/S/L INFO" over the colour wheel's bar and "Split Tone INFO" over the Split toning bar, in the
+  camera's guide style (suggested by Fanatic).
+- **Split toning's Balance step** shows only the bar: no wheel, "Color", "Tint" or dial mark there.
+- **One INFO guide style:** "Color INFO" on the Color Mix and RGB curves rows matches the others.
+- **Photo code om3.2:** each film photo's code also carries the RGB curves, the Color Mix, Film Grain's exact strength
+  and the Grain Size; the photo's comment is the code alone, the film's name stays in the description. LookLab reads
+  it and the old code; other readers of `om3.1.` need updating (the developer kit reads both).
+- The Firmware Version screen shows "0.41-b1".
+
+## v0.41-alpha (test version)
+An early test version (a GitHub pre-release; v0.40.3 stays the current version). v0.40.3 with the new Picture Mode
+pages, camera-tested 2026-11-23 (test build p4, the build before its release name).
+- **Colour wheel: the H / S / L bar** under the wheel shows the selected colour's Hue, Saturation and Lightness
+  together. INFO steps H, S, L; the front dial past the first colour gives all colours ("Sat. All"); Delete does
+  nothing on the wheel.
+- **Highlight & Shadow: a five-point tone curve.** Blacks and Whites are the curve's end points on a new Blk / Wht
+  page (INFO: Sh / Hi, Mid, Blk / Wht), with all five values in the top line. The row's "*" and the held-OK reset go
+  by the film's own values.
+- **Split toning on its own row** under the colour wheel, with a bar for the tint's colour, Shadows, Balance and
+  Highlights (INFO steps them). On Balance the rear dial sets Tone Balance.
+- The Blacks / Whites row and the Tone Balance row are gone from Picture Mode's list (they live on the pages above);
+  films' saved values are kept.
+- The Firmware Version screen shows "0.41-a1".
 ## LookLab update (2026-11-26)
 LookLab only; the firmware is unchanged.
 - **Film Rolls (for the coming Film Rolls firmware, off unless you turn it on):** Export › Film Rolls turns on a Film

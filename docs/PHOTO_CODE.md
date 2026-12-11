@@ -14,7 +14,7 @@ Photos without a film (COLOR 1–4 with the user's own settings, CRT, ART, MONO,
 
 ## om3.2: `om3.2.` + 60 characters (2026-11-24)
 
-Status: written by the pre-releases from v0.41-beta (2026-11-24); camera-tested 2026-11-24 (the code in three photos
+Status: written by v0.41 and the pre-releases from v0.41-beta (2026-11-24); camera-tested 2026-11-24 (the code in three photos
 read back right). Releases up to v0.40.3 write om3.1; readers should take both.
 
 Owner, 2026-11-24: a new code that carries every Picture Mode row the user set, and nothing else in the comment (no

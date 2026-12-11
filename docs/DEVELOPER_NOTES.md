@@ -562,7 +562,7 @@ around `cm_go`; `rc_put` writes back only the COLORs `ss_post` leaves (`ss_mask`
 `rc_rec`; Assign › Set copies the mode now (`ss_asg` from `cm_rec`); Assign › Reset goes through facade entry 19
 (`cm_rst`, word 0x60e574c0, stock 0x60b86aaf) and marks the set to be built from the films as built (`ss_rst`); Reset vs
 Hold as the camera's 1880+n. No new hooks; no new settings-manager writes. Details: `research/NOTES.md`,
-`research/per-mode-settings/PLAN.md`.
+`research/notes/2026-11-14-every-setting-kept-per-custom-mode-plan.md`.
 - `firmware/VERSION` "v0.29.5 (per-mode settings, tested)", the same length as p2's: main.bin differs only in that
   string, the code-block tag and the built-in GUIDES copy's CRC / tag (checked, 37 bytes). E1479999.BIN 01ea3d14…;
   `patch.py` makes it by default.
@@ -853,6 +853,19 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
 - **Effects:** XB_FX 0 in xblock.s: Glow / Clarity and Art Effect read 0 where they act. Grain: camera route (key 12)
   unless the COLOR's Shading (setting 912 + k) is not 0, then the CPU route (Shading + key 12 = monochrome, owner test).
 - Space: ext11 (proven 64 KiB) ~60.9 KB used; GUIDES.BIN 14200 B of the 16448 B malloc cap.
+
+## v0.41 release (release/v0.41: try/v0.41-beta9 a97f4ab + feature/films-file + feature/channel-swap-row; 2026-12-11)
+
+- Firmware: v0.41-rc1's sources (camera-tested 2026-12-11; E1479999.BIN 2ed4fb4f…dc94) with `firmware/VERSION` "v0.41".
+  E1479999.BIN 6cd92c53…3f49, CODE.BIN 786e2c9f…526f; `patch.py --release v0.41` makes them byte for byte. The
+  shorter version name moves the code after `lg_ver`; nothing else differs (same sources).
+- Since v0.41-beta9.1: the Border band preview (#136), one films file (`FILMS.BIN`, `filmsfile.s`; Film ISO's code
+  renamed `CODE.BIN`) and Channel Swap (`swaprow.s`, the colour mix hook, `CURVES.BIN` v2 byte 19). The combined build
+  moved two pointer words to our own routines (0x60e574bc → `cm_asg`, 0x60e90f18 → `cr_oa7`): `hooks.json` updated
+  after review, no new site.
+- The release ships `FILMS.BIN` (the 20 standard films: v0.41-beta9's `LOOKS.BIN` and `CURVES.BIN`, `card/mkfilms.py`)
+  and `CODE.BIN`, not the separate files.
+- Space: .ext12 130,416 / 131,072; .ext13 81,856 / 81,920; .ext14 16,360 / 16,384; .ext15 139,232 / 139,264.
 
 ## v0.40.3 release (try/v0.40.3-beta4 4570636 merged into main; 2026-11-23)
 

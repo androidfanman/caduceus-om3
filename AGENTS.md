@@ -18,7 +18,7 @@ commands, and keep replies short.
 | `devkit/photo-code/` | The photo code kit (om3.1 and om3.2) for other developers (reader, examples, demo). |
 | `releases/vX/` | Each release: `patch.json`, card files, `SHA256SUMS`, `NOTES.md`. Pushing a new folder to `main` publishes a GitHub release. |
 | `docs/` | User docs, `DEVELOPER_NOTES.md` (per-release technical summary), `FILM_SIMULATION_ROADMAP.md`, `PHOTO_TO_LOOK.md`. |
-| `research/` | `NOTES.md` = the lab notebook (every address, test and dead end), tools, emulator scripts, archived experiments. See `research/README.md`. |
+| `research/` | `notes/` = the lab notebook, one file per entry (every address, test and dead end; `notes/INDEX.md` lists them), tools, emulator scripts, archived experiments. See `research/README.md`. |
 | `CHANGELOG.md`, `ROADMAP.md` | Released changes; planned features. |
 | `pages/` | The guide pages on GitHub Pages (install, using, faq, roadmap, changelog; style and renderer in `pages/site/`). They read `docs/INSTALL.md`, `docs/USING.md`, `docs/FAQ.md`, `ROADMAP.md` and `CHANGELOG.md` when opened: edit those files, not the pages. The tour is the site's front page: `index.html` at the root, its pictures in `pages/showcase/img/` (made by `research/showcase/make.sh`); LookLab is `looklab/`. |
 
@@ -27,8 +27,9 @@ Branches: `main` = released and safe. `feature/...` = work meant to ship (README
 
 ## Before you start
 
-1. Read the part of `research/NOTES.md` for the area you will touch, and `docs/DEVELOPER_NOTES.md` for the
-   current release.
+1. Read `research/notes/areas/AREA.md` for the area you will touch, then the entries it links for the part you
+   change, and `docs/DEVELOPER_NOTES.md` for the current release. No summary yet: read the area's entries
+   (`grep ' AREA' research/notes/INDEX.md`) and write the summary from them (`research/README.md`, "Area summaries").
 2. Check `docs/FILM_SIMULATION_ROADMAP.md` and `ROADMAP.md` for status, and the branch list for work in progress.
 3. State what is known and how: "camera-tested" (seen on a real OM-3), "emulator only", or "analysis / guess".
    Never present emulator results or guesses as camera results.
@@ -63,14 +64,14 @@ Branches: `main` = released and safe. `feature/...` = work meant to ship (README
 
 - **Only proven space for code:** the section tails ext1–ext10 (`firmware/editor.ld`, sizes checked by `build.py`)
   and the GUIDES.BIN code block (16448 B malloc cap). The empty stretches between sections are NOT loaded on the
-  camera even though the emulator maps them (a sliders test made this mistake: `research/NOTES.md`). They become
+  camera even though the emulator maps them (a sliders test made this mistake: `research/notes/2026-11-07-picture-mode-sliders-research.md`). They become
   usable only by moving a section's loaded-end word, and only as far as a camera probe has proven (2026-11-07: section 6
-  +64 KiB, 0x60f49800..0x60f59800, `experiment/firmware-space-probe-64k`; see `research/NOTES.md`). The sliders
+  +64 KiB, 0x60f49800..0x60f59800, `experiment/firmware-space-probe-64k`; see `research/notes/2026-11-07-firmware-space-probe-gx2-64-kib-on-the-camera.md`). The sliders
   branch's code (`.ext11`) already uses it, from 0x60f49800; put new code after it. **2026-11-10: GX3 proved
   section 6 +256 KiB more, 0x60f59800..0x60f99800** (`experiment/firmware-space-probe-256k`, camera: 72 passes, 0 bad);
   a build that uses it must raise the loader's end word to 0x60f99800 as that branch does.
 - **Calling convention:** `call f,[regs],N` writes the return address at `(0,sp)` and overwrites MDR (details in
-  `research/NOTES.md`, "Picture-mode sliders").
+  `research/notes/2026-11-07-picture-mode-sliders-research.md`).
 - **Test order (owner, 2026-11-15):** build → emulator where it can show something → the owner's camera test → done.
   **Nothing counts as done until it passes the owner's in-camera test.** The owner flashes; Claude only prepares files.
 
@@ -131,7 +132,9 @@ in twenty minutes.
 
 Chats get summarized from time to time, so the repo, not the chat, is the memory. Regularly (after each camera result
 or milestone, and before a summary):
-- new findings → `research/NOTES.md` (dated section, status words)
+- new findings → a new entry file in `research/notes/`, plus an update to each area summary it names that exists
+  (`research/README.md`, "Adding a note"). Never write to `research/NOTES.md`: it is retired. A hook runs
+  `research/tools/notes.py check` after each change in `research/notes/`: fix what it reports before going on.
 - feature status → `docs/FILM_SIMULATION_ROADMAP.md` / `ROADMAP.md`
 - half-done work → the branch README banner and a commit on that branch
 - push the branch, and ask the owner before anything reaches `main` (see Rules)

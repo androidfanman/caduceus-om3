@@ -155,7 +155,7 @@ Before v0.29: the card's `GUIDES.BIN` must come from the same version as the fir
 ### The camera froze or switched off after a photo.
 
 Take the battery out for a few seconds. Check that you made the latest version
-(`VERSION.txt` in `SD card files` says which one you made). If it happens again, turn Film Grain off on that film and
+(`VERSION.txt` in `Keep on your computer` says which one you made). If it happens again, turn Film Grain off on that film and
 [tell us](https://github.com/androidfanman/caduceus-om3/issues), with your `OM3MOD` files if you can. Reports being
 looked into are listed under Bugs on the [roadmap](https://androidfanman.github.io/caduceus-om3/pages/roadmap/).
 

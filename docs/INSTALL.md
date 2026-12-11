@@ -21,11 +21,15 @@ You need:
 
 ## Step 1. Download Caduceus
 
-1. Open the [project page on GitHub](https://github.com/androidfanman/caduceus-om3).
-2. Click the green **Code** button, then **Download ZIP**.
-3. Unzip the file anywhere, for example on your Desktop. You get a folder called `caduceus-om3-main`.
+1. Open the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) on GitHub.
+2. Under *Assets*, download **`caduceus-om3-vX-install.zip`** (the X is the version). It is small: only what you need.
+3. Unzip the file anywhere, for example on your Desktop. You get a folder called `caduceus-om3-install`.
 
-<!-- picture: GitHub's Code button with Download ZIP -->
+(Older releases have no install zip. Use the green **Code** button on the
+[project page](https://github.com/androidfanman/caduceus-om3), then **Download ZIP**: you get the whole project in a
+folder called `caduceus-om3-main`.)
+
+<!-- picture: the release's Assets list with the install zip -->
 
 ## Step 2. Make the update file
 
@@ -38,36 +42,37 @@ server, checks it, adds the Caduceus changes and checks the result.
 1. In the unzipped folder, right-click **`Make SD card files (Mac).command`** and choose **Open**. (The first time,
    macOS warns that it's from an unidentified developer. Right-clicking and choosing Open lets it run. If macOS still
    blocks it, open *System Settings › Privacy & Security*, scroll down and click **Open Anyway**.)
-2. If macOS offers to install the *Command Line Tools*, accept, wait until they're installed, then do step 1 again.
-   They include Python, which the launcher needs.
-3. A Terminal window opens and asks which version to make. Press **Return** for the newest.
+2. You don't need to install anything. If the Mac has no Python, the launcher downloads a portable copy (about 22 MB,
+   once, checked against its checksum) into a `python-portable` folder next to it. You can delete that folder afterwards.
+3. A Terminal window opens. It makes the version in the zip. (From the whole project download it lists the five newest versions: press Return for the newest.)
 4. Wait until it says **Done**, then press any key to close the window.
 
 **On Windows**
 
-1. Install Python from [python.org](https://www.python.org/downloads/). In the installer, tick **Add python.exe to
-   PATH** before you click Install.
-2. In the unzipped folder, double-click **`Make SD card files (Windows).bat`**. If Windows SmartScreen warns, click
+1. In the unzipped folder, double-click **`Make SD card files (Windows).bat`**. If Windows SmartScreen warns, click
    **More info**, then **Run anyway**.
-3. It asks which version to make. Press **Enter** for the newest.
+2. You don't need to install anything. If the computer has no Python, the launcher downloads Python's official portable
+   copy (about 10 MB, once, checked against its checksum) into a `python-portable` folder next to it. You can delete that folder afterwards.
+3. It makes the version in the zip. (From the whole project download it lists the five newest versions: press Enter for the newest.)
 4. Wait until it says **Done**, then close the window.
 
-**On Linux:** in the unzipped folder, run `python3 firmware/patch.py`.
+**On Linux:** in the unzipped folder, double-click **`Make SD card files (Linux).sh`** (choose *Run* or *Run in
+Terminal* if the file manager asks), or run it from a terminal. It works like the Mac and Windows launchers: no
+install needed, and it uses the system's Python when there is one. If there is no Python 3, it downloads a portable
+copy (about 60 MB, once, x86_64 and ARM64 only) into a `python-portable` folder.
 
-The launcher makes a new folder, **`SD card files`**, next to it:
+The launcher makes two new folders next to it:
 
 ```
-SD card files/
-  DCOLYMP/      the update for the camera        → copy to the card
-  restore/      the camera's original firmware   → keep (to undo Caduceus)
-  VERSION.txt   which version you made
+SD card files/               everything for the SD card
+  DCOLYMP/                   the update for the camera       → copy to the card
+  OM3MOD/                    the films and their curves      → copy to the card
+  README.txt                 these steps, short
+Keep on your computer/       never copy this to the card
+  restore/                   the camera's original firmware (to undo Caduceus)
+  VERSION.txt                which version you made
+  README.txt                 how to go back to the camera's own firmware
 ```
-
-**The 20 films are not in this folder.** On a first install you download them in step 3 (`LOOKS.BIN` and
-`CURVES.BIN`).
-
-(Versions before v0.29 also make an `OM3MOD` folder with `GUIDES.BIN`, `LABELS.BIN` and `TONES.BIN` to copy; from
-v0.29 those three are built into the firmware.)
 
 If it says **Stopped** instead of Done, nothing was written: see [If something goes wrong](#if-something-goes-wrong).
 
@@ -75,26 +80,31 @@ If it says **Stopped** instead of Done, nothing was written: see [If something g
 
 ## Step 3. Copy the files to the SD card
 
-1. Put the camera's SD card in your computer.
-2. Copy the **`DCOLYMP`** folder from `SD card files` to the **top of the card**, next to the `DCIM` folder (not
-   inside it).
-3. **Get the films.** The 20 film sims come as two files in the
-   [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under *Assets*): **`LOOKS.BIN`** (the
-   films) and **`CURVES.BIN`** (their Color Mix and RGB curves, from v0.30). Download both. Make a folder **`OM3MOD`** at
-   the top of the card (it may be there already) and put both files in it. The camera copies them into its own memory at
-   the first half-press; after that the card needs nothing of ours. **Don't skip this on a first install: without
-   `LOOKS.BIN` there are no films in Picture Mode.** (You can also make your own films in the
-   [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/); `CURVES.BIN` is for the 20 standard films.)
-4. Eject the card properly before you take it out.
+1. Put the camera's SD card in your computer. (The launcher can also copy the files for you: when it asks
+   *Copy the files to the SD card now?*, type `y`. It only writes `DCOLYMP` and `OM3MOD`, checks every file after
+   copying, and never touches `DCIM`. If the card already has your own films, it asks before replacing them; press
+   Enter to keep them. If you press Enter at the first question instead, copy by hand as below.)
+2. Copy the two folders **`DCOLYMP`** and **`OM3MOD`** from `SD card files` to the **top of the card**, next to the
+   `DCIM` folder (not inside it). If the card already has an `OM3MOD` folder, let the new files merge into it.
+   The films are in `OM3MOD`: there is nothing else to download. The camera copies them into its own memory at the first
+   half-press; after that the card needs nothing of ours. (You can also make your own films in the
+   [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/).)
+3. Eject the card properly before you take it out.
 
 The card should now look like this:
 
 ```
 DCIM/
 DCOLYMP/E1479999.BIN
-OM3MOD/LOOKS.BIN
-OM3MOD/CURVES.BIN
+OM3MOD/FILMS.BIN
+OM3MOD/CODE.BIN
 ```
+
+(Up to v0.41-beta9 the films were `LOOKS.BIN` and `CURVES.BIN`, and the code `ISOLOCK.BIN`: copy whatever the folder
+holds.) **Copying by hand onto a card that already has your own films:** `FILMS.BIN` brings this version's films, and
+the camera takes them over yours. To keep yours, copy only `DCOLYMP` and `CODE.BIN`, or open your films in the
+LookLab afterwards and Save to card. The old `LOOKS.BIN`, `CURVES.BIN`, `NAMES.BIN`, `FILMISO.BIN` and `ISOLOCK.BIN` can
+go once the card has `FILMS.BIN` and `CODE.BIN` (the launcher's copy and the LookLab's Save to card take them off).
 
 <!-- picture: the SD card's folders in Finder / Explorer -->
 
@@ -127,7 +137,8 @@ Next: [how to use it](USING.md).
 
 ## Updating from an earlier version
 
-Do steps 1–5 again with the new version. On the card:
+Do steps 1–5 again with the new version. From v0.29 on, copying both folders (`DCOLYMP` and `OM3MOD`) is always safe: the camera
+ignores a film set it already has and keeps your changes. The notes below say what each older version needed at least:
 
 - **To v0.30 (from v0.29 or later):** copy `DCOLYMP`, and for the 20 films regraded with Color Mix and RGB curves put
   `CURVES.BIN` in `OM3MOD`. The camera takes it at the next half-press and keeps it (you can delete it afterwards);
@@ -144,8 +155,7 @@ Do steps 1–5 again with the new version. On the card:
 
 ## Going back to an older version
 
-Run the launcher again and type the version you want instead of pressing Return (all versions are listed in
-[releases](../releases/README.md)). Copy `DCOLYMP` and the version's own `GUIDES.BIN`, `LABELS.BIN` and `TONES.BIN`
+Download that version's own install zip from its release page (older releases without one: the whole project, Code › Download ZIP), run its launcher, and copy the files as in step 3. Copy `DCOLYMP` and the version's own `GUIDES.BIN`, `LABELS.BIN` and `TONES.BIN`
 to the card, and update the camera as in step 4. Versions before v0.29 read your films from the card again: the card's
 `LOOKS.BIN`, `EDITS.BIN` and `BUNDLES.BIN` as they were when you installed v0.29 (v0.29 keeps its changes in the
 camera's memory, which older versions don't read).
@@ -155,7 +165,7 @@ switching on. v0.26.2 and v0.27 load them at switch-on, which could rarely freez
 
 ## Going back to the camera's own firmware
 
-1. Copy `restore/E1479999.BIN` from your computer's `SD card files` folder into the card's `DCOLYMP` folder.
+1. Copy `restore/E1479999.BIN` from the `Keep on your computer` folder into the card's `DCOLYMP` folder.
 2. Update the camera exactly as in [step 4](#step-4-update-the-camera).
 3. If you like, delete the `OM3MOD` folder: the camera's own firmware ignores it.
 
@@ -169,7 +179,7 @@ switch-on at the viewfinder can restart over and over. Switch the camera off and
 A fix is being tested for the next beta ([#124](https://github.com/androidfanman/caduceus-om3/issues/124)).
 
 **The camera freezes or switches off.** Take the battery out for a few seconds. Then (before v0.29) check that the
-firmware and `OM3MOD/GUIDES.BIN` come from the same version (`VERSION.txt` in `SD card files` says which one you made). If it keeps
+firmware and `OM3MOD/GUIDES.BIN` come from the same version (`VERSION.txt` in `Keep on your computer` says which one you made). If it keeps
 happening, turn Film Grain off on that film and [tell us](https://github.com/androidfanman/caduceus-om3/issues), with
 your `OM3MOD` files if you can.
 
@@ -177,8 +187,8 @@ your `OM3MOD` files if you can.
 inside another folder), that the battery is full, and that you hold OK *before* switching on.
 
 **There are no films in Picture Mode.** Half-press the shutter once. The camera reads new card files then. The first
-time with v0.29, or after a Reset in the camera's menu, the camera needs `OM3MOD/LOOKS.BIN` on the card (step 3): check it is there and exactly 1,632
-bytes; if not, download it again, or save it again from LookLab. Check the update really went on: v0.27 adds
+time with v0.29, or after a Reset in the camera's menu, the camera needs the films on the card: `OM3MOD/FILMS.BIN` from v0.41 (`LOOKS.BIN` before). Check it is there; if
+not, make the version again and copy its `OM3MOD`, or save your films again from LookLab. Check the update really went on: v0.27 adds
 rows called CRT, ART, COLOR and MONO to the camera's Button Function menu. If they aren't there, do step 4 again.
 
 **Settings change on the camera but the photo doesn't.** Before v0.29: the card's `GUIDES.BIN` isn't the one made

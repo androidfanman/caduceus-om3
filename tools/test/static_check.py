@@ -29,7 +29,7 @@ HOOK_PREFIX = '.hook_'
 EXT_PREFIX = '.ext'
 LOADER_END_WORD = 0x60045e9c           
 EXT_SPACE_LIMIT = 0x6103f000              # camera-proven end of the extended space
-BUILTIN_START = 0x60f99800                # Keep in sync with EXT12[1] in build.py
+BUILTIN_START = 0x60f79800                # Keep in sync with EXT12[1] in build.py (#124: was 0x60f99800)
 CHUNK = 256
 SHT_PROGBITS, SHF_ALLOC = 1, 2
 RELEASE_TIMEOUT_S = 300
@@ -166,6 +166,16 @@ def release_order(v):
     return [int(x) for x in num.split('.')], pre == '', pre
 
 
+def card_layout_problems(rel, out):
+    """What patch.py must leave in its output folder: DCOLYMP and OM3MOD (every .BIN of the release) to copy, a README.txt,
+    and the stock firmware in 'Keep on your computer' next to the output folder, never inside it."""
+    want = [f'OM3MOD/{f.name}' for f in sorted((RELEASES / rel).glob('*.BIN'))]
+    want += ['README.txt'] + [f'../Keep on your computer/{n}' for n in ('README.txt', 'VERSION.txt', 'restore/E1479999.BIN')]
+    probs = [f'{rel}: patch.py output has no {w}' for w in want if not (out / w).is_file()]
+    probs += [f'{rel}: {d} is inside the card folder' for d in ('restore', 'Keep on your computer') if (out / d).exists()]
+    return probs
+
+
 def release_rebuild(build, stock, all_releases=False):
     if hashlib.sha256(pathlib.Path(stock).read_bytes()).hexdigest() == MAIN_SHA:
         raise Skip('--stock must be the official .BIN file, not the decoded block')
@@ -187,10 +197,12 @@ def release_rebuild(build, stock, all_releases=False):
             continue
         t0 = time.time()
         with tempfile.TemporaryDirectory() as tmp:
-            r = subprocess.run([py, str(PATCH_PY), '--release', rel, '--stock', str(stock), '--out', tmp],
+            r = subprocess.run([py, str(PATCH_PY), '--release', rel, '--stock', str(stock), '--out', str(pathlib.Path(tmp) / 'SD card files')],
                                capture_output=True, text=True, timeout=RELEASE_TIMEOUT_S)
-            pkg = pathlib.Path(tmp) / PACKAGE_PATH
+            pkg = pathlib.Path(tmp) / 'SD card files' / PACKAGE_PATH
             got = hashlib.sha256(pkg.read_bytes()).hexdigest() if pkg.is_file() else None
+            if r.returncode == 0:
+                fails += card_layout_problems(rel, pathlib.Path(tmp) / 'SD card files')
         took = time.time() - t0
         print(f'  {rel}: {"match" if got == want else "MISMATCH"} in {took:.1f} s')
         if got != want:
@@ -273,6 +285,30 @@ def loader_end(build, stock):
     return fails
 
 
+# ---------------------------------------------------------------- start-up copy (#124)
+
+# The loader copies section 6 before the GUI's section 7 at every switch-on, and the viewfinder stays black that long.
+# Camera probes (owner's OM-3, 2026-11-30; stock + only the end word): 0x6103f000 (+982 KiB) a black viewfinder,
+# 0x60fdd000 (+590 KiB) about half a second, stock none. Switched off in that black window, the next switch-on at the
+# viewfinder can boot-loop (#124). So what section 6 loads is only real content (code, pictures, tables); scratch RAM
+# lies above the end word, not loaded (firmware/build.py SCRATCH). This end is where that layout stands: raise it only
+# with a camera test of the viewfinder's start, never to make room for a buffer.
+START_COPY_END = 0x60fbd000
+
+
+def start_up_copy(build, stock):
+    m = read_main(build)
+    s = stock_main(stock)
+    word, = struct.unpack_from('<I', m, LOADER_END_WORD - MAIN_BASE)
+    base, = struct.unpack_from('<I', s, LOADER_END_WORD - MAIN_BASE)
+    if word <= START_COPY_END:
+        return []
+    return [f'section 6 is loaded to {hx(word)}: {(word - base) // 1024} KiB more than stock to copy before the '
+            f'viewfinder starts, {(word - START_COPY_END) // 1024} KiB past {hx(START_COPY_END)}. Every KiB loaded '
+            'there delays the viewfinder at switch-on (#124): keep scratch RAM above the end word (build.py SCRATCH), '
+            'and raise START_COPY_END only with a camera test of the viewfinder\'s start']
+
+
 # ---------------------------------------------------------------- section order
 
 # The loader copies the firmware's sections 1..10 one after another while the camera starts (0x60045ed5), and code in
@@ -305,6 +341,16 @@ LATE_RELEASED = {
     **{f'patch site {a}': {'ar_list'} for a in ('0x6061a33c', '0x6061a378', '0x6061a454', '0x6061a468')},
     **{f'patch site {a}': {'dm_list'} for a in ('0x6061a350', '0x6061a364', '0x6061a38c', '0x6061a580')},
     **{f'patch site {a}': {'dm_plist'} for a in ('0x6061a51c', '0x6061a530', '0x6061a544', '0x6061a56c')},
+    # Dial Swap (dialswap.s, build.py dial_swap_menu): the Button Function validator records point at their lists
+    # copied into ds_buf with code 3990 added. Data words, like ar_list's above; ds_buf is section 5, copied before
+    # section 6 where ar_list (released) already lives. Not camera-tested yet.
+    **{f'patch site {a}': {'ds_buf'} for a in (
+        '0x6061a2d8', '0x6061a2ec', '0x6061a300', '0x6061a314', '0x6061a328', '0x6061a33c', '0x6061a378', '0x6061a3a0',
+        '0x6061a440', '0x6061a454', '0x6061a468', '0x6061a4b8', '0x6061a4cc', '0x6061a4e0', '0x6061a4f4', '0x6061a508',
+        '0x6061a594', '0x6061a634')},
+    # Lowest S/S on a dial (minss.s, build.py min_shutter_menu): A's four Dial Function validator records (sids 74 / 75 /
+    # 1304 / 1305) point at their list copied into ls_buf with 1173 added. Data words, as ds_buf's above (section 5).
+    **{f'patch site {a}': {'ls_buf'} for a in ('0x6061e66c', '0x6061e680', '0x6061e694', '0x6061e6a8')},
 }
 _STOP = {'ret', 'retf', 'rets', 'rti', 'rtm', 'trap'}
 _BCC = {'beq', 'bne', 'bgt', 'bge', 'ble', 'blt', 'bhi', 'bcc', 'bls', 'bcs', 'bvc', 'bvs', 'bnc', 'bns'}
@@ -499,7 +545,7 @@ def comment_swallow(build, stock):
 
 
 CHECKS = {'release-rebuild': release_rebuild, 'hook-list': hook_list, 'hook-sections': hook_sections,
-          'changed-bytes': changed_bytes, 'loader-end': loader_end,
+          'changed-bytes': changed_bytes, 'loader-end': loader_end, 'start-up-copy': start_up_copy,
           'section-order': section_order, 'comment-swallow': comment_swallow}
 
 

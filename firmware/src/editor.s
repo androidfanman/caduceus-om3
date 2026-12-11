@@ -12,6 +12,8 @@
                                    * misread "hide the color select wheel": the page the owner meant was the all-colours
                                    * one, whose guide reads "Color Select [INFO]"); all colours never come on (0: film
                                    * test 8, all colours always). Needs W_SALL 1 */
+ .set W_KEYS, 1                   /* wheel-hsl-view h2 (owner): Delete / INFO on the wheel; feature/picture-mode: INFO
+                                   * steps Hue / Saturation / Luminance, Delete all colours (splitrow.s sp_inf, hbar.s) */
  .set W_HSL, 0                    /* film test 10 (owner): pages in HSL order, Hue -> Saturation -> Luminance, opening on
                                    * Hue; their dial labels Hue / Saturation / Luminance (0: S -> H -> L, open on S) */
  .set HL_FAIL, 1                  /* hl_ok: not the gate's context */
@@ -34,6 +36,7 @@
  * No store into the loaded image; stores: STATE (2x), the heap block, stack frames.
  */
  .include "screeninfo.inc"        /* screen info: ids, SICHK */
+ .include "peakmenu.inc"          /* peaking from the menu: its ids, PKCHK (peakmenu.s) */
 .section .hook_color,"ax"
  jmp hl_pp
 .section .hook_shutter,"ax"
@@ -46,7 +49,7 @@
  jmp sl_rng                       /* v0.23 stock 0x611d1041: call facade; mov 7,d0; bra (the Sharpness slider's -2..+2) */
  .byte 0xcb,0xcb,0xcb,0xcb,0xcb,0xcb
 .section .hook_dot,"ax"
- jmp sl_dot                       /* v0.23 stock 0x611d10fb: mov (8,sp),a0; mov a2,d1; mul 155,d1 */
+ jmp bz_dot                       /* v0.23 stock 0x611d10fb: mov (8,sp),a0; mov a2,d1; mul 155,d1 (#127: bz_dot, then sl_dot) */
  .byte 0xcb,0xcb,0xcb
 .section .hook_bar,"ax"
  jmp rw_bar                       /* v0.23 stock 0x611d1035 (bar setup): cmp 59,d0; beq; cmp 5399,d0; beq; bra 0x611d1092 */
@@ -373,6 +376,11 @@ ed_get:
  cmp 12,d2
  bcc 1f
  PVAL g_miss
+ mov mdr,d3                       /* wheel-hsl-view: the H / S / L bar under the wheel (hbar.s; keeps d0..d3, a0..a2, MDR) */
+ add -4,sp
+ call hb_rd,[d2,d3,a2,a3],48     /* HB_F */
+ add 4,sp
+ mov d3,mdr
  movbu (AXIS,a2),d3               /* sector ids only on the Hue / Light / Extras / Film pages: else 5f */
  add -1,d3
  cmp 4,d3
@@ -851,12 +859,15 @@ k_go:
 6:
  jmp k_open                       /* film test 10: the INFO that opens the wheel goes to Hue; else k_ad, then k_6b */
 k_6b:
+ .if W_KEYS
+ jmp sp_inf                       /* split-tone row: INFO = all colours on the colour wheel, Shadows <-> Highlights on its own row (splitrow.s) */
+ .endif
  mov (16,sp),d0
  cmp 255,d0
  beq k_all
  mov (20,sp),a2
  movbu (AXIS,a2),d1
- .if W_SONE == 0
+ .if W_SONE == 0 && W_KEYS == 0
  cmp 0,d1
  beq f_no                         /* Saturation, single: stock INFO turns ALL on */
  .endif
@@ -880,7 +891,9 @@ k_step:
  movbu (AXIS,a2),d0               /* S -> H -> L -> Extras -> (Film, when LOOKS.BIN loaded) -> S; v0.24 film test 7
                                    * (owner): Extras and Film hidden (W_EXTRAS / W_FILM 0): S -> H -> L -> S; film test 10
                                    * (W_HSL): H -> S -> L -> H */
- .if W_HSL
+ .if W_KEYS
+ jmp hb_next                      /* wheel-hsl-view h2: Delete / INFO (hbar.s) -> k_set */
+ .elseif W_HSL
  mov 1,d1
  cmp 0,d0
  beq 8f
@@ -922,6 +935,7 @@ k_step:
  .endif
  .endif
 8:
+k_set:
  movbu d1,(AXIS,a2)
  mov d1,d0
  call gd_set,[d2,a2],8            /* the guide picture for the new page */
@@ -937,6 +951,7 @@ k_step:
  call k_cur,[a2],8                  /* poke: the cursor setting re-written with its own value */
  cmp 0,d0
  bne 10f                          /* no value (yet): no poke */
+ call st_kc,[],0                  /* w8: on the Split toning row's Shadows / Highlights, the tint's colour (stwheel.s) */
  call facade,[],4
  mov (a0),a2
  mov (4,a2),a2                    /* SetValue(id, mode 0, value) */
@@ -1168,7 +1183,7 @@ gd_check:
 gd_set:
  add -4,sp                        /* v0.25: its slot (without it the call wrote over gd_set's saved a2, and ed_trig went
                                    * on with a2 = garbage: no half-press save after the editor's first use) */
- call gd_sel,[d2,d3,a2,a3],24     /* film test 8: the Saturation page's label and guide */
+ call hb_gsel,[d2,d3,a2,a3],24    /* film test 8: the Saturation page's label and guide (gd_sel; wheel-hsl-view: hb_gsel takes the bar off first) */
  add 4,sp
  mov GDESC,a0
  movhu (a0),d1
@@ -1401,7 +1416,11 @@ ed_isdef:
  clr d3
  btst 0x100,d1                    /* the HSL row's '*' (ed_isdef): its own settings only; the profile's (ed_isd0): all */
  beq 84f
- movbu (47,a0),d3                 /* Blacks, Whites, Extras Glow/Clarity, Art Effect, NR, VigFix: any non-zero */
+ movbu (56,a0),d3                 /* v0.26: the split toning strengths +56, +58; split-tone row: the profile's '*' only (the */
+ movbu (58,a0),d1                 /* tints have their own row and '*' now, sp_star) */
+ or d1,d3
+ movbu (47,a0),d1                 /* Blacks, Whites, Extras Glow/Clarity, Art Effect, NR, VigFix: any non-zero */
+ or d1,d3
  mov (48,a0),d1                   /* +48..51 (slot entries are 4-aligned: P + 32 + 64k) */
  or d1,d3
  movhu (52,a0),d1                 /* +52, +53: VigFix, Grain */
@@ -1419,10 +1438,6 @@ ed_isdef:
  movhu (26,a0),d1
  or d1,d3
 84:
- movbu (56,a0),d1                 /* v0.26: the split toning strengths +56, +58 */
- or d1,d3
- movbu (58,a0),d1
- or d1,d3
  cmp 0,d3
  bne 7f
  add d2,a0
@@ -2367,15 +2382,8 @@ ei_page:
  mov EMAGIC,d3
  mov d3,(EMARK,a2)
 2:
- mov (LPTR,a2),d3
- cmp 0,d3
- beq 3f
- .if W_FILM                       /* film test 7: the wheel opens on Saturation (the films are in the Picture Mode list) */
- mov 4,d3
- .else
- clr d3
- .endif
-3:
+ clr d3                           /* the wheel opens on Saturation (film test 7); split-tone row: the editor noted, */
+ mov a0,(sp_ed)                   /* for the row's update that follows (splitrow.s sp_sync puts the row's page in) */
  movbu d3,(AXIS,a2)
  mov d3,d0
  call ei_open,[d2,a2],8           /* film test 10: P+EOPEN = 1, then gd_set */
@@ -2626,7 +2634,10 @@ pm_list:                          /* item ids, in the order the owner reads them
                                    * the colour wheel), tone (Contrast, Highlight & Shadow, Blacks, Whites), white balance
                                    * (A-B, G-M), detail (Sharpness, Noise Filter = NR), lens (Vignette Correction =
                                    * VigFix, Shading), finish (Film Grain Effect = Grain) */
- .long 111, MX_IT, RG_IT, 5397, TB_IT, AB_IT, 5398, BK_IT, 8, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, RZ_IT, GS_IT, SZ_IT, FR_IT   /* Halation Radius: RZ_IT under Halation (hrrow.s). better grain g2: Film Grain Effect (5400, Off / Low / Med / High) -> our strength slider GS_IT and the Grain Size row SZ_IT. borders: + Border (last).  colour menu (test 7, owner-approved spec): pages of five: the film and its colour in the camera's order (mix, curves, wheel, split tone balance), white balance and tone, detail / lens / light, grain. v0.25: Shading back,
+ /* p4 (owner, 2026-11-23: "We can also now remove the tone balance row as well"): no Tone Balance row (TB_IT); Tone
+  * Balance (slot +33) is the Split toning row's Balance step. (v0.41-a2 had Highlight & Shadow before RGB curves; owner
+  * on the camera: "Lets place the tone curve back to where is was": v0.41-a3 has it after WB again) */
+ .long 111, MX_IT, RG_IT, 5397, ST_IT, AB_IT, 5398, 8, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, RZ_IT, GS_IT, SZ_IT, FR_IT, SW_IT   /* + Channel Swap (last; swaprow.s). Halation Radius: RZ_IT under Halation (hrrow.s). better grain g2: Film Grain Effect (5400, Off / Low / Med / High) -> our strength slider GS_IT and the Grain Size row SZ_IT. borders: + Border (last).  colour menu (test 7, owner-approved spec): pages of five: the film and its colour in the camera's order (mix, curves, wheel, split tone balance), white balance and tone, detail / lens / light, grain. v0.25: Shading back,
                                     Glow / Clarity and Frame rows; AB_IT = the WB grid (no G-M row) */
 .set PM_N, (. - pm_list) / 4
 
@@ -2671,6 +2682,13 @@ pm_list:                          /* item ids, in the order the owner reads them
 .set GSB, 0x7e90                  /* g2: their bar ids + k (row 9: the films' FLB rows end at 0x7e83) */
 .set SZB, 0x7e98
 .set RZ_IT, 5376                  /* Halation Radius: the choice row (class 17: 0 Bloom, 1 Tight, 2 Medium, 3 Wide; hrrow.s) */
+.set SW_IT, 5374                  /* Channel Swap: the Channel Swap row (class 18: 0 Off .. 5 BRG; swaprow.s) */
+.set SWB, 0x7ee8                  /* its bar ids + k (after TBB + 0..3) */
+.set ST_SWT, 0x7f80               /* its strings: "Channel Swap", ST_SW0 + s "Channel Swap: Off" .., ST_SWS + s "Off" .. */
+.set ST_SW0, 0x7f81
+.set ST_SWS, 0x7f87
+.set ST_IT, 5375                  /* the Split toning row: the wheel row (5397) again, on its Shadows / Highlights pages (splitrow.s) */
+.set IC_SP, 0x7f7d                 /* its cell picture (mkicons PICTURES[23], ic_ent 23) */
 .set RZB, 0x7ed8                  /* its bar ids + k (row 13, after Halation's HLB + 0..3; fl_isdef sends them to rz_def) */
 .set ST_RZT, 0x7f6c               /* Halation Radius: "Halation Radius", ST_RZ0 + r "Halation Radius: Bloom" .. "...: Wide", */
 .set ST_RZ0, 0x7f6d               /* ST_RZS + r the strip's "Bloom" / "Tight" / "Med" / "Wide" (rz_strs; after crop's */
@@ -2815,6 +2833,8 @@ it_tab:                           /* the stock 17 item entries (filled by build.
  .long RG_IT, 0, 0, 0, 0x6154bd18, 0x1b, 0, 0, 0, 0             /* rgb-curves: as H&S's entry (item 5398) */
  .long MX_IT, 0, 0, 0, 0x6154bd18, 0x1b, 0, 0, 0, 0             /* colour mix: the same */
  .long RZ_IT, rz_title, rz_l0, 4, 0, rz_l1, 4, 0, rz_l2, 4    /* Halation Radius: a choice row as Grain Size (hrrow.s) */
+ .long SW_IT, sw_title, sw_l0, 6, 0, sw_l1, 6, 0, sw_l2, 6    /* Channel Swap: a choice row as Halation Radius */
+ .long ST_IT, 0, 0, 0, 0, 0, 0, sp_cell, 0, 0                  /* Split toning: as the wheel row's entry (item 5397), its own cell picture */
 .section .ext11,"ax"
 bk_title:
  .short 4, ST_BKS
@@ -2999,12 +3019,22 @@ gr_lc:
  jmp lc_back                      /* 0x611d19b4: cmp 0,a3 */
 14:
  cmp RZ_IT,d0                     /* Halation Radius (hrrow.s) */
- bne 9b
+ bne 15f
  jmp rz_lc
+15:
+ cmp SW_IT,d0                     /* Channel Swap */
+ bne 9b
+ jmp sw_lc
 
 /* st_get <- jmp from the string getter 0x610f56a6 (its frame: `call ..,[d2],8`; d0 id -> a0 the UTF-16 string):
  * our own strings, else as stock (language index 0x610f56bd, then the table lookup at 0x610f56ac). */
 st_get:
+ cmp ST_SWT,d0                    /* Channel Swap: its strings (swaprow.s sw_str) */
+ bcs 47f
+ cmp ST_SWS + 6,d0
+ bcc 47f
+ jmp sw_str
+47:
  cmp ST_RZT,d0                    /* Halation Radius: its strings (hrrow.s rz_str) */
  bcs 48f
  cmp ST_RZS + 4,d0
@@ -3106,7 +3136,7 @@ st_get:
 4:
  jmp fl_tt
 st_stk:
- jmp fv_chk                        /* fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
+ jmp ls_str                        /* Lowest S/S on a dial: its name (minss.s ls_str), then Dial Swap: its two strings (dialswap.s ds_str), then peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
 cr_stk:
  mov d0,d2
  call str_lang,[],0
@@ -3333,6 +3363,11 @@ sl_slot:
  add -RZB,d2
  cmp 4,d2
  bcs 2f
+ mov 18,d1                        /* Channel Swap: Channel Swap */
+ mov d3,d2
+ add -SWB,d2
+ cmp 4,d2
+ bcs 2f
  mov 1,d1
  cmp 7,d3
  beq 1f
@@ -3375,6 +3410,9 @@ sl_slot:
  mov 17,d1                        /* Halation Radius */
  cmp RZ_IT,d3
  beq 1f
+ mov 18,d1                        /* Channel Swap */
+ cmp SW_IT,d3
+ beq 1f
  mov 13,d1                        /* v0.28 Tone Balance */
  cmp TB_IT,d3
  bne 8f
@@ -3410,6 +3448,11 @@ sl_slot:
 
 /* sl_val: d1 class, a0 slot -> d0 the row's value (Sharp -5..+2, Grain 0..3, NR -2..+1, VigFix -1..0). */
  .macro SL_VAL
+ cmp 18,d1                        /* Channel Swap: Channel Swap 0..5 */
+ bne 78f
+ call sw_eff,[d2,d3,a2],16        /* keeps a3 */
+ bra 99f
+78:
  cmp 17,d1                        /* Halation Radius 0..3 (rz_eff: the curves record's spare byte, bits 5..6) */
  bne 79f
  call rz_eff,[d2,d3,a2],16        /* keeps a3 */
@@ -3711,6 +3754,12 @@ sl_gb:
  exthu d2
  add -RZB,d2
  cmp 4,d2
+ bcs 90f
+ mov 18,a3                        /* Channel Swap */
+ mov d0,d2
+ exthu d2
+ add -SWB,d2
+ cmp 4,d2
  bcc \miss
 90:
  .if \p
@@ -3750,6 +3799,9 @@ sl_cnt:
  beq 6f
  mov 4,d0                         /* 17 Halation Radius Bloom / Tight / Medium / Wide */
  cmp 17,a3
+ beq 6f
+ mov 6,d0                         /* Channel Swap: 18 Channel Swap Off .. BRG */
+ cmp 18,a3
  beq 6f
  mov 11,d0                        /* v0.28: 13 Tone Balance -5..+5 */
  cmp 13,a3
@@ -3800,6 +3852,9 @@ sl_cnt:
  beq 99f
  mov 4,d1                         /* 17 Halation Radius 0, 4 */
  cmp 17,a3
+ beq 99f
+ mov 6,d1                         /* Channel Swap: 18 Channel Swap 0, 6 */
+ cmp 18,a3
  beq 99f
  mov -5,d0                        /* v0.28: 13 Tone Balance -5, 11 */
  mov 11,d1
@@ -4014,8 +4069,13 @@ sl_set0b:
  cmp 14,a3                        /* v0.28 Blacks / Whites grid row: nothing either */
  beq 7f
  cmp 17,a3                        /* Halation Radius -> rz_row (hrrow.s) */
- bne 40f
+ bne 39f
  call rz_row,[d2,d3,a2,a3],40     /* keeps d0, a0, a1, a2 -> d1 0 stored */
+ bra 42f
+39:
+ cmp 18,a3                        /* Channel Swap: Channel Swap -> sw_row (swaprow.s) */
+ bne 40f
+ call sw_row,[d2,d3,a2,a3],40
  bra 42f
 40:
  cmp 15,a3                        /* g2 Film Grain strength / Grain Size -> gs_row */
@@ -4472,6 +4532,8 @@ ic_get:
  mov 0,a0
  retf [],0
 1:
+ jmp bz_ic                        /* #127 step 8: the Border row's ends */
+ic_get1:
  cmp IC_FM0,d1
  bcs 11f
  cmp IC_FL0 + NF,d1
@@ -4580,6 +4642,11 @@ ic_get:
  add d1,a0
  retf [],0
 25:
+ cmp IC_SP,d1                     /* the Split toning row's cell -> ic_ent 23 */
+ bne 26f
+ mov ic_ent + 23 * 4,a0
+ retf [],0
+26:
  cmp IC_BK,d1
  bcs ic_stk
  cmp IC_END,d1
@@ -5113,6 +5180,15 @@ gr_end:
 3:
  mov d0,(gr_due)
 1:
+ mov d1,(bq_d1)                   /* #127: the band from the profile's Border, at page open and on each row move */
+ mov a1,(bp_a1)
+ mov mdr,d0
+ mov d0,(bq_mdr)
+ call bz_prof,[d2,d3,a2,a3],16
+ mov (bq_mdr),d0
+ mov d0,mdr
+ mov (bq_d1),d1
+ mov (bp_a1),a1
  add 4,sp
  mov (12,sp),d0
  cmp 0,d0
@@ -5285,7 +5361,7 @@ pu_hook:
  call sh_build,[d2,d3,a2,a3],20
  mov (gx_d0),a0
 1:
- call gr_upd,[d2,d3,a2,a3],20
+ call hb_pu,[d2,d3,a2,a3],20      /* gr_upd, after wheel-hsl-view notes the current item (hbar.s) */
  add 4,sp
  mov (0x6037a360),d0
  jmp pu_back
@@ -5407,6 +5483,23 @@ gx_map:
  mov d3,mdr
  add 16,sp
 85:
+ mov d0,d1                        /* #31 fl7: the Fn lever at each GUI state change (fnlever.s fnl_el): the first ends
+                                    the start-up; later ones catch a lever moved while the camera was off */
+ exthu d1
+ cmp 0,d1
+ beq 89f
+ mov mdr,d3
+ add -16,sp
+ mov d3,(4,sp)
+ mov d0,(8,sp)
+ mov a1,(12,sp)
+ call fnl_el,[d2,d3,a2,a3],20
+ mov (12,sp),a1
+ mov (8,sp),d0
+ mov (4,sp),d3
+ mov d3,mdr
+ add 16,sp
+89:
  movbu (rc_pend),d1               /* v0.30-dev k1 (#41): the shooting mode changed with the films in: put each */
  cmp 0,d1                         /* COLOR's film back into the camera's settings (GUI task, between events) */
  bne 01f
@@ -5465,6 +5558,7 @@ gx_map:
  mov d0,(rc_d0)
  add -4,sp
  call cm_hp,[d2,d3,a2,a3],24
+ call pi_pm,[d2,d3,a2,a3],24      /* Film ISO: a new film's own ISO at once, as the picture-mode change closes (isocard.s) */
  add 4,sp
  mov d2,mdr
  mov d3,a1
@@ -5569,6 +5663,7 @@ ic_ent:                           /* the slot word of each of our pictures, in f
  .long ic_d14                     /* g2: id IC_GR (ic_get) */
  .long ic_d15, ic_d16, ic_d17, ic_d18   /* Halation Radius: ids IC_RZ0 .. + 3 */
  .long ic_d19, ic_d20, ic_d21, ic_d22   /* r4: its strip, ids IC_RZS .. + 3 */
+ .long ic_d23                     /* the Split toning row's cell, id IC_SP */
 /* descriptors <6H3I> as the stock pictures': format 14, w, h, 8, 0, 0, size, payload, flags; build.py fills w, h,
  * size and payload (the streams from firmware/mkicons.py, packed into ic_pay, by their uncached address 0xa...) */
  .macro ICD n
@@ -5599,6 +5694,7 @@ ic_d\n:
  ICD 20
  ICD 21
  ICD 22
+ ICD 23
 .balign 8
 /* ------------------------------------------------------------------ v0.28 film WB (w3)
  * Owner: a film (and each COLOR's own settings) remembers the camera's WB last used with it, as its HSL does; one
@@ -6131,17 +6227,20 @@ st_chk:
 /* rd_a / rd_b <- jmp from 0x611d16b4 / 0x611d1725 (the readout glyph lookups, d0 = item): 1011, 5397 (stock) and
  * Blacks / Whites take the 11-entry -5..+5 tables (0x611d16e6 / 0x611d1757), else none (0x611d16ee / 0x611d175f). */
 rd_a:
+ cmp ST_IT,d0                     /* the Split toning row reads as the wheel row */
+ bne 0f
+ mov 5397,d0
+0:
  cmp 5397,d0                      /* v0.28 t2: the wheel's readout on a Shadows / Highlights page: 0..10 */
  bne 5f
  movm [a2],(sp)
  TONEPG 4f                        /* uses d3, a2 (d3: the stock path sets it again) */
  movm (sp),[a2]
- mov rd10_a,a0
- mov 11,d3
- jmp rda_none
+ jmp rd_a10                       /* w2: rd10_a, or on the row's Balance step -5..+5 (rd_a5; stwheel.s) */
 4:
  movm (sp),[a2]
  clr d3
+rd_a5:
 5:
  cmp HL_IT,d0                     /* v0.28 h6 Halation 0..5: +-0, then +1..+5 (no -1..-5 entries) */
  beq 51f
@@ -6181,12 +6280,17 @@ rd_a:
 1:
  jmp rda_11
 rd_b:
+ cmp ST_IT,d0                     /* the Split toning row reads as the wheel row */
+ bne 0f
+ mov 5397,d0
+0:
  cmp 5397,d0                      /* v0.28 t2: the tone pages (as rd_a) */
  bne 5f
  movm [a2],(sp)
  TONEPG 4f
  movm (sp),[a2]
- mov rd10_b,a0
+ jmp rd_b10                       /* w2: rd10_b, or on the row's Balance step -5..+5 (rd_b5; stwheel.s) */
+rd_b10r:
  mov 11,d3
  cmp 5,a1                         /* strength 10 (dial +5): "+10" does not fit the readout's 3 characters (the */
  bne 7f                           /* text at record +2..+7, then its flags): rd10_a gives sign 0 (the caller writes */
@@ -6204,6 +6308,7 @@ rd_b:
 4:
  movm (sp),[a2]
  clr d3
+rd_b5:
 5:
  cmp HL_IT,d0                     /* v0.28 h6 Halation (as rd_a) */
  beq 51f
@@ -6784,7 +6889,10 @@ fl_lbl:
  * (rows 40..75; one digit centred at x 40, two at x 31 and 49), then runs of up to 16 pixels (not past the row's end)
  * as OSD type-11 tokens, five to a 64-bit word. Heap: up to 3 blocks of FL_BLK; block 0 starts with 20 slot words
  * and 20 descriptors <6H3I>. P+TTAB = the slot words (0 = none). ic_get answers IC_FM0 + j through fl_ic. */
- .include "films.inc"             /* fl_top (100 x 40), fl_dig (10 x 20 x 36), 4 bits a pixel, low nibble first */
+ .section .ext16,"ax"              /* Channel Swap: the film pictures moved to section 4's gap (room in .ext11) */
+ .include "films.inc"
+ .section .ext11,"ax"
+                                  /* fl_top (100 x 40), fl_dig (10 x 20 x 36), 4 bits a pixel, low nibble first */
  .include "wheeldef.inc"           /* WLL, XL_W0 (build.py) */
 
 /* fl_emit: `call fl_emit,[],0` from fl_mk (its frame: (24) out, (32) tokens in the word, (36) / (40) the word),
@@ -7292,7 +7400,7 @@ fl_mk:
  mov d2,(wl_blk)
 99:
  mov (52,sp),a2
- ret [d2,d3,a2,a3],80
+ jmp hb_alloc                     /* wheel-hsl-view: the bar's two buffers, then ret [d2,d3,a2,a3],80 */
 
 /* fl_cget: `call fl_cget,[d2,d3,a2,a3],40`, a2 = P, d0 = key (kind << 8 | n: kind 1 "FILM*" list cell, 2 left cell)
  * -> a0 = its slot word (0: none). P+STC block: (0) next victim, (4) 8 slot words, (36) 8 descriptors, (228) 8 keys,
@@ -8737,8 +8845,17 @@ fl_isdef:
  mov d0,d1
  add -RZB,d1
  cmp 4,d1
- bcc 44f
+ bcc 43f
  call rz_def,[d2,d3,a2],16
+ ret [d2,d3,a2],24
+43:
+ mov (4,sp),d0                    /* Channel Swap: its bars -> sw_def (swaprow.s) */
+ exthu d0
+ mov d0,d1
+ add -SWB,d1
+ cmp 4,d1
+ bcc 44f
+ call sw_def,[d2,d3,a2],16
  ret [d2,d3,a2],24
 44:
  mov (4,sp),d0                    /* g2: the Film Grain / Grain Size bars -> gs_def */
@@ -10758,16 +10875,18 @@ gs_ga:
  ret [d2,d3,a2],16
 
 /* gs_eff: `call gs_eff,[d2,d3,a2],16`, a0 = COLOR k's slot -> d0 strength 0..5 (0: the level is Off), d1 size 0 Fine,
- * 1 Medium, 2 Coarse. Uses a0, a1 (keeps a3). Also the code block's xb_tex (GS_EFF). */
+ * 1 Medium, 2 Coarse. Uses a0, a1 (keeps a3). Also the code block's xb_tex (GS_EFF). Card grain: gs_dc, the same
+ * `call gs_dc,[d2,d3,a2],16` with d2 = a level, d3 = a G (gs_def: the film as built). */
 gs_eff:
  mov a0,a1
  call gs_ga,[d2,d3,a2],16
  movbu (53,a1),d2                 /* the level */
- mov 1,d1                         /* Medium */
  clr d3                           /* G */
  cmp 0,a0
- beq 2f
+ beq gs_dc
  movbu (a0),d3
+gs_dc:
+ mov 1,d1                         /* Medium */
  btst 0x80,d3
  bne 1f
  clr d3
@@ -10829,7 +10948,8 @@ gs_wr:
  call gs_ga,[d2,d3,a2],16
  cmp 0,a0
  beq 9f
- call rz_gk,[],0                  /* Halation Radius: G <- d3 with its radius bits kept (hrrow.s) */
+ call rz_gk,[],4                  /* Halation Radius: G <- d3 with its radius bits kept (hrrow.s); card grain: frame 4,
+                                     it calls ck_gst */
 9:
  ret [d2,d3,a2],16
 
@@ -10869,8 +10989,11 @@ gs_row:
  ret [d2,d3,a2,a3],40
 
 /* gs_def: `call gs_def,[d2,d3,a2,a3],28` (fl_isdef: the row's '*' and Reset guide), d0 = GSB + k or SZB + k, a2 = P
- * -> d0 1 when the row is as built: Film Grain = its film's level as a strength (no film there: Off), Grain Size =
- * Medium; else 0. Locals (4) 0 Film Grain / 1 Grain Size, (8) k, (12) strength now. */
+ * -> d0 1 when the row is as built: Film Grain = its film's level as a strength (no film: Off), Grain Size =
+ * Medium; card grain: both as the film's level and its G from CURVES.BIN give them (gs_dc); else 0. Locals (4) 0 Film
+ * Grain / 1 Grain Size, (8) k, (12) the film's level, then its strength | size << 3. In .ext11 (card grain: .ext12 is
+ * full). */
+.section .ext11,"ax"
 gs_def:
  exthu d0
  clr d1
@@ -10882,22 +11005,7 @@ gs_def:
 1:
  mov d1,(4,sp)
  mov d0,(8,sp)
- asl 6,d0
- add 32,d0
- mov a2,a0
- add d0,a0
- call gs_eff,[d2,d3,a2],16
- mov d0,(12,sp)
- mov (4,sp),d0
- cmp 0,d0
- beq 3f
- clr d0                           /* Grain Size: Medium */
- cmp 1,d1
- bne 9f
- mov 1,d0
- bra 9f
-3:
- mov (8,sp),d2
+ mov d0,d2
  call fl_film,[],0                /* d0 = film j, or -1 */
  clr d1                           /* no film: Off */
  cmp 0,d0
@@ -10913,36 +11021,46 @@ gs_def:
  asl 6,d0
  add d0,a0
  movbu (32 + 51,a0),d1            /* the film's level as built (its LOOKS record +51) */
- cmp 4,d1
- bcs 4f
- mov 3,d1
-4:
- mov gs_dv,a0
- add d1,a0
- movbu (a0),d1
 5:
+ mov d1,(12,sp)
+ mov (8,sp),d0
+ call ck_bik,[],4                 /* card grain: the film's G (ck_zero: none) */
+ movbu (24,a0),d3
  mov (12,sp),d2
- clr d0
- cmp d1,d2
- bne 9f
+ call gs_dc,[d2,d3,a2],16         /* as built: d0 strength, d1 size */
+ asl 3,d1
+ or d1,d0
+ mov d0,(12,sp)
+ mov (8,sp),d0                    /* now */
+ asl 6,d0
+ add 32,d0
+ mov a2,a0
+ add d0,a0
+ call gs_eff,[d2,d3,a2],16
+ asl 3,d1
+ or d1,d0
+ mov (12,sp),d1
+ xor d1,d0
+ mov 7,d1                         /* Film Grain: the strength */
+ mov (4,sp),d2
+ cmp 0,d2
+ beq 6f
+ mov 0x18,d1                      /* Grain Size: the size */
+6:
+ and d1,d0
+ bne 8f
  mov 1,d0
-9:
  ret [d2,d3,a2,a3],28
-
-/* gs_zk: `call gs_zk,[d2],8`, d0 = k: COLOR k's G <- 0 (e_rst, the whole-profile reset: the level is 0 by then). */
-gs_zk:
- mov d0,d1
- asl 4,d1
- mov d0,d2
- asl 3,d2
- add d2,d1
- add d0,d1
- add d0,d1
- mov cv_ram + CV_LV + 25,a0
- add d1,a0
+8:
  clr d0
- movbu d0,(a0)
- ret [d2],8
+ ret [d2,d3,a2,a3],28
+.section .ext12,"ax"
+
+/* gs_zk: `call gs_zk,[d2],8`, d0 = k: COLOR k's G <- 0 (e_rst, the whole-profile reset: the level is 0 by then);
+ * card grain: with CURVES.BIN, G follows its film's again (ck_zp's part 4, as the curves and the mix). */
+gs_zk:
+ mov 4,d1
+ jmp ck_zx
  .balign 4
 
 /* ------------------------------------------------------------------ split toning (v0.26)
@@ -11283,7 +11401,7 @@ tn_get:
  cmp 4,d3
  bcc 8f
  add -4,sp                        /* the call's return slot: it would overwrite the saved a2 */
- call vl_s,[d2,d3,a2,a3],20
+ call st_vl,[d2,d3,a2,a3],20      /* split-tone strip w1: the strip, then vl_s (stwheel.s) */
  add 4,sp
  mov d3,d0
  add d0,d0
@@ -11298,6 +11416,9 @@ tn_get:
 3:
  movbu (AXIS,a2),d3
  TONEV
+ add -4,sp                        /* w2: on the row's Balance step, Tone Balance instead (stwheel.s) */
+ call st_bv,[],0
+ add 4,sp
  mov d0,(a1)
  movm (sp),[d2,d3,a2]
 t_ret:                            /* emu_test: the caller's d2, d3, a2 are back here */
@@ -11318,6 +11439,13 @@ tn_set:
  add -928,d2
  cmp 48,d2
  bcc 9f
+ add -4,sp                        /* split-tone row: with all colours on (left on from the colour wheel row) the */
+ call sp_all,[d2,d3,a2,a3],20     /* dial's 12 writes would leave the tint on the last colour: nothing (splitrow.s; */
+ add 4,sp                         /* keeps d1, a0, a1) */
+ cmp 0,d0
+ beq 7f
+ jmp st_tset                      /* w2: nothing, or Tone Balance written -> its refresh (stwheel.s) */
+7:
  cmp -5,d1                        /* v0.28 t2: the dial's -5..+5 = strength 0..10 (the wheels only add a colour) */
  blt 8f
  cmp 5,d1
@@ -11995,7 +12123,11 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call el_card,[d2,d3,a2,a3],36
  call ck_card,[d2,d3,a2,a3],24    /* v0.30 test 9: CURVES.BIN, after el_card's films */
  call cr_hp,[d2,d3,a2,a3],20      /* crop modes: the first shutter event after an early load (crop.s) */
- call cm_hp,[d2,d3,a2,a3],24      /* k4: in P / A / S / M, their films and choice now (kept in M) */
+ call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
+                                   * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
+ call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
+ call pi_fchp,[d2,d3,a2,a3],24    /* Film Rolls' fc_hp (FILMROLL.BIN once, then the roll's ISO and film, its record:
+                                     frcard.s), then Film ISO's pi_hp (isocard.s): one call for both, .ext13 is full */
  call lg_write,[d2,d3,a2,a3],40
  call ex_live,[d2,d3,a2,a3],48    /* v0.28 pc1: the film's settings now, for the next photo's code */
  call lg_ptm,[d2,d3],12           /* glow-shots-1: how long the shutter waited for our code at this event */
@@ -12271,6 +12403,7 @@ lg_wk:
  movbu (lg_rel),d0
  cmp 0,d0
  beq 1b                           /* the shutter button held (a half-press) */
+ call fc_idle,[d2,d3,a2,a3],24    /* Film Rolls B1: the roll's card file, written here when it changed (frcard.s) */
  movbu (lg_rdy),d0
  cmp 0,d0
  beq 1b
@@ -12858,6 +12991,8 @@ lg_now:
  call lg_ckn,[d2,d3,a2,a3],24     /* v0.30 test 10: curves / mix */
  call lg_gsn,[d2,d3,a2,a3],24     /* better grain g2: each COLOR's Film Grain strength and Grain Size */
  call lg_rzn,[d2,d3,a2,a3],24     /* Halation Radius: each COLOR's (hrrow.s) */
+ call lg_swn,[d2,d3,a2,a3],24     /* Channel Swap: each COLOR's Channel Swap (swaprow.s) */
+ call fc_txt,[d2,d3,a2,a3],24     /* Film Rolls (frcard.s, the card file) */
 9:
  ret [d2,d3,a2,a3],24
 
@@ -13482,6 +13617,9 @@ lg_sum:
  mov (tg_nf),d0
  LGD
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
+ call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s) */
+ call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
+ call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
  LGS vg_l1                        /* gentler Shading s1: our vignettes */
  mov (vg_n),d0
  LGD
@@ -14578,11 +14716,11 @@ lg_ckn:
  call cv_lk,[],0
  mov a0,a2
  mov a3,a1
- mov CK_BSZ,d1
+ mov 24,d1                        /* card grain: the curves and mix only (the built-in's G is after them) */
  call ck_cmp,[d2],8
  mov d0,d3                        /* 1: differs from its film's built-in */
  mov a2,a0
- mov CK_BSZ,d1
+ mov 24,d1
  call ck_nz,[],0                  /* 1: has values */
  add d0,d0
  add d3,d0
@@ -15431,7 +15569,7 @@ lg_cid:                           /* dl8: the settings lg_crf reads into lg_cv, 
                                    * right, down, Delete, L-Fn; 31.. the Creative Dial rows CRT, ART, COLOR, MONO; 35..
                                    * video buttons (same order); 46.. dials P, A, S, M x {lever 1 front, rear, lever 2
                                    * front, rear} (research/BUTTONS.md) */
- .short 1880, 1881, 1882, 1883, 1884, 1, 16, 17, 157, 269, 1712, 85, 2236, 1714, 1579, 534, 158, 1699, 1697, 1279
+ .short 1880, 1881, 1882, 1883, 2176, 1, 16, 17, 157, 269, 1712, 85, 2236, 1714, 1579, 534, 158, 1699, 1697, 1279
  .short 47, 48, 1292, 49, 1964, 50, 52, 53, 51, 570, 56
  .short 571, 54, 55, 1966
  .short 1272, 1273, 1278, 1274, 1965, 1280, 1282, 1283, 1281, 1276, 1291
@@ -15540,7 +15678,7 @@ lg_u0:
 lg_r0:
  .asciz "from the camera's memory"
 lg_r1:
- .asciz "from the card (films the camera never had)"
+ .asciz "from the card (unlike the films in camera)"
 lg_r2:
  .asciz "from the card (first time: nothing in the camera yet)"
 lg_r3:
@@ -15620,7 +15758,7 @@ lg_v8:
 lg_v9:
  .asciz "not needed (kept in the camera's memory)"
 lg_v10:
- .asciz "on the card (the camera takes only films it never had)"
+ .asciz "on the card (taken when unlike the camera's own films)"
 lg_v11:
  .asciz "on the card, not used (kept in the camera's memory)"
 lg_w0:
@@ -15852,7 +15990,7 @@ lg_qb:
 lg_qc:
  .asciz "\r\nCURVES.BIN: writes to camera memory "
 lg_qst:
- .ascii "none\000taken\000the same\000not valid\000"
+ .ascii "none\000taken\000the same\000not valid\000not taken (it matches none of the films), the copy kept\000"
 lg_qo:                            /* the slot's bytes of the 15 curve values (curvesfile.inc ck_map), then the 6 mix */
  .byte 0, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
 lg_hld:
@@ -16125,6 +16263,17 @@ lg_tbt:
 .section .ext12,"ax"
 sx_set:                           /* from sl_set (entered as the manager: d0 id, d1 value, a0, a1; frame 68) */
  mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on), for rc_put */
+ jmp fnl_sx                       /* #31 (fnlever.s): Drive / Subject Detection noted, in this frame; back at fnl_sxb */
+fnl_sxb:
+ cmp 901,d0                       /* Film Rolls: while a roll is in, its film (901) and ISO (6) (fc_lk -> the card file) */
+ beq 03f
+ cmp 6,d0
+ bne 04f
+03:
+ call fc_lk,[d2,d3,a2,a3],32
+ mov (68,sp),d3                   /* MDR = the setter's return address again (the call changed it) */
+ mov d3,mdr
+04:
  cmp 1440,d0                      /* k2: 1440 closes every mode-dial change (om-emu: ... 682, [162], 2188, 1440, */
  bne 0f                           /* 2136 / 2137), after the camera swapped COLOR 1..4's settings for the mode's own
                                    * (a photo C mode assigned in P keeps 162 at P's 76: k1's 162 missed it); with the
@@ -16654,6 +16803,7 @@ ar_get:                           /* .hook_ag (the dispatcher's value read, fram
  .set DGW, 422
  .set DGH, 446
  .set DGCAP, 65536
+ .set DG_WRK, 0x60fbd000          /* #124: the two output buffers (dg_b0): scratch RAM above section 6's loaded end */
  .set DGBG, 33
 ar_ic:                            /* .hook_ic: our ▲ / ◀ / ▲◀▶▼ pictures (AR_IC0 + 0..2), else ic_get */
  mov d0,d1
@@ -16674,7 +16824,7 @@ ar_ic:                            /* .hook_ic: our ▲ / ◀ / ▲◀▶▼ pict
  add d1,a0
  retf [],0
 1:
- jmp cr_ic                        /* crop modes: our labels (crop.s), then ic_get */
+ jmp ls_ic                        /* Lowest S/S on a dial: its Dial Function picture (minss.s ls_ic), then Dial Swap's row picture (dialswap.s ds_ic), then crop modes: our labels (crop.s), then ic_get */
  .set AR_IC0, 0x7fe0              /* clear of Caduceus' 0x7f80..0x7fc3 (PR #26's ▲ id) */
  .balign 4
 ar_ent:
@@ -16830,6 +16980,7 @@ ex_hook:                          /* jmp from 0x60457578 in the EXIF fill's fram
  mov (44,sp),a0                   /* (8,sp) as it was: 20 + 16 + 8 */
  mov a0,(16,sp)
  call ex_fill,[d2,d3,a2,a3],20
+ call fc_shot,[],0                /* Film Rolls: a frame of a roll (the card file; RAM only) */
  mov (4,sp),d0
  mov d0,mdr
  mov (8,sp),d1
@@ -16976,15 +17127,9 @@ ex_fill:
  add 1,a2
  add -1,d1
  bne 9b
- mov (ex_blk),a2                  /* UserComment: "Caduceus " + the text + " " + the code, spaces after it */
- add 3972,a2
+ mov (ex_blk),a2                  /* UserComment: the code alone (om3.2: owner, 2026-11-24, no "Caduceus", no film */
+ add 3972,a2                      /* number or name; ImageDescription keeps "FILM n Name"), spaces after it */
  mov 117,d3
- mov ex_uc,a0
- call ex_put,[],0
- mov ex_txt,a0
- call ex_put,[],0
- mov ex_sp,a0
- call ex_put,[],0
  mov ex_code,a0
  call ex_put,[],0
  mov 32,d0
@@ -17030,6 +17175,33 @@ ex_fill:
  * readers: the strength code v < 0 (an odd number of half steps, 2 |v| - 1) is written as |v| - 1 with its half step
  * in byte 63 (bit 0 Shadows, bit 1 Highlights). */
 ex_cd1:
+ mov (ex_rk),d0                   /* om3.2: COLOR k's curves slot first (d2, d3 are still k, j): its 24 values (18 */
+ cmp d2,d0                        /* curve, 6 mix) -> ex_nb + 32.., 12 bytes; its grain byte G -> ex_nb + 44. COLOR k */
+ bne 1f                           /* now (live[k]), else the film's built-in curves, mix and (card grain) G */
+ mov d2,d0
+ call cv_lk,[],0
+ movbu (25,a0),d1
+ bra 2f
+1:
+ mov d3,d0
+ call ck_bij,[],4
+ movbu (24,a0),d1                 /* card grain: the film's G (CURVES.BIN v2; 0 before) */
+2:
+ mov ex_nb + 32,a1
+ movbu d1,(12,a1)
+ mov ex_nb + 44,a3
+3:
+ movbu (a0),d0
+ and 15,d0
+ asl 4,d0
+ movbu (1,a0),d1
+ and 15,d1
+ or d1,d0
+ movbu d0,(a1)
+ add 2,a0
+ inc a1
+ cmp a3,a1
+ bne 3b
  mov (ex_rk),d0
  cmp d2,d0
  bne 1f
@@ -17085,9 +17257,7 @@ ex_cd1:
  add 1,d2
  cmp 32,d2
  bcs 1b
- clr d0
- movbu d0,(a1)                    /* byte 32 = 0: eleven groups of 3, the 44th character dropped */
- mov ex_code,a1
+ mov ex_code,a1                   /* om3.2: 45 bytes = fifteen groups of 3, 60 characters */
  mov ex_cdp,a0
  mov 6,d3
 3:
@@ -17099,7 +17269,7 @@ ex_cd1:
  bne 3b
  mov ex_nb,a0
  mov ex_b64,a3
- mov 11,d3
+ mov 15,d3
 4:
  movbu (a0),d0
  lsr 2,d0
@@ -17129,7 +17299,6 @@ ex_cd1:
  add 4,a1
  add -1,d3
  bne 4b
- add -1,a1
  clr d0
  movbu d0,(a1)
  ret [d2,d3,a2,a3],20
@@ -17151,12 +17320,8 @@ ex_put:
 
 ex_film:
  .asciz "FILM "
-ex_uc:
- .asciz "Caduceus "
-ex_sp:
- .asciz " "
 ex_cdp:
- .ascii "om3.1."
+ .ascii "om3.2."
 ex_b64:
  .ascii "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
  .balign 4
@@ -17168,10 +17333,10 @@ ex_snap:
  .space 32
 ex_txt:
  .space 48
-ex_nb:
- .space 36
-ex_code:                          /* "om3.1." + 43 characters + NUL = 50 bytes (v0.28 pc1: was 48, 2 in the padding) */
- .space 52
+ex_nb:                            /* om3.2: the record's 32 bytes, the curves slot's 12, the grain byte */
+ .space 48
+ex_code:                          /* "om3.2." + 60 characters + NUL = 67 bytes */
+ .space 68
  .balign 4
 ex_rk:                            /* v0.28 pc1: ex_rec holds COLOR ex_rk (-1: none) */
  .long -1
@@ -18222,8 +18387,9 @@ dg_r0:
  .space 424
 dg_tq:                            /* a span's new tokens (<= 422 + 4) */
  .space 1024
-dg_rix:                           /* per stock picture: 447 row starts {word offset | slot} */
- .space 9 * 894
+ .set dg_rix, 0x6103be30          /* per stock picture: 447 row starts {word offset | slot}. Scratch RAM after
+                                   * HR_END, not loaded: dg_prep writes them before dg_rok marks the picture;
+                                   * build.py checks the place */
  .balign 4
 dg_pt:                            /* the programs (build.py, firmware/diagrams.py) */
  .space 4 * NDG
@@ -18231,10 +18397,11 @@ dg_pgs:
  .space 2560
 dg_sb:                            /* the stamps */
  .space 2560
- .balign 8
-dg_b0:                            /* two output buffers */
- .space 2 * DGCAP
-dg_bend:
+dg_sbe:
+ .set dg_b0, DG_WRK               /* two output buffers. #124: not in the image and not loaded: every byte section 6
+                                   * loads at switch-on makes the viewfinder start later (camera probes s6load-1 / 2).
+                                   * dg_get writes a buffer before the camera reads it; build.py checks the place */
+ .set dg_bend, dg_b0 + 2 * DGCAP
 
 
 
@@ -20017,8 +20184,8 @@ bd_run:
  * were 16 with four registers saved, so each call overwrote a saved register; harmless for their callers in f1). */
 .section .ext12,"ax"
  .set UB_C, 0x6295a700             /* M image 0x62920700 + 0x3A000 */
- .set CV_STU, 0xa0fa9000           /* rgb-curves 2b: the curves record's buffers for ub_wr / ss_wr (rgbcurves.inc CW_SU / */
- .set CV_STS, 0xa0faa000           /* CW_SS in its work area; checked there) */
+ .set CV_STU, 0xa0fe3000           /* rgb-curves 2b: the curves record's buffers for ub_wr / ss_wr (rgbcurves.inc CW_SU / */
+ .set CV_STS, 0xa0fe4000           /* CW_SS in its work area; checked there) */
  .set UB_U, 0xa295a700
  .set UB_DIRTY, 0xa32bfb32
  .set UB_BUSY, 0xa32a9904
@@ -20243,19 +20410,18 @@ ub_rd:                            /* `call ub_rd,[d2,d3,a2,a3],28`, a0 = a buffe
 9:
  ret [d2,d3,a2,a3],28
 
-ub_kn:                            /* `call ub_kn,[d2,d3],12`, a0 = a LOOKS image -> d0 1 when the block's ring holds its
-                                   * films' identity, else 0. Stores ub_cid. */
+ub_kn:                            /* `call ub_kn,[d2,d3],12`, a0 = a LOOKS image -> d0 1 when its films are the ones the
+                                   * camera has now (the block's LOOKS image), else 0. Stores ub_cid. Owner, 2026-12-01
+                                   * ("lets change the rule"): a card's set is taken whenever it differs from the films in
+                                   * use, so swapping cards swaps films; before, any set in the block's ring of the last
+                                   * 16 was ignored. */
  call ub_id,[d2,d3],12
  mov d0,(ub_cid)
- mov UB_C + 24,a0
- mov 16,d1
-1:
- mov (a0),d2
- cmp d2,d0
+ mov UB_C + UB_LK,a0
+ call ub_id,[d2,d3],12
+ mov (ub_cid),d1
+ cmp d1,d0
  beq 2f
- add 4,a0
- add -1,d1
- bne 1b
  clr d0
  ret [d2,d3],12
 2:
@@ -20583,7 +20749,7 @@ fopen:                            /* `call fopen,[],4`: a0 path, a1 mode -> a0 h
  mov 0,a0
  ret [],4
 2:
- call OS_FOPEN,[],4
+ call fs_open,[d2,d3,a2,a3],64    /* a part of FILMS.BIN, else the card's own file (filmsfile.s) */
  ret [],4
 
 vf_find:                          /* `call vf_find,[d2,d3,a2,a3],16`: a0 path, a1 mode -> d0 = the bf_tab row of a read
@@ -20674,6 +20840,11 @@ vf_new:                           /* `call vf_new,[d2,d3,a2,a3],20`: d0 = bf_tab
 
 fread:                            /* `call fread,[d2,d3,a2,a3],24`: a0 buffer, d0 item size, d1 count, a1 handle -> d0 items */
  VFCHK a1, 1f
+ mov (a1),d2                      /* a part of FILMS.BIN (filmsfile.s) */
+ cmp 1,d2
+ beq 0f
+ jmp fs_read
+0:
  mov d0,d2
  mov d1,d3
  clr d0
@@ -20755,6 +20926,8 @@ fseek:                            /* `call fseek,[d2,d3,a2,a3],20`: a0 handle, d
  call OS_FSEEK,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],20
 
+/* ftell / fclose in .ext13 (section 6, as .ext12, which is full: Film Rolls with #105's crop fix ran it 16 B over). */
+.section .ext13,"ax"
 ftell:                            /* `call ftell,[d2,a2,a3],16`: a0 handle -> d0 position */
  VFCHK a0, 1f
  mov (12,a0),d0
@@ -20763,14 +20936,8 @@ ftell:                            /* `call ftell,[d2,a2,a3],16`: a0 handle -> d0
  call OS_FTELL,[d2,a2,a3],16
  ret [d2,a2,a3],16
 
-fclose:                           /* `call fclose,[d2,a2,a3],16`: a0 handle */
- VFCHK a0, 1f
- clr d0
- mov d0,(a0)
- ret [d2,a2,a3],16
-1:
- call OS_FCLOSE,[d2,a2,a3],16
- ret [d2,a2,a3],16
+/* fclose: in filmsfile.s (ext12) */
+.section .ext12,"ax"
 
  .balign 4
 bf_tab:                           /* {name, address, size} x VF_N; address and size: build.py (0 = not built in) */
@@ -20854,6 +21021,8 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
 01:
  call ss_pre,[d2,d3,a2,a3],24     /* p1: per-mode settings, before the films switch */
  call cm_go,[d2,d3,a2,a3],24      /* k2: the custom mode's films (film saved with Assign), a2 = P */
+ call fc_fix,[d2,d3,a2,a3],24     /* Film Rolls: a roll's ISO, family and film back (frcard.s, the card file) */
+ call pi_fix,[d2,d3,a2,a3],24     /* Film ISO: the active film's own ISO after a mode change (isocard.s) */
  call nf_post,[d2,d3,a2,a3],28    /* p1: ss_post, the set's own rows; ss_mask = the COLORs still put back; #86: and
                                      the COLORs on films a new set changed (newfilms.s) */
  clr d2
@@ -21299,12 +21468,17 @@ cm_src:
  ret [d2,d3,a2],16
 
 /* cm_hold (k6): `call cm_hold,[d2,d3,a2,a3],20`, d0 = a group -> d0 = 1 when it keeps its changes: P / A / S / M /
- * B always, a custom mode when its Save Settings is Hold (settings 1880..1884 for C1..C5: 0 Reset, 1 Hold; om-emu). */
+ * B always, a custom mode when its Save Settings is Hold (settings 1880..1883 for C1..C4, 2176 for C5 (#116):
+ * 0 Reset, 1 Hold; om-emu). */
 cm_hold:
  cmp 5,d0
  beq 1f
  bcc 8f
  add 1880,d0
+ cmp 1884,d0                      /* #116: C5's Save Settings is 2176, not 1884 (om-emu: the menu's Hold writes 2176) */
+ bne 2f
+ mov 2176,d0
+2:
  call sget,[],4
  cmp 1,d0
  beq 1f
@@ -21738,12 +21912,15 @@ cm_force:
  .byte 0
 
 /* cm_gnow (k5): `call cm_gnow,[],0` -> d0 = the group now: C1..C5 0..4, P / A / S / M / B 5. The mode's code (the
- * settings object's byte +24: 1..5 P A S M B, 53..57 C1..C5) when it is one of those; else the mode dial's position
+ * settings object's byte +24: 1..5 P A S M B, 53..56 C1..C4, 63 C5) when it is one of those; else the mode dial's position
  * (UI_IN's index at 0xa32d9d0c, om-emu E147: 0 S, 1 A, 2 P, 3..7 C5..C1, 8 B, 9 M), since on the camera the code
  * read 0 at the first look after a power-on (k4's CADLOG: "code 0", so P's films went onto a custom mode). Notes the
  * code in cm_code, or 0xc0 | the position when the position decided. Uses d0, d1, a0. */
  .set MC_B, 62                    /* #54: B's code in om-emu. On the camera B's code reads 0 (DS4 CADLOG, dial 8) */
  .set DIAL_B, 8
+ .set MC_C5, 63                   /* #116: C5's code is 63, not 57 (om-emu runs the camera's own code: C1..C4 53..56,
+                                   * C5 63, its screen showing C5). Read as no mode, a live turn to C5 waited for a
+                                   * code that never came (#54's DS1), so C5 kept the films of the mode before it. */
 cm_gnow:
  mov (rc_in),a0
  cmp 0,a0
@@ -21764,7 +21941,11 @@ cm_gnow:
  cmp 53,d0
  bcs 1f
  cmp 58,d0
- bcc 2f
+ bcs 6f
+ cmp MC_C5,d0                     /* #116: C5 */
+ bne 2f
+ mov 57,d0
+6:
  add -53,d0
  ret [],0
 1:
@@ -22004,7 +22185,7 @@ ss_wr:
 9:
  ret [d2,d3,a2,a3],20
 
-/* ss_photo: `call ss_photo,[],0` -> d0 1 when the mode now is a photo mode: the mode's code 1..5 / 53..57, or, while
+/* ss_photo: `call ss_photo,[],0` -> d0 1 when the mode now is a photo mode: the mode's code 1..5 / 53..56 / 63, or, while
  * the code is still 0 after a power-on, the photo / movie / S&Q switch (UI_IN index 0xa32d9d0d, beside the mode
  * dial's 0xa32d9d0c: 2 photo, 1 movie, 0 S&Q; om-emu). Video / S&Q read 10. Notes ss_ph. Uses d0, d1, a0. */
 ss_photo:
@@ -22022,7 +22203,9 @@ ss_photo:
  cmp 53,d0
  bcs 8f
  cmp 58,d0
- bcc 8f
+ bcs 1f
+ cmp MC_C5,d0                     /* #116: C5 */
+ bne 8f
 1:
  mov 1,d0
  ret [],0
@@ -23069,6 +23252,7 @@ el_tid:                           /* the GUI task's id, noted by el_go */
  .include "rgbcurves.inc"           /* rgb-curves: engine, storage */
  .include "colourmix.inc"           /* colour mix: the per-film 3 x 3 matrix (m1) */
  .include "curvesfile.inc"          /* v0.30 test 9: CURVES.BIN, each film's built-in curves and mix */
+ .include "curve5.inc"              /* five-point curve: Blacks / Whites as the H&S curve's ends */
 
 .section .ext13,"ax"
  .include "wheel.inc"             /* wl_tab (build.py): fl_mk copies it into wl_blk */
@@ -23093,6 +23277,19 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
  * misses and bl_tail draws it. Frame: (0) call slot, (4) id, then the picture mode, (8) -> the value. */
  .set BL_V, 0x100
  .set BL_C, 0x200                 /* crop modes (crop.s cr_gm): the lines fit the crop's strip */
+ .set BLB, 0x400                  /* #127: the Border is -1..-5, so the band is black (the sign of slot +50's value) */
+ .set BANDTAB, 0x62b8f704         /* the GUI layer's two buffer records, 8 B per layer (probed: layer 1's 0x62b77c74 / 84) */
+/* RECT (0x610f74e6, GPI_DRAW_OSD_RECTANGLE's port that stock 0x610f659b calls) is set in the linker
+   script, not a .set here: `call` immediates are PC-relative, so a stock address only works as a link
+   delta when it is a script symbol (as crop.s's `jmp cr_za1_back` is). Its args: d0 x, d1 y, a0 record,
+   a1 w, (4,sp) h, (8,sp) the palette index, (12,sp) the GUI layer. */
+ .set BANDMAX, 56                 /* no band at 56 px or more: Border 5 is 44 px on 4:3, 50 at viewfinder Styles
+                                     * 1 / 2 (48 hid it there, camera 2026-12-09): every Border shows (#127 step 3) */
+ .set BLC_W, 6                    /* #127: the band's colours, indices in layer 0's palette (0x62b784bd): 6 =
+                                     * 1fffffff white ... */
+ .set BLC_B, 33                   /* ... 33 = 1f000000 opaque black (camera probe 2026-12-08: solid, as 6) */
+ .set BLC_G, 32                   /* ... and 32 = 1f666666 dark gray, the black band's outer line (4, 1f828282, was too light
+                                    * against the overlay's white text, camera 2026-12-10) */
 .section .ext12,"ax"
 bl_gv:
  mov d0,(4,sp)
@@ -23155,9 +23352,11 @@ bl_gv:
  add d1,a2                        /* COLOR k's slot */
  movbu (50,a2),d0                 /* the Border -5..-1 / 1..5 (as xb_gs; 2026-11-18: either colour, the same frame) */
  extb d0
+ clr d2                           /* d2: BLB for -1..-5 (the sign is lost by the abs below; bl_band reads it back) */
  cmp 0,d0
  beq 9f
  bgt 4f
+ or BLB,d2
  not d0
  inc d0
 4:
@@ -23170,12 +23369,38 @@ bl_gv:
  asl 4,d0
  or d1,d0
  or BL_V,d0
+ or d2,d0                         /* #127: BLB for a black Border (bl_tail's mask keeps bit 10, crop.s cr_gm too) */
  mov d0,(a0)
 9:
  mov (8,sp),a0                    /* crop modes: a crop's grid lines go inside the strip (crop.s cr_gm, BL_C) */
  call cr_gm,[d2,d3,a2,a3],28
+ mov (8,sp),a0
+ mov (a0),d0
+ and BL_V,d0
+ bne 8f
+ mov d0,(bb_on)                   /* #127: no Border in the value, so the line lookup finds a stock record and bl_tail never
+                                    * clears the band (Border 0 with thirds kept the old band, camera 2026-12-10) */
+8:
  mov d2,d0
  ret [d2,d3,a2,a3],28
+
+.set EV_L, 13                     /* the inset: left, right, top, bottom */
+.set EV_R, 13                     /* (14 before bb_w took in x1: the same right edge) */
+.set EV_T, 14
+.set EV_B, 12
+.set EV_YMAX, 692                 /* Styles 1 / 2: the picture area's rows end at 691 (om-emu, 4:3) */
+ .macro BZMAP g0, gw, t0, tw       /* d0 = t0 + (d0 - g0) tw / gw: the picture's rect onto the band's inner one.
+                                     * Uses d1 and mdr */
+ mov (\g0),d1
+ sub d1,d0
+ mov (\tw),d1
+ mul d1,d0
+ mov (\gw),d1
+ ext d0
+ div d1,d0
+ mov (\t0),d1
+ add d1,d0
+ .endm
 
 /* bl_tail <- jmp from the line lookup's loop end 0x611c7922 (`inc d3; add 68,a1; cmp d1,d3; lcs`; frame-lines' hook
  * site; the lookup 0x611c78c7 runs in its caller's `call ..,[d2,d3,a2,a3],16`, ending with retf). Reached after each
@@ -23183,8 +23408,10 @@ bl_gv:
  * rects, (24,sp) -> its 3 "H" rects ({x0, y0, x1, y1} u16; each draws a line from (x0, y0) to (x1, y1), 2 px wide,
  * om-emu). The loop goes on as stock; at its end a value of ours (BL_V | L << 4 | v) gets: v's lines when v is thirds
  * (1) or golden (6), then the frame B inside the picture (the thirds record's V[0] y0..y1 and H[0] x0..x1),
- * B = max(1, min(w, h) 983 L >> 16) as bd_run, in the first empty slots. No calls (the frame has no free word);
- * returns through the stack (mul uses mdr). */
+ * B = max(1, min(w, h) 983 L >> 16) as bd_run, in the first empty slots, and (#127) jmp bl_binit: the band's rects,
+ * colour and bb_on, so bl_band can fill the band through the grid helper's RECT call (not here); the lines stay: bl_band
+ * triggers on the left one, and bz_nol paints all four clear while the band shows.
+ * Returns through the stack (mul uses mdr). */
 bl_tail:
  inc d3
  add 68,a1
@@ -23192,12 +23419,19 @@ bl_tail:
  bcc 1f
  jmp gl_loop                      /* 0x611c78cc: the next record */
 1:
+ mov 0,d2
+ mov d2,(bb_on)                   /* #127: the band off until a rebuild below says otherwise */
  mov d0,d2
- and 0xfffffc00,d2                /* ours: only bits 8 (BL_V, a Border) and 9 (BL_C, a crop: crop.s cr_gm) above v, L */
+ and 0xfffff800,d2                /* ours: only bits 8 (BL_V, a Border), 9 (BL_C, a crop: crop.s cr_gm) and 10 (BLB,
+                                     * a black Border: #127) above v, L */
  bne 0f
  mov d0,d2
- and 0x300,d2
+ and 0x700,d2
  bne 2f
+ cmp 10,d0                        /* #104 framing lines: Cross / Ticks (gridlines.s) */
+ beq 2f
+ cmp 11,d0
+ beq 2f
 0:
  jmp gl_ret                       /* 0x611c7927: retf (a miss writes nothing, as stock) */
 2:
@@ -23272,6 +23506,8 @@ bl_tail:
  beq bl_cgb
  jmp cr_gx
 bl_cgb:                           /* (back from cr_gx: the strip in bl_q) */
+ jmp fg_ln                        /* #104: Cross / Ticks lines first (gridlines.s) */
+bl_cg2:
  movhu (0,a3),d0
  movhu (2,a3),d1
  movhu (4,a3),d2
@@ -23296,6 +23532,138 @@ bl_cgb:                           /* (back from cr_gx: the strip in bl_q) */
  bne 64f
  mov 1,d0                         /* B */
 64:
+ mov d0,(bb_b)                    /* #127: B for bl_binit */
+ jmp bl_binit                     /* #127: the band's rects and colour, while bl_q still holds x0 x1 y0 y1; it
+                                    * keeps a1 / a2 / a3 and jmps back with d0 = B (no calls: the frame has no free word) */
+bl_bret:
+ movhu (0,a3),d1                  /* #127: v's lines (bl_r) from the picture into the band's inner rect, so they
+                                     * divide the picture inside the band and end at it. The grid's rect: */
+ mov d1,(bl_gx)
+ movhu (2,a3),d2
+ sub d1,d2
+ mov d2,(bl_gw)
+ movhu (4,a3),d1
+ mov d1,(bl_gy)
+ movhu (6,a3),d2
+ sub d1,d2
+ mov d2,(bl_gh)
+ movhu (0,a3),d1                  /* the inner rect: x0 + B .. x1 + 1 - B, y0 + B .. y1 + 1 - B (as bl_binit) */
+ add d0,d1
+ mov d1,(bl_tx)
+ movhu (2,a3),d2
+ inc d2
+ sub d0,d2
+ sub d1,d2
+ mov d2,(bl_tw)
+ movhu (4,a3),d1
+ add d0,d1
+ mov d1,(bl_ty)
+ movhu (6,a3),d2
+ inc d2
+ sub d0,d2
+ sub d1,d2
+ mov d2,(bl_th)
+ add -8,sp                        /* viewfinder Styles 1 / 2: the band widened as bz_evi does, by the display now (a */
+ mov d0,(4,sp)                    /* flag the last band left was the other display's after the eye moved: the lines'
+                                    * first draw there was offset from their later pieces, camera 2026-12-10) */
+ calls bz_evq
+ mov d0,d1
+ mov (4,sp),d0
+ add 8,sp
+ cmp 2,d1
+ bne 27f
+ mov (bl_tw),d1                   /* viewfinder Style 3: the band stops at x1 (bz_evi), so the lines do too */
+ add -1,d1
+ mov d1,(bl_tw)
+ bra 2f
+27:
+ cmp 0,d1
+ beq 2f
+ mov (bl_tx),d1
+ add -EV_L,d1
+ mov d1,(bl_tx)
+ mov (bl_tw),d1
+ add EV_L + EV_R,d1
+ mov d1,(bl_tw)
+ movhu (4,a3),d1
+ add -EV_T,d1
+ cmp 0,d1
+ bge 3f
+ clr d1
+3:
+ add d0,d1
+ mov d1,(bl_ty)
+ movhu (6,a3),d2
+ add EV_B + 1,d2
+ cmp EV_YMAX,d2
+ ble 4f
+ mov EV_YMAX,d2
+4:
+ sub d0,d2
+ sub d1,d2
+ mov d2,(bl_th)
+2:
+ clr d3                           /* each used slot: both ends mapped */
+5:
+ mov a2,a0
+ add d3,a0
+ mov (a0),d1
+ mov (4,a0),d2
+ or d2,d1
+ beq 7f
+ movhu (0,a0),d0
+ BZMAP bl_gx, bl_gw, bl_tx, bl_tw
+ movhu d0,(0,a0)
+ movhu (4,a0),d0
+ BZMAP bl_gx, bl_gw, bl_tx, bl_tw
+ movhu d0,(4,a0)
+ movhu (2,a0),d0
+ BZMAP bl_gy, bl_gh, bl_ty, bl_th
+ movhu d0,(2,a0)
+ movhu (6,a0),d0
+ BZMAP bl_gy, bl_gh, bl_ty, bl_th
+ movhu d0,(6,a0)
+ movhu (2,a0),d0                  /* a line across half the rect or more ends at the band (stock's stop short) */
+ movhu (6,a0),d1
+ cmp d0,d1
+ bne 6f
+ movhu (4,a0),d1                  /* horizontal */
+ movhu (0,a0),d0
+ sub d0,d1
+ mov (bl_tw),d0
+ asr 1,d0
+ cmp d0,d1
+ blt 7f
+ mov (bl_tx),d0
+ movhu d0,(0,a0)
+ mov (bl_tw),d1
+ add d1,d0
+ add -1,d0                        /* a line draws its end pixel (om-emu): the last column inside */
+ movhu d0,(4,a0)
+ bra 7f
+6:
+ movhu (0,a0),d0
+ movhu (4,a0),d1
+ cmp d0,d1
+ bne 7f
+ movhu (6,a0),d1                  /* vertical */
+ movhu (2,a0),d0
+ sub d0,d1
+ mov (bl_th),d0
+ asr 1,d0
+ cmp d0,d1
+ blt 7f
+ mov (bl_ty),d0
+ movhu d0,(2,a0)
+ mov (bl_th),d1
+ add d1,d0
+ add -1,d0                        /* the last row inside */
+ movhu d0,(6,a0)
+7:
+ add 8,d3
+ cmp 64,d3
+ bcs 5b
+ mov (bb_b),d0                    /* B again */
  movhu (6,a3),d1                  /* yb = y1 - B (kept where the bottom line's y1 goes) */
  sub d0,d1
  movhu d1,(30,a3)
@@ -23344,7 +23712,7 @@ bl_cgb:                           /* (back from cr_gx: the strip in bl_q) */
  mov (4,a0),d0
  mov d0,(4,a1)
  add 8,d2
- cmp 32,d2
+ cmp 8,d2                         /* #127: the left line only: bl_band's trigger (bz_nol keeps it off the screen) */
  bcs 71b
 8:
  mov (20,sp),a1                   /* bl_r -> the grid's 5 + 3 rects (halfwords, as the stock lookup) */
@@ -23365,6 +23733,7 @@ bl_cgb:                           /* (back from cr_gx: the strip in bl_q) */
  cmp 24,d0
  bcs 82b
  ret [d2,d3,a2,a3],16
+ .set BLC_CLR, 127                /* #127 step 5: the clear index stock's own layer-0 clear uses */
  .balign 4
 bl_r:                             /* the grid's lines: 5 "V" then 3 "H" rects */
  .space 64
@@ -23372,6 +23741,1274 @@ bl_q:                             /* the picture's x0 x1 y0 y1, then the frame's
  .space 32
 bl_v:                             /* the value */
  .long 0
+bl_gx:                            /* the grid's rect and the band's inner rect, for bl_bret's lines: x, w, y, h */
+ .long 0
+bl_gw:
+ .long 0
+bl_gy:
+ .long 0
+bl_gh:
+ .long 0
+bl_tx:
+ .long 0
+bl_tw:
+ .long 0
+bl_ty:
+ .long 0
+bl_th:
+ .long 0
+
+.section .ext12,"ax"              /* #127: the live-view band (.ext13 and .ext15 are full) */
+/* bl_binit <- jmp from bl_tail at its B (bl_q still holds the picture's x0 x1 y0 y1, B in bb_b). The #127 band:
+ * Border +1..+5 previews a white band, -1..-5 a black one. Here we only keep the four rects (left, right, top,
+ * bottom; corners counted once) and the colour; bl_band draws them. bl_tail has no free frame word and its retf
+ * needs MDR, so this is jmp in and jmp back (bl_bret) with d0 = B, a1 / a2 / a3 untouched. */
+bl_binit:
+ mov (bb_b),d0                    /* B (bl_tail kept it: the queue math clobbers d0 before the jmp here) */
+ cmp BANDMAX,d0
+ bge 1f
+ mov 1,d1
+ mov d1,(bb_on)                   /* #127: the band is on for this frame (bl_band draws it on the next RECT pass) */
+ movbu (CR_A1),d1
+ mov d1,(bp_asp)                  /* #127 step 5: the aspect this rect belongs to (bz_page) */
+ mov d0,(bb_b)                    /* the band's thickness (the side bands' width) */
+ mov bl_q,a0
+ movhu (0,a0),d1                  /* x0 */
+ mov d1,(bb_x0)
+ movhu (4,a0),d1                  /* y0 */
+ mov d1,(bb_y0)
+ movhu (2,a0),d1
+ inc d1                           /* x1 is a picture column too: the camera's edge line sits on it, as on x0, y0 and y1,
+                                    * and the live picture shows there (rear 4:3 x 850, om-emu 2026-12-10) */
+ sub d0,d1                        /* x1 + 1 - B: the right band's x (B stays in d0 all through) */
+ mov d1,(bb_x1m)
+ movhu (6,a0),d1
+ inc d1                           /* y1 is the picture's last row: the band covers it (a 1 px gap under it) */
+ sub d0,d1                        /* y1 + 1 - B: the bottom band's y */
+ mov d1,(bb_y1m)
+ movhu (0,a0),d1
+ movhu (2,a0),d2
+ sub d1,d2
+ inc d2
+ mov d2,(bb_w)                    /* w = x1 + 1 - x0: the top and bottom bands' width */
+ movhu (4,a0),d1
+ movhu (6,a0),d2
+ sub d1,d2
+ inc d2
+ mov d2,(bb_h)                    /* h = y1 + 1 - y0: the side bands' height */
+ mov (bl_v),d1
+ and BLB,d1
+ mov BLC_W,d2
+ mov BLC_B,d3
+ cmp 0,d1
+ beq 0f
+ mov d3,d2                        /* a black Border (-1..-5): black, else white */
+0:
+ mov d2,(bb_c)
+1:
+ mov (bb_b),d0                    /* B again for bl_tail's line math */
+ jmp bl_bret                      /* back into bl_tail: it was a jmp, so never rets (that popped the grid builder's
+                                    * return word and skipped bl_tail's ret: the run34 fault) */
+
+/* bl_band <- `call .hook_band,[d2,d3,a2,a3],16` at 0x610f66d3: the grid helper's RECT branch, just before its own
+ * `call 0x610f74e6,[d2,d3,a2,a3],92`. The 7 stock bytes it replaced are replayed at 9:, so that call runs as
+ * stock. The site's sp is S; ours is S - 16, so the stock-written port args h / palette index / GUI layer at
+ * S + 4 / 8 / 12 are our (20)/(24)/(28,sp), read only. The band draws once per frame cycle: on the shipped line's
+ * own full-height left entry (index 125, h >= bb_h / 2, x left of the centre), so dirty-refresh pieces of the
+ * line and the thirds grid pass through. It goes into GUI layer 0 (record load32[BANDTAB + d2], d2 = 4 * the
+ * front/back byte as stock set it at 0x610f66c3): live view draws nothing else there, so the band sits above
+ * the image and bars and below every GUI draw (research/border/README.md). a0 / a1 are the stock call's record and w:
+ * kept and put back. */
+.set BANDEXTRA, 16
+.set CLR_MINW, 800                /* a layer-0 clear this wide or wider is a whole-screen one (the GUI is 800 wide) */
+bl_band:
+ mov (24,sp),d0
+ cmp BLC_CLR,d0
+ bne 20f
+ mov (28,sp),d0
+ cmp 0,d0
+ bne 20f                          /* stock's layer-0 clear */
+ cmp CLR_MINW,a1
+ bcs 20f                          /* of the whole width: 1024, or 900 (om-emu, 0,0 900 x 600) */
+ mov a0,(bb_a0)
+ mov a1,(bb_a1)
+ mov (0x603713a4),a0
+ cmp 0,a0
+ beq 21f
+ movbu (a0),d0
+ cmp 4,d0
+ bne 22f
+ movbu (1,a0),d0
+ cmp 0x18,d0
+ bne 21f                          /* on the Picture Mode screen (GUI state 0x0418, as fl_pm) */
+ mov (68,sp),d0                   /* the helper's return word: S + 52, S = our sp + 16 */
+ mov d0,(bt_ret)
+ mov bz_tr,d0
+ mov d0,(68,sp)                   /* bz_tr draws the band again once the clear has run */
+ mov a2,d0
+ exth d0
+ mov d0,(bs_x)                    /* the clear's rect, for bz_spl */
+ movhu (32,sp),d0
+ mov d0,(bs_y)
+ mov a1,(bs_w)
+ mov (20,sp),d0
+ mov d0,(bs_h)
+ add -4,sp
+ calls bz_spl
+ add 4,sp
+ cmp 0,d0
+ beq 21f
+ mov (bb_a0),a0                   /* the clear's own call clears inside the band: its rect from bz_spl */
+ mov (bs_w),a1
+ mov (bs_h),d0
+ mov d0,(20,sp)                   /* the call's h (S + 4): stock reads it no more after the call */
+ mov (bs_y),d1
+ mov (bs_x),d0
+ ret [d2,d3,a2,a3],BANDEXTRA
+22:
+ cmp 1,d0                         /* live view (GUI state 0x0108, om-emu): with a band on, it goes back on after the */
+ bne 21f                          /* clear (bz_lvt). At viewfinder Styles 1 / 2 the info bar shares layer 0, and the band */
+ movbu (1,a0),d0                  /* stayed off after a power-on at the viewfinder until the eye moved, with the grid */
+ cmp 8,d0                         /* lines set for it (camera 2026-12-10) */
+ bne 21f
+ mov (bb_on),d0
+ cmp 0,d0
+ beq 21f
+ mov (68,sp),d0                   /* the helper's return word, as for bz_tr */
+ mov d0,(bt_ret)
+ mov bz_lvt,d0
+ mov d0,(68,sp)
+21:
+ mov (bb_a0),a0
+ mov (bb_a1),a1                   /* bz_spl may have used a1 */
+ jmp 9f
+20:
+ mov (bb_on),d0
+ cmp 0,d0
+ beq 9f
+ mov (24,sp),d0
+ cmp 125,d0
+ bne 9f                           /* only the shipped line's own entries */
+ mov (bb_h),d1
+ asr 1,d1
+ mov (20,sp),d0
+ cmp d1,d0
+ blt 9f                           /* the full-height side line only, not a dirty-refresh piece or the top line */
+ mov (bb_w),d1
+ asr 1,d1
+ mov (bb_x0),d0
+ add d0,d1
+ mov a2,d0
+ exth d0
+ cmp d1,d0
+ bge 9f                           /* the left side line only: once per cycle */
+ mov a0,(bb_a0)                   /* the stock call's record */
+ mov a1,(bb_a1)                   /* the stock call's w */
+ clr d0
+ mov d0,(bb_l)                    /* GUI layer 0: above the image and bars, below every GUI draw */
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ calls bz_evi                     /* viewfinder Styles 1 / 2: the rects out to the picture's edges */
+ calls bz_old                     /* a band at another rect before: cleared */
+ mov BANDTAB,a0
+ mov (a0),a0
+ mov a0,(bb_rec)
+ calls bz_lv4
+ mov BANDTAB,a0
+ mov (4,a0),a0
+ mov a0,(bb_rec)
+ calls bz_lv4                     /* both layer-0 buffers: after a power-on this may run once, and the screen
+                                     * alternates the two (the band blinked on, off, on) */
+ calls bz_evo                     /* the grid's own rects back, for bz_nol */
+ add 4,sp
+ mov (bb_a0),a0
+ mov (bb_a1),a1
+9:
+ mov (24,sp),d0
+ cmp 125,d0
+ bne bl_brep
+ jmp bz_nol
+bl_brep:
+ movhu (32,sp),d1
+ mov a2,d0
+ exth d0
+ exth d1
+ ret [d2,d3,a2,a3],BANDEXTRA
+
+/* bz_fill <- calls, with d0 x, d1 y, a1 w, d2 h; bb_c palette index, bb_l GUI layer, bb_rec record. The RECT
+ * port reads h / index / layer at its caller's (4)/(8)/(12,sp) (mn10300-isa-spec 4.10), so they go into our own
+ * 16 bytes below the caller's return word. */
+bz_fill:
+ add -16,sp
+ mov d2,(4,sp)
+ mov (bb_c),d2
+ mov d2,(8,sp)
+ mov (bb_l),d2
+ mov d2,(12,sp)
+ mov (bb_rec),a0
+ call bl_rect,[d2,d3,a2,a3],92
+ add 16,sp
+ rets
+
+.section .ext12,"ax"
+/* bz_nol <- jmp from bl_band on a line rect (index 125), back to bl_brep. While the band shows, the left frame line
+ * (bl_tail's only one: bl_band's trigger) and its dirty-refresh pieces, a vertical rect within 2 px of the band's inner
+ * left edge, become one band-coloured pixel at the band's inner corner, inside the band on every display: no thin
+ * line on the band (camera 2026-12-08), and no
+ * clear strip that would cut the grid lines crossing it. The grid's own lines pass (bl_tail placed them in the band).
+ * d0..d3 are free here: bl_brep sets d0 / d1 and the ret restores d2 / d3. */
+bz_nol:
+ mov (bb_on),d0
+ cmp 0,d0
+ beq 8f
+ mov (20,sp),d0
+ cmp 2,d0
+ ble 8f                           /* a horizontal piece or a line's end dot */
+ mov a2,d2
+ exth d2                          /* x */
+ mov (bb_x0),d0
+ mov (bb_b),d1
+ add d1,d0
+ add 2,d0
+ add a1,d2                        /* x + w */
+ cmp d0,d2
+ bgt 8f
+ mov (bb_c),d0                    /* the band's own colour: the clear index left a 1 px hole where the band is */
+ mov d0,(24,sp)                   /* widened (viewfinder Styles 1 / 2, om-emu 2026-12-10) */
+ mov 1,a1
+ mov 1,d0
+ mov d0,(20,sp)
+ mov (bb_b),d2
+ add -1,d2
+ mov (bb_x0),d0
+ add d2,d0
+ mov (bb_y0),d1
+ add d2,d1
+ ret [d2,d3,a2,a3],BANDEXTRA     /* bl_brep with x in d0 and y in d1 */
+8:
+ jmp bl_brep
+
+.section .ext1,"ax"
+/* bz_osd1 <- jmp from 0x601f368f, in the OSD level setter 0x601f3639 (d2 = the level, d0 = the channel). The
+ * viewfinder sets OSD1-3 to level 89 (70 %), which made the band see-through there. In live view OSD1 (GUI layer
+ * 0) holds only the band, so OSD1 gets the full level 128 and OSD2 / OSD3 keep the camera's. The setter runs while
+ * the camera starts, before section 6 is copied, so this stays in section 1's tail (in .ext12 it boot-looped). */
+bz_osd1:
+ clr d1                           /* OSD1 */
+ mov 128,a0
+ call bz_lvl,[d2,d3],8
+ jmp bz_lvret
+
+/* bz_osd2 <- jmp from 0x6020dcaa, in the camera's other level write 0x6020dc80 (d3 = the channel; a2 = 128, or the
+ * setter's stored level when d1 was 0: at power-on and after playback). At the viewfinder that stored level is 89, so
+ * it undid bz_osd1 there (see-through after a power-on at the viewfinder, camera 2026-12-10; om-emu after playback).
+ * OSD1 gets 128 as in bz_osd1. Runs while the camera starts: section 1's tail. */
+bz_osd2:
+ clr d1                           /* OSD1 */
+ mov 128,a0
+ mov d3,d0
+ call bz_lvl,[d2,d3],8
+ jmp bz_lvret2
+
+.section .ext12,"ax"
+/* bz_evi / bz_evo <- calls from bl_band, around its two bz_lv4 calls. At viewfinder Styles 1 / 2 the GUI's layer 1
+ * (the grid, the frame line) is scaled into the picture, but OSD1 (layer 0, the band) is not: drawn with the grid's
+ * rect, the band sat 13 px inside the picture on each side (om-emu, camera 2026-12-09). bl_band and bz_page call
+ * these around their draws. bz_evi widens the rects by
+ * the measured inset (om-emu, Style 1 and 2, five aspects) and keeps them within the picture area (rows 0..691, the
+ * info bar below is on layer 0 too); bz_evo puts the grid's rects back. Styles 1 / 2: the display word has the
+ * viewfinder's bit and EVF Style is not 3. Not the viewfinder channel's DMAEN: when the eye moves to the viewfinder the
+ * band redraws before DMAEN turns on (camera and om-emu 2026-12-09). Not OSD1's RSZ1 (0 at Styles 1 / 2): the band
+ * draws as the menu closes, a frame before the new style's registers are written. */
+.set DISP_DEVS, 0xa32da62c        /* the displays the GUI draws for: bit 0 rear screen, bit 1 viewfinder (om-emu) */
+.set DISP_EVF, 2
+.set EVF_STYLE, 453               /* the setting EVF Style: 1, 2, 3 (om-emu) */
+/* bz_evq: `calls bz_evq`, d0 = 1 at viewfinder Styles 1 / 2, 2 at Style 3, else 0. Keeps d2 / d3 / a2 / a3. */
+bz_evq:
+ add -4,sp                        /* our (0,sp) is our return word: sget's call writes its own there */
+ mov (DISP_DEVS),d0
+ and DISP_EVF,d0
+ beq 9f
+ mov EVF_STYLE,d0
+ call sget,[],4                   /* keeps d2 / d3 / a2 / a3 */
+ cmp 3,d0
+ beq 8f
+ mov 1,d0
+ bra 9f
+8:
+ mov 2,d0
+9:
+ add 4,sp
+ rets
+
+bz_evi:
+ add -4,sp                        /* our (0,sp) is our return word: bz_evq's calls writes its own there */
+ clr d0
+ mov d0,(bz_evs)
+ calls bz_evq
+ cmp 0,d0
+ beq 9f
+ mov d0,(bz_evs)                  /* 1 / 2 (bz_evo puts the rects back on either) */
+ mov bb_x0,a0
+ mov bz_evk,a1
+ clr d1
+1:
+ mov (d1,a0),d0                   /* keep x0, y0, x1 - B, y1 - B, w, h */
+ mov d0,(d1,a1)
+ add 4,d1
+ cmp 24,d1
+ bcs 1b
+ mov (bz_evs),d0
+ cmp 2,d0
+ bne 4f
+ mov (bb_w),d0                    /* Style 3: the band ends at x1 - 1 as before the rear screen's x1 column: x1 */
+ add -1,d0                        /* scales past the screen's right edge and cut the line there to 1 px (om-emu) */
+ mov d0,(bb_w)
+ mov (bb_x1m),d0
+ add -1,d0
+ mov d0,(bb_x1m)
+ bra 5f
+4:
+ mov (bb_x0),d0
+ add -EV_L,d0
+ mov d0,(bb_x0)
+ mov (bb_w),d0
+ add EV_L + EV_R,d0
+ mov d0,(bb_w)
+ mov (bb_y0),d0
+ mov (bb_h),d1
+ add -EV_T,d0
+ add EV_T + EV_B,d1
+ cmp 0,d0
+ bge 2f
+ add d0,d1                        /* above the top: cut */
+ clr d0
+2:
+ mov d0,(bb_y0)
+ add d1,d0
+ cmp EV_YMAX,d0
+ ble 3f
+ add -EV_YMAX,d0
+ sub d0,d1                        /* into the info bar: cut */
+3:
+ mov d1,(bb_h)
+ mov (bb_b),d1
+ mov (bb_w),d0
+ sub d1,d0
+ mov (bb_x0),d1
+ add d1,d0
+ mov d0,(bb_x1m)                  /* x0 + w - B */
+ mov (bb_b),d1
+ mov (bb_h),d0
+ sub d1,d0
+ mov (bb_y0),d1
+ add d1,d0
+ mov d0,(bb_y1m)                  /* y0 + h - B */
+5:
+ mov 1,d0
+ mov d0,(bz_evs)
+9:
+ add 4,sp
+ rets
+
+bz_evo:
+ mov (bz_evs),d0
+ cmp 0,d0
+ beq 9f
+ mov bz_evk,a0
+ mov bb_x0,a1
+ clr d1
+1:
+ mov (d1,a0),d0
+ mov d0,(d1,a1)
+ add 4,d1
+ cmp 24,d1
+ bcs 1b
+9:
+ rets
+
+/* bz_old <- calls from bl_band before it draws: the band's rect (bb_x0 .. bb_b, 7 words) against the one it drew
+ * last (bz_lst). Another rect: the last band is cleared from both layer-0 records first. When the eye moves between
+ * the viewfinder and the rear screen, the band can draw once with the other display's rect, and the next draw left
+ * its outer parts (camera 2026-12-09). Keeps a2 / a3 (bl_brep reads a2). */
+.set BZ_RW, 28                    /* bb_x0, bb_y0, bb_x1m, bb_y1m, bb_w, bb_h, bb_b */
+bz_old:
+ add -4,sp
+ mov (bz_lst + BZ_RW - 4),d0
+ cmp 0,d0
+ beq 7f                           /* none drawn yet */
+ mov bb_x0,a0
+ mov bz_lst,a1
+ clr d1
+1:
+ mov (d1,a0),d0
+ mov (d1,a1),d2
+ cmp d0,d2
+ bne 2f
+ add 4,d1
+ cmp BZ_RW,d1
+ bcs 1b
+ bra 7f                           /* the same rect */
+2:
+ calls bz_swp                     /* the last rect in place */
+ mov (bb_c),d0
+ mov d0,(bz_lc)
+ mov BLC_CLR,d0
+ mov d0,(bb_c)
+ clr d3
+3:
+ mov BANDTAB,a0
+ mov (d3,a0),a0
+ mov a0,(bb_rec)
+ calls bz_lv4
+ add 4,d3
+ cmp 8,d3
+ bcs 3b
+ mov (bz_lc),d0
+ mov d0,(bb_c)
+ calls bz_swp                     /* this band's rect back */
+7:
+ mov bb_x0,a0
+ mov bz_lst,a1
+ clr d1
+8:
+ mov (d1,a0),d0
+ mov d0,(d1,a1)
+ add 4,d1
+ cmp BZ_RW,d1
+ bcs 8b
+ add 4,sp
+ rets
+
+/* bz_swp <- calls: bb_x0 .. bb_b and bz_lst change places. */
+bz_swp:
+ mov bb_x0,a0
+ mov bz_lst,a1
+ clr d1
+1:
+ mov (d1,a0),d0
+ mov (d1,a1),d2
+ mov d2,(d1,a0)
+ mov d0,(d1,a1)
+ add 4,d1
+ cmp BZ_RW,d1
+ bcs 1b
+ rets
+
+/* bz_spl <- calls from bl_band at stock's full layer-0 clear on the Picture Mode screen, its rect in bs_x / bs_y /
+ * bs_w / bs_h. With the page's band drawn (bp_b), the clear goes round it: the four strips outside the band here,
+ * the part inside it by the clear's own call (bs_* -> that rect, d0 = 1). The band then never leaves the screen for
+ * a frame: at viewfinder Style 3 a press past -5 or +5 made it flicker (camera 2026-12-09). d0 = 0: the clear as
+ * stock. Keeps a2 / a3 (bl_brep reads a2). */
+bz_spl:
+ add -4,sp
+ clr d0
+ mov d0,(bs_ok)
+ mov (bp_b),d0
+ cmp 0,d0
+ beq 9f                           /* no band of ours on the page */
+ calls bz_evi                     /* viewfinder Styles 1 / 2: the page band's rect */
+ mov (bb_x0),d0
+ mov (bs_x),d1
+ cmp d1,d0
+ blt 8f
+ mov (bb_y0),d0
+ mov (bs_y),d1
+ cmp d1,d0
+ blt 8f
+ mov (bb_w),d0
+ mov (bb_x0),d1
+ add d1,d0
+ mov d0,(bs_x1)                   /* the band's right end */
+ mov (bs_w),d1
+ mov (bs_x),d2
+ add d2,d1
+ cmp d1,d0
+ bgt 8f
+ mov (bb_h),d0
+ mov (bb_y0),d1
+ add d1,d0
+ mov d0,(bs_y1)                   /* the band's bottom end */
+ mov (bs_h),d1
+ mov (bs_y),d2
+ add d2,d1
+ cmp d1,d0
+ bgt 8f                           /* the band is not inside the clear: the clear as stock */
+ mov (bb_c),d0
+ mov d0,(bs_sc)
+ mov BLC_CLR,d0
+ mov d0,(bb_c)
+ clr d0
+ mov d0,(bb_l)
+ mov (bb_a0),a0
+ mov a0,(bb_rec)
+ mov (bb_y0),d2                   /* top: the clear's width, down to the band */
+ mov (bs_y),d1
+ sub d1,d2
+ ble 1f
+ mov (bs_x),d0
+ mov (bs_w),a1
+ calls bz_fill
+1:
+ mov (bs_h),d2                    /* bottom: from the band's bottom end down */
+ mov (bs_y),d1
+ add d1,d2
+ mov (bs_y1),d1
+ sub d1,d2
+ ble 2f
+ mov (bs_x),d0
+ mov (bs_w),a1
+ calls bz_fill
+2:
+ mov (bb_x0),d0                   /* left of the band */
+ mov (bs_x),d1
+ sub d1,d0
+ ble 3f
+ mov d0,a1
+ mov (bs_x),d0
+ mov (bb_y0),d1
+ mov (bb_h),d2
+ calls bz_fill
+3:
+ mov (bs_w),d0                    /* right of the band */
+ mov (bs_x),d1
+ add d1,d0
+ mov (bs_x1),d1
+ sub d1,d0
+ ble 4f
+ mov d0,a1
+ mov (bs_x1),d0
+ mov (bb_y0),d1
+ mov (bb_h),d2
+ calls bz_fill
+4:
+ mov (bp_b),d1                    /* inside the band: the clear's own call */
+ mov (bb_x0),d0
+ add d1,d0
+ mov d0,(bs_x)
+ mov (bb_y0),d0
+ add d1,d0
+ mov d0,(bs_y)
+ add d1,d1
+ mov (bb_w),d0
+ sub d1,d0
+ mov d0,(bs_w)
+ mov (bb_h),d0
+ sub d1,d0
+ mov d0,(bs_h)
+ mov (bs_sc),d0
+ mov d0,(bb_c)
+ mov 1,d0
+ mov d0,(bs_ok)
+8:
+ calls bz_evo
+9:
+ mov (bs_ok),d0
+ add 4,sp
+ rets
+
+.balign 4
+bz_evs:                           /* 1 while bz_evi's rects are in place */
+ .space 4
+bz_evk:                           /* the grid's rects while bz_evi's draw */
+ .space 24
+bs_x:                             /* bz_spl: the clear's rect, then the part inside the band */
+ .space 4
+bs_y:
+ .space 4
+bs_w:
+ .space 4
+bs_h:
+ .space 4
+bs_x1:                            /* the band's right and bottom ends */
+ .space 4
+bs_y1:
+ .space 4
+bs_sc:                            /* bb_c, kept */
+ .space 4
+bs_ok:
+ .space 4
+bz_lst:                           /* bz_old: the rect bl_band drew last (as bb_x0 .. bb_b), B 0 none */
+ .space BZ_RW
+bz_lc:                            /* bb_c, kept */
+ .space 4
+
+.section .ext12,"ax"
+/* bz_lv4 <- calls from bl_band: the band's 4 rects into bb_rec, and a black band's gray outer line. A black band's
+ * rects stop 2 px inside its outer edge, so the gray line is never drawn black first: the screen shows the buffer
+ * being drawn, and black then gray every cycle made the line flicker (camera 2026-12-10). */
+.set RING, 2                      /* the gray line's width */
+bz_lv4:
+ add -4,sp
+ mov (bb_c),d0
+ cmp BLC_B,d0
+ bne 1f
+ mov (bb_b),d0
+ cmp RING,d0
+ ble 8f                           /* B within the line: the line alone */
+ mov RING,d1
+ call bz_rin,[],4
+1:
+ mov (bb_h),d2
+ mov (bb_b),a1
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ calls bz_fill
+ mov (bb_h),d2
+ mov (bb_b),a1
+ mov (bb_x1m),d0
+ mov (bb_y0),d1
+ calls bz_fill
+ mov (bb_b),d2
+ mov (bb_w),a1
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ calls bz_fill
+ mov (bb_b),d2
+ mov (bb_w),a1
+ mov (bb_x0),d0
+ mov (bb_y1m),d1
+ calls bz_fill
+ mov (bb_c),d0
+ cmp BLC_B,d0
+ bne 9f
+ mov -RING,d1
+ call bz_rin,[],4                 /* the rect back */
+8:
+ calls bz_ring                    /* the gray outer line of a black band, against black bars and dark scenes */
+ mov BLC_B,d0
+ mov d0,(bb_c)                    /* bz_ring leaves gray: the next cycle may draw with no bl_binit between */
+9:
+ add 4,sp
+ rets
+
+/* bz_rin <- call: the band's rect d1 px in from its outer edge (d1 < 0: back out). bb_x1m / bb_y1m stay. */
+bz_rin:
+ mov (bb_x0),d0
+ add d1,d0
+ mov d0,(bb_x0)
+ mov (bb_y0),d0
+ add d1,d0
+ mov d0,(bb_y0)
+ mov (bb_b),d0
+ sub d1,d0
+ mov d0,(bb_b)
+ add d1,d1
+ mov (bb_w),d0
+ sub d1,d0
+ mov d0,(bb_w)
+ mov (bb_h),d0
+ sub d1,d0
+ mov d0,(bb_h)
+ ret [],4
+
+/* bz_ring <- calls from bl_band and bz_both for a black band: a 2 px gray line on its outer edge, the picture
+ * rect, through bb_fn with bb_c set to BLC_G. Entered by calls at a caller's (0,sp) below its saved a3: it keeps
+ * those 4 bytes, so its fills' return words land below. */
+bz_ring:
+ add -4,sp
+ mov BLC_G,d0
+ mov d0,(bb_c)
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov 2,a1
+ mov (bb_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* left */
+ mov (bb_x0),d0
+ mov (bb_w),d1
+ add d1,d0
+ add -2,d0
+ mov (bb_y0),d1
+ mov 2,a1
+ mov (bb_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* right */
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov (bb_w),a1
+ mov 2,d2
+ mov (bb_fn),a0
+ calls (a0)                       /* top */
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov (bb_h),d2
+ add d2,d1
+ add -2,d1
+ mov (bb_w),a1
+ mov 2,d2
+ mov (bb_fn),a0
+ calls (a0)                       /* bottom */
+ add 4,sp
+ rets
+
+/* bz_dot <- jmp from 0x611d10fb (the slider dot, sl_dot's site; the stock frame, d0 = the row's item, a2 = its value).
+ * The COLOR / FILM pages run no live-view draw site, and their navigation clears layer 0, but this site runs once at
+ * page open and once per value step. On the Border row it calls bz_page, then goes on to sl_dot with every register
+ * it reads as it was. call writes its return word at the stock frame's (0,sp): that word is put back. */
+bz_dot:
+ cmp FR_IT,d0
+ beq 1f
+ mov a1,(bp_a1)
+ mov 0,a1
+ mov a1,(bz_row)
+ mov d0,(bq_d0)                   /* any other row: the band from the profile's own Border, then sl_dot as it was */
+ mov d1,(bq_d1)
+ mov a0,(bq_a0)
+ mov mdr,d0
+ mov d0,(bq_mdr)
+ mov (0,sp),d0
+ mov d0,(bp_s0)
+ call bz_prof,[d2,d3,a2,a3],16
+ mov (bp_s0),d0
+ mov d0,(0,sp)
+ mov (bq_mdr),d0
+ mov d0,mdr
+ mov (bq_d0),d0
+ mov (bq_d1),d1
+ mov (bq_a0),a0
+ mov (bp_a1),a1
+ jmp sl_dot
+1:
+ mov (0,sp),d0
+ mov d0,(bp_s0)
+ call bz_page,[d2,d3,a2,a3],16
+ mov (bp_s0),d0
+ mov d0,(0,sp)
+/* #127 step 8: the rest of the slider builder for the Border row, as its Shading path writes it (0x611d10c3 ..
+ * 0x611d1181 with item 5399): the dot at the centre (d2) + value x 62, the ends as the icon parts +21 / +24 (2 and
+ * greyed at that end of the scale), their pressed byte +23 / +26 on key 280 / 281, the page's bar style 2
+ * (page + 150 = the block - 4554, 0x611d0fe3); then the builder's tail. bz_ic swaps the ends' pictures for ours. */
+ mov 1,d0
+ mov d0,(bz_row)
+ mov (16,sp),a0
+ mov a0,(bz_itp)
+ mov (8,sp),a0
+ mov a2,d0
+ mov 62,d1
+ mul d1,d0
+ add d2,d0
+ movhu d0,(6,a0)
+ mov 1,d0
+ clr d1
+ cmp a2,a3
+ bne 2f
+ mov 2,d0
+ mov 4,d1
+2:
+ movbu d0,(21,a0)
+ movbu d1,(22,a0)
+ movhu (20,sp),d3
+ cmp 280,d3
+ bne 3f
+ mov 1,d0
+ movbu d0,(23,a0)
+3:
+ mov 1,d0
+ clr d1
+ mov (4,sp),d2
+ cmp a2,d2
+ bne 4f
+ mov 2,d0
+ mov 4,d1
+4:
+ movbu d0,(24,a0)
+ movbu d1,(25,a0)
+ cmp 281,d3
+ bne 5f
+ mov 1,d0
+ movbu d0,(26,a0)
+5:
+ mov 2,d0
+ movbu d0,(-4554,a0)
+ jmp bar_tail
+
+/* bz_ic <- jmp from ic_get (d1 = the picture id, d0 as ic_get was given it): while the open slider is the Border
+ * row, Shading's end pictures 2975 / 16249 ('-', greyed) and 3494 / 16250 ('+', greyed) -> ours (bzs_ent). */
+bz_ic:
+ mov (bz_row),a0
+ cmp 0,a0
+ beq 9f
+ mov d0,(bzi_d0)
+ mov (bz_itp),a0
+ movhu (a0),d0
+ cmp FR_IT,d0
+ bne 8f
+ mov bzs_ent,a0
+ cmp 2975,d1
+ beq 7f
+ add 4,a0
+ cmp 16249,d1
+ beq 7f
+ add 4,a0
+ cmp 3494,d1
+ beq 7f
+ add 4,a0
+ cmp 16250,d1
+ bne 8f
+7:
+ retf [],0
+8:
+ mov (bzi_d0),d0
+9:
+ jmp ic_get1
+
+/* bz_prof <- call from bz_dot on any row but Border, gr_end and bz_tr: the open profile's Border (slot +50, as sl_val
+ * reads it) -> bz_page. */
+/* bz_tr <- ret of the rect helper 0x610f6649 (bl_band put it in the helper's return word): stock's full layer-0 clear on
+ * the Picture Mode screen is that screen's last draw at page open, and it is queued, so the profile's band goes back
+ * on here through the same port, after it. Then as
+ * the helper's own `clr d0; ret` would: d0 = 0, to its caller. */
+bz_tr:
+ add -4,sp
+ clr d0
+ mov d0,(bp_b)                    /* the clear runs after this: draw the whole band again */
+ inc d0
+ mov d0,(bt_on)
+ call bz_prof,[d2,d3,a2,a3],16
+ clr d0
+ mov d0,(bt_on)
+ add 4,sp
+ clr d0
+ mov (bt_ret),a0
+ jmp (a0)
+
+/* bz_lvt <- ret of the rect helper 0x610f6649 (bl_band put it in the helper's return word): stock's full layer-0 clear
+ * in live view has run (queued), so the band goes back on after it, as bl_band draws it. Then d0 = 0 to the helper's
+ * caller, as its own `clr d0; ret`. */
+bz_lvt:
+ add -4,sp
+ call bz_lvd,[d2,d3,a2,a3],16
+ add 4,sp
+ clr d0
+ mov (bt_ret),a0
+ jmp (a0)
+
+bz_lvd:
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ mov (bb_on),d0
+ cmp 0,d0
+ beq 9f
+ clr d0
+ mov d0,(bb_l)
+ calls bz_evi
+ calls bz_old
+ mov BANDTAB,a0
+ mov (a0),a0
+ mov a0,(bb_rec)
+ calls bz_lv4
+ mov BANDTAB,a0
+ mov (4,a0),a0
+ mov a0,(bb_rec)
+ calls bz_lv4
+ calls bz_evo
+9:
+ add 4,sp
+ ret [d2,d3,a2,a3],16
+
+bz_prof:
+ add -4,sp                        /* our (0,sp) is the saved a3: call writes its return word at (0,sp) */
+ mov FR_IT,d0
+ call sl_slot,[d2,d3,a2],16       /* a0 = the profile's slot, or 0 */
+ mov 0,a2
+ cmp 0,a0
+ beq 1f
+ movbu (50,a0),d0
+ extb d0
+ mov d0,a2
+1:
+ call bz_page,[d2,d3,a2,a3],16
+ add 4,sp
+ ret [d2,d3,a2,a3],16
+
+/* bz_page <- call, a2 = the Border -5..5. Draws the band into both layer-0 records (the page may swap them), and
+ * changes only what differs from the band it drew last: a wider band of the same colour draws only its new inner
+ * strip, a narrower one only clears the strip it no longer covers, a new colour draws the whole band before that clear.
+ * No frame shows the page without a band. Stock's own layer-0 clear (navigation) is seen by a pixel of
+ * the last band no longer holding its colour. The rect is the last live-view picture rect (bl_binit), used only
+ * while Image Aspect is still the one it was taken at: no band on a page before a live-view band at this aspect.
+ * bb_c is the live-view band's colour: kept and put back. */
+bz_page:
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ mov (bb_c),d0
+ mov d0,(bp_sc)
+ mov bz_cpu,d0                    /* the RECT port's commands from here never run (research/border/README.md): CPU fills, */
+ mov (bt_on),d1                   /* except after stock's queued clear (bz_tr), which they must follow */
+ cmp 0,d1
+ beq 1f
+ mov bz_fill,d0
+1:
+ mov d0,(bb_fn)
+ mov a2,d0                        /* the new band: B in bp_nb (0 none), colour in bp_nc */
+ cmp 0,d0
+ beq 7f
+ bgt 2f
+ not d0
+ inc d0
+ mov BLC_B,d1
+ bra 3f
+2:
+ mov BLC_W,d1
+3:
+ mov d1,(bp_nc)
+ mov (bb_w),d1
+ cmp 0,d1
+ beq 7f                           /* no live-view rect yet */
+ movbu (CR_A1),d2
+ mov (bp_asp),d3
+ cmp d2,d3
+ bne 7f                           /* the rect is another aspect's */
+ mov (bb_h),d2
+ add -1,d2                        /* bl_tail's h: bb_h counts the last row too */
+ cmp d1,d2
+ bcc 4f
+ mov d2,d1                        /* S, the short side */
+4:
+ mov 983,d2                       /* B = max(1, S 983 L >> 16): keep in sync with bl_tail */
+ mul d2,d0
+ mul d1,d0
+ lsr 16,d0
+ cmp 0,d0
+ bne 5f
+ mov 1,d0
+5:
+ cmp BANDMAX,d0
+ blt 6f
+7:
+ clr d0
+6:
+ mov d0,(bp_nb)
+ calls bz_evi                     /* viewfinder Styles 1 / 2: the rects out to the picture's edges (B as bl_tail's) */
+ mov (bp_b),d0                    /* the last band still there? its left edge, half way down, in both records */
+ cmp 0,d0
+ beq 10f
+ mov (bp_lc),d3
+ cmp BLC_B,d3
+ bne 11f
+ mov BLC_G,d3                     /* a black band's edge is its gray line */
+11:
+ mov BANDTAB,a1
+13:
+ mov (a1),a0
+ movhu (8,a0),d1
+ mov (a0),a0
+ mov (bb_h),d2
+ asr 1,d2
+ mov (bb_y0),d0
+ add d0,d2
+ mul d1,d2
+ add d2,a0
+ mov (bb_x0),d2
+ add d2,a0
+ movbu (a0),d1
+ cmp d3,d1
+ bne 14f
+ add 4,a1
+ cmp BANDTAB + 8,a1
+ bne 13b
+ bra 10f
+14:
+ clr d0
+ mov d0,(bp_b)                    /* stock cleared layer 0: nothing of ours is left */
+10:
+ mov (bp_nb),d0
+ mov (bp_b),d1
+ cmp d0,d1
+ bne 12f
+ cmp 0,d0
+ beq 8f                           /* no band, none drawn */
+ mov (bp_nc),d2
+ mov (bp_lc),d3
+ cmp d2,d3
+ beq 8f                           /* the same band: nothing to do (a step past -5 or +5) */
+12:
+ mov (bb_x0),d1
+ mov d1,(bq_x)
+ mov (bb_y0),d1
+ mov d1,(bq_y)
+ mov (bb_w),d1
+ mov d1,(bq_w)
+ mov (bb_h),d1
+ mov d1,(bq_h)
+ mov (bp_nb),d0
+ cmp 0,d0
+ beq 13f
+ mov (bp_nc),d1
+ mov d1,(bb_c)
+ mov (bp_b),d1
+ cmp 0,d1
+ beq 15f
+ mov (bp_lc),d2
+ mov (bp_nc),a1
+ cmp a1,d2
+ bne 15f                          /* a new colour: the whole band */
+ cmp d1,d0
+ ble 13f                          /* narrower, same colour: only the clear below */
+ sub d1,d0                        /* wider, same colour: only the strip from the old B to the new */
+ mov (bq_x),d2
+ add d1,d2
+ mov d2,(bq_x)
+ mov (bq_y),d2
+ add d1,d2
+ mov d2,(bq_y)
+ add d1,d1
+ mov (bq_w),d2
+ sub d1,d2
+ mov d2,(bq_w)
+ mov (bq_h),d2
+ sub d1,d2
+ mov d2,(bq_h)
+15:
+ mov d0,(bp_bw)
+ calls bz_both                    /* the new band over the old */
+13:
+ mov (bp_nb),d0
+ mov (bp_b),d1
+ cmp d1,d0
+ bge 14f                          /* the new band covers the old one */
+ sub d0,d1
+ mov d1,(bp_bw)                   /* the strip between the new B and the old B */
+ mov (bq_x),d1
+ add d0,d1
+ mov d1,(bq_x)
+ mov (bq_y),d1
+ add d0,d1
+ mov d1,(bq_y)
+ add d0,d0
+ mov (bq_w),d1
+ sub d0,d1
+ mov d1,(bq_w)
+ mov (bq_h),d1
+ sub d0,d1
+ mov d1,(bq_h)
+ mov BLC_CLR,d0
+ mov d0,(bb_c)
+ calls bz_both
+14:
+ mov (bp_nb),d0
+ mov d0,(bp_b)
+ mov (bp_nc),d0
+ mov d0,(bp_lc)
+8:
+ calls bz_evo
+ mov (bp_sc),d0
+ mov d0,(bb_c)
+ mov bz_fill,d0
+ mov d0,(bb_fn)
+ add 4,sp
+ ret [d2,d3,a2,a3],16
+
+/* bz_both <- calls: the band (B in bp_bw, colour in bb_c) into both layer-0 records.
+ * bz_fill keeps d3. */
+bz_both:
+ add -4,sp
+ clr d3
+1:
+ mov BANDTAB,a0
+ mov (d3,a0),a0
+ mov a0,(bb_rec)
+ clr d0
+ mov d0,(bb_l)
+ calls bz_four
+ mov (bb_c),d0
+ cmp BLC_B,d0
+ bne 2f
+ mov (bq_w),d0
+ mov (bb_w),d1
+ cmp d1,d0
+ bne 2f                           /* only with the band's outer edge: a strip inside leaves the line as it is */
+ calls bz_ring
+ mov BLC_B,d0
+ mov d0,(bb_c)                    /* bz_ring left it gray */
+2:
+ add 4,d3
+ cmp 8,d3
+ bcs 1b
+ add 4,sp
+ rets
+
+/* bz_four <- calls: the band's four rects, B = bp_bw, inside bq_x / bq_y / bq_w / bq_h. */
+bz_four:
+ add -4,sp
+ mov (bq_x),d0
+ mov (bq_y),d1
+ mov (bp_bw),a1
+ mov (bq_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* left */
+ mov (bq_x),d0
+ mov (bq_w),d1
+ add d1,d0
+ mov (bp_bw),d1
+ sub d1,d0
+ mov (bq_y),d1
+ mov (bp_bw),a1
+ mov (bq_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* right */
+ mov (bq_x),d0
+ mov (bq_y),d1
+ mov (bq_w),a1
+ mov (bp_bw),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* top */
+ mov (bq_x),d0
+ mov (bq_y),d1
+ mov (bq_h),d2
+ add d2,d1
+ mov (bp_bw),d2
+ sub d2,d1
+ mov (bq_w),a1
+ mov (bb_fn),a0
+ calls (a0)                       /* bottom */
+ add 4,sp
+ rets
+
+/* bz_cpu <- calls, as bz_fill (d0 x, d1 y, a1 w, d2 h; bb_c index, bb_rec record), written by the CPU into the
+ * record's buffer: base at +0, row stride (u16) at +8. Four bytes a store where aligned, so a band lands in about a
+ * quarter of the time. Keeps d3 and a2. */
+bz_cpu:
+ cmp 0,a1
+ ble 9f
+ cmp 0,d2
+ ble 9f
+ mov d3,(bc_d3)
+ mov a2,(bc_a2)
+ mov d2,(bc_n)
+ mov (bb_rec),a0
+ movhu (8,a0),d3
+ mov (a0),a0
+ mul d3,d1
+ add d1,a0
+ add d0,a0                        /* the rect's first byte */
+ mov (bb_c),d0
+ and 255,d0
+ mov d0,d1
+ asl 8,d1
+ or d1,d0
+ mov d0,d1
+ asl 16,d1
+ or d1,d0                         /* the index in all four bytes */
+1:
+ mov a1,d1
+ mov a0,a2
+2:
+ cmp 0,d1
+ beq 6f
+ mov a2,d2
+ and 3,d2
+ beq 3f
+ movbu d0,(a2)                    /* bytes up to a word boundary */
+ inc a2
+ add -1,d1
+ bra 2b
+3:
+ cmp 4,d1
+ bcs 5f
+ mov d0,(a2)                      /* words */
+ add 4,a2
+ add -4,d1
+ bra 3b
+5:
+ cmp 0,d1
+ beq 6f
+ movbu d0,(a2)                    /* the last bytes */
+ inc a2
+ add -1,d1
+ bra 5b
+6:
+ add d3,a0
+ mov (bc_n),d2
+ add -1,d2
+ mov d2,(bc_n)
+ bne 1b
+ mov (bc_d3),d3
+ mov (bc_a2),a2
+9:
+ rets
+
+.balign 4
+bb_fn:                            /* the fill bz_four calls: bz_fill, or bz_cpu while bz_page draws */
+ .long bz_fill
+bc_d3:
+ .space 4
+bc_a2:
+ .space 4
+bc_n:                             /* bz_cpu's rows left */
+ .space 4
+bq_x:                             /* bz_four's rect */
+ .space 4
+bq_y:
+ .space 4
+bq_w:
+ .space 4
+bq_h:
+ .space 4
+bp_nb:                            /* bz_page: the new band's B (0 none) and colour */
+ .space 4
+bp_nc:
+ .space 4
+bp_lc:                            /* the colour of the band this page drew last */
+ .space 4
+bq_d0:                            /* bz_dot's and gr_end's registers around bz_prof */
+ .space 4
+bq_d1:
+ .space 4
+bq_a0:
+ .space 4
+bq_mdr:
+ .space 4
+bp_asp:                           /* Image Aspect when bl_binit took the rect */
+ .space 4
+bp_b:                             /* B of the band this page drew last, 0 none */
+ .space 4
+bp_bw:                            /* B for bz_four */
+ .space 4
+bp_sc:
+ .space 4
+bp_a1:
+ .space 4
+bp_s0:
+ .space 4
+bz_row:                           /* 1 while the open slider is the Border row (bz_dot) */
+ .space 4
+bz_itp:                           /* -> that slider's item id */
+ .space 4
+bzi_d0:
+ .space 4
+bt_ret:                           /* the clear helper's own return word, while bz_tr stands in for it */
+ .space 4
+bt_on:                            /* 1 while bz_tr draws: through the RECT port, after the clear in its queue */
+ .space 4
+ .include "bzs.inc"
+.section .ext12,"ax"
+
+.balign 4
+bb_on:                            /* #127: the band may draw (bl_binit sets it, bl_tail clears it on every rebuild) */
+ .space 4
+bb_x0:                            /* #127: the band's rects: x0, y0, x1 - B, y1 - B, w, h, B, palette index */
+ .space 4
+bb_y0:
+ .space 4
+bb_x1m:
+ .space 4
+bb_y1m:
+ .space 4
+bb_w:
+ .space 4
+bb_h:
+ .space 4
+bb_b:
+ .space 4
+bb_c:
+ .space 4
+bb_rec:                           /* #127: bz_fill's record and GUI layer */
+ .space 4
+bb_a1:                            /* #127: the stock RECT call's w and record, kept while the band draws */
+ .space 4
+bb_a0:
+ .space 4
+bb_l:
+ .space 4
 
 .section .hook_bga,"ax"
  call bl_gv,[d2,d3,a2,a3],28      /* stock 0x6123825e: call 0x610fd8ef,[d2,d3,a2,a3],28 (grid builder 0x612380bf) */
@@ -23383,10 +25020,26 @@ bl_v:                             /* the value */
  call bl_gv,[d2,d3,a2,a3],28      /* stock 0x611eae1e: the same read (grid builder 0x611eab68) */
 .section .hook_blk,"ax"
  jmp bl_tail                      /* stock 0x611c7922: inc d3; add 68,a1; cmp d1,d3; lcs */
+.section .hook_band,"ax"
+ call bl_band,[d2,d3,a2,a3],16    /* #127: stock 0x610f66d3: movhu (16,sp),d1; mov a2,d0; exth d0; exth d1 (the grid
+                                    * helper's RECT branch, right before its own RECT call) -> the band's four fills */
+.section .hook_evl,"ax"
+ jmp bz_osd1                      /* #127: stock 0x601f368f: clr d1; mov a2,a0; call 0x60211d01,[d2,d3],8 (the OSD
+                                    * level setter's OSD1 call) -> OSD1 at full level */
+ nop
+ nop
+ nop
+ nop
+.section .hook_evm,"ax"
+ jmp bz_osd2                      /* #127: stock 0x6020dcaa: clr d1; mov a2,a0; mov d3,d0; call 0x60211d01,[d2,d3],8
+                                    * (the other level write's OSD1 call) -> OSD1 at full level */
+ nop
+ nop
+ nop
 
  .include "crop.s"                /* custom crop modes (feature/crop-modes) */
 
- .include "screeninfo.s"          /* screen info: hook, handlers, tables (ext12) */
+ .include "screeninfo.s"          /* screen info: hook, handlers, tables (ext12; rt1: si_tab in ext11, si_str in ext13) */
 
  .include "shading.s"             /* gentler Shading s1 (#22): our own vignette on stills (ext13) */
 
@@ -23397,3 +25050,17 @@ bl_v:                             /* the value */
  .include "playfilm.s"            /* #93: playback labels a photo by the film in its own Exif (ext13) */
  .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide beside Bloom (ext14) */
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
+ .include "frcard.s"              /* Film Rolls on the card: the loader and the stubs (ext4, ext15) */
+ .include "isocard.s"             /* Film ISO: CODE.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
+ .include "filmsfile.s"           /* FILMS.BIN, the films' card files in one (ext12) */
+ .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */
+ .include "peakmenu.s"            /* peaking from the menu: the MF Assist rows, the hooks, PEAK, stays on (ext16) */
+ .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */
+ .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext15) */
+ .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */
+ .include "abkt.s"                /* #114: COLOR 1-4 out of ART BKT (ext6) */
+ .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
+ .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */
+ .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */
+.include "swaprow.s"              /* Channel Swap: the Channel Swap row (ext16) */
+.include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */

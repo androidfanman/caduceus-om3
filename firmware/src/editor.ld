@@ -25,6 +25,25 @@ SECTIONS {
   .hook_trl     0x604cf1a4 : { *(.hook_trl) }
   .hook_dp1     0x6054fffd : { *(.hook_dp1) }     /* #91: the per-photo Detail / Drive Priority choice (development parameters +323) */
   .hook_dp2     0x60558041 : { *(.hook_dp2) }     /* #91: the same choice for capture+7482 */
+  .hook_fl      0x6108c7a4 : { *(.hook_fl) }      /* #31 fl1: changeLeverSwitch's end -> fnl_g (notes the flip) */
+  .hook_dsk     0x61083040 : { *(.hook_dsk) }     /* Dial Swap: the button dispatcher's key event -> ds_k1 */
+  .hook_dsv     0x61083052 : { *(.hook_dsv) }     /* Dial Swap: the button's function code -> ds_val */
+  .hook_dsr     0x61083554 : { *(.hook_dsr) }     /* Dial Swap: the dial-job table pick -> ds_res */
+  .hook_dss     0x610836d8 : { *(.hook_dss) }     /* Dial Swap: exposure compensation's dial set-up -> ds_sel */
+  .hook_dm1     0x6124433d : { *(.hook_dm1) }     /* Dial Swap: the shooting screen's dial marks -> ds_m1 .. ds_m3 */
+  .hook_dm2     0x61244ae3 : { *(.hook_dm2) }
+  .hook_dm3     0x61245084 : { *(.hook_dm3) }
+  .hook_df1     0x6122d5b9 : { *(.hook_df1) }     /* Dial Swap: the screen state's dial jobs, 9 modes -> ds_f1 .. ds_f9 */
+  .hook_df2     0x6122d67c : { *(.hook_df2) }
+  .hook_df3     0x6122d73f : { *(.hook_df3) }
+  .hook_df4     0x6122d802 : { *(.hook_df4) }
+  .hook_df5     0x6122d8c5 : { *(.hook_df5) }
+  .hook_df6     0x6122d986 : { *(.hook_df6) }
+  .hook_df7     0x6122da47 : { *(.hook_df7) }
+  .hook_df8     0x6122db08 : { *(.hook_df8) }
+  .hook_df9     0x6122db7e : { *(.hook_df9) }
+  .hook_msr1    0x6128f5ab : { *(.hook_msr1) }    /* Lowest S/S on a dial: the Dial Function screen's A rings -> ls_rg */
+  .hook_msr2    0x6128f5ba : { *(.hook_msr2) }
   .hook_tone    0x605197d7 : { *(.hook_tone) }
   .hook_fx      0x60555e50 : { *(.hook_fx) }
   .hook_lv      0x6046b8bb : { *(.hook_lv) }
@@ -62,11 +81,16 @@ SECTIONS {
   .hook_rda     0x611d16b4 : { *(.hook_rda) }
   .hook_rdb     0x611d1725 : { *(.hook_rdb) }
   .hook_si      0x6123043d : { *(.hook_si) }
+  .hook_rv      0x610cd5c4 : { *(.hook_rv) }
+  .hook_rel     0x60b0cdad : { *(.hook_rel) }
   .hook_bga     0x6123825e : { *(.hook_bga) }   /* border preview: the grid builders' grid read -> bl_gv */
   .hook_bgb     0x611cb433 : { *(.hook_bgb) }
   .hook_bgc     0x611e44d7 : { *(.hook_bgc) }
   .hook_bgd     0x611eae1e : { *(.hook_bgd) }
   .hook_blk     0x611c7922 : { *(.hook_blk) }   /* border preview: the line lookup's loop end -> bl_tail */
+  .hook_band    0x610f66d3 : { *(.hook_band) }  /* #127: the grid helper's RECT call, before it -> bl_band */
+  .hook_evl     0x601f368f : { *(.hook_evl) }   /* #127: the OSD level setter's OSD1 call -> bz_osd1 */
+  .hook_evm     0x6020dcaa : { *(.hook_evm) }   /* #127: the other level write's OSD1 call -> bz_osd2 */
   .hook_fv      0x6120b698 : { *(.hook_fv) }    /* fwver: the Firmware Version page's build, its end -> fv_add */
   .ext2         0x607187a8 : { *(.ext2) }
   .ext7         0x6164afd0 : { *(.ext7) }
@@ -78,11 +102,16 @@ SECTIONS {
   .ext9         0x619a9670 : { *(.ext9) }
   .ext11        0x60f49800 : { *(.ext11) }
   .ext12        0x60f59800 : { *(.ext12) }
-  .ext13        0x60fac000 : { *(.ext13) }   /* v0.30 test 10: the debug log, after the RGB work area */
-  .ext14        0x60fc0000 : { *(.ext14) }   /* Halation Radius: its code (16 KiB), then its work area (GX4-proven reserve) */
-  .ext15        0x6101d000 : { *(.ext15) }   /* fix99-4: after the radius work area (HR_END) to 0x6103f000, the GX4-proven reserve's end */
+  .ext13        0x60f83000 : { *(.ext13) }   /* v0.30 test 10: the debug log, after the built-in files (#124: moved down, see build.py) */
+  .ext14        0x60f97000 : { *(.ext14) }   /* Halation Radius: its code (16 KiB) */
+  .ext15        0x60f9b000 : { *(.ext15) }   /* fix99-4's space, to 0x60fbd000 = section 6's loaded end; scratch RAM (not loaded) from there to 0x6103f000 */
+  .ext16        0x60a8f800 : { *(.ext16) }   /* #104 framing-lines-3: section 4's gap, GX5-proven (camera 2026-11-27); build.py raises s4's end word */
 }
 color_builder = 0x60518381;
+PA_START      = 0x6108dcc7;   /* peaking from the menu, "stays on" (peakhooks.s): the GUI's MF Assist start (d0 kind) */
+PA_END        = 0x6108dda6;   /* ... its end */
+PA_DMODE      = 0x61087e84;   /* ... the display mode read */
+PA_B9         = 0x610b9eb7;   /* ... the GUI loop's first handler */
 si_get44      = 0x610fd8ef;   /* screen info: the shooting-screen updater's settings getter (d0 id, a0 out) */
 si_sv0        = 0x60b8781f;   /* screen info: the facade's stock SetValue (vtable +4) */
 si_back       = 0x61230443;   /* screen info: after the hook's replaced mov 0x62ceeb54,a0 */
@@ -100,7 +129,12 @@ lch_back      = 0x611d0b72;
 HS_CASE       = 0x611d04e5;   /* rgb-curves: the column update's case for H&S (5398) */
 LC_PICK       = 0x611c7785;   /* rgb-curves: the left cell's pick from an option list (lch_back's call) */
 LC_DONE       = 0x611d0b90;
+WH_UPD        = 0x611d1308;   /* its routine (call [d2,d3,a2,a3],56), WH_END after it, WH_STAR the wheel's "changed?" (call [d2,d3,a2,a3],28) */
+WH_END        = 0x611d04ec;
+WH_STAR       = 0x611d184e;
+WH_CASE       = 0x611d04d3;   /* split-tone row: the wheel row's case in the column update switch 0x615510cc */
 STAR_END      = 0x611d1acb;
+HS_STAR       = 0x611d1ab1;   /* five-point curve: the H&S row's own "changed?" case (sw13) */
 INF_GO        = 0x611c29cf;   /* rgb-curves: the row event function (0x611c28xx): INFO to the row's panel */
 INF_NO        = 0x611c29fb;   /* ... not */
 RSI_GO        = 0x611c298e;   /* its held-OK reset to the row's panel */
@@ -138,6 +172,7 @@ f2c_none      = 0x611c2d42;
 bar_59        = 0x611d1057;
 bar_5399      = 0x611d1074;
 bar_none      = 0x611d1092;
+bar_tail      = 0x611d118e;   /* #127 step 8: the slider builder's tail, after its parts (bz_dot) */
 rda_none      = 0x611d16ee;
 rda_11        = 0x611d16e6;
 rdb_none      = 0x611d175f;
@@ -157,12 +192,55 @@ malloc        = 0x60024068;
 free          = 0x6002409a;
 LOCK          = 0x60075f73;   /* v0.28 halation: as the code block's xb_open */
 UNLOCK        = 0x60075fbc;
+AB_GET        = 0x6041a1f9;   /* #114 abkt.s: a setting's value by index (d0 id, d1 index, a0 store), `call ...,[],4` */
+AB_SET        = 0x60063431;   /* #114 abkt.s: the camera's setter (d0 id, d1 index, a0 store, a1 value), `call ...,[d2,d3,a2,a3],40` */
 WINMAP        = 0x60071018;
 FLUSH         = 0x60070e69;
 RES_SZ        = 0x601d7546;   /* better grain g1: the grain tile's size (resource 0x8001) */
 RES_LD        = 0x604ce6c9;   /* its load into the texture builder's buffer */
 TLD_BACK      = 0x604cf1a9;   /* after that call in the builder 0x604cf0b9 */
 FD_DEC        = 0x6055aa5c;   /* #91: the camera's per-photo choice, a0 = request -> 1 Detail processing, 0 Drive Priority's */
+FL_BACK       = 0x6108c7aa;   /* #31 fl1: changeLeverSwitch after its first store (mov d3,(0x62b7f7d4)) */
+FL_BACK2      = 0x6108c7b0;   /* #31 fl1: after its second store */
+FNL_FAC       = 0x60b8696a;   /* #31 fl2: the settings facade -> a0 (vtable +40 = selectable: d0 id, d1 value -> d0 1 / 0) */
+FNL_MOV       = 0x610b6882;   /* #31 fl2: the lever handler's own movie check (d0 1 = movie) */
+DS_K1F        = 0x610830c9;   /* Dial Swap: the dispatcher's key -> button setting walk */
+DS_K1B        = 0x61083046;   /* ... after that call (mov d0,d3) */
+DS_FULL       = 0x610831c2;   /* ... the button's full flag */
+DS_VB         = 0x61083059;   /* ... after that call (cmp 1,d0) */
+DS_VE         = 0x6108306b;   /* ... the dispatcher's end (mov d2,d0; ret) */
+DS_RESF       = 0x610835de;   /* ... the dial-job table pick */
+DS_RB         = 0x6108355a;   /* ... after it (cmp 0,a2) */
+DS_S1         = 0x6108376c;   /* ... 0x6108369f's position-1 tables */
+DS_S2         = 0x610836e6;   /* ... its position-2 tables */
+DS_LEVO       = 0x60b3351a;   /* the dial marks' lever object (its +236: the lever's position, 0 = position 1) */
+DS_MKQ        = 0x61246c97;   /* the dial marks' "lever does nothing here" question (1 = position 1) */
+DS_M1A        = 0x61244369;   /* the screen builders' position-1 / position-2 branches (dialswap.s ds_m1..ds_m3) */
+DS_M1B        = 0x612443c5;
+DS_M2A        = 0x61244b0f;
+DS_M2B        = 0x61244b6b;
+DS_M3A        = 0x612450b2;
+DS_M3B        = 0x6124517f;
+DS_F_D604     = 0x6122d604;   /* the state filler's position-1 / position-2 branches (dialswap.s ds_f1..ds_f9) */
+DS_F_D65C     = 0x6122d65c;
+DS_F_D6C7     = 0x6122d6c7;
+DS_F_D71F     = 0x6122d71f;
+DS_F_D78A     = 0x6122d78a;
+DS_F_D7E2     = 0x6122d7e2;
+DS_F_D84D     = 0x6122d84d;
+DS_F_D8A5     = 0x6122d8a5;
+DS_F_D910     = 0x6122d910;
+DS_F_D968     = 0x6122d968;
+DS_F_D9D1     = 0x6122d9d1;
+DS_F_DA29     = 0x6122da29;
+DS_F_DA92     = 0x6122da92;
+DS_F_DAEA     = 0x6122daea;
+DS_F_DB53     = 0x6122db53;
+DS_F_DBC9     = 0x6122dbc9;
+DS_F_DC20     = 0x6122dc20;
+LS_DJOB       = 0x610834f4;   /* Lowest S/S on a dial (minss.s): a dial event -> its job's code now (lever, Dial Swap and all) */
+LS_RGB        = 0x6128f685;   /* ... the Dial Function screen's ring set-up, after the count (mov (16,sp),a0; mov d0,(52,a0)) */
+DS_OBJ        = 0x610c86ae;   /* an object's instance (a0 its descriptor), as the lever handler uses it */
 FD2_BACK      = 0x60558046;   /* #91: after its call at 0x60558041 */
 OS_FOPEN      = 0x608d4d22;
 OS_FCLOSE     = 0x608d4d2b;
@@ -191,6 +269,7 @@ manager       = 0x60bb528f;
 sget          = 0x603f0111;
 stock_init    = 0x6122393a;
 stock_info    = 0x6122661b;
+gpi_setpal = 0x610f717b;          /* wheel-hsl-view h3: GPISetPalette (om-emu ports E147 0x510d615b) */
 refresh       = 0x611b20ea;
 facade        = 0x60b8696a;
 cm_stock      = 0x60b8764c;   /* k2: the facade's Assign (entry 18), after cm_asg */
@@ -241,6 +320,7 @@ lv_x          = 0x6046b8ee;
 lv_skip       = 0x6046b94f;
 wt_back       = 0x605048c7;
 XTAG          = 0x58000000;
+FRTAG         = 0x46000000;         /* Film Rolls on the card: FILMROLL.BIN's tag (build.py writes this firmware's) */
 SEL           = 0x6052cf39;
 TMR_ARM       = 0x612970e8;   /* #75: start a timer (d0 id, d1 ms) */
 sdl_hls_loop     = 0x60af0fff;
@@ -268,6 +348,35 @@ dl_fn         = 0x610a2407;         /* #37: live view's AF-ON press handler (run
 dl_walk       = 0x610b9fe0;         /* #37: the state block walk's loop start (clr d3) */
 dl_hit        = 0x610ba01a;         /* #37: the walk's end after .hook_dl's 5 bytes, an entry with a handler */
 dl_none       = 0x610ba054;         /* #37: the walk's return (d0 = found) */
+rlv_back      = 0x610cd5cb;         /* Film Rolls: after .hook_rv's 7 bytes */
+pk_gate       = 0x61089d28;         /* Film Rolls D1: the camera application's check before its key-removal predicate */
+gp_build      = 0x610f48c3;         /* Film Rolls: the GUI event message's builder (d0 the event, d1 its parameter, a0, a1) */
+gp_ret        = 0x6119a072;         /* Film Rolls: after the table post's call of gp_build (0x6119a06b, 7 B) */
+gui_disp      = 0x610f5f8d;         /* Film Rolls: the GUI state machine's dispatcher (a0 the machine, d0 the event, d1, a1) */
+gd_ret        = 0x610fd0fc;         /* Film Rolls: after the GUI task's call of it (0x610fd0f7, 5 B) */
+mx_ret        = 0x60ceb806;         /* Film Rolls (test 34 probe): after the burst limit's log format (0x60ceb800, 6 B) */
+pk_ret        = 0x610beb21;         /* Film Rolls D1: after that call (the card file's hook at 0x610beb1a comes back here) */
+rel_ok        = 0x60aeac53;
+/* Film Rolls E1 (the card file's graphics probe; OpenVG 1.1 of the firmware, the C3D renderers on CPU 1). The direct
+ * entries past each `calls` prologue, with the frames of the firmware's own call sites (research/NOTES.md, E1) */
+cc_swap       = 0x610502fc;         /* the renderers' eglSwapBuffers of their surface (call ..,[],16) */
+cc_w          = 0x62f490cc;         /* the Color Creator surface's width / height (the renderer's vgClear) */
+cc_h          = 0x62f490d0;
+vg_seti       = 0x617b4293;         /* [d2,d3],12 */
+vg_trans      = 0x617b4211;         /* vgTranslate past its prologue: [d2,d3],12, d0 / d1 the floats tx / ty */
+cs_choice     = 0x611d0c7f;         /* Picture Mode column update: the choice rows' bar setup ([d2,d3,a2,a3],88; test 12) */
+cs_after      = 0x611d04ec;         /* ... and where their case goes on (0x611d04b6's bra) */
+vg_setfv      = 0x617b42af;         /* [d2,d3,a2],20 */
+vg_ident      = 0x617b41b3;         /* [],4 */
+vg_clear      = 0x617b4923;         /* [d2,d3,a2,a3],28 */
+vg_cpath      = 0x617b495d;         /* [d2,d3,a2,a3],40 */
+vg_append     = 0x617b4a2e;         /* [d2,d3,a2,a3],28 */
+vg_dpath      = 0x617b4b5f;         /* [d2,d3,a2,a3],28 */
+vg_draw       = 0x617b4b85;         /* [d2,d3,a2],20 */
+vg_cpaint     = 0x617b4bbb;         /* [d2],8 */
+vg_dpaint     = 0x617b4bd6;         /* [d2],8 */
+vg_setpaint   = 0x617b4bf0;         /* [d2,d3],12 */
+vg_setcolor   = 0x617b4c29;         /* [d2,d3],12 */         /* Film Rolls: isCtrlReleaseEnable (stock) */
 ex_back       = 0x60457580;         /* v0.27 EXIF: after the hook's 8 bytes */
 ds_get        = 0x610cd5ac;         /* #54: the camera's data store, read: a0 buffer, d0 item, d1 length (call [],4) */
 ds_put        = 0x610cd5c4;         /* #54: and write, marking the item changed: a1 0 as the camera's (call [d2,a2],16) */
@@ -296,3 +405,8 @@ cr_za1_back   = 0x60c15488;         /* #97: getZoomArea after its getAspectRatio
 cr_za2_back   = 0x60c13f9c;         /* #97: adjustZoomFrameLimitPos after the same call */
 cr_szt        = 0x61577278;         /* #97: the Image Aspect screen's size records (5 x 266 B: 4:3, 16:9, 3:2, 1:1, 3:4) */
 cr_szb        = 0x611f9660;         /* #97: its record loop after `add cr_szt,a1` (movhu (a1),d0: the record's ratio) */
+cr13_back     = 0x61050b59;
+bl_rect     = 0x610f74e6;         /* border preview #127: GPI_DRAW_OSD_RECTANGLE's port (research/border/README.md) */
+bz_lvl      = 0x60211d01;         /* #127: the OSD level setter's one-plane write (a0 level, d1 plane, d0 channel) */
+bz_lvret    = 0x601f3698;         /* #127: the level setter after its OSD1 call */
+bz_lvret2   = 0x6020dcb2;         /* #127: the other level write (0x6020dc80) after its OSD1 call */

@@ -2,7 +2,7 @@
 """Assignable up key (▲) for stills, as a test build on top of the released v0.26.2. Camera-tested 2026-11-10
 (owner of this branch's camera, not the repo owner): ▲ takes ▶'s functions and works like ▶.
 
-Edits (details and addresses in research/BUTTONS.md, "Up key"):
+Edits (details and addresses in research/notes/2026-11-09-arrow-keys-and-button-function.md, "Up key"):
   1. Button Function rows (mode 365 list 0x6152a108): + sid 50 (the camera's up-key setting) last.
   2. Item-info tree 2 (header 0x61569064): the 9 stills records + a sid-50 record (53's, ▶, with our ▲ picture).
   3. sid 1957 (a button of other bodies, unused on the OM-3) lends its entries to sid 50: the validator slot (filled

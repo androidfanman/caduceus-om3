@@ -1,9 +1,7 @@
 # Deterministic firmware tests
 
 Research, 2026-11-15. Status: analysis, with emulator runs where marked. Nothing here is camera-tested. The suite is
-built: emulator tests, the patch audit, and static build checks (release-rebuild, hook-list, hook-sections,
-changed-bytes, loader-end, section-order, comment-swallow), all run by `tools/test/emu_test.py`.
-Unit tests are in `tools/test/test_pr_gate.py` and `tools/test/test_provenance.py`.
+built: seven emulator tests, the patch audit, and six static build checks, all run by `tools/test/emu_test.py`.
 
 A deterministic regression suite for the firmware is possible and cheap to start. The emulator, om-emu, gave
 byte-identical screenshots, card images, and settings files when one build ran the same script twice. om-emu also
@@ -17,16 +15,12 @@ evidence and the open questions.
 
 ## Running the tests
 
-Use the workspace's python (`~/om3-work/venv/bin/python`, or `. ~/om3-work/env.sh` first). The system `python3` has no
-numpy and fails on import. Build the firmware, then point the runner at the build folder and at om-emu:
+Build the firmware, then point the runner at the build folder and at om-emu:
 
 ```sh
 python3 firmware/build.py --stock $OM3_STOCK --toolchain $OM3_TOOLCHAIN --out $OM3_WORK/out-NAME
 OM3_EMU=$OM3_WORK/om-emu/emu python3 tools/test/emu_test.py $OM3_WORK/out-NAME
 ```
-
-The Makefile wraps both: `make test-emu BUILD_DIR=$OM3_WORK/out-NAME` runs the emulator suite on a build, and
-`make test-unit` runs the unit tests.
 
 The static checks need the stock firmware. The runner takes it from `--stock`, else `$OM3_STOCK`, else
 `$OM3_WORK/stock`. A check that cannot run counts as `FAIL`.
@@ -37,11 +31,9 @@ Use host paths for `OM3_EMU` and the build folder. A workspace made inside Docke
 The runner makes an emulator card from the build's `GUIDES.BIN` and `LABELS.BIN`, the newest release's `LOOKS.BIN`,
 and `debug-log/DEBUG.TXT`. Each test then boots the build one or more times on a blank camera, carrying the card and
 the camera's settings from boot to boot. It checks the debug log the firmware writes at each half-press. A first
-boot that two or more tests share runs once, and each of those tests starts from its card and settings. Tests
-run side by side (`--jobs`). By default the count comes from the machine: one core and 2.5 GB of free memory
-for each test, with 2 cores and 6 GB left for other work. The first line of the run shows the count. The emulator
-is CPU-bound: about one core and 1–2.3 GB per test, more for longer tests. Each camera boot costs about 6.5 s and each
-menu step about 0.8 s. The whole suite takes many minutes. It prints `pass`, `known`, or `FAIL` per test, with the
+boot that two or more tests share runs once, and each of those tests starts from its card and settings. Tests run
+side by side (`--jobs`): by default a quarter of the machine's cores stay free (at least two), at most one job per 3 GB of memory after 4 GB
+kept free (12 on a 16-core, 54 GB machine; at most 9 on a 32 GB Mac). It prints `pass`, `known`, or `FAIL` per test, with the
 reason, and exits 1 on any `FAIL`. Each test's boots, logs, and cards stay in the `--out` folder.
 
 Options:
@@ -52,8 +44,6 @@ Options:
 | `--repeat N` | Runs each test N times, in `run1/`, `run2/`, and so on, and fails if any run fails. |
 | `--without BUILD` | Needs `--only`. Runs those tests on a build without the fix and requires each to fail. It prints `caught` or `MISSED`, exits 1 on any `MISSED`, never records a pass, and ignores `KNOWN_FAILURES`. |
 | `--stock PATH` | The official firmware file, for the static checks. |
-
-After each token but `wait`, the driver (`tools/emulator/session_ed1.mjs`) idles in 100 ms slices and stops once two slices in a row change nothing it can read: the GUI state, the editor's state block, the GUI's OSD surfaces, the watch, `count:`, `hit:`, `keep:`, `last:` and `wcount:` hits, card saves and settings saves. It never idles longer than the old fixed 1200 ms, and `wait` still idles all 1200 ms. `SETTLE=0` in the environment brings back the fixed wait after every token, for an A/B run. The nine idle-time tests (`picture-mode-closes-after-30-s-idle`, `super-control-panel-closes-after-8-s-idle`, `picture-mode-rear-dial-restarts-the-idle-time`, `picture-mode-front-dial-restarts-the-idle-time`, `picture-mode-up-key-restarts-the-idle-time`, `picture-mode-touch-restarts-the-idle-time`, `super-control-panel-touch-keeps-8-s`, `function-screen-touch-keeps-8-s`, `white-balance-closes-after-8-s-idle`) take it (`FIXED_WAIT`): they count the camera's idle time in tokens. `SETTLE_TRACE=1` prints each slice's reading to the boot's log.
 
 `--without` shows whether a test can tell a fixed build from a broken one. Checked, emulator only:
 `--without out-M295 --only film-kept-with-no-half-press-after-pick` on EL13 is caught, and `boot-smoke` is `MISSED`.
@@ -114,6 +104,10 @@ The gate and the digest have unit tests that need no firmware:
 | `debug-log-card-write-off-the-shutter-task` | Three half-presses with `DEBUG.TXT`: `CADLOG.TXT` is opened by the log's own writer task, never inside `lg_write` and never in the shutter's task (HLS_EVENT), and the log still says three writes (#85; the shot timing on a busy card is camera-only) |
 | `debug-log-times-the-shutter-events-and-writes` | Three half-presses with `DEBUG.TXT`: the log's "Shot timing" line is there, every logged shutter event is timed (`lg_ptm`) in the shutter's task after `lg_write`, and every background `CADLOG.TXT` write is timed in the writer's task (glow-shots-1; the times themselves are camera-only: om-emu's counter barely moves and it takes no photos); from speed-1 the line ends with the stack addresses Halation and the tile builder ran on (0 in om-emu) |
 | `halation-pauses-only-while-half-pressed` | `hl_yld` called directly: with the button up it returns, half-pressed it reaches the one-tick sleep (`sdl_dly_tsk` 1) and counts it; from r2 (2026-11-20) the photo's measured sleep time caps it: 799 sleeps adding up to 0.299 s still sleep, 0.3 s reached returns (was: 800 sleeps); then a boot: a release clears `hl_hp` (glow-shots-2; the sleep, the AF and the shots are camera-only) |
+| `photo-code-om32-carries-every-picture-mode-row` | Photo code om3.2: the per-photo EXIF fill (`ex_fill`) called directly on a scratch block, FILM 2 on COLOR 1: the UserComment is the code alone, `om3.2.<60>`, and ImageDescription keeps `FILM 2 Name`; as set (the half-press before), the code reads back COLOR 1's curves, mix, Film Grain strength and Grain Size; as built, the film's `CURVES.BIN` values, its level's strength and Medium; its first 43 characters are the 64 values as om3.1 codes them. The photo's own EXIF is camera-only |
+| `art-filter-job-takes-no-film-grain` | #114: the code block's xb_gs (the Soft Focus blend setup's wrapper) called natively on a fake still with COLOR 1's Film Grain at 5: a COLOR job (key 11) takes our passes, an Art Filter job (Soft Focus's key) and a still without a job take the camera's own setup. The restart itself needs a still (camera-only) |
+| `art-bkt-color-tick-cleared-at-half-press` | #114 fix114-2: COLOR 1 and COLOR 3 ticked in ART BKT (poked into setting 35668 and its mirror 63521, as an older build leaves them): after the half-press both copies are 0, a non-COLOR tick (Pop Art I) stays (beta3 `caught`) |
+| `art-bkt-list-skips-color-profiles` | #114 fix114-2: Shooting Menu 2 > Bracketing > ART BKT > ART BKT Setting, the 36th row (COLOR 1 on beta3) is Color Creator: OK ticks Color Creator and no COLOR (beta3 `caught`). Whether a bracket shot then restarts is camera-only |
 | `grain-photo-with-drive-priority-takes-detail` | #91: the camera's Detail / Drive Priority choice for a photo request (0x6055aa5c), run natively from both of its call sites (0x6054fffd, 0x60558041) on a fake request: a sequential photo with Drive Priority and our grain (`fd_g`) gets 1 (Detail), without grain 0 (the camera's own); Detail Priority and Single 1 as the camera answers; the caller's registers and sp back, `fd_n` / `fd_k` counted; with section 6 not ready (the gate) the camera's own choice. The shut-down itself needs a still (camera-only) |
 | `crop-magnify-finds-its-zoom-area` | #97: with Delete = Magnify (set in Button Function), Magnify at XPan reaches the live view's zoom area row (getZoomArea 0x60c154c3) with 16:9's row (a3 2), and after a power-off at 5:4 with 4:3's (a3 0); the CROP MODES line counts the reads given the base. The live view itself (black screen, click, stuck) is camera-only |
 | `delete-long-press-runs-the-function-long-press` | #101: with Delete = Keystone Comp. (set in Button Function), a short press opens Keystone and runs no long-press step; held, Delete's long press (0x01000028) goes down the Keystone state's AF-ON long-press entry (0x610a4327) and the camera's Keystone long-press step (0x61083d86) runs once (`count:`). f8 `caught` (the long press found no entry). The arrows' long press is not covered: om-emu posts none for an arrow |
@@ -137,13 +131,13 @@ The gate and the digest have unit tests that need no firmware:
 | `grain-dial-steps-as-contrast` | The same for the Film Grain row, after Contrast: rear +1 up, front +1 down, and the debug log names the strength it ends on (experiment/perf-040, 2026-11-18) |
 | `look-tables-match-the-model` | `st_run`'s R, G and B tables on a fake COLOR job match the Python models for split toning, curves and both together, and `sd_crc` matches zlib's CRC-32 |
 | `live-view-gates-wait-for-section-6` | The three live-view hook sites (hook_mx, hook_tone, hook_lv), called directly with the camera's ready word at 0x1f, reach the stock code (lv_skip with d0 = 11), and at 0x3f our code (fix/section-gates, 2026-11-17) |
-| `settle-ends-where-the-fixed-wait-ends` | The same keys with no `wait` between them, from a blank camera, run once with the driver's settle and once with its fixed wait (`SETTLE=0`): every step's state, the last screen's hash and the debug log are the same. The flow ends in `s1 poweroff`, so a settle that stops before the release's log write is caught (`SETTLE_K=0` fails it) |
 | `patch-audit` | om-emu's audit finds no patched byte the camera does not load, and no task started at power-on |
 | `static:release-rebuild` | `firmware/patch.py` rebuilds the newest release byte for byte, and `SHA256SUMS` matches |
 | `static:hook-list` | The build's hooks equal `tools/test/hooks.json` |
 | `static:hook-sections` | Each `.hook_*` section in `firmware/src/editor.s` has a hook entry, and the reverse |
 | `static:changed-bytes` | Every byte that differs from stock lies in a place the build may write |
 | `static:loader-end` | The loader's end word, read from the image, covers every section that uses it |
+| `static:start-up-copy` | Section 6 is loaded no further than 0x60fbd000: what it loads at switch-on delays the viewfinder (#124), so scratch RAM stays above the end word |
 | `static:section-order` | No hook or patch site in sections 1..5 reaches our code or data in a later section (copied later while the camera starts), unless behind the camera's own ready check for that section |
 | `static:comment-swallow` | No instruction line (one space, then a mnemonic) starts inside a `/* */` comment in `firmware/src/*.s`: a comment opened on the line above swallows it and it is never assembled (2026-11-18: a `blt` and a `bne` of the day's work, and two older ones) |
 
@@ -258,9 +252,9 @@ Two om-emu features match bug classes this project has hit before.
 
 - **Unloaded ranges.** `session.mjs` defaults to `--loaded auto`. Its summary lists, under `patch_audit.unloaded`,
   every patched byte the camera's boot does not load. On the camera those bytes are stale RAM. The sliders test in
-  `research/NOTES.md` put code there and passed in the emulator.
+  `research/notes/2026-11-07-picture-mode-sliders-research.md` put code there and passed in the emulator.
 - **Start-up tasks.** `patch_audit.tasks` lists firmware tasks a patch starts at power-on. The om-emu README names
-  v0.27's film loader as its example. That loader broke the start-up rule in `AGENTS.md`.
+  v0.27's film loader as its example. That loader broke the start-up rule in `CLAUDE.md`.
 
 ## Determinism results
 
@@ -292,7 +286,7 @@ Three layers, cheapest first. A change must pass each layer before the next one 
 |---|---|---|---|
 | Static build checks | `firmware/build.py` asserts, plus `tools/test/static_check.py` | Seconds | Wrong stock bytes, code outside proven space, stray writes, a changed hook list |
 | Release rebuild | `static:release-rebuild`, from `firmware/patch.py --release vX` | Seconds | An unintended change to a shipped release |
-| Emulator tests | `tools/test/emu_test.py` | seconds to a minute or more each, several side by side | Menu flow, saved settings across boots, card-file handling, start-up tasks, unloaded code |
+| Emulator tests | `tools/test/emu_test.py` | 10–30 s each, several side by side | Menu flow, saved settings across boots, card-file handling, start-up tasks, unloaded code |
 
 `emu_test.py` runs the static checks too, as the `static:*` tests. Built: all three layers. Not built: the card-file
 size and checksum check, and the editor, no-card, and damaged-`LOOKS.BIN` emulator tests under "Tests to add next".
@@ -321,11 +315,12 @@ release. `--all-releases` rebuilt all 23 releases byte for byte in 44 s. All pas
 
 | Check | Catches | Limit |
 |---|---|---|
-| `static:changed-bytes`: every byte that differs from stock lies in a hook section, an `.ext*` section, the loader end word, the built-in files region (0x60f99800 up to the loader end word), or a patch site in `hooks.json` | A stray write anywhere in the image | The 322 patch sites are a reviewed snapshot from the v0.29.5 build, not derived from source. A new stray write is caught. A byte changed inside an existing site's run is not, and a run may shrink when a patched pointer into our code moves and one of its bytes matches stock. |
+| `static:changed-bytes`: every byte that differs from stock lies in a hook section, an `.ext*` section, the loader end word, the built-in files region (0x60f79800 up to the loader end word), or a patch site in `hooks.json` | A stray write anywhere in the image | The 322 patch sites are a reviewed snapshot from the v0.29.5 build, not derived from source. A new stray write is caught. A byte changed inside an existing site's run is not, and a run may shrink when a patched pointer into our code moves and one of its bytes matches stock. |
 | `static:hook-list`: the build's hooks equal `tools/test/hooks.json` | A new hook nobody reviewed, such as one on the start-up path | `hooks.json` holds names, addresses, and lengths for 40 hooks, and no firmware bytes. |
 | `static:hook-sections`: every `.hook_*` section in `firmware/src/editor.s` has a hook entry, and the reverse | A hook assembled but not placed, or placed but not built | |
 | `static:loader-end`: the loader's end word, read back from the image, covers every section that uses it | Code past the loaded end, such as `.ext11` beyond 0x60f99800 | |
-| `static:section-order` (crop round 7b, 2026-11-17; fix/section-gates): from each hook and changed patch site in sections 1..5, follows our code's direct jumps, calls and branches (objdump of `p.elf`, `-z`) and flags any later-section address reached or named, and any pointer into our later code. It keeps going past each crossing, with the later section as the new floor, so a path from section 5 on into 6 is found (hook_tone -> tone -> st_run). A jump or call right after `mov (0xa32de58c),dN; and MASK,dN; beq/bne` passes for any section up to MASK's lowest bit (the camera marks sections ready in order) | A hook on a path that runs while the camera starts jumping into code not copied yet, such as crop round 7's 0x6057fb1b, which boot-looped the camera; on main 78a809e: hook_mx, hook_tone (and its st_run), hook_lv | Indirect jumps and calls (`jmp (aN)`, `calls (aN)`) are not followed. The released paths it finds besides those three are listed in `LATE_RELEASED` (the shutter hook's, behind `hl_ok` / STATE; the stills hooks; the validator words): audited in research/NOTES.md "Section order audit" (2026-11-17), not proven. Needs the toolchain's objdump. |
+| `static:start-up-copy` (#124, 2026-11-30): the loader's end word for section 6 is at most 0x60fbd000 | A work area or buffer put back into the loaded range, or the range grown without a camera test: the viewfinder starts later at switch-on | The delay itself is camera-only (om-emu does not run the section loader). |
+| `static:section-order` (crop round 7b, 2026-11-17; fix/section-gates): from each hook and changed patch site in sections 1..5, follows our code's direct jumps, calls and branches (objdump of `p.elf`, `-z`) and flags any later-section address reached or named, and any pointer into our later code. It keeps going past each crossing, with the later section as the new floor, so a path from section 5 on into 6 is found (hook_tone -> tone -> st_run). A jump or call right after `mov (0xa32de58c),dN; and MASK,dN; beq/bne` passes for any section up to MASK's lowest bit (the camera marks sections ready in order) | A hook on a path that runs while the camera starts jumping into code not copied yet, such as crop round 7's 0x6057fb1b, which boot-looped the camera; on main 78a809e: hook_mx, hook_tone (and its st_run), hook_lv | Indirect jumps and calls (`jmp (aN)`, `calls (aN)`) are not followed. The released paths it finds besides those three are listed in `LATE_RELEASED` (the shutter hook's, behind `hl_ok` / STATE; the stills hooks; the validator words): audited in research/notes/2026-11-17-section-order-audit-released-paths-from.md (2026-11-17), not proven. Needs the toolchain's objdump. |
 | `static:release-rebuild`: `firmware/patch.py --release` rebuilds the newest release, and the `SHA256SUMS` line matches | An unintended change to a shipped release | |
 | `static:section-order` (crop round 7b, 2026-11-17): from each hook and changed patch site in sections 1..5, follows our code's direct jumps, calls and branches (objdump of `p.elf`) and flags any later-section address reached or named, and any pointer into our later code; a jump or call right after `mov (0xa32de58c),dN; and BIT,dN; beq/bne` with that section's bit is a gate and passes | A hook on a path that runs while the camera starts jumping into code not copied yet, such as crop round 7's 0x6057fb1b, which boot-looped the camera | Indirect jumps and calls (`jmp (aN)`, `calls (aN)`) are not followed. The released paths it finds (21 entries in v0.30.x and border preview 1: the shutter hook, the picture pipeline's hooks, 13 menu and grain words) are listed in `LATE_RELEASED`, not proven: they start normally on the camera. Needs the toolchain's objdump. |
 
@@ -399,11 +394,15 @@ more work than the tests above.
 
 ## Past regressions
 
-From `git log` on all branches, `CHANGELOG.md`, `research/NOTES.md`, and the GitHub issues. "Catchable" means an
+From `git log` on all branches, `CHANGELOG.md`, `research/notes/`, and the GitHub issues. "Catchable" means an
 emulator test as proposed here would have failed. "Maybe" means it depends on a path the emulator models in part.
 
 | Where | Symptom | Catchable | Test that would catch it |
 |---|---|---|---|
+| #127 band, live view (`bl_band`) | after a power-on at the viewfinder, Styles 1 / 2, the band sometimes stayed off until the eye moved, with the grid lines set for it (camera, 2026-12-10): stock's full layer-0 clear (the info bar shares layer 0 there) wiped it, and only the next frame-line draw put it back | No | om-emu draws the frame line again after each such clear; `border-band-back-after-a-live-view-clear` checks that the band goes back on after the clear itself |
+| #127 band, live view (`bl_band`) | a black band blinks between black and gray (camera, 2026-12-08): `bz_ring` left the band color gray until the next frame-line rebuild | No | om-emu rebuilds the frame lines every frame, so the color is reset before the next draw |
+| #127 band, editor page (`bz_page`) | a left press at -5 (or right at +5) makes the band flash off and back (camera, 2026-12-08): the unchanged band was erased and drawn again | No | om-emu does not rebuild the slider on a press past the end of the range, so no redraw runs |
+| #127 band, editor page, viewfinder Style 3 | a press past -5 / +5 flickers the band (camera, 2026-12-09): stock's full layer-0 clear erased it before `bz_tr` drew it again | No | om-emu clears only at page open; `border-band-page-clear-goes-round-the-band` checks that the clear goes round the band |
 | v0.29.5, #53 | Video live view freezes at the first half-press after a photo session | Yes, the code path | `video-boot-after-photo-boot` |
 | v0.29.5, #54 | A live dial turn between M and a custom mode gives COLOR profiles "*" | Yes, with the in-between state poked in | `live-dial-turn-waits-for-the-mode-code` |
 | DS1, #54 | After a live turn to C1 and back, M shows COLOR 1 instead of its own picture mode | No | None, the camera's own picture-mode write at a turn |
@@ -413,6 +412,7 @@ emulator test as proposed here would have failed. "Maybe" means it depends on a 
 | crop round 7 (2026-11-17) | Boot loop at every start: a section-2 hook (0x6057fb1b) jumped into section 6's extension before section 6 was copied | No in om-emu (it maps every section at once); yes statically | `static:section-order` |
 | fix/section-gates (2026-11-17) | Live view's first picture set-up at power-on could jump into section 6 (hook_mx, hook_tone via st_run, hook_lv) before the camera marks it ready: never seen on a camera | No (om-emu maps every section at once and runs no live-view set-up); yes statically | `static:section-order`; `live-view-gates-wait-for-section-6` calls the sites directly |
 | v0.40.1..v0.40.3-beta, #91 | The camera switches off on the first photo of a sequential JPEG with Film Grain at ISO 1600 and below when Low ISO Processing is on Drive Priority | No: om-emu takes no stills (the shut-down is camera-only); the camera's Detail / Drive Priority choice for that photo: yes | `grain-photo-with-drive-priority-takes-detail` (the choice from both call sites, natively) |
+| v0.40..v0.41-beta3, #114 | ART BKT on a film with Film Grain restarts the camera and saves nothing (cause not pinned; fix114-1's xb_gs check alone did not stop it on the camera; fix114-2 takes COLOR 1-4 out of ART BKT, owner's call: camera, no restart) | No: om-emu takes no stills (the restart is camera-only); which job xb_gs acts on: yes | `art-filter-job-takes-no-film-grain` (xb_gs natively on a COLOR and an Art Filter job), `art-bkt-color-tick-cleared-at-half-press`, `art-bkt-list-skips-color-profiles` |
 | v0.28–v0.30.1, #65 (#27) | With Image Review on, a Glow or Halation photo gives a black review picture, then the Creative Dial to a standard picture mode freezes live view | No | None, om-emu develops no photos (the review picture is one of the shot's small extra developments) |
 | v0.41-dev test 3 (2026-11-18) | A black Border (-1..-5) left the photo without a border: the capture's route check (xb_cap) sent only a Border above 0 through the Soft Focus passes where xb_gs draws it | No | None, om-emu takes no photos (xb_cap runs at a capture); `border-matches-the-model` covers the drawing itself |
 | v0.41-dev test 4 (2026-11-18) | At 16:9, 3:2, 1:1, 3:4, 5:4, XPan and 21:9 the camera's 1600 px preview inside the JPEG (camera playback, phones) showed a 1 px line of picture at its cut edges: the camera cuts the preview a few px wider than the photo, past the border | Yes for the drawing (`border-matches-the-model` with the margin past a crop's cut sides; test 4's build `caught`); No for the preview itself (om-emu makes no JPEGs) | `border-matches-the-model` |
@@ -450,6 +450,9 @@ emulator test as proposed here would have failed. "Maybe" means it depends on a 
 | v0.24 | Film Grain High photo rebooted the camera | No | None, stills |
 | lk6, lk7 | Reboot at every half-press, 1 s hang on COLOR switch | No | None, cache |
 | #11, #12 | Video with a new film crashed, grain with glow crashed | No | None, video and stills |
+| Film Rolls test 33 | A burst ran past the roll's end (24 picked, 55 taken) | Partly | `film-roll-burst-stops-at-the-roll-end` checks the limit fb_tmx gives; that the camera stops there is stills, camera-only |
+| #124 (since v0.23, worst from v0.40.3 on) | Switched on at the viewfinder, the camera could boot-loop (rear screen fine). Cause (camera probes, 2026-11-30): section 6's bigger start-up copy keeps the viewfinder black for up to about a second; switched off in that window, the next switch-on at the viewfinder can loop. Not every time | Partly | `static:start-up-copy` holds the loaded end at 0x60fbd000 (v0.41-beta4 loaded to 0x6103f000 and fails it). The delay and the loop are camera-only: om-emu does not run the section loader, and its viewfinder start is the lab's own EVF open. `crop-start-up-calls-nothing-before-all-sections` (the first, wrong lead: #105's get_tid above the SECBITS gate) stays as a start-up rule test |
+| Film Rolls test 31 | A quick rear-dial rewind on the film row changed the film (FILM 1 to COLOR 1) | No | None, the camera's timing (om-emu brings the strip back on every click). Since test 33 the click never reaches the strip: `film-roll-rewind-keeps-the-film` checks no film is asked for (lock rewrites 0) |
 
 Of these 20, 8 are catchable, 4 maybe, and 8 not. The owner's camera or a user found every one of them first.
 
@@ -478,6 +481,6 @@ calling convention accounts for three. Settings kept per mode and across boots i
 - om-emu `emu/README.md`: the "Scripted sessions" section and the patch audit.
 - om-emu `emu/bin/session.mjs`: its usage comment.
 - `tools/emulator/session_ed1.mjs`, `research/setup.sh`, and `firmware/build.py`.
-- `research/NOTES.md`: the sliders test, lk6 and lk7, the strips regression, C9 and C10, and the video freeze.
+- `research/notes/`: the sliders test, lk6 and lk7, the strips regression, C9 and C10, and the video freeze.
 - `CHANGELOG.md`, `git log --all`, and GitHub issues #5 to #53.
 - The remap-delete-button session's emulator runs, 2026-11-15.

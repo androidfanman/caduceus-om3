@@ -1,6 +1,6 @@
 # OM-3 photo code: developer kit
 
-**Two codes.** Releases up to v0.40.3 write `om3.1.` + 43 characters. From the pre-release v0.41-beta (2026-11-24,
+**Two codes.** Releases up to v0.40.3 write `om3.1.` + 43 characters. From v0.41 (and the pre-releases from v0.41-beta, 2026-11-24,
 camera-tested) the camera writes `om3.2.` + 60 characters, alone in the UserComment. It adds the RGB curves, the colour mix, the Film Grain strength and the Grain Size to om3.1's 64
 values. A reader written for om3.1 does not find it; `om3code.js` here reads both, and om3.1 photos keep working.
 See "om3.2" below.

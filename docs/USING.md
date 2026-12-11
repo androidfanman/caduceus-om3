@@ -171,16 +171,146 @@ Image Aspect has three more choices, on the super control panel and in the Image
   crop's edges.
 - Photos only. LookLab previews the crops.
 
+## Centre lines: Cross and Ticks (v0.41-beta4, test version)
+
+Custom menu → **5. Grid/Other Displays** → **Grid Settings** → **Displayed Grid** has two more choices after the
+camera's own: **Cross** (a line down the middle and one across) and **Ticks** (short marks at the middle of each edge
+and a small cross in the centre, so the picture stays clear). They help keep the horizon level and split a photo into
+two halves, and in XPan, 21:9 and 5:4 they sit inside the crop. With a film's Border on, Ticks shows only its centre
+cross beside the frame. Like the camera's own grids, they also show in video.
+
 ## Choosing what the shooting screen shows (v0.40-beta)
 
 Custom menu → **4. Information** → **Camera Info Settings** → **Information 1**, **2** or **3** (press ▶): after the
-camera's own four rows come 17 tick rows (Shooting Mode, Shutter Speed, Aperture Value, Exposure Comp., Exposure Level
+camera's own four rows come 18 tick rows (Shooting Mode, Shutter Speed, Aperture Value, Exposure Comp., Exposure Level
 Meter, ISO, WB, Picture Mode, Image Stabilizer, AF Mode, Subject Detection, Drive Mode, Metering, Image Aspect, Record
-Mode, Remaining Files, Touch screen; Exposure Level Meter, Subject Detection and Image Aspect from v0.40-beta2). Untick
-a row and that item leaves that display; INFO steps through your displays as before. Rear screen only, from the first
+Mode, Remaining Files, Remaining Movie Time, Touch screen; Exposure Level Meter, Subject Detection and Image Aspect from
+v0.40-beta2). Remaining Files is the number of photos left; Remaining Movie Time is the video time left beside it, such
+as [10:45] (its own row from test build rt1; before, Remaining Files hid both). Untick a row and that item leaves that
+display; INFO steps through your displays as before. Rear screen only, from the first
 half-press after switch-on; the viewfinder, video and playback are unchanged.
 
 The camera's **Firmware Version** page (wrench tab, page 6) shows Caduceus's version under OM's.
+
+## Film Rolls
+
+Shoot like a roll of film: pick a film and a length (24, 36 or 72 exposures). The roll keeps that film and its ISO
+until you've shot it and wound it back, and you only see the photos after the rewind.
+
+**Turning it on:** copy the release's `FILMROLL` folder into `OM3MOD` on the card (`FILMROLL.BIN`, `ROLLART.BIN`,
+`SCREENS.BIN`, `WINDOW.BIN`). The camera reads it at the first half-press. A card without it is a normal camera.
+
+**Loading a roll**
+
+1. Press **OK**, then **OK** again: Picture Mode opens on the film selection row.
+2. Pick the film with **Left / Right** or the **front dial**.
+3. Turn the **rear dial** for the length: *No roll*, 24, 36 or 72 exposures. The canister on the right shows the film,
+   its ISO and the length.
+4. Leave Picture Mode and shoot. The first photo starts the roll.
+
+**During a roll**
+
+- The film and the ISO stay the roll's: the film's box speed, never below 200 (COLOR 1–4: ISO 400). Picking another
+  film is refused until the roll is out. The ISO you had before (ISO Auto, say) comes back when the roll is out.
+- The shooting screen's shots-remaining number counts the frames left on the roll.
+- Playback and Image Review are off, as with film: no looking until the roll is developed. Image Review comes back
+  as you had it after the rewind.
+- A burst stops at the roll's last frame.
+- Photos only: video is not counted and works as always.
+
+**At the end of the roll**
+
+- The shutter locks and a slip says so. Press **OK**: Picture Mode opens on the film selection row.
+- Turn the **rear dial** to wind the roll back, two frames a click, with the rewind panel counting down. When it's
+  wound back, the next click takes it out and picks the next length.
+- You can wind a roll back before its end the same way.
+
+**The roll log:** `OM3MOD/FILMROLL/ROLLS.TXT` lists every roll: its film, ISO, length, frames shot and the numbers of
+its photos. The roll you're shooting is kept on the card (`ROLL.BIN`), so it survives switching off.
+
+## A film's own ISO (Film ISO, from v0.41-beta8)
+
+A film sim can have an ISO of its own, like a roll of film: ISO L80, L100, or 200 to 102400. While that film is the
+Picture Mode, the camera holds its ISO in the photo modes (P, A, S, M, B and the custom modes): the ISO changes to it
+when the Picture Mode screen closes, and turning ISO on the super control panel or the ISO screen leaves it there.
+Pick a film without one, or take the card out, and the ISO you had before comes back. Video and S&Q are left alone.
+A mode that doesn't allow the film's ISO (the camera refuses it) keeps its own until the mode or film changes.
+
+The ISO is chosen for each film in LookLab and saved to the card with the films (in `FILMS.BIN` from v0.41,
+`FILMISO.BIN` before); the code is `CODE.BIN` from the release (`ISOLOCK.BIN` up to v0.41-beta9). Without them the camera works as before. From the v0.41-beta8 test version; in
+LookLab, pick the ISO in the film's Film ISO row and choose "v0.41-beta8 or later" under Export › Firmware on the camera.
+
+## The Fn lever keeps Drive and Subject Detection (#31, from v0.41-beta8)
+
+Each position of the Fn lever remembers its own **Drive** mode and **Subject Detection**, as the camera already does
+for the AF settings in mode2. Set them while the lever is on a position, any way you like (menu, super control panel,
+a button, a custom mode); flip the lever and the other position's come back. Flipping the lever while the camera is
+off works too: the right ones are there when it comes on, with no half-press needed.
+
+Photo modes only (P, A, S, M, B and the custom modes): in video and S&Q the lever does what the camera does. Nothing
+happens with Fn Lever Function set to Off, or with the lever used as a power lever. A Drive mode the shooting mode
+doesn't allow is left as it is. Nothing to put on the card: it's kept in the camera's memory. From the v0.41-beta8 test version.
+
+## Peaking from the menu (from v0.41-beta8)
+
+Two rows at the bottom of the camera's **MF Assist** page (AF tab › 7. MF › MF Assist) change how the peaking you
+switch on with a button (a button set to **Peaking**) behaves:
+
+- **Peaking at half-press:** **Off** (as the camera came), **Keep on** (peaking stays on while you half-press; it goes
+  off for the shot and comes back after), or **Half-press only** (after the button, peaking shows only while you
+  half-press).
+- **Peaking stays on:** **On** brings the button's peaking back by itself after the menu, the control panel, the mode
+  dial or a lens change; pressing the button again switches it off. With a manual lens (no contacts) it comes on at
+  the first half-press after you switch the camera on. Photo modes only.
+
+Press **OK** on a row to step to its next choice. While the first row is not Off and the button's peaking is on,
+**PEAK** shows in the top row of the shooting screen. Both rows start Off, and the camera keeps your choices.
+
+The rows work on the **button's** peaking only. The camera's own MF Assist › **Peaking** (peaking when you turn the
+focus ring in manual focus) is not changed: with it On, the focus ring's peaking comes on by itself in MF and the
+Peaking button switches it off. Set it to Off if you want the button and these rows to decide.
+
+## Dial Swap: a button that swaps the dials (from v0.41-beta9)
+
+**Dial Swap** is a new choice in every Button Function list (Custom Menu › Button Settings › Button Function), just
+after Off. A press gives the front and rear dials the jobs you set for the Fn lever's position 2 in Custom Menu › Dial
+Settings › Dial Function (each mode has its own); another press gives back position 1's. The dial marks on the
+shooting screen move with it at once, as when you flip the lever.
+
+- The lever wins: flipping the Fn lever ends a swap, so after a flip the dials always do what the lever says.
+- With Fn Lever Function mode1 the button swaps whatever the lever chose; with mode2 or Off the button alone switches.
+- Every power-on starts unswapped. Nothing to put on the card.
+
+## A minimum shutter speed on a dial in A (from v0.41-beta9)
+
+In A mode a dial can set the camera's own **ISO-A Lowest S/S** (Shooting Menu 1 › 3. ISO/Noise Reduction: the slowest
+shutter speed Auto ISO lets A use before it raises the ISO). Choose **ISO-A Lowest S/S** for a dial in Custom Menu ›
+Dial Settings › Dial Function › **A** (on either dial, on either Fn lever position; it moves with the lever and Dial
+Swap like any other choice).
+
+- Turn that dial to step the minimum in 1/3 steps from 60" to 1/8000. **Off** (the camera's "Auto", as it came) is one
+  step below 60". From Off, a step toward faster speeds switches it on at the speed it last had (1/250 the first time);
+  a step toward slower speeds while Off does nothing.
+- While a dial has it, the shutter speed is lit with that dial's mark, so you can see which dial sets it. For about 2 s
+  after a click, the minimum shows in the shutter speed's place, as S mode shows its speed; then the metered speed
+  comes back, still lit.
+- The exposure is the camera's own: with ISO Auto the camera keeps the shutter at or faster than the minimum and raises
+  the ISO; once the ISO reaches its upper limit the shutter goes slower. With a fixed ISO, or a film with its own ISO
+  (Film ISO), the minimum has no effect, as on the camera without Caduceus.
+- P, S, M and video are unchanged. The camera keeps the value over power off.
+
+## An ISO upper limit on a dial in A (from v0.41-beta9, b9.1)
+
+In A mode a dial can also set the camera's own **ISO-Auto upper limit** (Shooting Menu 1 › 3. ISO/Noise Reduction ›
+ISO-A Upper/Default, the first number: the highest ISO Auto ISO may use). Choose **ISO-A Upper Limit** (the box says
+"ISO Limit") for a dial in Custom Menu › Dial Settings › Dial Function › **A**, on either dial and lever position.
+
+- Turn that dial to step the limit in 1/3 steps from ISO 200 to 102400. It stops at the ISO-A default (the second
+  number), so the limit is never below it.
+- While a dial has it, the ISO on the shooting screen is lit with that dial's mark. For about 2 s after a click, the
+  limit shows in the ISO's place; then the ISO the camera picked comes back, still lit.
+- Only with ISO Auto. Together with ISO-A Lowest S/S on the other dial: the shutter stays at or faster than the
+  minimum while the ISO rises to the limit; past it, the shutter goes slower.
 
 ## Questions
 
@@ -193,10 +323,14 @@ labels and guides are part of the firmware. The card only brings films in, in th
 
 | File | What it is | Where it comes from |
 |---|---|---|
+| `FILMS.BIN` | From v0.41: the films and everything that goes with them in one file (`LOOKS.BIN`, `NAMES.BIN`, `CURVES.BIN`, `FILMISO.BIN` inside). The camera reads it first; a card without it works with the separate files as before | The release or LookLab |
+| `CODE.BIN` | From v0.41: Film ISO's code (keep it with its firmware; `ISOLOCK.BIN` before) | The release |
 | `LOOKS.BIN` | Films FILM 1–20, with their names: the camera takes them when they differ from its own (before v0.41-beta7: once, if it never had that set) | The release or LookLab |
 | `CURVES.BIN` | The films' Color Mix and RGB curves (from v0.30; from v0.41-beta6 also their Film Grain, Grain Size and Halation Radius). Keep it with its `LOOKS.BIN` | The release or LookLab |
 | `EDITS.BIN`, `BUNDLES.BIN` | Your changes and Extras from versions before v0.29: copied into the camera at the first start | Written by the camera before v0.29 |
 | `GUIDES.BIN`, `LABELS.BIN`, `TONES.BIN` | Code, labels and guides of versions before v0.29 (ignored from v0.29) | The release, before v0.29 |
+| `ISOLOCK.BIN`, `FILMISO.BIN` | Film ISO up to v0.41-beta9: its code (keep it with its firmware), and each film's own ISO | The release; LookLab |
+| `FILMROLL/` | Film Rolls: its code and drawings (`FILMROLL.BIN`, `ROLLART.BIN`, `SCREENS.BIN`, `WINDOW.BIN`); the camera adds the roll (`ROLL.BIN`, `ROLL2.BIN`) and the roll log (`ROLLS.TXT`) | The release |
 
 [`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) (optional) turns on a debug log: the camera then writes `CADLOG.TXT`. Only
 add it if you're asked for a log, and delete it afterwards. Older versions also used `NAMES.BIN`; it's harmless. Technical details: [FORMATS.md](FORMATS.md).

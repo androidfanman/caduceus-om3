@@ -1,17 +1,24 @@
-# Every setting of ours kept per custom mode: research and plan (phase 1, 2026-11-14)
+---
+date: 2026-11-14
+status: analysis
+areas: [custom-modes]
+branch: feature/per-mode-settings
+---
+
+## Every setting of ours kept per custom mode: research and plan (phase 1, 2026-11-14)
 
 Branch `feature/per-mode-settings`, cut from `review/pr45-46` at 6736c6a (the r4 build: v0.29.3 + #45 + #46 + review
 fixes). **No firmware changes in this phase.** Status words: *manual* (OM-3 instruction manual), *camera-tested* (seen
 on a real OM-3), *emulator* (om-emu, E147, firmware 1.1), *code* (read from our source), *guess*.
 
-## 1. What the owner asked
+### 1. What the owner asked
 
 Camera test of r4: with C1 and P both on FILM 1, changing that film's Noise in C1 also changed it in P / A.
 Owner (2026-11-14): "Every setting in each custom mode should be independant of the other custom modes and the apsm
 modes." Said simply: **a change made in C1 shows only in C1; a change made in P / A / S / M shows in P / A / S / M,
 never in C1..C5; each custom mode starts from what it was saved with.**
 
-## 2. How the stock OM-3 treats its own settings
+### 2. How the stock OM-3 treats its own settings
 
 | Fact | Source / status |
 |---|---|
@@ -29,7 +36,7 @@ So the stock rule, as far as it is known: **each custom mode is a saved snapshot
 snapshot comes back at every entry with the mode dial (manual) and after a power-off (emulator only); Hold lets
 changes made in it stay in it (manual).** The camera already does this for its own 18 COLOR settings (emulator).
 
-## 3. What we do today (r4 = v0.29.3 for this question)
+### 3. What we do today (r4 = v0.29.3 for this question)
 
 Where each of our settings lives (*code* unless marked):
 
@@ -61,7 +68,7 @@ Confirmed in the emulator this phase (r4 build, film memory with COLOR 3 = FILM 
 Reasons for (1) and (3), in short: our rows have one copy only, and `rc_put` (v0.29.2, added so the camera's per-mode
 values could not mix with a film) overrides the camera's own per-mode memory with the shared film record.
 
-## 4. Target behaviour (the owner's words, matched to the stock rules)
+### 4. Target behaviour (the owner's words, matched to the stock rules)
 
 - Six sets: **P / A / S / M / B** share one (as today's custom-mode record; see question Q1), **C1..C5** one each.
   Every setting of ours in Picture Mode (all rows of COLOR 1..4: film choice, HSL, WB rows, tone, Noise, Vignette,
@@ -80,7 +87,7 @@ values could not mix with a film) overrides the camera's own per-mode memory wit
   and our rows. Before the first half-press: nothing of this runs (start-up rule); a dial moved before then is handled
   at the first look after the films load, as v0.29.2 does.
 
-## 5. Ways to build it
+### 5. Ways to build it
 
 Common to every option: **stop `rc_put` writing a film's shared record over the camera's per-mode values at every dial
 turn.** The camera already keeps its 18 COLOR rows per mode with Reset / Hold. `rc_put` would then run only for a COLOR
@@ -117,7 +124,7 @@ owner's "every setting".
 stock snapshot / Reset / Hold rule, its storage fits easily, card files and LookLab stay as they are, and P / A / S / M /
 B behave exactly as today apart from the fixed loss (finding 3). B is the fallback if the owner prefers less code.
 
-## 6. Where the risk is, and the first test build
+### 6. Where the risk is, and the first test build
 
 Riskiest parts: (1) dropping `rc_put`'s blanket write-back: it was added (k1) because the camera's per-mode values
 mixed with films; with v0.29.2's per-mode film choice the camera's values for a mode should now always belong to that
@@ -138,7 +145,7 @@ Sharpness through `s_nr`) right after the turn; (3) Reset vs Hold of our rows ac
   own); Contrast in P survives a trip to C1; C1 on Reset forgets after the dial and after power-off, on Hold keeps;
   start-up and video unchanged; CADLOG's write counts answer the P vs A question (Q1).
 
-## 7a. Decisions (2026-11-14, through cad)
+### 7a. Decisions (2026-11-14, through cad)
 
 | Question | Answer | Status |
 |---|---|---|
@@ -154,7 +161,7 @@ Consequence to tell the owner plainly (TEST-STEPS, release notes): Save Settings
 Q3 most custom modes will now forget changes to our rows (and to film edits) when you leave the mode or switch off;
 until now our rows kept every change. Set a custom mode to Hold to keep them.
 
-## 7. Questions only the owner can answer (recommendation first)
+### 7. Questions only the owner can answer (recommendation first)
 
 - **Q1. Should P, A, S, M and B share one set of settings, as now?** Recommended: yes (your words "the apsm modes" read
   as one group; the manual does not say otherwise; p1 will show what the camera itself does).
@@ -172,7 +179,7 @@ until now our rows kept every change. Set a custom mode to Hold to keep them.
 - **Q7. The fix for the Contrast loss in P (finding 3) changes behaviour from v0.29.3 (a change made in P now stays
   after a trip to C1). OK as part of this work?** Recommended: yes.
 
-## 8. Not known yet
+### 8. Not known yet
 
 - Whether the camera keeps a separate COLOR block for P and A (p1's log).
 - What the camera's Recall copies on the real camera (k6: nothing visible in om-emu).

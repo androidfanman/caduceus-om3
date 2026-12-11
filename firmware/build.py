@@ -4,7 +4,8 @@ firmware file, plus a neutral BUNDLES.BIN. Users don't need this: patch.py appli
 
 v0.20 also: the white Frame layers in component 2 (frames.py), the Extras code block (src/xblock.s, linked twice to
 list its relocations) appended to GUIDES.BIN (card/mkguides.py pictures), and LABELS.BIN (card/mklabels.py).
-Outputs in NEW_DIR: E1479999.BIN, main.bin, GUIDES.BIN, LABELS.BIN, BUNDLES.BIN, build.json, xblock.json.
+Outputs in NEW_DIR: E1479999.BIN, main.bin, GUIDES.BIN, LABELS.BIN, BUNDLES.BIN, build.json, xblock.json; card code
+files FILMROLL/FILMROLL.BIN (Film Rolls) and CODE.BIN (Film ISO: src/isoblock.s, to OM3MOD/ on the card).
 
 usage: build.py --stock OLY_E_147_1100_0000_0000_3.BIN --toolchain BINUTILS_BUILD_DIR --out NEW_DIR
        (BINUTILS_BUILD_DIR = a binutils build for --target=mn10300-elf: gas/as-new, ld/ld-new, binutils/objcopy, binutils/nm-new)
@@ -67,6 +68,8 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_rda': (0x611d16b4, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),  # v0.23: their readouts
          '.hook_rdb': (0x611d1725, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),
          '.hook_si': (0x6123043d, bytes.fromhex('fcdc54ebce62')),   # screen info: the shooting screen's updater before its change check (mov 0x62ceeb54,a0)
+         '.hook_rv': (0x610cd5c4, bytes.fromhex('92fca0e4f63660')),   # Film Rolls (frcard.s, as r2): the GUI variable setter's start (mov a0,a2; mov (0x6036f6e4),a0): var 34's frames left
+         '.hook_rel': (0x60b0cdad, bytes.fromhex('dda6defdff000c')),   # Film Rolls (frcard.s, as r3): ctrlRelease's call of isCtrlReleaseEnable (call 0x60aeac53,[],12): no release at a roll's end
          '.hook_pg': (0x611d07a4, bytes.fromhex('aa05c316f8bc68a005c00a5a5480052afbca08008a05ca03')),  # v0.23: 3+ pages of rows
          '.hook_pg2': (0x611c3709, bytes.fromhex('af04c3052bfb8c')),
          '.hook_arw': (0x611d0be0, bytes.fromhex('5c148001fa507503')),
@@ -92,23 +95,50 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_trl': (0x604cf1a4, bytes.fromhex('cd25f5f018')),
          '.hook_dp1': (0x6054fffd, bytes.fromhex('dd5faa0000f028')),   # #91: call 0x6055aa5c,[d2,d3,a2,a3],40 (the Detail / Drive Priority choice -> development parameters +323)
          '.hook_dp2': (0x60558041, bytes.fromhex('cd1b2af028')),       # #91: the same call (-> capture+7482)
+         '.hook_fl': (0x6108c7a4, bytes.fromhex('fc89d8f7b762')),     # #31 listening fl1: changeLeverSwitch's end, mov d2,(0x62b7f7d8)
+         # Dial Swap (src/dialswap.s): the button dispatcher's key event and function code, the dial-job table pick
+         '.hook_dsk': (0x61083040, bytes.fromhex('8ccd8800f014')),     # mov d3,d0; call 0x610830c9,[d2,d3,a2,a3],20
+         '.hook_dsv': (0x61083052, bytes.fromhex('828ccd6e01c008')),   # mov d0,d2; mov d3,d0; call 0x610831c2,[d2,d3],8
+         '.hook_dsr': (0x61083554, bytes.fromhex('cd8a00f01c92')),     # call 0x610835de,[d2,d3,a2,a3],28; mov a0,a2
+         '.hook_dss': (0x610836d8, bytes.fromhex('a008c805cc9000')),   # cmp 8,d0; beq +5; jmp 0x6108376c
+         '.hook_dm1': (0x6124433d, bytes.fromhex('5844a004c828')),     # mov (68,sp),d0; cmp 4,d0; beq 0x61244369
+         '.hook_dm2': (0x61244ae3, bytes.fromhex('5844a004c828')),     # mov (68,sp),d0; cmp 4,d0; beq 0x61244b0f
+         '.hook_dm3': (0x61245084, bytes.fromhex('589ca004c82a')),     # mov (156,sp),d0; cmp 4,d0; beq 0x612450b2
+         '.hook_df1': (0x6122d5b9, bytes.fromhex('5844a004c806')),     # mov (68,sp),d0; cmp 4,d0; beq +6
+         '.hook_df2': (0x6122d67c, bytes.fromhex('5844a004c806')),     # mov (68,sp),d0; cmp 4,d0; beq +6
+         '.hook_df3': (0x6122d73f, bytes.fromhex('5844a004c806')),     # mov (68,sp),d0; cmp 4,d0; beq +6
+         '.hook_df4': (0x6122d802, bytes.fromhex('5844a004c806')),     # mov (68,sp),d0; cmp 4,d0; beq +6
+         '.hook_df5': (0x6122d8c5, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         '.hook_df6': (0x6122d986, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         '.hook_df7': (0x6122da47, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         '.hook_df8': (0x6122db08, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         '.hook_df9': (0x6122db7e, bytes.fromhex('582ca004c806')),     # mov (44,sp),d0; cmp 4,d0; beq +6
+         # Lowest S/S on a dial (src/minss.s): the Dial Function screen's A page, its two up / down rings
+         '.hook_msr1': (0x6128f5ab, bytes.fromhex('fcccc4e23760ca77')),  # mov 0x6037e2c4,d0; bra 0x6128f628
+         '.hook_msr2': (0x6128f5ba, bytes.fromhex('fcccfce23760ca68')),  # mov 0x6037e2fc,d0; bra 0x6128f628
          '.hook_bga': (0x6123825e, bytes.fromhex('dd9156ecfff01c')),   # border preview: grid builder 0x612380bf's grid read (call 0x610fd8ef,[d2,d3,a2,a3],28)
          '.hook_bgb': (0x611cb433, bytes.fromhex('ddbc24f3fff01c')),   # the same in grid builder 0x611cb359
          '.hook_bgc': (0x611e44d7, bytes.fromhex('dd1894f1fff01c')),   # the same in grid builder 0x611e4221
          '.hook_bgd': (0x611eae1e, bytes.fromhex('ddd12af1fff01c')),   # the same in grid builder 0x611eab68
          '.hook_blk': (0x611c7922, bytes.fromhex('4c2144a7d4')),
+         '.hook_band': (0x610f66d3, bytes.fromhex('f8bd10f1d81819')),   # #127: the grid helper's RECT branch, before its own RECT call -> bl_band (the band's four fills)
+         '.hook_evl': (0x601f368f, bytes.fromhex('0498dd70e60100c008')),   # #127: the OSD level setter's OSD1 call -> bz_osd1 (OSD1 at full level)
+         '.hook_evm': (0x6020dcaa, bytes.fromhex('04988ccd5440c008')),   # #127: the other level write's OSD1 call -> bz_osd2 (OSD1 at full level)
          '.hook_fv': (0x6120b698, bytes.fromhex('5c14f1dcf050'))}   # border preview: the line lookup's loop end (inc d3; add 68,a1; cmp d1,d3; lcs)   # better grain g1: the grain tile's load -> tg_fill   # ft8: work-list key -> block +136   # ft4: end of combiner 1's set-up -> block +128   # ft3: the combiner set-up's selector call -> block +120   # ft1: still set-up -> code block +112 (grain texture)   # film test 9: the reset keeps the strip's scroll       # v0.23: Blacks / Whites bars top-down          # v0.23: our row title "Vignette Correction"          # v0.23: the bar's dot step   # v0.21 grain: request configuration -> selector
 XB_SRC = HERE / 'src' / 'xblock.s'
 XB_L1, XB_L2 = 0x10000000, 0x12345670          # the code block is linked at both; fields that move = relocations
 ROOT = HERE.parent                               # card files: card/mkguides.py (pictures), card/mklabels.py
 # data words (flash image, patched at build time): stock target -> our symbol
-WORDS = {0x60e57480: (0x60b86de7, 'cv_get'), 0x60e57490: (0x60b86e09, 'sl_cnt'), 0x60e57494: (0x60b87031, 'sl_vbi'), 0x60e57510: (0x60b86e44, 'si_dfl'), 0x60e57478: (0x60b8781f, 'si_sv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
-         0x60e5749c: (0x60b86a01, 'sl_sel'),   # v0.23 sliders: the facade answers go through sl_* first (-> ed_get / pf_cnt / pf_vbi / stock)
+# peaking from the menu: the facade's GetValue / count / value by index / default / SetValue / selectable words go to
+# peakmenu.s's pk_w* first (its two rows' ids there, every other id on to cv_get / sl_cnt / sl_vbi / si_dfl / si_sv /
+# sl_sel as before)
+WORDS = {0x60e57480: (0x60b86de7, 'pk_wget'), 0x60e57490: (0x60b86e09, 'pk_wcnt'), 0x60e57494: (0x60b87031, 'pk_wvbi'), 0x60e57510: (0x60b86e44, 'pk_wdfl'), 0x60e57478: (0x60b8781f, 'pk_wsv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
+         0x60e5749c: (0x60b86a01, 'pk_wsel'),   # v0.23 sliders: the facade answers go through sl_* first (-> ed_get / pf_cnt / pf_vbi / stock)
          **{a + 4: (0x6122393a, 'ed_init') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
          **{a + 44: (0x6122661b, 'ed_info') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
          **{a + 36: (0x61225d52, 'ed_event') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
-         **{a + 20: (0x6122471c, 'ed_l') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},   # film test 8:
-         **{a + 24: (0x61224c1c, 'ed_r') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},   # all colours stay
+         **{a + 20: (0x6122471c, 'st_l') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},   # film test 8:
+         **{a + 24: (0x61224c1c, 'st_r') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},   # all colours stay
          # v0.22: the Picture Mode column for COLOR1-4 (modes 54/55/56/64 + 1 in the builder's switch table) -> pm_color
          **{a: (0x611bd8fd, 'pm_color') for a in (0x615335e4, 0x615335ec, 0x61533614, 0x61533574)}}
 PM_IDLE_SITES = (0x611c2243, 0x611c22ae, 0x611c232d, 0x611c2481, 0x611c25dc, 0x611c274b, 0x611c28ac, 0x611c29ef,
@@ -129,7 +159,35 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # Firmware Version screen"): the 7 rows' plain place (x 477; the x 427 place is the update view's) 80 px ->
         # 300 px wide, so our line's value shows whole. The camera's own "1.1" sits at the box's left as before.
         **{0x614200e8 + 16 * i: (struct.pack('<4h', 477, y, 80, 62), struct.pack('<4h', 477, y, 300, 62))
-           for i, y in enumerate((205, 269, 333, 173, 237, 301, 365))}}
+           for i, y in enumerate((205, 269, 333, 173, 237, 301, 365))},
+        # wheel-hsl-view h2 / h3: the colour wheel screen's guide widgets (frame 0x3c6, picture 0x3c7) 180 x 50 -> 400 x 64
+        # for the H / S / L bar, between the left column and Reset: viewfinder place (310 -> 116), rear screen (360 ->
+        # 157); h3 raised 14 px (528 -> 514), the bottom edge where it was. The camera's guides (175 x 50) stay centred
+        # in them, so they sit left of (and 7 px above) where they were (research/NOTES.md).
+        # (split-tone panel w2 / w3 made the picture's 400 x 200; w4: as h3 again. The widgets copy these when Picture
+        # Mode opens; stwheel.s st_place moves the picture widget's own copy while its panel shows.)
+        # v0.41-a2 (Fanatic on Discord, owner: "lets make these happen"): the picture taller for the INFO hint over the
+        # bar, the bar's bottom edge where it was, as w2 / w3's taller picture (the frame stays 400 x 64, as then;
+        # camera-shown in w2). v0.41-a3: the hint at the camera's guide size, 50 rows (mkhbar.PAD): 400 x 114 at y 464.
+        # The camera's own 175 x 50 guides, centred, sit 25 px higher than in v0.41-alpha.
+        0x61451e40: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 514, 400, 64, 157, 514, 400, 64)),
+        0x61451e50: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 464, 400, 114, 157, 464, 400, 114)),
+        # #114 fix114-2 (owner, 2026-11-27: "skip them in art bracketing"): the ART BKT Setting list without COLOR 1-4.
+        # Table 0x60380070 = the list's 48 picture-mode codes (Pop Art I 0x19c .. Underwater 0x361); its two list
+        # records {0xb6 / 0xb7, table, count} at 0x6163faec / 0x6163faf8 are its only users. The four COLOR codes
+        # (0x417..0x41a) go past the end and both counts become 44; a tick left on one is cleared by ab_clr (abkt.s).
+        0x603800b6: (struct.pack('<13H', 0x417, 0x418, 0x419, 0x41a, 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361),
+                     struct.pack('<13H', 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361, 0x417, 0x418, 0x419, 0x41a)),
+        **{a: (struct.pack('<II', 0x60380070, 48), struct.pack('<II', 0x60380070, 44)) for a in (0x6163faf0, 0x6163fafc)},
+        # the menu's own copy (om-emu: the ART BKT Setting screen draws from this one): table 0x61529a18, its record
+        # {table, 48, next id} at 0x61529fd4, the same 48 codes in the same order
+        0x61529a5e: (struct.pack('<13H', 0x417, 0x418, 0x419, 0x41a, 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361),
+                     struct.pack('<13H', 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361, 0x417, 0x418, 0x419, 0x41a)),
+        0x61529fd4: (struct.pack('<II', 0x61529a18, 48), struct.pack('<II', 0x61529a18, 44))}
+# wheel-hsl-view h2: handler words in the Picture Mode screen's key state (block 0x61322da0, 16-byte entries
+# {event, GUI code, 1, handler}): Delete's press and release (stock no handler) and INFO's press (stock 0x610b3ddb).
+KEYW = {}   # picture-mode p3: Delete is the camera's again on the colour wheel (h2..p2: 0x61322f1c / 2c hb_kdel /
+            # hb_krel, 0x61322f4c hb_kinf); {address: ((key state entry), symbol)} for a key state entry's handler word
 EXT2 = (0x607187a8, 0x60718800)            # section-2 tail (FF from 0x607187a4, end 0x60718800; v0.20)
 EXT7 = (0x6164afd0, 0x6164b000)            # section-7 tail (FF from 0x6164afcc, end 0x6164b000; v0.20)
 EXT9 = (0x619a9670, 0x619a97f0)            # section-9 tail (FF from 0x619a966c, end 0x619a9800)
@@ -157,11 +215,17 @@ EXT4 = (0x60a8f100, 0x60a8f7f0)
 EXT10 = (0x61aa4300, 0x61aa47f0)
 EXT8 = (0x617e45f0, 0x617e47f0)            # section-8 tail (FF from 0x617e45e0, end 0x617e4800)
 EXT11 = (0x60f49800, 0x60f59800)           # v0.23: section 6 extended by 64 KiB (loader end word 0x60045e9c raised; camera-proven GX2)
-EXT12 = (0x60f59800, 0x60f99800)           # v0.27: section 6 extended by 256 KiB more (camera-proven GX3, 2026-11-10)
-EXT13 = (0x60fac000, 0x60fc0000)           # v0.30 test 10: the debug log, after the RGB work area (GX4-proven reserve to 0x6103f000);
-EXT14 = (0x60fc0000, 0x60fc4000)           # Halation Radius: its code; then its work area HR_WRK .. HR_END (hradius.s), in the GX4-proven reserve
-EXT15 = (0x6101d000, 0x6103f000)           # fix99-4 (owner, 2026-11-20: "open the space"): the rest of the GX4-proven reserve, after
-                                           # Halation Radius's work area (HR_END) to section 7's start; loaded with section 6 (end word 0x6103f000)
+# #124 (2026-11-30): section 6's extension is copied at every switch-on BEFORE the GUI's section 7, and the viewfinder
+# stays black that long (camera probes s6load-1 / s6load-2: stock + only the end word: +982 KiB black, +590 KiB about
+# half a second, stock none). So only real content is loaded: ext11, ext12, the built-in files, ext13..15 back to back,
+# then the end word. Scratch RAM (written before it is read) lies above it, not loaded: SCRATCH below.
+EXT12 = (0x60f59800, 0x60f79800)           # v0.27: section 6's next space (camera-proven GX3). #124: 128 KiB, without the diagram buffers
+EXT13 = (0x60f83000, 0x60f97000)           # v0.30 test 10: the debug log, after the built-in files
+EXT14 = (0x60f97000, 0x60f9b000)           # Halation Radius: its code
+EXT15 = (0x60f9b000, 0x60fbd000)           # fix99-4 (owner, 2026-11-20: "open the space"): 136 KiB; its end is section 6's loaded end
+EXT_END = 0x6103f000                       # section 7's start: the end of the camera-proven space (GX2 / GX3 / GX4)
+SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0), ('dg_rix', None, 9 * 894))   # (start symbol, end symbol or None, size):
+                                           # back to back from EXT15[1] to EXT_END; the camera leaves unloaded RAM there alone (GX3)
                                             # gentler Shading s1: + 16 KB for the vignette pass and its tables (still inside the reserve)
 EXT3 = (0x6081fe10, 0x6081fffc)            # section-3 tail (FF from 0x6081fe00, end 0x60820000)
 EXT5 = (0x60adb5b0, 0x60adb7f0)            # section-5 tail (FF from 0x60adb5a0, end 0x60adb800)
@@ -252,13 +316,22 @@ def build(defaults, testfile, out):
     import mklabels                              # #64: the wheel pages' dial labels, encoded here, not on the camera
     w0 = mklabels.LABELS.index('Sat')
     wls = [mklabels.encode11(bytes(mklabels.render(mklabels.bitmap(t)).flatten()), 70, 30) for t in mklabels.LABELS[w0:]]
+    wls.append(mklabels.encode11(bytes(70 * 30), 70, 30))   # v0.41-a2: XL_BLANK, the Balance step's empty label (xb_vl)
+    wls.append(mklabels.encode11(bytes(36 * 24), 36, 24))   # v0.41-a3: the Balance step's empty rear-dial mark (sp_mark)
     wl, at = bytearray(), 8 * len(wls)           # wl_tab: u32 offset (from wl_tab), u32 size per label, then the streams
     for s in wls:
         wl += struct.pack('<II', at, len(s)); at += (len(s) + 3) & ~3
     wl += b''.join(s + bytes(-len(s) % 4) for s in wls)
     assert len(wl) % 4 == 0                       # fl_mk copies wl_tab a word at a time (ub_cpy)
     (out / 'wheel.inc').write_text('.balign 4\nwl_tab:\n' + db(bytes(wl)) + ' .balign 4\nfl_sagd:\n' + db(sagd) + ' .balign 4\n')
+    import mkbars                                 # the H / S / L bar and the Split toning bar: one pool (hbar.s, stwheel.s)
+    bars = mkbars.inc()
+    assert mkbars.Hb.PH == 114 and mkbars.Hb.PAD == 50  # the picture widget's 400 x 114 at y 464 (DATA, 0x61451e50)
+    assert int(bars.split('.set HB_WORST, ')[1].split()[0]) < 13312  # hbar.s HB_BUF (the two bars share its buffers)
+    assert int(bars.split('.set ST_WORST, ')[1].split()[0]) < 13312
+    (out / 'bars.inc').write_text(bars)
     (out / 'wheeldef.inc').write_text(f'.set XL_N, {len(mklabels.LABELS)}\n.set WLL, {len(wl)}\n.set XL_W0, {w0}\n.set SAS, {len(sagd)}\n'
+                                      + f'.set XL_BLANK, {w0 + len(wls) - 2}\n.set XL_MK8, {8 * (len(wls) - 1)}\n'
                                       + ''.join(f'.set XL_{t.upper()}, {mklabels.LABELS.index(t)}\n' for t in ('Sat', 'Lum', 'Hue', 'Tint')))
     fwp, fwi, boxes, dw = mkicons.sp_parts()     # the quick menu's "FILM n" (fl_sp draws it)
     assert fwp.shape[0] == mkicons.SPH == 48 and boxes[0].shape[1] % 2 == 0
@@ -294,17 +367,38 @@ def build(defaults, testfile, out):
     for i, st in enumerate(zc):
         bw += [' .balign 4', f'zc_p{i}:', db(st).rstrip('\n')]
     (out / 'bwg.inc').write_text('\n'.join(bw) + '\n')
+    # #127 step 8: the Border row's ends in Shading's layout (editor.s bz_ic / bzs_ent)
+    bz = ['.balign 4', 'bzs_ent:', ' .long ' + ', '.join(f'bzs_d{i}' for i in range(4))]
+    bzs = [(mkicons.encode11(bytes(px.flatten().tolist()), w, h), w, h) for px, w, h in mkicons.band_swatches()]
+    for i, (st, w, h) in enumerate(bzs):
+        bz += [f'bzs_d{i}:', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, bzs_p{i} + 0x40000000, 0']
+    for i, (st, _, _) in enumerate(bzs):
+        bz += [' .balign 4', f'bzs_p{i}:', db(st).rstrip('\n')]
+    (out / 'bzs.inc').write_text('\n'.join(bz) + '\n')
     import rgbpics                                # rgb-curves: the page's pictures (firmware/rgbpics.py; editor's cv_ent)
     rp = rgbpics.streams()
     rg = ['.balign 4', 'cv_ent:', ' .long ' + ', '.join(f'cvp_d{i}' for i in range(len(rp)))]
+    rg5 = [' .balign 4']                          # five-point curve: entries 16.. (descriptor and stream) in .ext15
     for i, (name, w, h, st) in enumerate(rp):
-        rg += [f'cvp_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, cvp_s{i} + 0x40000000, 0']
+        (rg if i < 16 else rg5).extend([f'cvp_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, cvp_s{i} + 0x40000000, 0'])
     rg2 = []                                      # colour mix: the Mix page's pictures (7..) live with its code (ext12)
     for i, (name, w, h, st) in enumerate(rp):
-        (rg if i < 7 else rg2).extend([' .balign 4', f'cvp_s{i}:', db(st).rstrip('\n')])
+        (rg if i < 7 else rg2 if i < 16 else rg5).extend([' .balign 4', f'cvp_s{i}:', db(st).rstrip('\n')])
+    f5 = rgbpics.five_streams()                   # five-point curve test 3: the header's greyed values (b5_cmp)
+    rg5 += [' .balign 4', 'b5_cmp:', ' .long ' + ', '.join(f'b5c_d{i}' for i in range(len(f5)))]
+    for i, (name, w, h, st) in enumerate(f5):
+        rg5 += [f'b5c_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, b5c_s{i} + 0x40000000, 0']
+    for i, (name, w, h, st) in enumerate(f5):
+        rg5 += [' .balign 4', f'b5c_s{i}:', db(st).rstrip('\n')]
+    (out / 'curve5pics.inc').write_text('\n'.join(rg5) + '\n')
     (out / 'rgbpics.inc').write_text('\n'.join(rg) + '\n')
     (out / 'rgbpics2.inc').write_text('\n'.join(rg2) + '\n')
     (out / 'mixtab.inc').write_text('\n'.join(rgbpics.mixtables()) + '\n')   # colour mix: the Mix page's tables
+    import gridlines                          # #104 framing-lines-3: the Cross / Ticks list pictures (.ext16)
+    (out / 'fgpics.inc').write_text(gridlines.pics_inc())
+    pay = mkicons.peak_picture()                 # peaking from the menu: "PEAK" (peakhooks.s pk_pay)
+    (out / 'peakpic.inc').write_text(f' .set PK_PAYLEN, {len(pay)}\n' + ''.join(
+        ' .byte ' + ', '.join(str(b) for b in pay[i:i + 16]) + '\n' for i in range(0, len(pay), 16)))
     (out / 'films.inc').write_text('.balign 4\nfl_top:\n' + db(mkicons.pack4(mkicons.film_top())) + 'fl_tops:\n' +
                                    db(mkicons.pack4(mkicons.film_top(True))) + 'fl_dig:\n' +
                                    ''.join(db(mkicons.pack4(d)) for d in digs) +
@@ -331,7 +425,7 @@ def build(defaults, testfile, out):
     subprocess.run([P.AS, '-I', out, '-I', HERE / 'src', '-o', out / 'p.o', HERE / 'src' / 'editor.s'], check=True)
     subprocess.run([P.LD, '-T', HERE / 'src' / 'editor.ld', '-o', out / 'p.elf', out / 'p.o'], check=True)
     blobs = {}
-    for s in list(HOOKS) + ['.ext1', '.ext4', '.ext10', '.ext6', '.ext5', '.ext3', '.ext8', '.ext9', '.ext2', '.ext7', '.ext11', '.ext12', '.ext13', '.ext14', '.ext15']:
+    for s in list(HOOKS) + ['.ext1', '.ext4', '.ext10', '.ext6', '.ext5', '.ext3', '.ext8', '.ext9', '.ext2', '.ext7', '.ext11', '.ext12', '.ext13', '.ext14', '.ext15', '.ext16']:
         subprocess.run([P.OBJCOPY, '-O', 'binary', '-j', s, out / 'p.elf', out / (s[1:] + '.bin')], check=True)
         blobs[s] = (out / (s[1:] + '.bin')).read_bytes()
     raw = Path(P.STOCK).read_bytes()
@@ -363,6 +457,9 @@ def build(defaults, testfile, out):
     for a, (stock, new) in DATA.items():
         assert bytes(m[o(a):o(a) + len(stock)]) == stock, hex(a)
         m[o(a):o(a) + len(stock)] = new
+    for a, (entry, name) in KEYW.items():
+        assert struct.unpack_from('<4I', m, o(a) - 12) == entry, hex(a)
+        struct.pack_into('<I', m, o(a), sy[name])
     # v0.23 Grain: the Film Grain Effect row's two picture mode -> setting id tables (MONO 1-4) -> gr_tab (+ COLOR 1-4)
     # (the row's own lookup 0x611c308a here; the left column's in gr_lc, since its count is shared with item 131)
     assert bytes(m[o(0x611c30a0):o(0x611c30a6)]) == b'\xfc\xdc' + struct.pack('<I', 0x6153670c)
@@ -405,7 +502,7 @@ def build(defaults, testfile, out):
     for a in ISDEF_SITES:
         assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == 0x6129bad6, hex(a)
         assert m[o(a) + 6] == 24, hex(a)
-        m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy['fl_isdef'] - a)     # v0.24 film test 6: fl_isdef, then ed_isdef
+        m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy['sp_isdef' if a == 0x611d18a7 else 'fl_isdef'] - a)     # v0.24 film test 6: fl_isdef, then ed_isdef; split-tone row: the wheel's own "changed?" loop through sp_isdef (splitrow.s), then fl_isdef
     ps = poly_sites(m, o)
     assert [v for _, v in ps] == [v for v in range(928, 976) if v not in (939, 951, 963)] and ps[-1][0] == 0x60b1d354, ps
     for a in (0x60b1d156, 0x60b1d1ff, 0x60b1d2a8):   # mov 939/951/963,d0; jmp 0x60b1d354 (the shared last read)
@@ -436,14 +533,18 @@ def build(defaults, testfile, out):
     m[o(EXT13[0]):o(EXT13[0]) + len(b13)] = b13
     b14 = blobs['.ext14']                                # Halation Radius: hr_run and its helpers
     print('SIZE .ext14', len(b14), EXT14[1] - EXT14[0], file=sys.stderr)
-    assert EXT13[1] == EXT14[0] and EXT14[0] + len(b14) <= EXT14[1] and sy['HR_WRK'] == EXT14[1], (len(b14), hex(sy['HR_WRK']))
-    assert set(m[o(EXT14[0]):o(sy['HR_END'])]) <= {0xff}, 'Halation Radius: its code or work area is not free in the image'
+    assert EXT13[1] == EXT14[0] and EXT14[0] + len(b14) <= EXT14[1] == EXT15[0], len(b14)
+    assert set(m[o(EXT14[0]):o(EXT14[1])]) <= {0xff}, 'Halation Radius: its code space is not free in the image'
     m[o(EXT14[0]):o(EXT14[0]) + len(b14)] = b14
     b15 = blobs['.ext15']                                # fix99-4: section 6's last extension, after the radius work area
     print('SIZE .ext15', len(b15), EXT15[1] - EXT15[0], file=sys.stderr)
-    assert sy['HR_END'] <= EXT15[0] and EXT15[0] + len(b15) <= EXT15[1], (hex(sy['HR_END']), len(b15))
+    assert EXT15[0] + len(b15) <= EXT15[1], len(b15)
     assert set(m[o(EXT15[0]):o(EXT15[1])]) <= {0xff}, 'ext15: the reserve is not free in the image'
     m[o(EXT15[0]):o(EXT15[0]) + len(b15)] = b15
+    import gridlines                     # #104 framing lines: Cross / Ticks in the Displayed Grid lists (after ext15: its list is there)
+    gridlines.apply(m, o, sy, log=lambda t: print(t, file=sys.stderr))
+    gridlines.place_s4(m, o, blobs['.ext16'], log=lambda t: print(t, file=sys.stderr))   # framing-lines-3: section 4's gap (GX5)
+    peak_menu_rows(m, o, sy)                             # peaking from the menu: the MF Assist page's two rows (.ext16)
     # v0.23 new Picture Mode choice rows (Noise Filter, Shading Comp.): the item table (17 x 40 B at 0x6154c2a8) -> it_tab
     # (the stock 17, then our 4), at both lookups (mov table,a0 ... cmp 17,d1); the rows join the column's 9 row switches
     IT = 0x6154c2a8
@@ -451,7 +552,8 @@ def build(defaults, testfile, out):
     for a, c in ((0x611d040d, 0x611d0422), (0x611d0846, 0x611d0859)):
         assert bytes(m[o(a):o(a) + 6]) == b'\xfc\xdc' + struct.pack('<I', IT) and bytes(m[o(c):o(c) + 2]) == b'\xa5\x11', hex(a)
         struct.pack_into('<I', m, o(a) + 2, sy['it_tab'])
-        m[o(c) + 1] = 32                         # v0.25: + Glow / Clarity, Frame; v0.28 + Halation, Tone Balance; rgb-curves + RG_IT; + MX_IT; better grain g2 + GS_IT, SZ_IT; Halation Radius + RZ_IT
+        m[o(c) + 1] = 34                         # Channel Swap: + SW_IT
+        #                         # v0.25: + Glow / Clarity, Frame; v0.28 + Halation, Tone Balance; rgb-curves + RG_IT; + MX_IT; better grain g2 + GS_IT, SZ_IT; Halation Radius + RZ_IT
     # v0.24 film list: item 111's option lists (title / left column / strip, 48 x 12 B) -> fl_l0..2 (the stock 48, then
     # the films, written by editor.s), and setting 901's value table entry (COLOR 1-4) -> fl_rec, 4 + 20 records
     e = struct.unpack_from('<10I', m, o(sy['it_tab']))
@@ -479,6 +581,8 @@ def build(defaults, testfile, out):
     NR_IT, VF_IT, BK_IT, WH_IT, AB_IT, GM_IT, GL_IT, FR_IT, HL_IT, TB_IT = 5394, 5389, 5386, 5385, 5384, 5383, 5382, 5381, 5380, 5379
     GS_IT, SZ_IT = 5388, 5387                     # better grain g2: the Film Grain slider, the Grain Size choice row
     RZ_IT = 5376                                  # Halation Radius: its choice row (editor.s, hrrow.s)
+    SW_IT = 5374                                  # Channel Swap: the Channel Swap row (swaprow.s)
+    assert sy['SW_IT'] == SW_IT
     def sw_add(base, n, item, target):
         key = item - 6
         ents = [struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)]
@@ -513,13 +617,13 @@ def build(defaults, testfile, out):
                     (0x615510cc, 32), (sy['sw11_tab'], 32), (0x6155124c, 32), (sy['sw13_tab'], 32)):
         tg = [t for k, t in (struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)) if k == 5394]
         assert len(tg) == 1, hex(base)
-        for item, pre in ((NR_IT, 'nr'), (VF_IT, 'vf'), (AB_IT, 'wg'), (BK_IT, 'bw'), (SZ_IT, 'sz'), (RZ_IT, 'rz')):   # v0.25: AB_IT = the WB grid row; v0.28 BK_IT the Blacks / Whites grid row (borders: FR_IT is a slider now)
+        for item, pre in ((NR_IT, 'nr'), (VF_IT, 'vf'), (AB_IT, 'wg'), (BK_IT, 'bw'), (SZ_IT, 'sz'), (RZ_IT, 'rz'), (SW_IT, 'sw')):   # v0.25: AB_IT = the WB grid row; v0.28 BK_IT the Blacks / Whites grid row (borders: FR_IT is a slider now)
             t = sy[pre + '_' + OWN[base]] if base in OWN else sy['lc_' + pre] if base == 0x6155124c else tg[0]
             sw_add(base, n, item, t)
         # Blacks / Whites: slider rows, as item 7's case (key 1) except the bar object's id (f2c) and the left column
         t7 = [t for k, t in (struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)) if k == 1]
         assert len(t7) == 1, hex(base)
-        for item, pre in ((GL_IT, 'gl'), (HL_IT, 'hl'), (TB_IT, 'tb'), (FR_IT, 'fr'), (GS_IT, 'gs')):   # v0.28 + Halation, Tone Balance (Blacks / Whites: the grid row); borders + Border (Frame's old row)
+        for item, pre in ((GL_IT, 'gl'), (HL_IT, 'hl'), (FR_IT, 'fr'), (GS_IT, 'gs')):   # Channel Swap: no TB_IT (not in Picture Mode since p4; its slot -> SW_IT, as Film Rolls did)   # v0.28 + Halation, Tone Balance (Blacks / Whites: the grid row); borders + Border (Frame's old row)
             t = sy[pre + '_f'] if base == 0x61536f2c else t7[0]     # left column: item 7's slider cell
             sw_add(base, n, item, t)
     # rgb-curves: the RGB row = the H&S row (item 5398, key 5392) in every switch that has it, except the column update's
@@ -545,10 +649,32 @@ def build(defaults, testfile, out):
         elif base == sy['sw13_tab']:
             assert ht == 0x611d1ab1 and sy['STAR_END'] == 0x611d1acb, hex(ht)
             sw_add(base, n, RG_IT, sy['cv_star'])                       # the row's '*' and Reset guide: our curves
+            assert sy['HS_STAR'] == ht
+            struct.pack_into('<I', m, o(base) + 8 * hi + 4, sy['b5_star'])   # five-point curve: the H&S row's '*' counts Blacks / Whites
             sw_add(base, n, MX_IT, sy['mx_star'])                       # ... and our mix
         else:
             sw_add(base, n, RG_IT, ht)
             sw_add(base, n, MX_IT, ht)
+    # the Split toning row (splitrow.s) = the colour wheel's row (item 5397, key 5391) in every switch that has it,
+    # except its "changed?" (sp_star: its '*' and Reset guide from the tints alone)
+    ST_IT = 5375
+    assert sy['ST_IT'] == ST_IT
+    for base, n in ((0x61536a2c, 32), (0x61536b2c, 32), (0x61536c2c, 32), (0x61536d2c, 32), (0x61536f2c, 32),
+                    (0x615510cc, 32), (sy['sw11_tab'], 32), (0x6155124c, 32), (sy['sw13_tab'], 32)):
+        wh = [t for k, t in (struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)) if k == 5391]
+        if not wh:
+            assert base == sy['sw11_tab'], hex(base)
+            continue
+        wt, = wh
+        if base == sy['sw13_tab']:
+            assert wt == 0x611d1aa9, hex(wt)
+            wt = sy['sp_star']
+        elif base == 0x615510cc:                   # the update's case: the page follows the row first (sp_case / sp_whl)
+            assert wt == sy['WH_CASE'], hex(wt)
+            wi, = [i for i in range(n) if struct.unpack_from('<I', m, o(base) + 8 * i)[0] == 5391]
+            struct.pack_into('<I', m, o(base) + 8 * wi + 4, sy['sp_whl'])
+            wt = sy['sp_case']
+        sw_add(base, n, ST_IT, wt)
     # rgb-curves test 2 (owner: "the line isn't blue"): the Picture Mode curve layer's palette (record 0x614a63e0 ->
     # 0x614a5fe0, read when Picture Mode opens; a 32-colour OSD plane) has no blue. Its fillers 27..31 are 0x01010101;
     # 31 fills whole screens, 27..30 changed nothing on 29 screens (om-emu, each made magenta). 29 / 30 -> blue (and
@@ -559,6 +685,13 @@ def build(defaults, testfile, out):
         for j in (i, i + 128):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
+    # wheel-hsl-view h3: the H / S / L bar writes its colours into the guide plane's palette (GUI layer 1, palette 62:
+    # record 0x614a6bf0 -> 0x614a67f0) at run time (hbar.s hb_spal), at entries 108..120, which nothing else uses
+    # (0x01010101, not drawn; om-emu: made magenta they changed none of 21 stock screens). Nothing written here.
+    import mkhbar
+    assert struct.unpack_from('<II', m, o(0x614a6bf0)) == (256, mkhbar.PAL_TABLE)
+    assert struct.unpack_from(f'<{mkhbar.NSLOT}I', m, o(mkhbar.PAL_TABLE) + 4 * mkhbar.SLOT0) == (mkhbar.FREE_STOCK,) * mkhbar.NSLOT
+    assert sy['gpi_setpal'] == 0x610f717b and bytes(m[o(0x610f717b):o(0x610f717b) + 5]) == bytes.fromhex('cff0f8fedc')
     assert sy['NR_IT'] == NR_IT if 'NR_IT' in sy else True
     # v0.23 Blacks / Whites icons: the left column's 5 slider-icon slots take ic_list (6 choices) instead of the stock
     # lists of 3 (layout records hold the list's start and end); the pictures from firmware/mkicons.py
@@ -573,7 +706,7 @@ def build(defaults, testfile, out):
     sys.path.insert(0, str(ROOT / 'firmware'))
     import mkicons
     pics = mkicons.streams()
-    assert len(pics) == 23 and sy['IC_END'] - sy['IC_BK'] == 14 and sy['ic_pay'] % 8 == 0 and sy['IC_RZ0'] == sy['IC_GR'] + 1   # g2: + the Film Grain icon (id IC_GR); Halation Radius: + 4 cells (IC_RZ0..); r4: + 4 strip cells (IC_RZS..)
+    assert len(pics) == 24 and sy['IC_END'] - sy['IC_BK'] == 14 and sy['ic_pay'] % 8 == 0 and sy['IC_RZ0'] == sy['IC_GR'] + 1   # g2: + the Film Grain icon (id IC_GR); Halation Radius: + 4 cells (IC_RZ0..); r4: + 4 strip cells (IC_RZS..)
     # film test 7: the Color row (item 5397) cell picture list {u16 type 3, u16 id, ptr} at 0x6154be9c: "Color / Vivid"
     # 11389 -> our "HSL"
     assert struct.unpack_from('<HH', m, o(0x6154be9c)) == (3, 11389)
@@ -581,7 +714,7 @@ def build(defaults, testfile, out):
     # Halation Radius (pictures 15..22): r5, the set of cells that fills rz_pay (.ext14) best goes there (the first such
     # set in this fixed order), the rest into rz_pay2 (.ext13), each area in picture order
     import itertools
-    rk = range(15, len(pics))
+    rk = range(15, 23)
     al = {k: (len(pics[k][2]) + 7) & ~7 for k in rk}
     cap = sy['rz_pend'] - sy['rz_pay']
     first = max((c for r in range(len(rk) + 1) for c in itertools.combinations(rk, r) if sum(al[k] for k in c) <= cap),
@@ -593,7 +726,9 @@ def build(defaults, testfile, out):
     assert at2[0] <= sy['rz_pend'] and at2[1] <= sy['rz_pend2'], (hex(at2[0]), hex(at2[1]))
     at, end = sy['ic_pay'], sy['ic_pend']
     for k, (w, h, st) in enumerate(pics):
-        if k >= 15:
+        if k == 23:                                # the Split toning row's cell: its own room (splitrow.s sp_pay, .ext15)
+            at, end = sy['sp_pay'], sy['sp_pend']
+        elif k >= 15:
             at, end = place[k], place[k] + len(st)
         assert at % 8 == 0 and at + len(st) <= end, (k, len(st))
         m[o(at):o(at) + len(st)] = st
@@ -729,7 +864,7 @@ def build(defaults, testfile, out):
     sys.path.insert(0, str(ROOT / 'firmware'))
     import diagrams
     progs, sb = diagrams.pack()
-    assert len(sb) <= sy['dg_b0'] - sy['dg_sb'] and sum((len(p_) + 3) & ~3 for p_ in progs) <= sy['dg_sb'] - sy['dg_pgs']
+    assert len(sb) <= sy['dg_sbe'] - sy['dg_sb'] and sum((len(p_) + 3) & ~3 for p_ in progs) <= sy['dg_sb'] - sy['dg_pgs']
     assert len(progs) == sy['NDG']
     m[o(sy['dg_sb']):o(sy['dg_sb']) + len(sb)] = sb
     at = sy['dg_pgs']
@@ -740,7 +875,6 @@ def build(defaults, testfile, out):
     DGK = {50: 0, 52: 1, 53: 2, 51: 3, 56: 4, 571: 5, 54: 6, 55: 7, 1966: 8, sy['DL_SID']: 9, sy['DL_MSID']: 10, 1291: 11}   # diagrams.DIAGRAMS order
     assert [n for n, _ in diagrams.DIAGRAMS] == ['up', 'left', 'right', 'down', 'lfn', 'crt', 'art', 'color', 'mono',
                                                  'delete', 'mdelete', 'mlfn']
-    assert sy['dg_bend'] <= EXT12[1], hex(sy['dg_bend'])
     items = b''.join(bytes(r) for r in recs)
     assert len(items) == 28 * 15 and sy['ar_blk'] - sy['ar_items'] >= len(items)
     m[o(sy['ar_items']):o(sy['ar_items']) + len(items)] = items
@@ -841,15 +975,17 @@ def build(defaults, testfile, out):
         put(*bufs[2], b''.join(recs_))
         struct.pack_into('<II', m, o(hdr) + 4, sy[bufs[2][0]], ni + 1)
     # Screen info (screeninfo.s, research/NOTES.md "Screen info"): the photo Information 1 / 2 / 3 pages of Camera Info
-    #   Settings (rear screen) get 17 tick rows after the stock four, setting ids SIB + 32 * page + k. Each page = an
+    #   Settings (rear screen) get 18 tick rows after the stock four (rt1: 17 before), setting ids SIB + 32 * page + k. Each page = an
     #   item list (28 B records {u32 sid, u16 4, u16 label, u32 0x6156b26c, 16 B 0}; menu table entry {id, rows, n})
     #   and a row list (u16 sids; row table entry {mode, rows, n}); both move to copies with our rows added.
     SIB, SIK = sy['SIB'], sy['SI_K']
-    SI_LABELS = (4546, 4549, 2806, 4196, 2070, 968, 203, 147, 51, 4404, 4413, 3016, 3382, 3490, 4390, 4195, 70)   # the camera's texts:
+    SI_LABELS = (4546, 4549, 2806, 4196, 2070, 968, 203, 147, 51, 4404, 4413, 3016, 3382, 3490, 4390, 4195, 70,
+                 sy['ST_RMT'])   # the camera's texts:
     #   Shooting Mode, Shutter Speed, Aperture Value, Exposure Comp., ISO, WB, Picture Mode, Image Stabilizer, AF Mode,
     #   Drive Mode, Metering, Record Mode, Remaining Files, Touch screen (WB / Picture Mode / IS / AF Mode as the movie pages),
-    #   s3: Subject Detection, Exposure Level Meter, Image Aspect (bits k stay; the rows go in SI_ROWS order)
-    SI_ROWS = (0, 1, 2, 3, 15, 4, 5, 6, 7, 8, 14, 9, 10, 16, 11, 12, 13)
+    #   s3: Subject Detection, Exposure Level Meter, Image Aspect (bits k stay; the rows go in SI_ROWS order);
+    #   rt1: our own "Remaining Movie Time" (st_get; the camera has no text for it), split from Remaining Files
+    SI_ROWS = (0, 1, 2, 3, 15, 4, 5, 6, 7, 8, 14, 9, 10, 16, 11, 12, 17, 13)
     assert sorted(SI_ROWS) == list(range(SIK))
     assert len(SI_LABELS) == SIK
     TICK = 0x6156b26c
@@ -871,6 +1007,8 @@ def build(defaults, testfile, out):
     a = 0x6139e26c + 16 * 1                                         # picker title icon 1
     assert u32(a, 4) == (0xffff, 7, 7, 1), hex(a)
     struct.pack_into('<I', m, o(a) + 12, DEL_IC)
+    dial_swap_menu(m, o, sy)                               # Dial Swap (dialswap.s): every Button Function list
+    min_shutter_menu(m, o, sy)                             # Lowest S/S on a dial (minss.s): A's Dial Function choices
     # the ▲ / ◀ pictures (our drawing, firmware/mkicons.py)
     sys.path.insert(0, str(ROOT / 'firmware'))
     import mkicons
@@ -894,6 +1032,25 @@ def build(defaults, testfile, out):
     xtag = 0x58000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
     struct.pack_into('<I', m, o(tr) + 2, xtag)
     xblock = make_xblock(out, sy, xtag)
+    # Film Rolls on the card: FILMROLL.BIN's tag = 'F' + 3 bytes of the image's SHA-256 (frcard.s fc_tagref), then the file
+    fr = sy['fc_tagref']
+    assert m[o(fr):o(fr) + 2] == b'\xfc\xc8' and struct.unpack_from('<I', m, o(fr) + 2)[0] == 0x46000000
+    frtag = 0x46000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
+    struct.pack_into('<I', m, o(fr) + 2, frtag)
+    frb = make_frblock(out, sy, frtag)
+    assert len(frb) <= 16448, ('FILMROLL.BIN', len(frb))   # one malloc block (fr_load checks it too)
+    (out / 'FILMROLL').mkdir(exist_ok=True)
+    (out / 'FILMROLL' / 'FILMROLL.BIN').write_bytes(frb)
+    print('FILMROLL.BIN %d bytes, tag %#x' % (len(frb), frtag))
+    # Film ISO on the card: CODE.BIN's tag = 'I' + 3 bytes of the image's SHA-256 (isocard.s pi_tagref), then the file
+    tr = sy['pi_tagref']
+    assert m[o(tr):o(tr) + 2] == b'\xfc\xc8' and struct.unpack_from('<I', m, o(tr) + 2)[0] == 0x49000000
+    istag = 0x49000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
+    struct.pack_into('<I', m, o(tr) + 2, istag)
+    isb = link_block(out, sy, istag, IB_SRC, 'pb', 'CODE.BIN', 'isoblock.json', ('pb_',))
+    assert 64 <= len(isb) <= 8192, ('CODE.BIN', len(isb), 'the loader (isocard.s pi_hp) takes 64..8192 bytes')
+    (out / 'CODE.BIN').write_bytes(isb)
+    print('CODE.BIN (Film ISO\'s card code; ISOLOCK.BIN up to v0.41-beta9) %d bytes, tag %#x' % (len(isb), istag))
     g = bytearray((out / 'pictures.bin').read_bytes()); assert g[:4] == b'OM3G' and len(g) % 4 == 0
     g += xblock
     struct.pack_into('<I', g, 4, len(g)); struct.pack_into('<I', g, 8, zlib.crc32(bytes(g[12:])) & 0xffffffff)
@@ -910,22 +1067,21 @@ def build(defaults, testfile, out):
         struct.pack_into('<II', m, o(vt) + 12 * i + 4, at, len(b))
         at = (at + len(b) + 15) & ~15
     vf_end = (at + 0xfff) & ~0xfff
-    # rgb-curves: the curve page's work area (editor's CV_WRK, uncached) right after, loaded too (GX4-proven space)
-    assert vf_end <= 0x60fa3000 and sy['CV_WRK'] == 0xa0fa3000, (hex(vf_end), hex(sy['CV_WRK']))
-    assert set(m[o(at):o(0x60fa3000 + 0x9000)]) <= {0xff}, 'the work area is not free in the firmware image'
-    vf_end = 0x60fa3000 + 0x9000
-    # v0.30 test 10: the debug log (.ext13, written with ext11 / ext12) right after the work area, loaded too
-    assert EXT13[0] == vf_end
-    vf_end = (EXT13[0] + len(blobs['.ext13']) + 0xfff) & ~0xfff
-    # Halation Radius: its code (.ext14) and work area, loaded too (GX4-proven reserve to 0x6103f000)
-    assert vf_end <= EXT14[0], hex(vf_end)
-    vf_end = (sy['HR_END'] + 0xfff) & ~0xfff
-    # fix99-4 (owner, 2026-11-20: "open the space"): .ext15 after it, to the end of the GX4-proven reserve; the loader's
-    # end word 0x6101d000 -> 0x6103f000 (the GX4 probe's own end word, camera-tested 2026-11-12: 4K video, photos,
-    # RAW+JPEG and grain + Glow bursts, the stretch loaded and intact); the camera's start-up copy of section 6 is 136 KiB longer
-    assert vf_end <= EXT15[0], hex(vf_end)
+    # v0.30 test 10: the debug log (.ext13, written with ext11 / ext12) right after them, then Halation Radius's code
+    # (.ext14) and .ext15 (fix99-4), all loaded: the loader's end word = .ext15's end
+    assert vf_end <= EXT13[0], hex(vf_end)
     vf_end = EXT15[1]
-    assert vf_end <= 0x6103f000, hex(vf_end)
+    assert vf_end <= EXT_END, hex(vf_end)
+    # #124: the scratch areas, back to back from the end word to the end of the proven space, free in the image and
+    # not loaded (the curve page's CV_WRK through its uncached alias; Halation Radius's grids; the diagram buffers)
+    sa = vf_end
+    for lo_s, hi_s, size in SCRATCH:
+        lo = sy[lo_s] - (0x40000000 if sy[lo_s] >= 0xa0000000 else 0)     # (CV_WRK is its uncached alias)
+        hi = sy[hi_s] if hi_s else lo + size
+        assert lo == sa and hi > lo, (lo_s, hex(lo), hex(sa))
+        sa = hi
+    assert sa <= EXT_END, hex(sa)
+    assert set(m[o(vf_end):o(EXT_END)]) <= {0xff}, 'the scratch RAM is not free in the firmware image'
     struct.pack_into('<I', m, o(0x60045e9c), vf_end)
     print('BUILT IN: GUIDES, LABELS, TONES at 0x%x..0x%x, loader end word 0x%x' % (EXT12[1], at, vf_end))
     hdr, trl = mc['hdr'], bytearray(mc['trl'])
@@ -956,10 +1112,203 @@ def build(defaults, testfile, out):
     return syms
 
 
+# Peaking from the menu (src/peakmenu.s): the camera's MF Assist page (AF tab, 7. MF, MF Assist; menu id 0x20) gets two
+# rows after Magnify, Peaking and Focus Indicator, as screen info's pages get theirs: the page's item list (36 B
+# records {u32 sid, u16 4, u16 label, u32 handler, u32 choices, u32 n, u32 0, u32 handler, 8 B 0}; menu table entry
+# {id, items, n, ..}), its row list (u16 sids; row table entry {mode, rows, n}) and its OK table (24 B {1, u16 row, 0,
+# func, 8, choice screen, 0}; descriptor {entries, n}) move to copies in .ext16 with our rows added. Row 1 has its own
+# three choices (12 B {u32 value, u16 4, u16 label, u32 handler}: Off, "Keep on", "Half-press only"); row 2 uses the
+# camera's Off / On list. OK on our rows calls pk_ok0 / pk_ok1, which step the value in place.
+PK_ENT, PK_ITEMS, PK_ROWE, PK_ROWS = 0x6158f15c, 0x6158ddf4, 0x61529d24, 0x6152982a
+PK_OFFON, PK_H = 0x6158b0c8, 0x6158aeb4
+PK_OKD, PK_OKT = 0x6150f6a4, 0x6150c5bc
+
+
+def peak_menu_rows(m, o, sy):
+    u32 = lambda a, n=1: struct.unpack_from('<%dI' % n, m, o(a))
+    PKB, ST = sy['PKB'], sy['ST_PK0']
+
+    def put(name, size, data):
+        a = sy[name]
+        assert len(data) == size and not any(m[o(a):o(a) + size]), (name, len(data))
+        m[o(a):o(a) + size] = data
+    assert u32(PK_ENT, 3) == (0x20, PK_ITEMS, 3), 'MF Assist page entry not stock'
+    recs = bytes(m[o(PK_ITEMS):o(PK_ITEMS) + 36 * 3])
+    assert [struct.unpack_from('<I', recs, 36 * k)[0] for k in range(3)] == [283, 566, 1892]
+    pk = recs[36:72]                                    # MF Assist > Peaking's record: Off / On
+    assert struct.unpack_from('<IHHIIIIIII', pk) == (566, 4, 2198, PK_H, PK_OFFON, 2, 0, PK_H, 0, 0), pk.hex()
+    ch = bytes(m[o(PK_OFFON):o(PK_OFFON) + 24])
+    assert [struct.unpack_from('<IHHI', ch, 12 * k) for k in range(2)] == [(0, 4, 1460, PK_H), (1, 4, 198, PK_H)]
+    r1, r2 = bytearray(pk), bytearray(pk)
+    struct.pack_into('<IHH', r1, 0, PKB, 4, ST)
+    struct.pack_into('<II', r1, 12, sy['pk_ch3'], 3)
+    struct.pack_into('<IHH', r2, 0, PKB + 1, 4, ST + 1)
+    put('pk_items', 36 * 5, recs + bytes(r1) + bytes(r2))
+    put('pk_ch3', 36, ch[:12] + struct.pack('<IHHI', 1, 4, ST + 2, PK_H) + struct.pack('<IHHI', 2, 4, ST + 3, PK_H))
+    assert u32(PK_ROWE, 3) == (0x11a, PK_ROWS, 3) and struct.unpack_from('<3H', m, o(PK_ROWS)) == (283, 566, 1892)
+    put('pk_ord', 10, struct.pack('<5H', 283, 566, 1892, PKB, PKB + 1))
+    struct.pack_into('<II', m, o(PK_ENT) + 4, sy['pk_items'], 5)
+    struct.pack_into('<II', m, o(PK_ROWE) + 4, sy['pk_ord'], 5)
+    assert u32(PK_OKD, 2) == (PK_OKT, 3), 'MF Assist OK table not stock'
+    okt = bytes(m[o(PK_OKT):o(PK_OKT) + 72])
+    assert [struct.unpack_from('<IHHIIII', okt, 24 * k) for k in range(3)] == \
+        [(1, r, 0, 0, 8, 493 + k, 0) for k, r in enumerate((283, 566, 1892))], okt.hex()
+    put('pk_okt', 120, okt + b''.join(struct.pack('<IHHIIII', 1, PKB + k, 0, sy['pk_ok%d' % k], 0, 0, 0)
+                                       for k in range(2)))
+    struct.pack_into('<II', m, o(PK_OKD), sy['pk_okt'], 5)
+
+
+def dial_swap_menu(m, o, sy):
+    """Dial Swap (feature/dial-swap, dialswap.s): DS_CODE in every Button Function list, just after Off (3200), so every stock entry (Off
+    included) keeps its place in the picker. The
+    lists cannot grow in place, so each one moves to a copy in ds_buf: the buttons' allowed codes (validator records
+    0x6061912c, 20 B {u16 sid, u16 128, u32 list, u32 0, u16 bytes, u16 2}), the pickers' name / picture / help lists
+    (variants 0x61571ba0, 24 B {key, n, titles, labels, help, ...}; 12 B entries {code, id << 16 | type, obj}) and the
+    rows' value pictures (item records, 28 B, label list at +12 / its count at +16). Runs after the arrow and Delete
+    passes, so it copies the lists they made. The movie arrow pad's own short lists (1281 / 1283, 7 functions) and the
+    arrow-pad mode (key 7 / 23) stay as they are."""
+    sys.path.insert(0, str(ROOT / 'firmware'))
+    import mkicons
+    u32 = lambda a, n=1: struct.unpack_from(f'<{n}I', m, o(a))
+    CODE, OFF, ST0, IC = sy['DS_CODE'], 3200, sy['DS_ST0'], sy['DS_IC']
+    at, end = sy['ds_buf'], sy['ds_bend']
+    def put(data, align=4):
+        nonlocal at
+        at = (at + align - 1) & ~(align - 1)
+        assert at + len(data) <= end, 'ds_buf full'
+        m[o(at):o(at) + len(data)] = data
+        a_, at = at, at + len(data)
+        return a_
+    # the row's value picture "Dial Swap", in the camera's value-picture style
+    px = mkicons.value_picture('Dial Swap')
+    h, w = px.shape
+    st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
+    pa = put(st_, 8)
+    d = sy['ds_icd']
+    assert struct.unpack_from('<6H', m, o(d)) == (14, 0, 0, 8, 0, 0)
+    struct.pack_into('<6H3I', m, o(d), 14, w, h, 8, 0, 0, len(st_), pa + 0x40000000, 0)
+    # the allowed codes
+    VAL = 0x6061912c
+    vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
+    STILLS = [47, 48, 1292, 49, 1964, 50, 52, 53, 51, 56, sy['DL_SID']]
+    MOVIE = [1272, 1273, 1278, 1274, 1965, 1291, sy['DL_MSID']]
+    done = {}
+    for sid in STILLS + MOVIE:
+        a = vrec[sid]
+        r = struct.unpack_from('<HHIIHH', m, o(a))
+        assert r[0] == sid and r[1] == 128 and r[3] == 0 and r[5] == 2, (sid, r)
+        if r[2] not in done:
+            codes = list(struct.unpack_from(f'<{r[4] // 2}H', m, o(r[2])))
+            assert OFF in codes and CODE not in codes, (sid, codes[-3:])
+            codes.insert(codes.index(OFF) + 1, CODE)
+            done[r[2]] = (put(struct.pack(f'<{len(codes)}H', *codes), 2), 2 * len(codes))
+        struct.pack_into('<HHIIHH', m, o(a), sid, 128, done[r[2]][0], 0, done[r[2]][1], 2)
+    # the pickers' lists: every variant on the stills (55) or movie (35) lists
+    def plus(lst, n, kind):
+        ents = [bytes(m[o(lst) + 12 * k:o(lst) + 12 * k + 12]) for k in range(n)]
+        cs = [struct.unpack_from('<I', e)[0] for e in ents]
+        assert CODE not in cs and OFF in cs, hex(lst)
+        obj = struct.unpack_from('<I', ents[cs.index(OFF)], 8)[0]
+        ents.insert(cs.index(OFF) + 1, struct.pack('<3I', CODE, kind, obj))
+        return put(b''.join(ents)), n + 1
+    TIT, LAB, HLP = (ST0 << 16) | 4, (IC << 16) | 0xc, ((ST0 + 1) << 16) | 4
+    newp, nv = {}, 0
+    for i in range(32):
+        V = 0x61571ba0 + 24 * i
+        key, n, t, l, hp = u32(V, 5)
+        if (n, t) in ((55, 0x61570e08), (35, 0x615710c0)):
+            if (t, l, hp) not in newp:
+                (t2, n2), (l2, _), (h2, _) = plus(t, n, TIT), plus(l, n, LAB), plus(hp, n, HLP)
+                newp[(t, l, hp)] = (n2, t2, l2, h2)
+            struct.pack_into('<4I', m, o(V) + 4, *newp[(t, l, hp)])
+            nv += 1
+    assert nv == 26 and len(newp) == 2, (nv, len(newp))    # 11 stills + 15 movie picker variants; two new lists (stills, movie)
+    # the rows' value pictures (stills: the arrow pass's records; movie: the Delete pass's)
+    newl, nr = {}, 0
+    for hdr, rows in ((0x61569064, STILLS), (0x61569078, MOVIE)):
+        ip, ni = u32(hdr + 4, 2)
+        for k in range(ni):
+            r = ip + 28 * k
+            if u32(r)[0] not in rows:
+                continue
+            lst, n = u32(r + 12, 2)
+            if lst not in newl:
+                newl[lst] = plus(lst, n, LAB)
+            struct.pack_into('<2I', m, o(r) + 12, *newl[lst])
+            nr += 1
+    assert nr == len(STILLS) + len(MOVIE), nr
+
+
+def min_shutter_menu(m, o, sy):
+    """Lowest S/S on a dial (feature/min-shutter-a, minss.s): ISO-A Lowest S/S' speed (setting 1173) as an eighth
+    choice for A's dials in Custom Menu > Dial Function, after the stock seven. Three lists, each moved to a copy in
+    ls_buf with one more entry: the allowed codes of A's four dial rows (validator records 0x6061912c, sids 74 / 75 /
+    1304 / 1305, list 0x6061748e, used by them only), and the Dial Function screen's A page (descriptor 0x6156e068:
+    its names and pictures, 12 B {code, id << 16 | type, obj}, and their counts). The page's up / down rings are
+    minss.s ls_ring (.hook_msr1 / 2). Checks the speed table ls_upd reads (0x61545af8, 87 {Tv, display code})."""
+    sys.path.insert(0, str(ROOT / 'firmware'))
+    import mkicons
+    u32 = lambda a, n=1: struct.unpack_from(f'<{n}I', m, o(a))
+    CODE, ST0, IC = sy['LS_ID'], sy['LS_ST0'], sy['LS_IC']
+    CODE2, ST2, IC2 = sy['LU_ID'], sy['LU_ST0'], sy['LU_IC']           # ISO upper limit (min-shutter-mark): a ninth
+    STOCK = (3200, 1697, 2, 17, 1701, 1578, 1632)
+    at, end = sy['ls_buf'], sy['ls_bend']
+    def put(data, align=4):
+        nonlocal at
+        at = (at + align - 1) & ~(align - 1)
+        assert at + len(data) <= end, 'ls_buf full'
+        m[o(at):o(at) + len(data)] = data
+        a_, at = at, at + len(data)
+        return a_
+    # the screen's picture for the choice, in the camera's value-picture style
+    for text, d in (('Lowest S/S', sy['ls_icd']), ('ISO Limit', sy['lu_icd'])):
+        px = mkicons.value_picture(text)
+        h, w = px.shape
+        st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
+        pa = put(st_, 8)
+        assert struct.unpack_from('<6H', m, o(d)) == (14, 0, 0, 8, 0, 0)
+        struct.pack_into('<6H3I', m, o(d), 14, w, h, 8, 0, 0, len(st_), pa + 0x40000000, 0)
+    # A's allowed codes
+    VAL, LST = 0x6061912c, 0x6061748e
+    vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
+    assert struct.unpack_from('<7H', m, o(LST)) == STOCK
+    na = put(struct.pack('<9H', *STOCK, CODE, CODE2), 2)
+    for sid in (74, 75, 1304, 1305):
+        r = struct.unpack_from('<HHIIHH', m, o(vrec[sid]))
+        assert r == (sid, 128, LST, 0, 14, 2), (sid, r)
+        struct.pack_into('<HHIIHH', m, o(vrec[sid]), sid, 128, na, 0, 18, 2)
+    users = [i for i in range(1712) if struct.unpack_from('<I', m, o(VAL) + 20 * i + 4)[0] == LST]
+    assert not users, users                                         # nothing else used A's list
+    # the Dial Function screen's A page
+    D = 0x6156e068
+    idx, tl, ll, cnt, ob = u32(D, 5)
+    assert (idx, tl, ll, cnt) == (1, 0x6156dad8, 0x6156ddb4, 0x70007), (idx, hex(tl), hex(ll), hex(cnt))
+    def plus(lst, kind):
+        ents = bytes(m[o(lst):o(lst) + 84])
+        cs = struct.unpack_from('<21I', ents)[0::3]
+        objs = set(struct.unpack_from('<21I', ents)[2::3])
+        assert cs == STOCK and len(objs) == 1, (hex(lst), cs, objs)
+        ob_ = objs.pop()
+        return put(ents + struct.pack('<6I', CODE, kind[0], ob_, CODE2, kind[1], ob_))
+    struct.pack_into('<5I', m, o(D), 1, plus(tl, ((ST0 << 16) | 4, (ST2 << 16) | 4)),
+                     plus(ll, ((IC << 16) | 0xc, (IC2 << 16) | 0xc)), 0x90009, ob)
+    # the speed table ls_upd reads
+    tv = struct.unpack_from('<174i', m, o(sy['LS_TVT']))
+    assert sy['LS_TVN'] == 87 and tv[:2] == (-1536, 6000) and tv[-2:] == (3840, 3200000), (tv[:2], tv[-2:])
+    sp = struct.unpack_from('<58h', m, o(0x606174f6))                # 1173's 58 speeds, 60" .. 1/8000: each in the table
+    assert sp[0] == -1536 and sp[-1] == 3328 and set(sp) <= set(tv[0::2]), sp
+    # 112's list (ISO-A upper limit) and the ISO numbers ls_upd shows for it
+    r = struct.unpack_from('<HHIIHH', m, o(vrec[CODE2]))
+    assert r == (CODE2, 128, sy['LU_LST'], 0, 2 * sy['LU_N'], 2), r
+    sv = struct.unpack_from(f"<{sy['LU_N']}h", m, o(sy['LU_LST']))
+    iso = struct.unpack_from(f"<{sy['LU_N']}I", m, o(sy['lu_iso']))
+    assert sv[0] == 1536 and sv[-1] == 3840 and all(round(3.125 * 2 ** (v / 256) / i, 2) in (0.97, 0.98, 0.99, 1.0, 1.01, 1.02, 1.03) for v, i in zip(sv, iso)), (sv, iso)
+
+
 def make_xblock(out, sy, xtag):
     """Assemble the code block, link it at two bases, find the 32-bit fields that move (+delta absolute, -delta
     PC-relative to the firmware), check that relocating the first link gives the second, and pack the block."""
-    ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'], c11_ret=0x60504edb,
+    ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'], c11_ret=0x60504edb,
                STATE=sy['STATE'], HMAX=sy['HMAX'], POOL=sy['POOL'], MAGIC=sy['MAGIC'], BUFIDX=0x604afdf9, SF_ENT=0x604be2aa, LOCK=0x60075f73, UNLOCK=0x60075fbc, WINMAP=0x60071018, FLUSH=0x60070e69, free=0x6002409a,
                SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], PF_CAP=sy['pf_cap'], E_LK=sy['e_lk'], E_RET=sy['e_ret'], E_RST=sy['e_rst'], REFRESH=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
                FL_HAS=sy['fl_has'], FACADE=0x60b8696a, AGET=0x603f039d, TXGET=0x604cd921, TXATT=0x604bc0cf, TXPF=0x604b77fb, TWO=sy['TWO'], TW_LEN=sy['TW_LEN'], FV0=sy['FV0'],
@@ -1012,6 +1361,73 @@ def make_xblock(out, sy, xtag):
     blk += struct.pack('<IIII', xtag, len(blk) + 16, len(code), len(rel))
     (out / 'xblock.json').write_text(json.dumps(dict(tag=hex(xtag), code=len(code), relocs=len(rel), link=hex(XB_L1),
                                                     entries={k: hex(v) for k, v in xs.items() if k.startswith('xb_')}), indent=1))
+    return blk
+
+
+FB_SRC = HERE / 'src' / 'frblock.s'
+FB_L1, FB_L2 = 0x10000000, 0x12345670          # the card code files (Film Rolls, Film ISO), linked at both, as the code block
+IB_SRC = HERE / 'src' / 'isoblock.s'           # Film ISO's card code, OM3MOD/CODE.BIN
+
+
+def make_frblock(out, sy, frtag):
+    """Film Rolls on the card: its card files and include files, then frblock.s linked as a card code file."""
+    # constants the block adds together (gas needs their values, not symbols), from the firmware's own link
+    (out / 'frsyms.inc').write_text(''.join(f'.set {k}, {sy[k]:#x}\n' for k in ('FV0', 'NF')))
+    (out / 'FILMROLL').mkdir(exist_ok=True)
+    subprocess.run([sys.executable, HERE / 'mkrollpath.py', out / 'frpaths.inc', '--art', out / 'FILMROLL' / 'ROLLART.BIN'],
+                   check=True)   # E1: the rolls' shared parts (in the card file) and each film's (a card file of its own)
+    subprocess.run([sys.executable, HERE / 'mkscreens.py', '--file', out / 'FILMROLL' / 'SCREENS.BIN', '--inc',
+                    out / 'frscreens.inc'], check=True)   # E2: the approved screens' pieces (owner, 2026-11-24)
+    subprocess.run([sys.executable, HERE / 'mkwindow.py', out / 'FILMROLL' / 'WINDOW.BIN'], check=True)   # C4
+    return link_block(out, sy, frtag, FB_SRC, 'fb', 'FILMROLL.BIN', 'frblock.json', ('fb_', 'rl_'))
+
+
+def link_block(out, sy, tag, src, name, label, js, prefixes):
+    """A card code file (FILMROLL.BIN, CODE.BIN): assemble src, link it at two bases with the firmware's symbols
+    (from p.elf), list the 32-bit fields that move, check the relocation, pack [code | relocations | {tag, end - code,
+    code, n}]. The source starts at _start, keeps its relocation count at {name}_nrel and ends at fb_end."""
+    subprocess.run([P.AS, '-I', out, '-o', out / f'{name}.o', src], check=True)
+    und = subprocess.run([P.TC / 'binutils/nm-new', '-u', out / f'{name}.o'], capture_output=True, text=True).stdout.split()
+    und = [u for u in und if u != 'U']
+    missing = [u for u in und if u not in sy and u != 'FB_LINK']
+    assert not missing, (f'{src.name}: not in the firmware', missing)
+    imgs, xs = [], None
+    for L in (FB_L1, FB_L2):
+        d = {**{u: sy[u] for u in und if u != 'FB_LINK'}, 'FB_LINK': L}
+        subprocess.run([P.LD, '-Ttext', hex(L), '-e', '_start', *[f'--defsym={k}={v:#x}' for k, v in d.items()],
+                        '-o', out / f'{name}{L:x}.elf', out / f'{name}.o'], check=True)
+        subprocess.run([P.OBJCOPY, '-O', 'binary', '-j', '.text', out / f'{name}{L:x}.elf', out / f'{name}{L:x}.bin'], check=True)
+        imgs.append((out / f'{name}{L:x}.bin').read_bytes())
+        if xs is None:
+            nm = subprocess.run([P.TC / 'binutils/nm-new', out / f'{name}{L:x}.elf'], capture_output=True, text=True).stdout
+            xs = {l.split()[2]: int(l.split()[0], 16) - L for l in nm.splitlines() if len(l.split()) == 3 and int(l.split()[0], 16) >= L}
+    a, b = imgs; assert len(a) == len(b)
+    delta = (FB_L2 - FB_L1) & 0xffffffff
+    rel, i = [], 0
+    while i < len(a):
+        if a[i] == b[i]:
+            i += 1; continue
+        for p in range(max(0, i - 3), i + 1):
+            if p + 4 > len(a): continue
+            va, vb = struct.unpack_from('<I', a, p)[0], struct.unpack_from('<I', b, p)[0]
+            dd = (vb - va) & 0xffffffff
+            if dd == delta: rel.append(p | 0x80000000); break
+            if dd == (-delta) & 0xffffffff: rel.append(p); break
+        else:
+            raise SystemExit(f'{label}: unexplained difference at +{i:#x}')
+        i = p + 4
+    chk = bytearray(a)
+    for e in rel:
+        p, d = e & 0x7fffffff, delta if e >> 31 else -delta
+        struct.pack_into('<I', chk, p, (struct.unpack_from('<I', chk, p)[0] + d) & 0xffffffff)
+    assert bytes(chk) == b, f'{label} relocation check'
+    n = xs['fb_end']; assert n % 4 == 0 and len(a) >= n and not any(a[n:]) and all((e & 0x7fffffff) + 4 <= n for e in rel)
+    code = bytearray(a[:n])
+    struct.pack_into('<I', code, xs[f'{name}_nrel'], len(rel))
+    blk = bytes(code) + b''.join(struct.pack('<I', e) for e in rel)
+    blk += struct.pack('<IIII', tag, len(blk) + 16, len(code), len(rel))
+    (out / js).write_text(json.dumps(dict(tag=hex(tag), size=len(blk), code=len(code), relocs=len(rel), link=hex(FB_L1),
+                                          entries={k: hex(v) for k, v in xs.items() if k.startswith(prefixes)}), indent=1))
     return blk
 
 

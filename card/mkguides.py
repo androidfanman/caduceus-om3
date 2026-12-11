@@ -9,16 +9,19 @@ Stream format: OSD type 11 (header 4 B: h-1 | w-1 << 12 | 11 << 24, then 64-bit 
 token = index << 4 | run - 1).
 GUIDES.BIN v4: 'OM3G' | u32 total | u32 crc32(bytes 12..) | u16 w | u16 h | u32 len1..len4 | streams, each padded to 4 B.
 usage: mkguides.py OUT.BIN [--preview PNG]"""
-import argparse, struct, zlib
+import argparse, os, struct, zlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
 W, H, BOX = 175, 50, 109
 CAP, OW, DESC = 31, 15, 6
-FONTS = ['/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf', '/Library/Fonts/Arial Narrow.ttf',
-         '/System/Library/Fonts/Supplemental/Arial Narrow.ttf']
-BOLD = ['/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf']
+FONTS = ([p] if (p := os.environ.get('OM3_FONT')) else []) + [
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf', '/Library/Fonts/Arial Narrow.ttf',
+    '/System/Library/Fonts/Supplemental/Arial Narrow.ttf']
+BOLD = ([p] if (p := os.environ.get('OM3_FONT_BOLD')) else []) + [
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf',
+    '/System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf']
 
 
 def font(paths, size):
@@ -63,21 +66,35 @@ def edge(fillm, soft=None):
     return out
 
 
-def info_box():
-    """A rounded white key with a dark 'INFO' inside, 66 x 40 px, placed at cols 107..172, rows 5..44."""
+def key_box(kx0=107, kw=66):
+    """A rounded white key, kw x 40 px, at cols kx0..kx0+kw-1, rows 5..44: 1 px faint rim, dark 1 px line, white inside.
+    Returns the picture and the key's mask."""
     img = np.zeros((H, W), dtype=np.uint8)
     S = 4
-    im = Image.new('L', (66 * S, 40 * S), 0); d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, 66 * S - 1, 40 * S - 1), radius=3 * S, fill=255)
-    box = np.array(im.resize((66, 40), Image.LANCZOS)) > 128
-    # 1 px faint rim + dark 1 px line round the key, white inside
-    full = np.zeros((H, W), dtype=bool); full[5:45, 107:173] = box
+    im = Image.new('L', (kw * S, 40 * S), 0); d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, kw * S - 1, 40 * S - 1), radius=3 * S, fill=255)
+    box = np.array(im.resize((kw, 40), Image.LANCZOS)) > 128
+    full = np.zeros((H, W), dtype=bool); full[5:45, kx0:kx0 + kw] = box
     e = ndimage.distance_transform_edt(~full)
     img[(e > 0) & (e <= 1.0)] = 9
     inner = ndimage.binary_erosion(full, iterations=2)
     img[full] = 7; img[inner] = 10
     corner = full & ~inner & ndimage.binary_erosion(full, iterations=1) & ~ndimage.binary_erosion(full, structure=np.ones((3, 3)), iterations=1)
     img[corner & (img == 7)] = 12
+    return img
+
+
+def ink(img, a, y0, x0):
+    """Dark glyph a (0..255 coverage) into the white key at (y0, x0), its soft edge light."""
+    h, w = a.shape
+    reg = img[y0:y0 + h, x0:x0 + w]
+    reg[(a > 128)] = 7
+    reg[(a > 40) & (a <= 128) & (reg == 10)] = 11
+
+
+def info_box():
+    """A rounded white key with a dark 'INFO' inside, 66 x 40 px, placed at cols 107..172, rows 5..44."""
+    img = key_box()
     # 'INFO', bold, 27 px cap height, centred
     for fs in range(14, 50):
         a = raster('INFO', fs, 1.0, BOLD)
@@ -87,14 +104,16 @@ def info_box():
     while a.shape[1] > 50 and sq > 0.4:                   # narrow until it fits the key like the camera's (50 px)
         sq = round(sq - 0.02, 2); a = raster('INFO', fs, sq, BOLD)
     rows = np.nonzero((a > 40).any(axis=1))[0]; a = a[rows.min():rows.max() + 1]
-    h, w = a.shape; y0 = 25 - h // 2; x0 = 140 - w // 2
-    reg = img[y0:y0 + h, x0:x0 + w]
-    reg[(a > 128)] = 7
-    reg[(a > 40) & (a <= 128) & (reg == 10)] = 11
+    h, w = a.shape
+    ink(img, a, 25 - h // 2, 140 - w // 2)
     return img
 
 
-def build(txt):
+def build(txt, key='info'):
+    """The word, right-aligned 5 px before the INFO key (cols 107..172); key=None: the word alone, centred (picture-mode
+    p3: "Sat. All" while all colours are on, which no key turns off now)."""
+    kx0 = 107 if key else None
+    box = kx0 + 2 if key else W + 2
     a, fs, sq = fit(txt)
     a0 = raster(txt[0], fs, sq); base_row = np.nonzero((a0 > 128).any(axis=1))[0].max()
     ink = np.nonzero((a > 40).any(axis=1))[0]
@@ -103,15 +122,15 @@ def build(txt):
         tail = np.array(tail.resize((tail.width, DESC), Image.LANCZOS)).astype(int)
         a = np.vstack([a[:base_row + 1], tail, np.zeros((a.shape[0] - base_row - 1 - DESC, a.shape[1]), dtype=int)])
     fill = a > 128; soft = (a > 40) & ~fill
-    lay = np.zeros((H, W), dtype=np.uint8); h, w = fill.shape; x0 = 102 - w + 1; shift = 40 - base_row
+    lay = np.zeros((H, W), dtype=np.uint8); h, w = fill.shape; x0 = kx0 - 5 - w + 1 if key else (W - w) // 2; shift = 40 - base_row
     assert x0 >= 2, (txt, w)
     for y in range(h):
         yy = y + shift
         if 0 <= yy < H:
             lay[yy, x0:x0 + w][fill[y]] = 10
             lay[yy, x0:x0 + w][soft[y] & ~fill[y]] = 11
-    word = edge(lay == 10, lay == 11); word[:, BOX - 2:] = 0
-    img = info_box(); img[:, :BOX - 2] = word[:, :BOX - 2]
+    word = edge(lay == 10, lay == 11); word[:, box - 2:] = 0
+    img = info_box() if key else np.zeros((H, W), dtype=np.uint8); img[:, :box - 2] = word[:, :box - 2]
     return img
 
 

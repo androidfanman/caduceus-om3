@@ -29,7 +29,7 @@ import {
 } from './om3';
 import { namesBin } from './om3names';
 import { SPLIT_COLOURS, SPLIT_STEPS, fromSteps, toSteps, type Split } from './split';
-import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, curveDelta, flatCurves, flatMix, hasCurves, hasMix, type Channel } from './curves';
+import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, SWAP_NAMES, curveDelta, flatCurves, flatMix, hasCurves, hasMix, type Channel } from './curves';
 import { CAMERA_FILMS, FILMS, FILM_GROUPS, filmLook, filmOf, type Film, type FilmGroup } from './om3films';
 import { parseLook } from './pack';
 import { base as rollBase, drawGroups, film as rollFilm } from './rollart';
@@ -923,6 +923,23 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     h('div', { class: 'cam-screen-wrap' }, top, svg), rowsBox);
 }
 
+/** Channel Swap (the camera's Picture Mode row, firmware v0.41): swaps two of the camera's colour channels, or
+ *  turns the three round, before the colour mix; for infrared-film looks. Saved in CURVES.BIN v2 (byte 19). */
+function swapRow(l: Look, changed: () => void): HTMLElement {
+  const cur = l.swap ?? 0;
+  const sel = h('select', { 'aria-label': 'Channel Swap for this film', onchange: (e: Event) => {
+    const s = Number((e.target as HTMLSelectElement).value);
+    if (s) l.swap = s; else delete l.swap;
+    renderEditor(); changed(); checkpoint();
+  } }, ...SWAP_NAMES.map((t, i) => h('option', { value: String(i), selected: i === cur }, t)));
+  return h('div', { class: 'group cam rows' },
+    withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Channel Swap'), sel), 'Channel Swap', [
+      'Swaps the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
+      'How to use: pick a swap, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
+      fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Channel Swap row at the end of Picture Mode. Older firmware ignores the whole CURVES.BIN while a film has a swap.')]),
+    cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save the swap to the card.') : null);
+}
+
 /** WB: the camera's fine-tune grid, A–B across and G–M up and down (−7..+7). Click a square, or use the arrow keys. */
 function wbPanel(l: Look, changed: () => void): HTMLElement {
   // As the camera's WB fine-tune screen: a square with a coloured edge per direction (G up, M down, B left, A right),
@@ -1036,7 +1053,7 @@ function splitPv(l: Look): Look {
   if (fw >= 28) return l;
   const c = (v: number) => Math.max(-5, Math.min(5, v));
   const r: Look = { ...l, tone: { ...l.tone, blacks: c(l.tone.blacks), whites: c(l.tone.whites) } };
-  delete r.halation; delete r.tone_balance; delete r.film_wb; delete r.rgb; delete r.mix; delete r.border;
+  delete r.halation; delete r.tone_balance; delete r.film_wb; delete r.rgb; delete r.mix; delete r.border; delete r.swap;
   if (r.split) r.split = fw >= 25 ? { ...r.split, sh: Math.round(r.split.sh), hl: Math.round(r.split.hl) } : undefined;
   if (!r.split) delete r.split;
   return r;
@@ -2077,6 +2094,7 @@ function renderOm3Editor(l: Look) {
       }, l.notes),
       h('span', { id: 'notes-help', class: notesBytes() > NOTE_MAX ? 'help err' : 'help' }, `${notesBytes()} / ${NOTE_MAX} bytes · kept in the looks file (not on the card)`)),
     mixPanel(l, changed),
+    swapRow(l, changed),
     rgbPanel(l, changed),
     hslPanel(l, changed, 'colour'),
     hslPanel(l, changed, 'split'),
@@ -2466,15 +2484,10 @@ function om3InstallDialog() {
     h('ol', { class: 'steps' },
       step('Check your camera',
         h('p', {}, 'OM SYSTEM ', h('b', {}, 'OM-3'), ' on firmware ', h('b', {}, '1.1'), ' (Setup › Firmware), a charged battery and an SD card formatted in the camera.')),
-      step('Get Python 3.10+ (once)',
-        h('p', {}, link('https://www.python.org/downloads/', 'python.org/downloads'), '. macOS: afterwards run ', code('Install Certificates.command'), ' in the Python folder.')),
       step('Download Caduceus for OM-3',
-        h('p', {}, 'Open the ', link(`${OM3_GH}/releases/latest`, 'latest release'), ', download ', h('b', {}, 'Source code (zip)'), ' and unzip it. There is no firmware file to download: OM\'s licence means you build it yourself from the official firmware.')),
+        h('p', {}, 'Open the ', link(`${OM3_GH}/releases/latest`, 'latest release'), ', download ', code('caduceus-om3-vX-install.zip'), ' (under Assets) and unzip it. There is no firmware file to download: OM\'s licence means you build it yourself from the official firmware.')),
       step('Build',
-        h('p', {}, 'Run ', code('firmware/patch.py'), ' (the guide shows how). It gets OM\'s official firmware, applies the patch, checks every file and writes an ', code('SD card files'), ' folder. Copy its ', code('DCOLYMP'), ' folder to the top of the card (next to ', code('DCIM'), ', not inside it). Keep ', code('restore/'), ' on your computer.')),
-      step('Get the 20 films: LOOKS.BIN + CURVES.BIN',
-        h('p', {}, 'The films are not in the ', code('SD card files'), ' folder. Open the ', link(`${OM3_GH}/releases/latest`, 'latest release'), ' and, under Assets, download ', code('LOOKS.BIN'), ' (the 20 films) and ', code('CURVES.BIN'), ' (their Color Mix and RGB curves). Make a folder ', code('OM3MOD'), ' at the top of the card and put both files in it.'),
-        h('p', {}, h('b', {}, 'Don\'t skip this on a first install:'), ' without ', code('LOOKS.BIN'), ' there are no films in Picture Mode. The camera copies the films into its own memory at the first half-press; later updates need only ', code('DCOLYMP'), '.')),
+        h('p', {}, 'Double-click the ', code('Make SD card files'), ' launcher for your computer (Mac, Windows or Linux). It gets OM\'s official firmware, applies the patch, checks every file and writes an ', code('SD card files'), ' folder: copy ', code('DCOLYMP'), ' and ', code('OM3MOD'), ' (the 20 films are in it) to the root of the card, next to ', code('DCIM'), '. Keep the ', code('Keep on your computer'), ' folder (the official firmware, to go back).')),
       step('Your own looks instead (optional)',
         h('p', {}, 'Looks can also be made on the camera itself (Film page). To use the ones here instead of the 20 standard films:'),
         h('ol', { class: 'substeps' },

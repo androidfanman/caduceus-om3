@@ -140,6 +140,65 @@ camera; the whole-profile reset makes it follow again. Firmware v0.30 .. v0.41-b
 the version 1), so LookLab writes v2 only when its export is set to v0.41-b6 or later; `card/mkcurves.py` writes v2
 when a film has a `"grain"`.
 
+**CURVES.BIN v2 byte +19, Channel Swap (firmware v0.41):** the film's Channel Swap, 0 Off, 1 R-G, 2 G-B, 3 R-B,
+4 GBR, 5 BRG (the Picture Mode row of that name; output channel i takes the camera's channel p[i] before the colour
+mix: R-G p = 1,0,2, G-B 0,2,1, R-B 2,1,0, GBR 1,2,0, BRG 2,0,1). It goes with the film's mix part: picking the film
+sets the row; a swap set on the camera makes the mix the user's own until the film is picked again or the Mix row is
+reset. The camera keeps it in the curves record's flags byte, bits 3..5. Byte +19 above 5, or set in a v1 file, makes
+the file ignored whole. Firmware up to v0.41-beta9 needs byte +19 zero, so LookLab sets it only for a film that has a
+swap.
+
+## FILMISO.BIN v1 (176 bytes, Film ISO, from v0.41-beta8)
+
+Each film's own ISO, for Film ISO (code `OM3MOD/CODE.BIN`, `ISOLOCK.BIN` up to v0.41-beta9; `firmware/src/isoblock.s`). Written by LookLab with
+`LOOKS.BIN`; `card/mkfilmiso.py` makes the same bytes from a `LOOKS.BIN` and the films' ISOs.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `OMPI` |
+| 4 | 2 | version 1 |
+| 6 | 2 | total length 176 |
+| 8 | 4 | CRC-32 of bytes 12..175 |
+| 12 | 2 | entry count 20 |
+| 14 | 2 | zero |
+| 16 | 20 × 8 | entries: COLOR k (0..3) look v (1..5) at index 5k + v − 1, as `LOOKS.BIN` |
+
+Entry (8 bytes): +0 u32 the CRC-32 of the 64-byte `LOOKS.BIN` record (index j) it was made for; +4 u16 the ISO as the
+camera keeps it (settings 6 / 1701, Sv × 256), 0 = none; +6 u16 zero. The values the camera takes are its own stills
+list: L80 1194, L100 1280, then ISO 200 1536, 250 1621, 320 1706, 400 1792, 500 1877, 640 1962, 800 2048, 1000 2133,
+1250 2218, 1600 2304, 2000 2389, 2500 2474, 3200 2560, 4000 2645, 5000 2730, 6400 2816, 8000 2901, 10000 2986,
+12800 3072, 16000 3157, 20000 3242, 25600 3328, 32000 3413, 40000 3498, 51200 3584, 64000 3669, 80000 3754,
+102400 3840.
+
+The camera reads `C:\OM3MOD\FILMISO.BIN` at the first half-press with a card (never at start-up), and again when a
+card comes back after none. A file with a wrong size, magic, version, length, count, CRC, a non-zero pad or any value
+not in the list is ignored whole. Film j has its ISO only while its `LOOKS.BIN` record's CRC-32 equals the entry's
+check, so an ISO never moves to another film. The ISO from before the hold is kept in the camera's memory (store M,
+image offset 0x3CC00: `OMPL`, u16 setting 6 + 1 (0 none), u16 setting 1701, u32 the word at +4 xor 0xa5a55a5a, u32 0)
+and given back when the film has none, the file is gone or no card is in.
+
+`CODE.BIN` (`ISOLOCK.BIN` up to v0.41-beta9) is code, not data: built with the firmware (`firmware/build.py`, as `FILMROLL.BIN`), ending in a tag
+that ties it to that exact firmware build; the camera does not run one built for another.
+
+## FILMS.BIN v1 (the films' card files in one, from v0.41)
+
+`OM3MOD/FILMS.BIN` holds other card files as parts, so the card needs one file for the films. Written by LookLab
+(firmware choice "v0.41 or later") and by `card/mkfilms.py`; read by `firmware/src/filmsfile.s`.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `OMFS` |
+| 4 | 2 | version 1 |
+| 6 | 2 | n, the number of parts (1..16) |
+| 8 | 20 × n | entries: name (12 bytes, ASCII, NUL-padded, e.g. `LOOKS.BIN`), u32 offset from the file's start, u32 size |
+| 8 + 20n | | the parts, each from a 4-byte boundary |
+
+The camera's reads of `C:\OM3MOD\<name>` (mode `r`) for a name FILMS.BIN holds get that part, as if it were the file:
+the same checks, sizes and seeks. A name it does not hold, no FILMS.BIN, or a FILMS.BIN with the wrong magic, version or
+count reads the separate file as before; a part's entry with an offset inside the table is ignored. So a part wins over
+the separate file of the same name. LookLab writes `LOOKS.BIN`, `NAMES.BIN`, `CURVES.BIN` and `FILMISO.BIN` in it;
+writes, `EDITS.BIN`, `BUNDLES.BIN`, the debug log and Film Rolls' files stay separate.
+
 ## EDITS.BIN (1648 bytes, v0.24)
 
 Written by the camera only, before v0.29 (at the half-press save, when something changed). It holds the changes you make to each film and
