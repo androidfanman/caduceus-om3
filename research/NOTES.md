@@ -162,3 +162,9 @@ USB (`Om3Usb.exe fwset USB-TEST`, mem_put1 per byte). Unplugged, opened the Firm
 "USB-TEST". So an edit to our loaded region, made over USB with no reflash, is read by the camera's own menu code and
 shown on screen. Cosmetic, power-off reverts (or `fwset 0.41-b9.1`). The no-reflash loop is proven for data the
 running firmware reads; patching an executable instruction is still untried.
+
+**Camera-tested 2026-12-10: no shooting on any USB data connection.** RAW mode (pcapl) shows the same black /
+"connected" screen as MTP: the shutter and menus are dead while plugged in. So opening the debug channel in RAW (the
+mode gate at 0x618ce576 rejects kind 11) would gain nothing: there is no live-while-shooting path over USB on this
+body. The hook idea is dropped. The usable loop stays: edit / read over USB -> unplug (camera on) -> shoot -> replug
+-> read.
