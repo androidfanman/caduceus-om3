@@ -18,9 +18,20 @@
  *   the camera did not take are tried again at the next releases (fnl_rt, fl5).
  * - Photo modes only (owner, 2026-12-05): nothing in video or S&Q (the handler's own movie check, the UI switch).
  * - Off: Fn Lever Function Off (534 = 7) or the lever used as power lever (15260 != 0): nothing learned or put back.
- * - Memory: record 'OM3L' (20 B) in store M's free tail at M + 0x3C400 (between Screen Info's 'OM3I' at +0x3C000 and
- *   the old 'OM3F' place at +0x3C800), written as si_wr writes its record; the camera saves M at the next return to
- *   shooting or power-off (mp1: camera-tested).
+ * - Per mode (#144, owner 2026-11-14: "Every setting in each custom mode should be independant of the other custom
+ *   modes and the apsm modes"): six sets, as the films' 'OM3C' record: P / A / S / M / B one, C1..C5 one each. Each set
+ *   keeps both positions' values and the position last seen in that mode. The set in use (fnl_rk) is the mode's
+ *   (fnl_grp, cm_gnow); at a mode change (fnl_gc, at the next GUI state change, release or flip) the new mode's set
+ *   comes in, and a lever flipped since that mode last saw it is handled as a flip there (the camera has already
+ *   brought back the mode's own values: they are kept for that mode's position, the lever position's own go back).
+ *   Changes are kept in the mode's set when it keeps its changes (P group always, a custom mode on Save Settings: Hold,
+ *   cm_hold); on Reset they last until the dial leaves it or the camera is switched off, as the camera's own settings.
+ *   Assign > Set copies the set in use (with the values now for the lever's position) to the custom mode, Assign >
+ *   Reset empties its set (fnl_as from cm_rec), Recall takes the custom mode's set into the mode now (fnl_rc from
+ *   cm_rcl, at the next look). Movie custom modes: untouched (photo only).
+ * - Memory: record 'OM3L' (v2, 48 B; v1 = v0.41's one set, carried over into every mode) in store M's free tail at
+ *   M + 0x3C400 (between Screen Info's 'OM3I' at +0x3C000 and the old 'OM3F' place at +0x3C800), written as si_wr
+ *   writes its record; the camera saves M at the next return to shooting or power-off (mp1: camera-tested).
  * - The debug log keeps fl1's notes (flips, "set" / "now") and adds what was put back or refused. */
  .set FL_FN, 0x62b7f7d8           /* the lever routine's last function (it stores d2 here at 0x6108c7a4) */
  .set FL_POS, 0x62b7f7d4          /* its last position (d3, at 0x6108c7aa): 0 = position 1, 1 = position 2 */
@@ -28,9 +39,13 @@
  .set FNL_C, 0x6295cb00           /* M image 0x62920700 + 0x3C400 */
  .set FNL_U, 0xa295cb00
  .set FNL_MAGIC, 0x4c334d4f       /* "OM3L" */
- .set FNL_VER, 1
- .set FNL_LEN, 20                 /* +0 magic, +4 u16 ver, +6 u16 len, +8 CRC-32 of 12..19, +12 Drive pos 1 / 2,
-                                   * +14 Subject Detection pos 1 / 2 (0xff = none kept), +16 the position last seen */
+ .set FNL_VER, 2                  /* #144: one set per mode (v1, v0.41: one set for all modes, read and carried over) */
+ .set FNL_LEN, 52                 /* +0 magic, +4 u16 ver, +6 u16 len, +8 CRC-32 of 12..51, +12 6 sets of 6 B (C1..C5,
+                                   * then P / A / S / M / B): Drive pos 1 / 2, Subject Detection pos 1 / 2 (0xff = none
+                                   * kept), the position last seen in that mode, 0; +48 0 x 4 (reserved; lv1 kept an off
+                                   * switch's flag there, taken out at the owner's word 2026-12-12) */
+ .set FNL_FL, 48
+ .set FNL_LEN1, 20                /* v1: +12 Drive pos 1 / 2, +14 Subject Detection pos 1 / 2, +16 the position last seen */
                                   /* FNL_FAC, FNL_MOV: editor.ld (a call to a .set address assembles wrong) */
 
 .section .hook_fl,"ax"
@@ -79,6 +94,9 @@ fnl_fl:                            /* `call fnl_fl,[d2,d3,a2,a3],20`: a flip, d2
  call FNL_MOV,[],4
  cmp 1,d0
  beq 9f
+ call fnl_rd,[d2,d3,a2,a3],20
+ clr d0                           /* #144: a mode change not seen yet: its set first */
+ call fnl_gc,[d2,d3,a2,a3],20
  mov d3,d0
  call fnl_app,[d2,d3,a2,a3],20
 9:
@@ -107,7 +125,7 @@ fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the 
  and 1,d0
  mov d0,d3
  call fnl_rd,[d2,d3,a2,a3],20
- movbu (fnl_rec + 16),d2          /* the position being left (0xff: none yet) */
+ movbu (fnl_rk + 4),d2          /* the position being left (0xff: none yet) */
  cmp d3,d2
  beq 1f
  cmp 1,d2
@@ -131,7 +149,7 @@ fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the 
  clr d0                           /* fl5: the waiting put backs are this position's from here */
  movbu d0,(fnl_pb)
  movbu d0,(fnl_pt)
- mov fnl_rec + 12,a0
+ mov fnl_rk,a0
  add d3,a0
  movbu (a0),d1
  mov 3265,d0
@@ -142,7 +160,7 @@ fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the 
  or 1,d0
  movbu d0,(fnl_pb)
 4:
- mov fnl_rec + 14,a0
+ mov fnl_rk + 2,a0
  add d3,a0
  movbu (a0),d1
  mov 1712,d0
@@ -153,11 +171,184 @@ fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the 
  or 2,d0
  movbu d0,(fnl_pb)
 5:
- movbu (fnl_rec + 16),d0
+ movbu (fnl_rk + 4),d0
  cmp d3,d0
  beq 9f
- movbu d3,(fnl_rec + 16)
+ movbu d3,(fnl_rk + 4)
  call fnl_wr,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_gc:                            /* `call fnl_gc,[d2,d3,a2,a3],20`, d0 where (1 a GUI state change, else 0), after fnl_rd
+                                   * and the gates (#144): a Recall's set taken (fnl_rq), or a mode change followed (the
+                                   * group now, cm_gnow): that mode's set in use, and when the lever is not where that set
+                                   * saw it last, it is handled as a flip in that mode (the values now, the mode's own as
+                                   * the camera brought them back, kept for that set's position; the lever position's
+                                   * own put back). A live dial turn whose mode code is not in yet waits (as rc_go). */
+ mov d0,d2
+ mov 0,a2                         /* 1: keep the set (fnl_wr) at the end */
+ movbu (fnl_rq),d0
+ cmp 0,d0
+ beq 1f
+ clr d1                           /* a Recall: the custom mode's set into the mode now (kept when it keeps changes) */
+ movbu d1,(fnl_rq)
+ add -1,d0
+ call fnl_sp,[],0
+ mov a0,a1
+ mov fnl_rk,a0
+ call fnl_c5,[],0
+ clr d0
+ movbu d0,(fnl_pb)
+ movbu d0,(fnl_pt)
+ mov 1,a2
+ bra 3f
+1:
+ call cm_gnow,[],0
+ movbu (fnl_grp),d1
+ cmp d1,d0
+ beq 9f
+ movbu (cm_code),d1
+ cmp 0xc0,d1
+ bcc 9f                           /* the dial's position only: the camera has not switched its settings yet */
+ mov d0,a3
+ mov 71,d1                        /* 'G' to Cn (value n), 'P' to P / A / S / M / B */
+ inc d0
+ cmp 6,d0
+ bne 2f
+ mov 80,d1
+ clr d0
+2:
+ asl 16,d0
+ or d1,d0
+ call fnl_put,[d2,d3,a2],16
+ mov a3,d0
+ call fnl_lds,[d2,d3,a2,a3],20
+3:
+ mov (FL_POS),d3
+ and 1,d3
+ movbu (fnl_rk + 4),d0
+ cmp 0xff,d0
+ bne 4f
+ movbu d3,(fnl_rk + 4)            /* nothing seen in this mode yet: this position from now */
+ mov 1,a2
+ bra 8f
+4:
+ cmp d3,d0
+ beq 8f
+ mov d3,d0
+ call fnl_app,[d2,d3,a2,a3],20    /* keeps the set itself */
+ mov 0,a2
+ cmp 1,d2                         /* from a GUI state change: both wait, the next release checks them again (as fnl_mv) */
+ bne 8f
+ mov 3,d0
+ movbu d0,(fnl_pb)
+ clr d0
+ movbu d0,(fnl_pt)
+8:
+ mov a2,d0
+ cmp 0,d0
+ beq 9f
+ call fnl_wr,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_as:                            /* `call fnl_as,[d2,d3,a2,a3],20` from cm_rec (Custom Mode > Assign, before the camera's
+                                   * own): d0 the custom mode 0..4, d1 0 Set, else Reset (#144). Set: that custom mode's
+                                   * set = the set in use, with the values now for the lever's position (what the camera's
+                                   * Assign keeps), and that position as the one last seen. Reset: nothing kept for it. */
+ cmp 5,d0
+ bcc 9f
+ mov d0,d2
+ mov d1,a2
+ mov (SEC_READY),d0
+ and 0x40,d0
+ beq 9f
+ call fnl_ok,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 9f
+ call FNL_MOV,[],4
+ cmp 1,d0
+ beq 9f                           /* movie: its own custom modes, not ours */
+ call fnl_rd,[d2,d3,a2,a3],20
+ mov (FL_POS),d3
+ and 1,d3
+ mov a2,d0
+ cmp 0,d0
+ beq 1f
+ mov -1,d0                        /* Reset */
+ mov d0,(fnl_tmp)
+ movbu d0,(fnl_tmp + 4)
+ mov 79,d1                        /* 'O' */
+ bra 5f
+1:
+ mov fnl_tmp,a0
+ mov fnl_rk,a1
+ call fnl_c5,[],0
+ movbu d3,(fnl_tmp + 4)
+ movbu (fnl_pb),d0                /* a put back still waiting: the camera's value is not the position's */
+ btst 1,d0
+ bne 2f
+ mov 3265,d0
+ call sget,[],4
+ cmp 255,d0
+ bcc 2f
+ mov fnl_tmp,a0
+ movbu d0,(d3,a0)
+2:
+ movbu (fnl_pb),d0
+ btst 2,d0
+ bne 3f
+ mov 1712,d0
+ call sget,[],4
+ cmp 255,d0
+ bcc 3f
+ mov fnl_tmp + 2,a0
+ movbu d0,(d3,a0)
+3:
+ mov 78,d1                        /* 'N' */
+5:
+ mov d2,d0                        /* the note: the custom mode's number */
+ inc d0
+ asl 16,d0
+ or d1,d0
+ call fnl_put,[d2,d3,a2],16
+ mov d2,d0
+ call fnl_sp,[],0
+ mov fnl_tmp,a1
+ call fnl_c5,[],0
+ movbu (fnl_grp),d0               /* in that custom mode now: its set in use too */
+ cmp d2,d0
+ bne 6f
+ mov fnl_rk,a0
+ mov fnl_tmp,a1
+ call fnl_c5,[],0
+ movbu d3,(fnl_rk + 4)
+6:
+ call fnl_wrr,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_rc:                            /* `call fnl_rc,[d2,d3,a2,a3],20` from cm_rcl (Custom Mode > Recall, after the camera's
+                                   * own): d0 the custom mode 0..4 (#144). Its set is taken at the next look (fnl_gc from
+                                   * fnl_mv: the next GUI state change or release), after the camera has applied its part. */
+ cmp 5,d0
+ bcc 9f
+ mov d0,d2
+ mov (SEC_READY),d0
+ and 0x40,d0
+ beq 9f
+ call fnl_ok,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 9f
+ call FNL_MOV,[],4
+ cmp 1,d0
+ beq 9f
+ mov d2,d0
+ inc d0
+ movbu d0,(fnl_rq)
+ asl 16,d0
+ or 82,d0                         /* 'R' */
+ call fnl_put,[d2,d3,a2],16
 9:
  ret [d2,d3,a2,a3],20
 
@@ -243,10 +434,10 @@ fnl_keep:                          /* `call fnl_keep,[d2,d3,a2,a3],20`: d0 id (3
                                    * position d3 (0 / 1), the record written when it changed (uses d0, d1, a0, a1, MDR) */
  cmp 255,d1                       /* a value that does not fit a byte: not kept */
  bcc 9f
- mov fnl_rec + 12,a0
+ mov fnl_rk,a0
  cmp 3265,d0
  beq 1f
- mov fnl_rec + 14,a0
+ mov fnl_rk + 2,a0
 1:
  mov d3,d0
  and 1,d0
@@ -333,7 +524,7 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
  movbu (fnl_pend),d0
  cmp 0,d0
  beq 9f
- call fnl_wr,[d2,d3,a2,a3],20
+ call fnl_wrr,[d2,d3,a2,a3],20
  bra 9f
 1:
  movbu (lg_rel),d0                /* at a release only (never while the button is held: Pro Capture) */
@@ -415,14 +606,14 @@ fnl_go:                            /* `call fnl_go,[d2,d3,a2,a3],20`: d0 where (
  movbu (fnl_fb),d0                /* flipped before the first release */
  cmp 0,d0
  bne 2f
- movbu (fnl_rec + 16),d0          /* the lever moved while the camera was off */
+ movbu (fnl_rk + 4),d0          /* the lever moved while the camera was off */
  cmp d3,d0
  beq 8f                           /* not moved: nothing (the next flip keeps the values now for this position) */
 2:
  movbu (fnl_pre),d0               /* Drive / Subject Detection set before this release: kept as set, this position */
  cmp 0,d0                         /* only becomes the one last seen */
  beq 3f
- movbu d3,(fnl_rec + 16)
+ movbu d3,(fnl_rk + 4)
  call fnl_wr,[d2,d3,a2,a3],20
  bra 8f
 3:
@@ -471,9 +662,11 @@ fnl_mv:                            /* `call fnl_mv,[d2,d3,a2,a3],20`, d0 where: 
  ret [d2,d3,a2,a3],20
 1:
  call fnl_rd,[d2,d3,a2,a3],20
+ mov d2,d0                        /* #144: a mode change or a Recall: that set, and its position's values back */
+ call fnl_gc,[d2,d3,a2,a3],20
  mov (FL_POS),d3
  and 1,d3
- movbu (fnl_rec + 16),d0
+ movbu (fnl_rk + 4),d0
  cmp d3,d0
  beq 8b
  call ds_lev,[],0                 /* Dial Swap: a lever move, even a missed one, ends a swap (dialswap.s) */
@@ -524,13 +717,13 @@ fnl_rt:                            /* `call fnl_rt,[d2,d3,a2,a3],20` from fnl_hp
  call fnl_rd,[d2,d3,a2,a3],20
  mov (FL_POS),d3
  and 1,d3
- movbu (fnl_rec + 16),d0          /* the position they belong to (else the next flip handles it) */
+ movbu (fnl_rk + 4),d0          /* the position they belong to (else the next flip handles it) */
  cmp d3,d0
  bne 9f
  movbu (fnl_pb),d0
  btst 1,d0
  beq 3f
- mov fnl_rec + 12,a0
+ mov fnl_rk,a0
  add d3,a0
  movbu (a0),d1
  mov 3265,d0
@@ -544,7 +737,7 @@ fnl_rt:                            /* `call fnl_rt,[d2,d3,a2,a3],20` from fnl_hp
  movbu (fnl_pb),d0
  btst 2,d0
  beq 9f
- mov fnl_rec + 14,a0
+ mov fnl_rk + 2,a0
  add d3,a0
  movbu (a0),d1
  mov 1712,d0
@@ -558,44 +751,137 @@ fnl_rt:                            /* `call fnl_rt,[d2,d3,a2,a3],20` from fnl_hp
  ret [d2,d3,a2,a3],20
 
 fnl_rd:                            /* `call fnl_rd,[d2,d3,a2,a3],20`: the record from M into fnl_rec, once per power-on
-                                   * (none or a bad one: all 0xff = nothing kept). Reads only. */
+                                   * (none or a bad one: all 0xff = nothing kept; a v1 record of v0.41: its one set
+                                   * becomes every mode's, the custom modes' position last seen unknown, so nothing
+                                   * changes at the update); then, while no mode is chosen yet, the mode now (cm_gnow)
+                                   * and its set into fnl_rk. Reads only. */
  movbu (fnl_rok),d0
  cmp 0,d0
- bne 9f
+ bne 7f
  mov 1,d0
  movbu d0,(fnl_rok)
+ mov -1,d0                        /* every set: nothing kept */
+ mov fnl_rec + 12,a0
+ mov 9,d1                         /* the sets: 36 B */
+1:
+ mov d0,(a0)
+ add 4,a0
+ add -1,d1
+ bne 1b
+ clr d0                           /* +48: reserved, 0 */
+ mov d0,(fnl_rec + FNL_FL)
  mov FNL_C,a3
  mov (a3),d0
  cmp FNL_MAGIC,d0
- bne 8f
+ bne 7f
+ movhu (6,a3),d2                  /* its length: 48 (v2) or 20 (v1) */
  movhu (4,a3),d0
  cmp FNL_VER,d0
- bne 8f
- movhu (6,a3),d0
- cmp FNL_LEN,d0
- bne 8f
+ bne 2f
+ cmp FNL_LEN,d2
+ bne 7f
+ bra 3f
+2:
+ cmp 1,d0
+ bne 7f
+ cmp FNL_LEN1,d2
+ bne 7f
+3:
  mov -1,d0
  mov a3,a0
  add 12,a0
- mov FNL_LEN - 12,d1
+ mov d2,d1
+ add -12,d1
  call sd_crc,[d2,d3],12
  not d0
  mov (8,a3),d1
  cmp d1,d0
- bne 8f
+ bne 7f
+ cmp FNL_LEN,d2
+ bne 4f
  mov fnl_rec,a0
  mov a3,a1
  mov FNL_LEN,d1
  call ub_cpy,[],0
- bra 9f
-8:
- mov -1,d0
- mov d0,(fnl_rec + 12)
- mov d0,(fnl_rec + 16)
+ bra 7f
+4:
+ clr d2                           /* v1: its +12..16 into each set; C1..C5's position last seen unknown */
+5:
+ mov d2,d0
+ call fnl_sp,[],0
+ mov a3,a1
+ add 12,a1
+ call fnl_c5,[],0
+ cmp 5,d2
+ beq 6f
+ mov 0xff,d0
+ movbu d0,(4,a0)
+6:
+ inc d2
+ cmp 6,d2
+ bcs 5b
+7:
+ movbu (fnl_grp),d0               /* #144: no mode chosen yet: the mode now */
+ cmp 5,d0
+ bls 9f
+ call cm_gnow,[],0
+ call fnl_lds,[d2,d3,a2,a3],20
 9:
  ret [d2,d3,a2,a3],20
 
-fnl_wr:                            /* `call fnl_wr,[d2,d3,a2,a3],20`: fnl_rec -> M (both aliases), as si_wr writes its
+fnl_sp:                            /* `call fnl_sp,[],0`: d0 a set (0..4 C1..C5, 5 P / A / S / M / B) -> a0 = its 6 B
+                                   * in fnl_rec (uses d1) */
+ mov d0,d1
+ add d1,d1
+ add d0,d1
+ add d1,d1
+ mov fnl_rec + 12,a0
+ add d1,a0
+ ret [],0
+
+fnl_c5:                            /* `call fnl_c5,[],0`: 5 B from a1 to a0 (a set: Drive 1 / 2, Subject Detection 1 / 2,
+                                   * the position last seen; uses d0, d1) */
+ clr d1
+1:
+ movbu (d1,a1),d0
+ movbu d0,(d1,a0)
+ inc d1
+ cmp 5,d1
+ bcs 1b
+ ret [],0
+
+fnl_lds:                           /* `call fnl_lds,[d2,d3,a2,a3],20`: d0 a set: it becomes the mode's (fnl_grp) and its
+                                   * values the ones in use (fnl_rk); no put back waits any more */
+ movbu d0,(fnl_grp)
+ call fnl_sp,[],0
+ mov a0,a1
+ mov fnl_rk,a0
+ call fnl_c5,[],0
+ clr d0
+ movbu d0,(fnl_pb)
+ movbu d0,(fnl_pt)
+ ret [d2,d3,a2,a3],20
+
+fnl_wr:                            /* `call fnl_wr,[d2,d3,a2,a3],20`: the set in use (fnl_rk) kept as its mode's when that
+                                   * mode keeps its changes (P / A / S / M / B always, a custom mode set to Save
+                                   * Settings: Hold, cm_hold, as the films' record), and the record written; a custom
+                                   * mode on Reset: nothing kept or written (its set comes back at its next entry and
+                                   * power-on, as the camera's own settings do) */
+ movbu (fnl_grp),d0
+ cmp 5,d0
+ bhi 9f
+ call cm_hold,[d2,d3,a2,a3],20
+ cmp 0,d0
+ beq 9f
+ movbu (fnl_grp),d0
+ call fnl_sp,[],0
+ mov fnl_rk,a1
+ call fnl_c5,[],0
+ call fnl_wrr,[d2,d3,a2,a3],20
+9:
+ ret [d2,d3,a2,a3],20
+
+fnl_wrr:                           /* `call fnl_wrr,[d2,d3,a2,a3],20`: fnl_rec -> M (both aliases), as si_wr writes its
                                    * record; while the camera saves M: fnl_pend, tried again at the next shutter event */
  mov FNL_MAGIC,d0
  mov d0,(fnl_rec)
@@ -709,19 +995,19 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  mov (fnl_nm),d0
  LGD
  LGS fnl_t8                        /* "\r\n#31 kept: drive " */
- movbu (fnl_rec + 12),d0
+ movbu (fnl_rk),d0
  LGD
  LGS fnl_t9                        /* " / " */
- movbu (fnl_rec + 13),d0
+ movbu (fnl_rk + 1),d0
  LGD
  LGS fnl_t10                       /* ", subject " */
- movbu (fnl_rec + 14),d0
+ movbu (fnl_rk + 2),d0
  LGD
  LGS fnl_t9
- movbu (fnl_rec + 15),d0
+ movbu (fnl_rk + 3),d0
  LGD
  LGS fnl_t11                       /* ", last pos " */
- movbu (fnl_rec + 16),d0
+ movbu (fnl_rk + 4),d0
  cmp 255,d0
  beq 3f
  inc d0
@@ -742,6 +1028,41 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  LGS fnl_t9
  movbu (fnl_pt),d0
  LGD
+ LGS fnl_t17                       /* #144: "\r\n#31 modes: now " the mode in use, then each mode's set */
+ movbu (fnl_grp),d0
+ call fnl_gnm,[],0
+ call lg_s,[],0
+ clr d2
+2:
+ LGS fnl_e2                        /* " | " */
+ mov d2,d0
+ call fnl_gnm,[],0
+ call lg_s,[],0
+ LGS fnl_e3                        /* " drive " */
+ mov d2,d0
+ call fnl_sp,[],0
+ mov a0,a2
+ movbu (a2),d0
+ LGD
+ LGS fnl_t9
+ movbu (1,a2),d0
+ LGD
+ LGS fnl_t10                       /* ", subject " */
+ movbu (2,a2),d0
+ LGD
+ LGS fnl_t9
+ movbu (3,a2),d0
+ LGD
+ LGS fnl_e4                        /* ", pos " */
+ movbu (4,a2),d0
+ cmp 255,d0
+ beq 6f
+ inc d0
+6:
+ LGD
+ inc d2
+ cmp 6,d2
+ bcs 2b
  LGS fnl_t7
  mov (fnl_i),d3                    /* the events from max(0, fnl_i - FL_NE) to fnl_i - 1 */
  mov d3,d2
@@ -784,9 +1105,23 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
 9:
  ret [d2,d3,a2,a3],24
  .balign 4
+fnl_gnm:                           /* `call fnl_gnm,[],0`: d0 a set -> a0 its name (uses d1) */
+ cmp 6,d0
+ bcs 1f
+ mov 6,d0
+1:
+ asl2 d0
+ mov fnl_gn,a0
+ add d0,a0
+ mov (a0),a0
+ ret [],0
+ .balign 4
+fnl_gn:
+ .long fnl_g0, fnl_g1, fnl_g2, fnl_g3, fnl_g4, fnl_g5, fnl_g6
 fnl_kinds:
  .long 70, fnl_kf, 68, fnl_kd, 83, fnl_ks, 100, fnl_kdn, 115, fnl_ksn, 65, fnl_ka, 66, fnl_kb, 88, fnl_kr, 89
- .long fnl_kt, 76, fnl_kl, 75, fnl_kk, 107, fnl_kks, 84, fnl_kn, 85, fnl_kns, 77, fnl_km, 0, fnl_kq
+ .long fnl_kt, 76, fnl_kl, 75, fnl_kk, 107, fnl_kks, 84, fnl_kn, 85, fnl_kns, 77, fnl_km, 71, fnl_kg, 80, fnl_kp
+ .long 78, fnl_kas, 79, fnl_kar, 82, fnl_krc, 0, fnl_kq
 fnl_t1:
  .asciz "\r\n#31 lever fn "
 fnl_t2:
@@ -855,6 +1190,38 @@ fnl_km:
  .asciz " missed flip fn "
 fnl_kq:
  .asciz " ? "
+fnl_kg:
+ .asciz " to C"
+fnl_kp:
+ .asciz " to P/A/S/M/B "
+fnl_kas:
+ .asciz " assigned to C"
+fnl_kar:
+ .asciz " reset C"
+fnl_krc:
+ .asciz " recalled C"
+fnl_t17:
+ .asciz "\r\n#31 modes: now "
+fnl_e2:
+ .asciz " | "
+fnl_e3:
+ .asciz " drive "
+fnl_e4:
+ .asciz ", pos "
+fnl_g0:
+ .asciz "C1"
+fnl_g1:
+ .asciz "C2"
+fnl_g2:
+ .asciz "C3"
+fnl_g3:
+ .asciz "C4"
+fnl_g4:
+ .asciz "C5"
+fnl_g5:
+ .asciz "P"
+fnl_g6:
+ .asciz "-"
  .balign 4
 fnl_ld:                            /* Drive as last seen (-1 not yet) */
  .long -1
@@ -870,10 +1237,17 @@ fnl_nk:                            /* values put back this power-on */
  .long 0
 fnl_nw:                            /* record writes this power-on */
  .long 0
-fnl_rec:                           /* the record (fnl_rd / fnl_wr) */
- .space 12
-fnl_rk:                            /* its +12: the kept values and the position last seen (a name for the tests' pokes) */
- .space FNL_LEN - 12
+fnl_rec:                           /* the record (fnl_rd / fnl_wrr): every mode's set as kept */
+ .space FNL_LEN
+fnl_rk:                            /* the set in use, the mode's (fnl_grp): Drive pos 1 / 2, Subject Detection pos 1 / 2,
+                                   * the position last seen (a name for the tests' pokes) */
+ .space 8
+fnl_tmp:                           /* #144: Assign's set being made */
+ .space 8
+fnl_grp:                           /* #144: the mode whose set is in use (0..4 C1..C5, 5 P / A / S / M / B; 0xff none yet) */
+ .byte 0xff
+fnl_rq:                            /* #144: a Recall to follow at the next look: the custom mode + 1 (0 none) */
+ .byte 0
 fnl_live:                          /* 1 from the first release of the shutter button on */
  .byte 0
 fnl_fb:                            /* 1: the lever was flipped before it */
