@@ -60,3 +60,13 @@ modes and the apsm modes." Branch `feature/fn-lever-custom-modes` from `origin/m
   Detection is complete when the mode code changes (the learn at a mode change relies on it), a power-on in a custom
   mode, the off file on the camera's card.
 - Full suite on 0225823: 342 pass, 0 FAIL, 0 known. VERSION "v0.41-lv1 (#144 Fn lever per custom mode + off file)". Package `fn-lever-144-1` (not in the repo): E1479999.BIN 56fce84f…aebd, GUIDES.BIN 73763833…465e, CODE.BIN 7a05b702…65cc (rebuilt from the commit: same).
+
+### lv2: no off file (2026-12-12; emulator only)
+Owner, 2026-12-12 (before step 7 of lv1's test): "actually no. I don't want an off file. We can fix the bug, but an off
+file goes against what we have been building". FNLEVOFF.BIN had just been put on the card and was taken off before the
+camera read it. Commit 90701f9: the off switch (`fnl_cf`, its record flag, its debug-log line, the tests
+`fn-lever-off-file-stops-it` and `fn-lever-off-switch-kept-over-power-off`) taken out; the record keeps its 52 B (+48
+reserved, 0), so lv1's v2 record on the owner's camera stays valid. VERSION "v0.41-lv2". .ext16 67840 B, .ext12
+130432 B. Full suite 340 pass, 0 FAIL. Package `fn-lever-144-2` (not in the repo): E1479999.BIN 8a1abb97…3183,
+GUIDES.BIN 19a53889…b989, CODE.BIN b770add2…b62e (rebuilt from the commit: same). Per-mode sets camera-tested on lv1
+(`2026-12-12-144-lv1-camera-log-1.md`); lv2 not on a camera yet.
