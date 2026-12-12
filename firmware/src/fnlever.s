@@ -42,8 +42,8 @@
  .set FNL_VER, 2                  /* #144: one set per mode (v1, v0.41: one set for all modes, read and carried over) */
  .set FNL_LEN, 52                 /* +0 magic, +4 u16 ver, +6 u16 len, +8 CRC-32 of 12..51, +12 6 sets of 6 B (C1..C5,
                                    * then P / A / S / M / B): Drive pos 1 / 2, Subject Detection pos 1 / 2 (0xff = none
-                                   * kept), the position last seen in that mode, 0; +48 flags (bit 0: off, the card file
-                                   * FNLEVOFF.BIN as last seen), +49 0 x 3 */
+                                   * kept), the position last seen in that mode, 0; +48 0 x 4 (reserved; lv1 kept an off
+                                   * switch's flag there, taken out at the owner's word 2026-12-12) */
  .set FNL_FL, 48
  .set FNL_LEN1, 20                /* v1: +12 Drive pos 1 / 2, +14 Subject Detection pos 1 / 2, +16 the position last seen */
                                   /* FNL_FAC, FNL_MOV: editor.ld (a call to a .set address assembles wrong) */
@@ -102,12 +102,8 @@ fnl_fl:                            /* `call fnl_fl,[d2,d3,a2,a3],20`: a flip, d2
 9:
  ret [d2,d3,a2,a3],20
 
-fnl_ok:                            /* `call fnl_ok,[d2,d3,a2,a3],20` -> d0 1: the feature is on (#144: no FNLEVOFF.BIN), the lever
-                                   * is a Fn lever and its function not Off (uses d0, d1, a0, a1) */
- call fnl_rd,[d2,d3,a2,a3],20
- movbu (fnl_rec + FNL_FL),d0      /* switched off by the card file (as last seen) */
- btst 1,d0
- bne 8f
+fnl_ok:                            /* `call fnl_ok,[d2,d3,a2,a3],20` -> d0 1: the lever is a Fn lever and its function
+                                   * not Off (uses d0, d1, a0, a1) */
  mov 15260,d0
  call sget,[],4
  cmp 0,d0
@@ -519,9 +515,7 @@ fnl_cm:                            /* `call fnl_cm,[d2,d3,a2,a3],24` from lg_pr 
  ret [d2,d3,a2,a3],24
 
 fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr (every shutter event, HLS_EVENT task):
-                                   * the off switch's card file looked at once; the first release goes live; a record
-                                   * write held back is tried again */
- call fnl_cf,[d2,d3,a2,a3],20
+                                   * the first release goes live; a record write held back is tried again */
  movbu (fnl_live),d0
  cmp 0,d0
  beq 1f
@@ -538,54 +532,6 @@ fnl_hp:                            /* `call fnl_hp,[d2,d3,a2,a3],20` from lg_pr 
  beq 9f
  clr d0                           /* fl7: the first release, when the end of start-up (fnl_el) did not go live */
  call fnl_go,[d2,d3,a2,a3],20
-9:
- ret [d2,d3,a2,a3],20
-
-fnl_cf:                            /* `call fnl_cf,[d2,d3,a2,a3],20` from fnl_hp (#144, the off switch, owner 2026-12-12: a
-                                   * card file): once a power-on, at the first shutter event the card can be read (the
-                                   * HLS_EVENT task, every section in: hl_ok; never at start-up), OM3MOD/FNLEVOFF.BIN
-                                   * there = the feature off. Kept in the record's flags, so the next start-up (the GUI's
-                                   * first state change, before any shutter event) knows it; no card: as last seen. */
- movbu (fnl_cs),d0
- cmp 0,d0
- bne 9f
- mov (SEC_READY),d0               /* fnl_rd's cm_gnow is section 6's, fnl_wrr's ub_cpy too: wait for section 7 */
- and 0x40,d0
- beq 9f
- call FNL_MOV,[],4                /* movie: the card is not looked at (video untouched); a later photo shutter event */
- cmp 1,d0
- beq 9f
- call hl_ok,[a2],16
- cmp 2,d0                         /* HL_NOMED: no card, the switch as last seen */
- bne 1f
- mov 3,d0
- movbu d0,(fnl_cs)
- bra 9f
-1:
- cmp 0,d0
- bne 9f                           /* not yet: the next shutter event */
- mov fnl_path,a0
- mov gd_mode,a1
- call fopen,[],4
- mov 1,d2                         /* not there */
- cmp 0,a0
- beq 2f
- call fclose,[d2,a2,a3],16
- mov 2,d2                         /* there: off */
-2:
- movbu d2,(fnl_cs)
- call fnl_rd,[d2,d3,a2,a3],20
- movbu (fnl_rec + FNL_FL),d0
- mov d0,d1
- and 0xfe,d1
- cmp 2,d2
- bne 3f
- or 1,d1
-3:
- cmp d0,d1
- beq 9f
- movbu d1,(fnl_rec + FNL_FL)
- call fnl_wrr,[d2,d3,a2,a3],20
 9:
  ret [d2,d3,a2,a3],20
 
@@ -822,7 +768,7 @@ fnl_rd:                            /* `call fnl_rd,[d2,d3,a2,a3],20`: the record
  add 4,a0
  add -1,d1
  bne 1b
- clr d0                           /* the flags: on */
+ clr d0                           /* +48: reserved, 0 */
  mov d0,(fnl_rec + FNL_FL)
  mov FNL_C,a3
  mov (a3),d0
@@ -1082,17 +1028,6 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  LGS fnl_t9
  movbu (fnl_pt),d0
  LGD
- LGS fnl_t18                       /* #144: "\r\n#31 off file FNLEVOFF.BIN: " what was seen, then off yes / no */
- movbu (fnl_cs),d0
- asl2 d0
- mov fnl_csn,a0
- add d0,a0
- mov (a0),a0
- call lg_s,[],0
- LGS fnl_t19                       /* ", feature off " */
- movbu (fnl_rec + FNL_FL),d0
- and 1,d0
- LGY
  LGS fnl_t17                       /* #144: "\r\n#31 modes: now " the mode in use, then each mode's set */
  movbu (fnl_grp),d0
  call fnl_gnm,[],0
@@ -1181,8 +1116,6 @@ fnl_gnm:                           /* `call fnl_gnm,[],0`: d0 a set -> a0 its na
  mov (a0),a0
  ret [],0
  .balign 4
-fnl_csn:
- .long fnl_cs0, fnl_cs1, fnl_cs2, fnl_cs3
 fnl_gn:
  .long fnl_g0, fnl_g1, fnl_g2, fnl_g3, fnl_g4, fnl_g5, fnl_g6
 fnl_kinds:
@@ -1269,20 +1202,6 @@ fnl_krc:
  .asciz " recalled C"
 fnl_t17:
  .asciz "\r\n#31 modes: now "
-fnl_t18:
- .asciz "\r\n#31 off file FNLEVOFF.BIN: "
-fnl_t19:
- .asciz ", feature off "
-fnl_cs0:
- .asciz "not looked yet"
-fnl_cs1:
- .asciz "not on the card"
-fnl_cs2:
- .asciz "on the card"
-fnl_cs3:
- .asciz "no card"
-fnl_path:
- .asciz "C:\\OM3MOD\\FNLEVOFF.BIN"
 fnl_e2:
  .asciz " | "
 fnl_e3:
@@ -1328,9 +1247,6 @@ fnl_tmp:                           /* #144: Assign's set being made */
 fnl_grp:                           /* #144: the mode whose set is in use (0..4 C1..C5, 5 P / A / S / M / B; 0xff none yet) */
  .byte 0xff
 fnl_rq:                            /* #144: a Recall to follow at the next look: the custom mode + 1 (0 none) */
- .byte 0
-fnl_cs:                            /* #144: the card file FNLEVOFF.BIN this power-on: 0 not looked yet, 1 not there, 2
-                                   * there, 3 no card */
  .byte 0
 fnl_live:                          /* 1 from the first release of the shutter button on */
  .byte 0

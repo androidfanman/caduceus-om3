@@ -788,7 +788,6 @@ ROLL_BODY = bytes.fromhex('013605000007000000000000')   # Film Rolls B1: a 24 ro
 ROLL_REC = lambda body: b'OM3F' + struct.pack('<HHI', 2, 24, zlib.crc32(body) & 0xffffffff) + body   # D2: version 2, 24 B
 FIXTURES = {
     'DEBUG_ON': lambda looks, names: DEBUG_TXT.read_bytes(),         # the debug log switched on again
-    'FNLEVOFF': lambda looks, names: b'off\r\n',                     # #144: OM3MOD/FNLEVOFF.BIN (its bytes unread)
     'ROLL_GOOD': lambda looks, names: ROLL_REC(ROLL_BODY),            # OM3MOD/FILMROLL/ROLL.BIN as rl_idle writes it
     'ROLL_BAD': lambda looks, names: (lambda r: r[:8] + bytes([r[8] ^ 1]) + r[9:])(ROLL_REC(ROLL_BODY)),   # a wrong CRC
     'CURVES_A': lambda looks, names: mkcurves.build(looks, {names[1]: {'r': [1, 0, 0, 0, -1], 'mix': [1, 2, 0, 0, 0, 0]}}),
@@ -1519,30 +1518,6 @@ TESTS = {
                   f'{FN_DRIVE_AGAIN} s1 wait wait lever:1 wait s1 wait wait poweroff', expect=[
             r'^#31 events:.* drive set (\d+) pos2 \| .*flip fn \d+ pos1 \| .*drive kept for the position left \1 pos1',
             r'^#31 modes: now C1 \| C1 drive \d+ / (\d+), subject \d+ / \d+, pos 1 \| .* \| P drive \d+ / (?!\1)\d+, ']),
-    ],
-    # #144's off switch (owner, 2026-12-12: a card file): OM3MOD/FNLEVOFF.BIN on the card = the lever as stock. Looked
-    # at the first shutter event (the card is not read at start-up): nothing is kept or put back (the Drive set on
-    # position 1 stays at the flips), and the switch is kept in the record.
-    'fn-lever-off-file-stops-it': [
-        LeverBoot(FN_ONE_DRIVE, card={'FNLEVOFF.BIN': 'FNLEVOFF'}, expect=[
-            r'^#31 off file FNLEVOFF.BIN: on the card, feature off yes$',
-            r'^#31 lever fn \d+, movie fn \d+, pos 1, drive (?!0,)\d+, .*, flips 3, ',
-            r'^#31 kept: .*, put back 0, '],
-            reject=[r'^#31 events:.*(put back|kept for the position left)']),
-    ],
-    # The switch as last seen holds at the next start-up (before the card can be read): with the file, a lever moved
-    # while off is left alone (boot 3); with the file taken away the feature is back from the first release (boot 4:
-    # the move caught there, position 1's Drive put back).
-    'fn-lever-off-switch-kept-over-power-off': [
-        LeverBoot(FN_ONE_DRIVE),
-        LeverBoot('poke:a32de58c=ff030000 s1 wait wait poweroff', card={'FNLEVOFF.BIN': 'FNLEVOFF'},
-                  expect=[r'^#31 off file FNLEVOFF.BIN: on the card, feature off yes$']),
-        Boot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[
-            r'^#31 off file FNLEVOFF.BIN: on the card, feature off yes$', r'^#31 kept: .*, last pos 2, '],
-            reject=[r'^#31 events:.*(put back|kept for the position left|missed)']),
-        Boot('poke:a32de58c=ff030000 s1 wait wait poweroff', card={'FNLEVOFF.BIN': None}, expect=[
-            r'^#31 off file FNLEVOFF.BIN: not on the card, feature off no$',
-            r'^#31 events:.* missed flip fn \d+ pos1 \| .*drive put back (?!0 )\d+ pos1']),
     ],
     # Dial Swap (dialswap.s): Delete set to Dial Swap (DS_DELETE). om-emu starts with Fn Lever Function = mode2 (534 = 4),
     # the lever on position 2, so the dials have position 1's jobs; a press gives them position 2's (as mode1's flip).
