@@ -499,9 +499,13 @@ k_main:
  clr d0
  call LOCK,[d2],8
  mov d0,(k_tok)
+ /* test 9 (A/B with v0.41, camera: the restart is the switch-over's, not v0.41.1's): this CPU's data cache written
+  * back and emptied inside the lock (LOCK nests: FLUSH's own lock keeps ours), right before the records, so no line
+  * cached by the camera's tasks between an earlier flush and the records can later be written back over them or
+  * read stale */
+ call FLUSH,[d2,d3],16
  STEP 7
- mov 3,d0
- call k_apply,[d2,d3,a2,a3],24     /* the firmware's own bytes */
+ call k_apply3,[d2,d3,a2,a3],32    /* the firmware's own bytes, in whole aligned words */
  STEP 8
  call k_icinv,[d2],8
  STEP 9
@@ -881,6 +885,98 @@ k_apply:
  NEXT
  bra 1b
 9:
+ ret [d2,d3,a2,a3],24
+
+/* k_apply3: `call k_apply3,[d2,d3,a2,a3],32`: every kind-3 record into memory (uncached view) in whole aligned 32-bit
+ * words, each the word now there with the record's bytes put in (one store: another CPU never reads a half-written
+ * pointer), the words after the first one first, the first word (the opcode's) last. State in k_rp / k_rs / k_re /
+ * k_wa (the record, its start and end, the word). */
+k_apply3:
+ mov (k_sp),a2
+1:
+ mov (a2),d0
+ cmp 0,d0
+ bne 11f
+ jmp 9f
+11:
+ movbu (6,a2),d1
+ cmp 3,d1
+ beq 12f
+ jmp 8f
+12:
+ mov a2,(k_rp)
+ mov d0,(k_rs)
+ movhu (4,a2),d1
+ add d0,d1
+ mov d1,(k_re)
+ add 3,d1
+ and 0xfffffffc,d1
+ mov d1,d2                         /* d2 = the last word's end */
+ and 0xfffffffc,d0
+ mov d0,d3                         /* d3 = the first word */
+ add 4,d0
+2:
+ cmp d2,d0                         /* the words after the first */
+ bcc 3f
+ mov d0,(k_wa)
+ call k_w1,[d2,d3,a2,a3],24
+ mov (k_wa),d0
+ add 4,d0
+ bra 2b
+3:
+ mov d3,(k_wa)                     /* then the first */
+ call k_w1,[d2,d3,a2,a3],24
+ mov (BC + 12),d0                  /* breadcrumbs: records written */
+ inc d0
+ mov d0,(BC + 12)
+ mov (k_rp),a2
+8:
+ NEXT
+ jmp 1b
+9:
+ ret [d2,d3,a2,a3],32
+
+/* k_w1: `call k_w1,[d2,d3,a2,a3],24`: the word at k_wa, its bytes inside k_rs..k_re replaced by the record's (k_rp),
+ * stored once through the uncached view */
+k_w1:
+ mov (k_wa),d0
+ mov d0,a0
+ add UNC,a0
+ mov (a0),d2                       /* d2 = the word now */
+ clr d1                            /* d1 = byte j */
+1:
+ mov (k_wa),d0
+ add d1,d0                         /* d0 = its address */
+ mov (k_rs),d3
+ cmp d3,d0
+ bcs 2f                            /* before the record */
+ mov (k_re),d3
+ cmp d3,d0
+ bcc 2f                            /* after it */
+ mov (k_rs),d3
+ sub d3,d0                         /* its offset in the record */
+ mov (k_rp),a1
+ add 8,a1
+ add d0,a1
+ movbu (a1),d0                     /* the new byte */
+ mov d1,d3
+ asl 3,d3                          /* 8 j */
+ asl d3,d0
+ mov d0,a0                         /* the byte in place */
+ mov 0xff,d0
+ asl d3,d0
+ not d0
+ and d0,d2
+ mov a0,d0
+ or d0,d2
+2:
+ inc d1
+ cmp 4,d1
+ bcs 1b
+ mov (k_wa),d0
+ mov d0,a0
+ add UNC,a0
+ mov d2,(a0)
  ret [d2,d3,a2,a3],24
 
 /* k_mksled: `call k_mksled,[d2],8`: K_SLEDLEN bytes of nops at K_SLED (uncached view), the last word `rets`, nop */
@@ -1289,6 +1385,14 @@ k_new:
 k_nbad:
  .long 0
 k_qms:
+ .long 0
+k_rp:
+ .long 0
+k_rs:
+ .long 0
+k_re:
+ .long 0
+k_wa:
  .long 0
 k_prev:
  .space 32
