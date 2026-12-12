@@ -1,6 +1,6 @@
 ---
 date: 2026-12-12
-status: emulator
+status: camera-tested
 areas: [start-up, code-space]
 branch: feature/sd-card-loader
 ---
@@ -57,3 +57,5 @@ step B full).
   **1682 ms** (blocks in 179 ms). **v0.41 ran from the card:** its own debug log ("Build: v0.41", shutter event 23,
   2 photos with a film on, the editor opened, the films block in camera memory valid and saved twice, card files
   matching, peaking and Film ISO hooks in, a grain tile made, "Look at: nothing unusual").
+- Owner: "everything worked like normal, no lag". Still open: the white Frame layers (component 2), what v0.41
+  does in the first ~1.7 s, CPUs 1 / 2 and records across a cache line (no fault seen), the memory test past 12 s.
