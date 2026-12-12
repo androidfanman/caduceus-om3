@@ -41,6 +41,9 @@
  .set K_NBMAX, 4
  .set K_QUIET, 300                 /* the shutter button released this long (ms) before the hooks go in */
  .set K_WAITMAX, 60000             /* held longer: no hooks this power-on (stock) */
+ .set K_EARLIEST, 5000             /* and not before this many ms after power-on (v0.41.1 SD tests 4 / 5, camera:
+                                    * switch-overs at 1.5..2.5 s restarted the camera, the ones at 3.1 s did not;
+                                    * owner: "trade speed for safety") */
  .set KEY_S1, 0x100                /* key codes for key_state (0x601780e5: 1 released, 0 held): half-press, full */
  .set KEY_S2, 0x101
  .set K_SLED, 0x60fe0000           /* 128 KiB of nops run through the cached view right after the switch-over: every
@@ -436,6 +439,12 @@ k_main:
  mov 12,d0
  jmp k_fail
 83:
+ NOW d0                            /* the start's line before the switch-over (a start that restarts the camera */
+ mov d0,(k_t4)                     /* ends with it), then "  hooks in at T ms" after it: the file only grows (the */
+ mov 13,d0                         /* camera's "w" does not cut a file shorter, om-emu) */
+ mov d0,(k_res)
+ call k_line,[d2,d3,a2,a3],24
+ call k_wlog,[d2,d3,a2,a3],24
  call k_mksled,[d2],8              /* the nops, written before the lock (uncached) */
  call FLUSH,[d2,d3],16             /* this CPU's data cache out (the loader's record lines among them) */
  mov 2,d0
@@ -453,9 +462,11 @@ k_main:
  call FLUSH,[d2,d3],16
  NOW d0
  mov d0,(k_t4)
- clr d0
- mov d0,(k_res)
- call k_line,[d2,d3,a2,a3],24
+ call k_begin,[],4
+ S k_hin
+ MSV k_t4
+ S k_crlf
+ call k_end,[],4
  call k_wlog,[d2,d3,a2,a3],24
  mov (k_buf),a0
  call free,[],4
@@ -562,9 +573,13 @@ k_quiet:
  extbu d0
  cmp 0,d0
  beq 2f
- mov (k_qms),d0                    /* released: quiet long enough? */
+ mov (k_qms),d0                    /* released: quiet long enough, and late enough? */
  cmp K_QUIET,d0
+ bcs 4f
+ NOW d1
+ cmp K_EARLIEST * 1000,d1
  bcc 8f
+4:
  add 20,d0
  mov d0,(k_qms)
  bra 3f
@@ -996,9 +1011,9 @@ k_line:
  S k_s16
 31:
  mov (k_res),d0                    /* the result's text */
- cmp 12,d0
+ cmp 13,d0
  bls 3f
- mov 12,d0
+ mov 13,d0
 3:
  asl 2,d0
  mov k_rtab,a0
@@ -1152,7 +1167,7 @@ k_ids:                             /* {address, first 8 bytes in firmware 1.1} u
  .long sdl_ext_tsk, 0, 0
  .long 0
 k_rtab:                            /* k_res -> its text */
- .long k_r0, k_r1, k_r2, k_r3, k_r4, k_r5, k_r6, k_r7, k_r8, k_r9, k_r10, k_r11, k_r12
+ .long k_r0, k_r1, k_r2, k_r3, k_r4, k_r5, k_r6, k_r7, k_r8, k_r9, k_r10, k_r11, k_r12, k_r13
 k_info:
  .long 0
 k_li:                              /* the loader's record, copied (sl_info, 60 bytes) */
@@ -1291,6 +1306,10 @@ k_r11:
  .asciz "blocks in and checked, hooks not put in (load only): stock; memory test every 10 s"
 k_r12:
  .asciz "the shutter button held for 60 s: hooks not put in, stock"
+k_r13:
+ .asciz "putting the hooks in (no \"hooks in\" line after this: the camera restarted then)"
+k_hin:
+ .asciz "  hooks in at "
 k_c1:
  .asciz "  check "
 k_c2:

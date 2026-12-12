@@ -145,13 +145,15 @@ def main():
         card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'SDFULL.BIN': full, 'DEBUG.TXT': debug})
         rc, c1, lines, mem = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')      # (no shutter event after the load)
         e = [] if rc == 0 else [f'boot 1: exit {rc} (boot1.log)']
-        if not lines or not one(lines[0], '(full), start 1:', 'hooks in'):
+        if not lines or len(lines) != 2 or not one(lines[0], '(full), start 1:', 'putting the hooks in') or \
+                not lines[1].startswith('  hooks in at '):
             e.append(f'SDLOAD.TXT: {lines}')
         e += compare(mem, True, True, vars_ok=True)
         # start 2: in again, then v0.41 at work (its debug log at the shutter events); its own variables change
         # from here, so only the patch records (code and tables) are compared
         rc, c2, lines, mem = boot(d, 2, c1, f's1 {WAITS} s1 wait wait s1 wait wait')
-        if rc or not lines or len(lines) != 2 or not one(lines[1], '(full), start 2:', 'hooks in'):
+        if rc or not lines or len(lines) != 4 or not one(lines[2], '(full), start 2:', 'putting the hooks in') or \
+                not lines[3].startswith('  hooks in at '):
             e.append(f'second start: exit {rc}, {lines}')
         e += ['start 2: ' + x for x in compare(mem, True, True) if x.startswith('record') and
               not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]       # (.ext1 / .ext4 hold variables)
@@ -209,7 +211,8 @@ def main():
         rc, _, lines, mem = boot(d, 1, d / 'c0.omsd',
                                  f's1:down {WAITS} expect:mem:{hk[0]:x}={held} s1:up {WAITS}')
         e = [] if rc == 0 else [f'exit {rc} (boot1.log: a hook went in while the half-press was held?)']
-        if not lines or not one(lines[0], '(full), start 1:', 'for the shutter button to be released', 'hooks in'):
+        if not lines or len(lines) != 2 or not one(lines[0], '(full), start 1:', 'for the shutter button to be released') \
+                or not lines[1].startswith('  hooks in at '):
             e.append(f'SDLOAD.TXT: {lines}')
         return e + compare(mem, True, True, vars_ok=True)
 
@@ -229,7 +232,7 @@ def main():
             card(d / 'c0.omsd', full_files(f41))
             rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f'ok:down s1 wait ok:up {WAITS}')
             e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
-            if not lines or not one(lines[0], '(full), start 1:', 'hooks in'):
+            if not lines or len(lines) != 2 or not lines[1].startswith('  hooks in at '):
                 e.append(f'SDLOAD.TXT: {lines}')
             return e + compare(mem, True, True, vars_ok=True)
 
