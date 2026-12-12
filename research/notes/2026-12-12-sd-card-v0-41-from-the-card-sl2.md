@@ -134,3 +134,8 @@ titles it "…, SD card release" and never marks it Latest (8fc06a0).
   `test-builds/2026-12-12-v0411-sd-11`.
 - **The published v0.41 SD card build (releases/v0.41/sd.json, #149) has the same risk** (a half-press right at
   switch-on while the hooks go in; the long lock): tell the owner; fix or pull once test 11's result is in.
+- **Test 11 on the camera (2026-12-12): no restarts** (owner: "No reboots!"; switch-ons untouched and with a
+  half-press right away). The switch-over at 1.20 / 1.27 s after power-on, the lock held 0.8 / 3.1 ms (was tens of
+  ms), 3009 words; alive until switched off (52 heartbeats). **Camera-tested: the early, fast switch-over works; a
+  switch-over at 5 s restarts the camera.** Which of the three reasons it was stays open (not needed now).
+  Left: the start count in SDLOAD.TXT resets when the old file cannot be read 2 s after the switch-over (cosmetic).
