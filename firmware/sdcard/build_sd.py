@@ -139,7 +139,7 @@ def body(t, out, src, stock_main):
             assert not any(code[at + 12 * k + 4:at + 12 * k + 12])
             code[at + 12 * k + 4:at + 12 * k + 12] = stock_main[fa - BASE:fa - BASE + 8]
             k += 1
-        assert k == {'pr_ids': 6, 'k_ids': 13}[ids], k
+        assert k == {'pr_ids': 6, 'k_ids': 14}[ids], k
     blk = bytes(code) + b''.join(struct.pack('<I', e) for e in rel)
     assert len(blk) % 4 == 0 and 4 <= len(blk) <= BODY_MAX, len(blk)
     hdr = struct.pack('<IIIIII8x', MAGIC, ABI, len(blk), wordsum(blk), 0, FWID)
@@ -202,12 +202,12 @@ def main():
         sd = dict(name='Caduceus for OM-3, SD card build', loader_runs=sdc.loader_runs(stock_main, m),
                   loader_main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
                   loader_result_sha256=hashlib.sha256(pkg).hexdigest(),
-                  core_template=sdc.blank_core(core, 32 + int(ids, 16), 13).hex(), core_ids_at=32 + int(ids, 16),
-                  core_ids=13, core_sha256=hashlib.sha256(core).hexdigest(),
+                  core_template=sdc.blank_core(core, 32 + int(ids, 16), 14).hex(), core_ids_at=32 + int(ids, 16),
+                  core_ids=14, core_sha256=hashlib.sha256(core).hexdigest(),
                   caduceus_label=label, caduceus_sha256=card41['sha256'],
                   release_package_sha256=rbj['package_sha256'], release_main_sha256=rbj['main_sha256'],
                   ok_skip=OKSKIP)
-        assert sdc.fill_core(bytes.fromhex(sd['core_template']), stock_main, sd['core_ids_at'], 13) == core
+        assert sdc.fill_core(bytes.fromhex(sd['core_template']), stock_main, sd['core_ids_at'], 14) == core
         assert sdc.loader_main(stock_main, sd['loader_runs']) == m
         (out / 'sd.json').write_text(json.dumps(sd, indent=1) + '\n')
         (out / 'SDFULL.BIN').write_bytes(sdc.SDFULL_TEXT)

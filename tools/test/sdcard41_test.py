@@ -201,6 +201,18 @@ def main():
     refused('other-firmware-file-refused', full_files(other), ['(full)', 'not a Caduceus file'], False)
     refused('no-caduceus-bin', {'CORE.BIN': core, 'SDFULL.BIN': full, 'DEBUG.TXT': debug}, ['(full)', 'no CADUCEUS.BIN'], False)
 
+    @test('hooks-wait-for-the-shutter-button')
+    def _(d):                                   # owner, 2026-12-12: a quick half-press at switch-on looped (camera)
+        card(d / 'c0.omsd', full_files(f41))
+        hk = next(r for r in recs if r[1] == 3 and r[0] != 0x60415216)   # a hook site the load leaves as booted
+        held = img[hk[0] - BASE:hk[0] - BASE + len(hk[2])].hex()
+        rc, _, lines, mem = boot(d, 1, d / 'c0.omsd',
+                                 f's1:down {WAITS} expect:mem:{hk[0]:x}={held} s1:up {WAITS}')
+        e = [] if rc == 0 else [f'exit {rc} (boot1.log: a hook went in while the half-press was held?)']
+        if not lines or not one(lines[0], '(full), start 1:', 'for the shutter button to be released', 'hooks in'):
+            e.append(f'SDLOAD.TXT: {lines}')
+        return e + compare(mem, True, True, vars_ok=True)
+
     @test('no-debug-txt-no-sd-log')
     def _(d):                                   # owner, 2026-12-12: SDLOAD.TXT only with DEBUG.TXT on the card
         card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'SDFULL.BIN': full})

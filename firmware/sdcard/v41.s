@@ -39,6 +39,10 @@
  .set K_CHUNK, 65536               /* one fread */
  .set K_SLOW, 16384                /* the memory test reads this much, then waits 2 ms */
  .set K_NBMAX, 4
+ .set K_QUIET, 300                 /* the shutter button released this long (ms) before the hooks go in */
+ .set K_WAITMAX, 60000             /* held longer: no hooks this power-on (stock) */
+ .set KEY_S1, 0x100                /* key codes for key_state (0x601780e5: 1 released, 0 held): half-press, full */
+ .set KEY_S2, 0x101
  .set K_SPMAX, 131072              /* the patch list's most */
  .set K_S6END, 0x6103f000          /* the patch list is read just past the release's section-6 block (its scratch RAM,
                                     * to here, GX2..GX4-proven unused by the stock firmware), uncached; free until the
@@ -416,6 +420,15 @@ k_main:
  mov 9,d0
  jmp k_failc
 82:
+ /* owner, 2026-12-12 (v0.41.1 SD test 3: a boot loop after a quick half-press at switch-on): the hooks go in only
+  * once the shutter button has been released for K_QUIET ms, so no shutter event is under way while the camera's
+  * code is switched over. Held for K_WAITMAX: none this power-on (stock). */
+ call k_quiet,[d2,d3,a2,a3],24
+ cmp 0,d0
+ beq 83f
+ mov 12,d0
+ jmp k_fail
+83:
  call FLUSH,[d2,d3],16             /* this CPU's data cache out (the loader's record lines among them) */
  mov 2,d0
  call k_apply,[d2,d3,a2,a3],24     /* the tails */
@@ -521,6 +534,52 @@ k_fail:
  call free,[],4
 k_ret:
  ret [d2,d3,a2,a3],40
+
+/* k_quiet: `call k_quiet,[d2,d3,a2,a3],24` -> d0 0 = the shutter button (S1, S2) released for K_QUIET ms; 1 = still
+ * held after K_WAITMAX. 20 ms steps; k_qwait = the ms it waited (counters in memory: sdl_dly_tsk keeps d2 only). */
+k_quiet:
+ clr d0
+ mov d0,(k_qms)
+ mov d0,(k_qwait)
+1:
+ mov KEY_S1,d0
+ call key_state,[d2,d3,a2,a3],24
+ extbu d0
+ cmp 0,d0
+ beq 2f
+ mov KEY_S2,d0
+ call key_state,[d2,d3,a2,a3],24
+ extbu d0
+ cmp 0,d0
+ beq 2f
+ mov (k_qms),d0                    /* released: quiet long enough? */
+ cmp K_QUIET,d0
+ bcc 8f
+ add 20,d0
+ mov d0,(k_qms)
+ bra 3f
+2:
+ clr d0                            /* held: start again */
+ mov d0,(k_qms)
+ mov (k_nheld),d0
+ inc d0
+ mov d0,(k_nheld)
+3:
+ mov (k_qwait),d0
+ cmp K_WAITMAX,d0
+ bcc 9f
+ add 20,d0
+ mov d0,(k_qwait)
+ mov 20,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ bra 1b
+8:
+ clr d0
+ bra 7f
+9:
+ mov 1,d0
+7:
+ ret [d2,d3,a2,a3],24
 
 /* k_rd: `call k_rd,[d2,d3,a2,a3],24`, a0 = where, d1 = bytes -> d0 0 = all read */
 k_rd:
@@ -904,6 +963,14 @@ k_line:
  mov (k_hdr + 20),d0
  D
  S k_s13
+ mov (k_nheld),d0                  /* the shutter button seen held while waiting to put the hooks in */
+ cmp 0,d0
+ beq 31f
+ S k_s15
+ mov (k_qwait),d0
+ D
+ S k_s16
+31:
  mov (k_res),d0                    /* the result's text */
  cmp 12,d0
  bls 3f
@@ -1052,6 +1119,7 @@ k_ids:                             /* {address, first 8 bytes in firmware 1.1} u
  .long OS_FSEEK, 0, 0
  .long OS_FTELL, 0, 0
  .long malloc, 0, 0
+ .long key_state, 0, 0
  .long free, 0, 0
  .long LOCK, 0, 0
  .long UNLOCK, 0, 0
@@ -1100,6 +1168,12 @@ k_nchk:
 k_new:
  .long 0
 k_nbad:
+ .long 0
+k_qms:
+ .long 0
+k_qwait:
+ .long 0
+k_nheld:
  .long 0
 k_t0:
  .long 0
@@ -1159,6 +1233,10 @@ k_s13:
  .asciz " bytes; "
 k_s14:
  .asciz "; done at "
+k_s15:
+ .asciz "waited "
+k_s16:
+ .asciz " ms for the shutter button to be released; "
 k_crlf:
  .asciz " ms\r\n"
 k_eol:
@@ -1188,7 +1266,7 @@ k_r10:
 k_r11:
  .asciz "blocks in and checked, hooks not put in (load only): stock; memory test every 10 s"
 k_r12:
- .asciz "?"
+ .asciz "the shutter button held for 60 s: hooks not put in, stock"
 k_c1:
  .asciz "  check "
 k_c2:
