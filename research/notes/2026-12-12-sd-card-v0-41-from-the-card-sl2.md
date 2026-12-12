@@ -65,3 +65,12 @@ step B full).
   download page).
 - Owner, 2026-12-12: future releases come as **both** a firmware build and an SD-card build (same code, one source
   tree; the SD files made by the patcher from each person's own firmware file, as E1479999.BIN is).
+
+**The installer (owner, 2026-12-12: "yes, start on the installer"):** `firmware/patch.py --sd` (the wizard asks
+"Which build?", Enter = firmware) makes the SD card build on each person's computer: `firmware/sdcard/sdcard.py` (pure
+Python, shared with build_sd.py) builds the loader firmware, fills CORE.BIN's function table from the official file
+and makes CADUCEUS.BIN from the release's main block (patch.json). Published: `releases/v0.41/sd.json` only (the
+loader's 764 bytes, none equal to a stock byte that is not FF; CORE.BIN with the table zeroed; every file's sha256).
+From the official file it makes the camera-tested files byte for byte (dd17db5c, 08a3e90f, 4b3aaa5d) in 0.5 s;
+`static_check.py` (release-rebuild) now runs it too: all 8 checks pass on the v0.41 build. docs/INSTALL.md: "The
+SD card build" section. Left: the stray " ms" on the memory test's line (a CORE.BIN change: with the next build).

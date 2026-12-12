@@ -203,6 +203,20 @@ def release_rebuild(build, stock, all_releases=False):
             got = hashlib.sha256(pkg.read_bytes()).hexdigest() if pkg.is_file() else None
             if r.returncode == 0:
                 fails += card_layout_problems(rel, pathlib.Path(tmp) / 'SD card files')
+            sdj = RELEASES / rel / 'sd.json'
+            if sdj.is_file():                      # the SD card build (firmware/sdcard): patch.py --sd checks every
+                sd = json.loads(sdj.read_text())   # file it makes against sd.json's sha256s itself
+                so = pathlib.Path(tmp) / 'SD' / 'SD card files'
+                r2 = subprocess.run([py, str(PATCH_PY), '--release', rel, '--sd', '--stock', str(stock), '--out', str(so)],
+                                    capture_output=True, text=True, timeout=RELEASE_TIMEOUT_S)
+                sdpkg = so / PACKAGE_PATH
+                if r2.returncode or not sdpkg.is_file() or \
+                        hashlib.sha256(sdpkg.read_bytes()).hexdigest() != sd['loader_result_sha256']:
+                    fails.append(f'{rel}: patch.py --sd failed: ' + (r2.stdout + r2.stderr).strip()[-200:])
+                else:
+                    fails += [f'{rel}: patch.py --sd output has no OM3MOD/{n}' for n in
+                              ('CORE.BIN', 'CADUCEUS.BIN', 'SDFULL.BIN') if not (so / 'OM3MOD' / n).is_file()]
+                    print(f'  {rel}: SD card build made and checked')
         took = time.time() - t0
         print(f'  {rel}: {"match" if got == want else "MISMATCH"} in {took:.1f} s')
         if got != want:

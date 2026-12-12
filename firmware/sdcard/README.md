@@ -24,3 +24,11 @@ block as blocks + a checked patch list over the camera's image), `CADUCEUS-emu.B
 om-emu only) and `SDFULL.BIN` (the switch: on the card = v0.41's hooks go in; without it the card code only loads the
 blocks and tests the memory). Emulator: `tools/test/sdcard41_test.py BUILD V041_BUILD`. Details:
 `research/notes/2026-12-12-sd-card-v0-41-from-the-card-sl2.md`.
+
+## The installer (patch.py --sd)
+
+`sdcard.py` (pure Python, shared with `firmware/patch.py`) makes the SD card build's files from the official firmware:
+the loader firmware, `CORE.BIN` (its table of the firmware functions' first bytes filled in from the official file)
+and `CADUCEUS.BIN` (from the release's main block, which patch.py makes from `patch.json`). A release publishes only
+`releases/vX/sd.json`: the loader's own bytes, CORE.BIN with that table zeroed, and the sha256 of every file, which
+patch.py checks. `build_sd.py --v041` writes `sd.json`; `static_check.py release-rebuild` runs `patch.py --sd` too.

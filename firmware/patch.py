@@ -19,10 +19,16 @@ and next to it, in "Keep on your computer", never for the card:
   README.txt             what these are and how to go back to stock
 Copy DCOLYMP and OM3MOD to the top of the SD card: that is the whole install.
 
+--sd (from v0.41, when the release has sd.json; the wizard asks): the SD card build instead. The firmware is the
+official one plus a small loader only (firmware/sdcard/loader.s); Caduceus itself comes from the card at each
+switch-on (OM3MOD/CORE.BIN, OM3MOD/CADUCEUS.BIN, both made here from the official file and the release's patch, and
+OM3MOD/SDFULL.BIN). It starts about 2 seconds after switch-on. Without the card, or with OK held at switch-on, the
+camera runs as stock.
+
 With no --stock, it looks for the official file next to this script, in the project folder and in Downloads, and
 otherwise asks OM's update server for it (the download is checked byte for byte like a local file).
 
-usage: patch.py [--stock OLY_E_147_1100_0000_0000.BIN | --download] [--release v0.17] [--out DIR]
+usage: patch.py [--stock OLY_E_147_1100_0000_0000.BIN | --download] [--release v0.17] [--sd] [--out DIR]
 """
 import argparse, hashlib, json, shutil, struct, sys, time
 from pathlib import Path
@@ -45,6 +51,24 @@ CARD_README = '''Caduceus for OM-3: put the update on the camera
 The camera's original firmware is in the folder "Keep on your computer", next to this one. Use it to go back to stock.
 Full guide: https://androidfanman.github.io/caduceus-om3/pages/install/
 '''
+CARD_README_SD = '''Caduceus for OM-3, SD card build: put it on the camera
+
+1. Copy the two folders DCOLYMP and OM3MOD to the top of the SD card, next to DCIM.
+2. Put the card in the camera (battery fully charged, camera off).
+3. Hold the OK button and switch the camera on. This puts the small SD loader in the camera. A steady light means
+   it is installing: wait. A blinking light means it is finished.
+4. Switch the camera off, put the card back in your computer and delete DCOLYMP/E1479999.BIN from it.
+5. Switch the camera on. Caduceus starts from the card about 2 seconds after switch-on: half-press the shutter once
+   and your films load.
+
+Speed for safety: only a small loader is flashed. Caduceus itself is in OM3MOD (CORE.BIN, CADUCEUS.BIN, SDFULL.BIN)
+and is read at every switch-on. Without the card, or holding OK while you switch on, the camera runs as stock.
+Leave these files on the card. OM3MOD/SDLOAD.TXT is the loader's own log.
+
+The camera's original firmware is in the folder "Keep on your computer", next to this one. Use it to go back to stock.
+Full guide: https://androidfanman.github.io/caduceus-om3/pages/install/
+'''
+SDFULL_TEXT = b'Caduceus SD: v0.41 full (hooks in). Remove this file for load only.\r\n'
 KEEP_README = '''Caduceus for OM-3: keep this folder on your computer. Do not copy it to the SD card.
 
 restore/E1479999.BIN  the camera's own firmware (OM-3 firmware 1.1), unchanged.
@@ -214,6 +238,46 @@ def apply(raw, patch):
     if decode(parse(pkg)[0]['enc']) != bytes(main):
         raise Refuse('internal: re-encoding check failed')
     return pkg
+
+
+def apply_sd(raw, patch, sd):
+    """The SD card build (sd.json): the official firmware + the loader, CORE.BIN and CADUCEUS.BIN, each checked
+    against the release's sha256 -> (package, CORE.BIN, CADUCEUS.BIN)"""
+    sys.path.insert(0, str(HERE / 'sdcard'))
+    import sdcard as sdc
+    if len(raw) != patch['stock_size'] or sha(raw) != patch['stock_sha256']:
+        raise Refuse(f'this is not the official {patch["stock_file"]} (size or SHA-256 differs). '
+                     'Only OM-3 firmware 1.1 is supported.')
+    comps = parse(raw)
+    stock = decode(comps[0]['enc'])
+    if sha(stock) != patch['main_sha256_before']:
+        raise Refuse('the decoded firmware is not the expected one')
+    base = int(patch['main_base'], 16)
+    rel = bytearray(stock)
+    for addr, new in patch['runs']:
+        o, b = int(addr, 16) - base, bytes.fromhex(new)
+        rel[o:o + len(b)] = b
+    if sha(rel) != patch['main_sha256_after']:
+        raise Refuse('internal: patched firmware differs from the expected result')
+    cam = sdc.loader_main(stock, sd['loader_runs'])
+    if sha(cam) != sd['loader_main_sha256']:
+        raise Refuse('internal: the loader firmware differs from the expected result')
+    hdr, trl = comps[0]['hdr'], bytearray(comps[0]['trl'])
+    struct.pack_into('<I', trl, 28, 0)
+    struct.pack_into('<I', trl, 28, (-(wordsum(hdr) + wordsum(cam) + wordsum(trl))) & 0xFFFFFFFF)
+    pkg = hdr + encode(cam) + bytes(trl) + b''.join(c['hdr'] + c['enc'] + c['trl'] for c in comps[1:])
+    if len(pkg) != len(raw) or sha(pkg) != sd['loader_result_sha256']:
+        raise Refuse('internal: the update package does not match the expected SHA-256')
+    if decode(parse(pkg)[0]['enc']) != bytes(cam):
+        raise Refuse('internal: re-encoding check failed')
+    core = sdc.fill_core(bytes.fromhex(sd['core_template']), stock, sd['core_ids_at'], sd['core_ids'])
+    if sha(core) != sd['core_sha256']:
+        raise Refuse('internal: CORE.BIN does not match the expected SHA-256')
+    print('Making CADUCEUS.BIN (Caduceus for the card) ...')
+    cad, _ = sdc.caduceus(stock, rel, cam, sd['caduceus_label'].encode('ascii'))
+    if sha(cad) != sd['caduceus_sha256']:
+        raise Refuse('internal: CADUCEUS.BIN does not match the expected SHA-256')
+    return pkg, core, cad
 
 
 RECENT_RELEASES = 5
@@ -396,6 +460,7 @@ def main():
     ap.add_argument('--release', choices=rels, help='version to make (default: the newest, ' + rels[-1] + ')')
     ap.add_argument('--out', default=str(ROOT / 'SD card files'))
     ap.add_argument('--card', help='an SD card (its top folder): copy DCOLYMP and OM3MOD onto it after building')
+    ap.add_argument('--sd', action='store_true', help='the SD card build (from v0.41): only a small loader is flashed')
     a = ap.parse_args()
     rel = a.release
     if not rel:
@@ -416,7 +481,18 @@ def main():
                 rel = ans
     rdir = ROOT / 'releases' / rel
     patch = json.loads((rdir / 'patch.json').read_text())
-    print(f'{patch["name"]} ({patch["version"]})')
+    sd = json.loads((rdir / 'sd.json').read_text()) if (rdir / 'sd.json').is_file() else None
+    if a.sd and not sd:
+        print(f'Stopped: {rel} has no SD card build (from v0.41).')
+        return 1
+    if sd and not a.sd and sys.stdin.isatty():
+        print('Which build?')
+        print('  1) Firmware build: everything in the camera, starts at once  (the usual one)')
+        print('  2) SD card build: only a small loader in the camera, Caduceus from the card; starts about 2 s after')
+        print('     switch-on, and without the card (or holding OK at switch-on) the camera runs as stock')
+        a.sd = ask('Press Enter for 1, or type 2: ') == '2'
+    sd = sd if a.sd else None
+    print(f'{patch["name"]} ({patch["version"]})' + (', SD card build' if sd else ''))
     try:
         if a.stock:
             raw = Path(a.stock).read_bytes()
@@ -438,7 +514,10 @@ def main():
                     (ROOT / STOCK_NAME).write_bytes(raw)
                 except OSError:
                     pass
-        pkg = apply(raw, patch)
+        if sd:
+            pkg, core, cad = apply_sd(raw, patch, sd)
+        else:
+            pkg = apply(raw, patch)
     except Refuse as e:
         print('Stopped:', e)
         return 1
@@ -451,9 +530,14 @@ def main():
     (keep / 'restore' / 'E1479999.BIN').write_bytes(raw)
     for name in cards:
         shutil.copyfile(rdir / name, out / 'OM3MOD' / name)
-    (out / 'README.txt').write_text(CARD_README)
+    if sd:
+        (out / 'OM3MOD').mkdir(parents=True, exist_ok=True)
+        (out / 'OM3MOD' / 'CORE.BIN').write_bytes(core)
+        (out / 'OM3MOD' / 'CADUCEUS.BIN').write_bytes(cad)
+        (out / 'OM3MOD' / 'SDFULL.BIN').write_bytes(SDFULL_TEXT)
+    (out / 'README.txt').write_text(CARD_README_SD if sd else CARD_README)
     (keep / 'README.txt').write_text(KEEP_README)
-    (keep / 'VERSION.txt').write_text(f'{patch["name"]} {patch["version"]}\n')
+    (keep / 'VERSION.txt').write_text(f'{patch["name"]} {patch["version"]}' + (' (SD card build)' if sd else '') + '\n')
     print(f'Done ({patch["version"]}): {out}')
     print('  Copy the folders DCOLYMP and OM3MOD to the top of the SD card, next to DCIM.')
     print('  Then hold OK while turning the camera on. There is nothing else to download.')
