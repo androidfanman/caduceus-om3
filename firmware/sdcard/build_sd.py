@@ -34,7 +34,8 @@ FW = {                               # firmware 1.1 addresses (editor.ld's, came
     'sdl_task_start': 0x60030899, 'sdl_dly_tsk': 0x60031581, 'sdl_ext_tsk': 0x60031808,
     'key_state': 0x601780e5, 'malloc': 0x60024068, 'free': 0x6002409a,
     'OS_FOPEN': 0x608d4d22, 'OS_FREAD': 0x608d4eb7, 'OS_FCLOSE': 0x608d4d2b, 'fwrite': 0x608d4da9,
-    'OS_FSEEK': 0x608d4fb1, 'OS_FTELL': 0x608d4f47}
+    'OS_FSEEK': 0x608d4fb1, 'OS_FTELL': 0x608d4f47,
+    'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69}   # editor.ld's (camera-used by v0.41)
 FB_L1, FB_L2 = 0x10000000, 0x12345670
 MAGIC, ABI, FWID = 0x43334d4f, 0x00200001, 0x01471100
 BODY_MAX = 16384
@@ -121,8 +122,9 @@ def body(t, out, src, stock_main):
     assert n % 4 == 0 and len(a) >= n and not any(a[n:]), 'body: nothing after fb_end'
     code = bytearray(a[:n])
     struct.pack_into('<II', code, 8, len(rel), n)
-    if 'pr_ids' in xs:                       # the firmware functions' first 8 bytes, from the stock image
-        at = xs['pr_ids']
+    ids = 'pr_ids' if 'pr_ids' in xs else 'k_ids' if 'k_ids' in xs else None
+    if ids:                                  # the firmware functions' first 8 bytes, from the stock image
+        at = xs[ids]
         k = 0
         while True:
             fa = struct.unpack_from('<I', code, at + 12 * k)[0]
@@ -131,7 +133,7 @@ def body(t, out, src, stock_main):
             assert not any(code[at + 12 * k + 4:at + 12 * k + 12])
             code[at + 12 * k + 4:at + 12 * k + 12] = stock_main[fa - BASE:fa - BASE + 8]
             k += 1
-        assert k == 6, k
+        assert k == {'pr_ids': 6, 'k_ids': 13}[ids], k
     blk = bytes(code) + b''.join(struct.pack('<I', e) for e in rel)
     assert len(blk) % 4 == 0 and 4 <= len(blk) <= BODY_MAX, len(blk)
     hdr = struct.pack('<IIIIII8x', MAGIC, ABI, len(blk), wordsum(blk), 0, FWID)
@@ -144,6 +146,7 @@ def main():
     ap.add_argument('--toolchain', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--body', default=str(HERE / 'probe.s'))
+    ap.add_argument('--v041', help="v0.41's main.bin (firmware/build.py --out): also CADUCEUS.BIN and SDFULL.BIN")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=False)
@@ -172,16 +175,95 @@ def main():
     (out / 'E1479999.BIN').write_bytes(pkg)
     core, info = body(a.toolchain, out, Path(a.body), stock_main)
     (out / 'CORE.BIN').write_bytes(core)
+    card41 = None
+    if a.v041:
+        v41 = Path(a.v041).read_bytes()
+        card41 = mk41(stock_main, v41, bytes(m))
+        (out / 'CADUCEUS.BIN').write_bytes(card41['file'])
+        (out / 'CADUCEUS-emu.BIN').write_bytes(mk41(stock_main, v41, bytes(images[True][0]))['file'])   # om-emu only
+        (out / 'SDFULL.BIN').write_bytes(b'Caduceus SD: v0.41 full (hooks in). Remove this file for load only.\r\n')
     rep = dict(package_sha256=hashlib.sha256(pkg).hexdigest(), main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
                core_sha256=hashlib.sha256(core).hexdigest(), core_bytes=len(core),
                main_bytes_changed=len(changed), main_changed_ranges=ranges(changed),
                body=dict(src=Path(a.body).name, **info),
                loader={k: hex(v) for k, v in sy.items() if k.startswith(('sl', 'ext'))},
                loader_emu={k: hex(v) for k, v in images[True][1].items() if k.startswith('sl_')})
+    if card41:
+        rep['caduceus_bin'] = {k: v for k, v in card41.items() if k != 'file'}
     (out / 'build.json').write_text(json.dumps(rep, indent=1))
     print(f'E1479999.BIN {rep["package_sha256"]}: {len(changed)} bytes of the main block differ from stock, '
           f'in {rep["main_changed_ranges"]}')
     print(f'CORE.BIN {len(core)} bytes {rep["core_sha256"]}')
+
+
+V041_MAIN_SHA = '2d157a93f0c3d73ba653921e00ec6ba7c25ab253f13113a1d6950983913d2b7a'   # releases/v0.41 (6cd92c53...)
+END_WORDS = (0x60045e94, 0x60045e9c)          # the loader's section 4 and section 6 end words (mov imm32 at -2)
+TAILS = [EXT1, EXT4, (0x607187a8, 0x60718800), (0x6081fe10, 0x60820000), (0x60adb5b0, 0x60adb800),
+         (0x60f49590, 0x60f49800), (0x6164afd0, 0x6164b000), (0x617e45f0, 0x617e4800), (0x619a9670, 0x619a9800),
+         (0x61aa4300, 0x61aa4800)]           # editor.ld's .ext1 .. .ext10 to each section's loaded end
+
+
+def mk41(stock, v41, cam):
+    """CADUCEUS.BIN (v41.s): v0.41's main block as blocks + a patch list over cam (stock 1.1 + the loader, as the
+    camera has it in memory: its hook site is one more record, back to what v0.41 has there)"""
+    assert hashlib.sha256(v41).hexdigest() == V041_MAIN_SHA, 'not the v0.41 release main block'
+    o = lambda a: a - BASE
+    u32 = lambda b, a: struct.unpack_from('<I', b, o(a))[0]
+    blocks, skip = [], set()
+    for w in END_WORDS:
+        lo, hi = u32(stock, w), u32(v41, w)
+        assert hi > lo and u32(cam, w) == lo, hex(w)
+        blocks.append((lo, hi))
+        skip.update(range(o(w), o(w) + 4))
+    inblk = lambda i: any(o(lo) <= i < o(hi) for lo, hi in blocks)
+    recs = []                                  # (address, kind, new, expected)
+    for k, (lo, hi) in enumerate(TAILS):
+        d = [i for i in range(o(lo), o(hi)) if v41[i] != cam[i]]
+        if k < 2:                              # .ext1 / .ext4: the loader's own, written whole
+            recs.append((lo, 2, v41[o(lo):o(hi)], None))
+            continue
+        assert set(cam[o(lo):o(hi)]) <= {0xff}, hex(lo)
+        if d:
+            recs.append((lo, 2, v41[o(lo):d[-1] + 1], None))
+    tail = lambda i: any(o(lo) <= i < o(hi) for lo, hi in TAILS)
+    diff = [i for i in range(len(cam)) if cam[i] != v41[i] and not inblk(i) and i not in skip and not tail(i)]
+    runs = []
+    for i in diff:
+        if runs and i - runs[-1][1] <= 4:
+            runs[-1][1] = i
+        else:
+            runs.append([i, i])
+    for a, b in runs:
+        recs.append((a + BASE, 3, v41[a:b + 1], cam[a:b + 1]))
+    pl = bytearray()
+    for a, kind, new, exp in recs:
+        assert 0 < len(new) < 65536 and (exp is None) == (kind == 2)
+        r = struct.pack('<IHBB', a, len(new), kind, 0) + new + (exp or b'')
+        pl += r + bytes(-len(r) % 4)
+    pl += bytes(8)
+    # check: cam + blocks + records (kind 2, then 3) = v41 wherever the camera runs it (not the end words)
+    sim = bytearray(cam)
+    for lo, hi in blocks:
+        sim[o(lo):o(hi)] = v41[o(lo):o(hi)]
+    for want in (2, 3):
+        for a, kind, new, exp in recs:
+            if kind == want:
+                assert exp is None or sim[o(a):o(a) + len(new)] == exp
+                sim[o(a):o(a) + len(new)] = new
+    bad = [i for i in range(len(sim)) if sim[i] != v41[i] and i not in skip]
+    assert not bad, [hex(i + BASE) for i in bad[:8]]
+    tab = b''.join(struct.pack('<IIII', lo, hi - lo, wordsum(v41[o(lo):o(hi)]), 0) for lo, hi in blocks)
+    data = b''.join(v41[o(lo):o(hi)] for lo, hi in blocks)
+    spo = 64 + len(tab) + len(data)
+    total = spo + len(pl)
+    hdr = struct.pack('<IIIIIIIII', 0x4b334d4f, 1, FWID, len(blocks), spo, len(pl), wordsum(bytes(pl)), total,
+                      wordsum(tab)) + b'v0.41 6cd92c53'.ljust(28, b'\0')
+    f = hdr + tab + data + bytes(pl)
+    assert len(hdr) == 64 and len(f) == total
+    k3 = [r for r in recs if r[1] == 3]
+    return dict(file=f, sha256=hashlib.sha256(f).hexdigest(), bytes=len(f),
+                blocks=[f'{lo:#x}..{hi:#x}' for lo, hi in blocks], block_bytes=len(data), patch_list_bytes=len(pl),
+                tails=sum(1 for r in recs if r[1] == 2), patches=len(k3), patch_bytes=sum(len(r[2]) for r in k3))
 
 
 def ranges(idx):

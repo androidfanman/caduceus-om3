@@ -18,7 +18,18 @@ const STATE = 0x62b4dd16, POOL = 0xa2852000, HMAX = 0xae81;
 // OM_WORKER_ENTRY=HEX: a task of ours (#85: the debug log's writer, lg_wk) the firmware makes and starts; the lab refuses
 // to start a task entry it does not model, so it joins the application's allowed entries (decoded address), as in
 // session_ed1_worker.mjs
-if (process.env.OM_WORKER_ENTRY) { const ca = await import(EMU + '/src/lab/camapp.mjs'); ca.CA_TASK_ENTRIES.push((parseInt(process.env.OM_WORKER_ENTRY, 16) - 0x10021020) >>> 0); }
+// (sd-card-loader: several, comma-separated: the loader's task SLOAD and lg_wk)
+if (process.env.OM_WORKER_ENTRY) { const ca = await import(EMU + '/src/lab/camapp.mjs'); for (const e of process.env.OM_WORKER_ENTRY.split(',').filter(Boolean)) ca.CA_TASK_ENTRIES.push((parseInt(e, 16) - 0x10021020) >>> 0); }
+// CFLUSH_ANY=1 (sd-card-loader): the camera's cache flush (K-CFLUSH) taken from any caller, as from a patched site:
+// the card body (firmware/sdcard/v41.s) runs from the heap, which om-emu's caller list cannot name
+if (process.env.CFLUSH_ANY) {
+  const m = await import(EMU + '/src/lab/menu.mjs');
+  for (const C of Object.values(m)) {
+    if (typeof C !== 'function' || !C.prototype || !C.prototype._k_cflush) continue;
+    const o = C.prototype._k_cflush;
+    C.prototype._k_cflush = function (hle, r) { try { return o.call(this, hle, r); } catch (e) { if (!String(e.message).startsWith('K-CFLUSH')) throw e; hle.finish(r); } };
+  }
+}
 let c0 = cardFromImage(new Uint8Array(fs.readFileSync(CARD)));
 const card = { open: () => c0, save: (x) => { c0 = x; } };
 const rom = expandImage(new Uint8Array(fs.readFileSync(IMAGE)));
@@ -745,3 +756,9 @@ const st = s.storage;
 const nv = lab.store_log?.nvram;
 fs.writeFileSync(OUT, JSON.stringify({ wlog, hits, log, card: st ? { mounted: st.mounted, files: st.files.length } : null, nvram: nv ? { loaded: [...nv.loaded], saves: nv.saves.length } : null }, null, 1));
 if (SAVE && st) fs.writeFileSync(SAVE, cardImage(st.card));
+// DUMPMEM=ADDR:LEN,... (hex) DUMPOUT=FILE: those bytes of memory at the end of the run, one after another
+// (sd-card-loader: what the card body put into memory, against the build's own image)
+if (process.env.DUMPMEM && process.env.DUMPOUT) {
+  const parts = process.env.DUMPMEM.split(',').filter(Boolean).map((x) => { const [a, n] = x.split(':'); return rd(parseInt(a, 16) >>> 0, parseInt(n, 16)); });
+  fs.writeFileSync(process.env.DUMPOUT, Buffer.concat(parts.map((b) => Buffer.from(b))));
+}
