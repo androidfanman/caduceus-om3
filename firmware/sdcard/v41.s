@@ -43,6 +43,13 @@
  .set K_WAITMAX, 60000             /* held longer: no hooks this power-on (stock) */
  .set KEY_S1, 0x100                /* key codes for key_state (0x601780e5: 1 released, 0 held): half-press, full */
  .set KEY_S2, 0x101
+ .set K_SLED, 0x60fe0000           /* 128 KiB of nops run through the cached view right after the switch-over: every
+                                    * instruction-cache line of this CPU is replaced, whatever cache control does (15
+                                    * of v0.41.1's hook jumps cross a 16-byte line; a line still held from before
+                                    * would run half old, half new). In the scratch RAM past section 6, above the
+                                    * patch list (K_SPMAX past the block at most), below 0x6103f000; v0.41's own
+                                    * scratch use comes later */
+ .set K_SLEDLEN, 0x20000
  .set K_SPMAX, 131072              /* the patch list's most */
  .set K_S6END, 0x6103f000          /* the patch list is read just past the release's section-6 block (its scratch RAM,
                                     * to here, GX2..GX4-proven unused by the stock firmware), uncached; free until the
@@ -429,6 +436,7 @@ k_main:
  mov 12,d0
  jmp k_fail
 83:
+ call k_mksled,[d2],8              /* the nops, written before the lock (uncached) */
  call FLUSH,[d2,d3],16             /* this CPU's data cache out (the loader's record lines among them) */
  mov 2,d0
  call k_apply,[d2,d3,a2,a3],24     /* the tails */
@@ -438,6 +446,8 @@ k_main:
  mov 3,d0
  call k_apply,[d2,d3,a2,a3],24     /* the firmware's own bytes */
  call k_icinv,[d2],8
+ mov K_SLED,a0                     /* and run the nops: no line from before the switch-over stays */
+ calls (a0)
  mov (k_tok),d0
  call UNLOCK,[d2],8
  call FLUSH,[d2,d3],16
@@ -795,6 +805,20 @@ k_apply:
  bra 1b
 9:
  ret [d2,d3,a2,a3],24
+
+/* k_mksled: `call k_mksled,[d2],8`: K_SLEDLEN bytes of nops at K_SLED (uncached view), the last word `rets`, nop */
+k_mksled:
+ mov K_SLED + UNC,a0
+ mov K_SLEDLEN / 4 - 1,d1
+ mov 0xcbcbcbcb,d0
+1:
+ mov d0,(a0)
+ add 4,a0
+ add -1,d1
+ bne 1b
+ mov 0xcbcbfcf0,d0                 /* f0 fc = rets */
+ mov d0,(a0)
+ ret [d2],8
 
 /* k_icinv: `call k_icinv,[d2],8`: this CPU's instruction cache emptied, as the camera's start-up does it (0x30 then 3
  * into cache control: here the instruction bits only, the data cache left on and not emptied) */
