@@ -22,7 +22,7 @@ You need:
 ## Step 1. Download Caduceus
 
 1. Open the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) on GitHub.
-2. Under *Assets*, download **`caduceus-om3-v0.41-install.zip`** (the name carries the version). It is small, a few
+2. Under *Assets*, download **`caduceus-om3-v0.41.1-install.zip`** (the name carries the version). It is small, a few
    hundred KB: only what you need.
 3. Unzip the file anywhere, for example on your Desktop. You get a folder called `caduceus-om3-install`.
 
@@ -138,28 +138,13 @@ properly, check the battery is fully charged and try once more. If you know how,
 
 Next: [how to use it](USING.md).
 
-## The SD card build (from v0.41)
-
-The launcher asks **which build** you want. Press Enter for the usual firmware build, or type **2** for the SD card build.
-(v0.41: in the whole project download, Code › Download ZIP. Its small install zip came out before the SD card build;
-from the next release on, the install zip asks too.)
-It is the same Caduceus, but only a small loader goes into the camera. Caduceus itself stays on the card and is read
-each time you switch on.
-
-- **Speed for safety:** Caduceus starts about a second and a half after switch-on, so your films come in at the first
-  half-press (hold the shutter button while switching on and it starts when you let go).
-  In exchange, the camera's firmware is the official one plus that small loader. Without the card, the camera runs
-  exactly as stock.
-- **Installing:** steps 3 to 5 as above (hold OK at switch-on once, then delete `DCOLYMP/E1479999.BIN`). Leave
-  `CORE.BIN`, `CADUCEUS.BIN` and `SDFULL.BIN` in `OM3MOD`: the camera needs them at every switch-on.
-- **Not in the SD card build:** the white frame pictures of the camera's own Frame Art Effect (an old leftover).
-- **Going back:** use the camera's own firmware as below. Or just take the card out.
-
 ## Updating from an earlier version
 
 Do steps 1–5 again with the new version. From v0.29 on, copying both folders (`DCOLYMP` and `OM3MOD`) is always safe: the camera
 ignores a film set it already has and keeps your changes. The notes below say what each older version needed at least:
 
+- **To v0.41.1 (from v0.41):** copy `DCOLYMP` and `OM3MOD/CODE.BIN` (this version's goes with this firmware); your
+  films can stay. The launcher's copy asks before it replaces your films.
 - **To v0.41 (from any earlier version):** copy both folders. With the launcher's copy, press Enter when it asks about
   your own films to keep them: it puts them, with their names and ISOs, into the new `FILMS.BIN`. Copying by hand,
   copy `DCOLYMP` and `OM3MOD/CODE.BIN` only to keep your films, or Save to card from LookLab afterwards (*v0.41 or
