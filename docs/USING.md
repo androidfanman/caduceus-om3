@@ -1,6 +1,6 @@
 # Using Caduceus for OM-3
 
-This page is for **v0.41**, the latest version. Not installed yet? Start with [Install](INSTALL.md).
+This page is for **v0.41.1**, the latest version. Not installed yet? Start with [Install](INSTALL.md).
 
 > [!NOTE]
 > Caduceus works on the **COLOR** profiles (COLOR 1–4) and your **films** (FILM 1–20). The Monochrome profiles keep
@@ -249,6 +249,10 @@ Each position of the Fn lever remembers its own **Drive** mode and **Subject Det
 for the AF settings in mode2. Set them while the lever is on a position, any way you like (menu, super control panel,
 a button, a custom mode); flip the lever and the other position's come back. Flipping the lever while the camera is
 off works too: the right ones are there when it comes on, with no half-press needed.
+
+**Per custom mode (from v0.41.1):** P, A, S, M and B share one set, and C1 to C5 each keep their own, as they do
+for the films. A custom mode follows its Save Settings (Hold keeps lever changes made in it, Reset forgets them when
+you leave it), and Assign › Set / Recall copy the lever's settings with the rest.
 
 Photo modes only (P, A, S, M, B and the custom modes): in video and S&Q the lever does what the camera does. Nothing
 happens with Fn Lever Function set to Off, or with the lever used as a power lever. A Drive mode the shooting mode

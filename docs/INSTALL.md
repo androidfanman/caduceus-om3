@@ -138,27 +138,32 @@ properly, check the battery is fully charged and try once more. If you know how,
 
 Next: [how to use it](USING.md).
 
-## The SD card build (from v0.41)
+## The SD card release (from v0.41.1)
 
-The launcher asks **which build** you want. Press Enter for the usual firmware build, or type **2** for the SD card build.
-(v0.41: in the whole project download, Code › Download ZIP. Its small install zip came out before the SD card build;
-from the next release on, the install zip asks too.)
-It is the same Caduceus, but only a small loader goes into the camera. Caduceus itself stays on the card and is read
-each time you switch on.
+Each release from v0.41.1 comes twice: the usual flashed release, and an **SD card release** (its own release page,
+for example "v0.41.1, SD card release"). It is the same Caduceus, but only a small loader goes into the camera.
+Caduceus itself stays on the card and is read each time you switch on. The method is OMKit's
+([necrostaz/omkit](https://github.com/necrostaz/omkit)).
 
 - **Speed for safety:** Caduceus starts about 2 seconds after switch-on, so your films come in at the first half-press.
   In exchange, the camera's firmware is the official one plus that small loader. Without the card, or if you hold
   **OK** while switching on, the camera runs exactly as stock.
-- **Installing:** steps 3 to 5 as above (hold OK at switch-on once, then delete `DCOLYMP/E1479999.BIN`). Leave
-  `CORE.BIN`, `CADUCEUS.BIN` and `SDFULL.BIN` in `OM3MOD`: the camera needs them at every switch-on.
+- **Installing:** download the SD card release's install zip (under *Assets* on its release page) and run the launcher
+  as in step 2. Then steps 3 to 5 as above: hold OK at switch-on once, then delete `DCOLYMP/E1479999.BIN`. Leave
+  `CORE.BIN`, `CADUCEUS.BIN`, `SDFULL.BIN` and `CODE.BIN` in `OM3MOD`: the camera needs them at every switch-on.
+- **Updating:** a new SD card release with the same loader needs no flash: copy its `OM3MOD` files over. Its notes say
+  when the loader changed.
 - **Not in the SD card build:** the white frame pictures of the camera's own Frame Art Effect (an old leftover).
-- **Going back:** use the camera's own firmware as below. Or just take the card out.
+- **Going back:** use the camera's own firmware as below, or flash the usual release. Or just take the card out.
+- v0.41 had the SD card build only in the whole project download (Code › Download ZIP, the launcher asks which build).
 
 ## Updating from an earlier version
 
 Do steps 1–5 again with the new version. From v0.29 on, copying both folders (`DCOLYMP` and `OM3MOD`) is always safe: the camera
 ignores a film set it already has and keeps your changes. The notes below say what each older version needed at least:
 
+- **To v0.41.1 (from v0.41):** copy `DCOLYMP` and `OM3MOD/CODE.BIN` (this version's goes with this firmware); your
+  films can stay. The launcher's copy asks before it replaces your films.
 - **To v0.41 (from any earlier version):** copy both folders. With the launcher's copy, press Enter when it asks about
   your own films to keep them: it puts them, with their names and ISOs, into the new `FILMS.BIN`. Copying by hand,
   copy `DCOLYMP` and `OM3MOD/CODE.BIN` only to keep your films, or Save to card from LookLab afterwards (*v0.41 or

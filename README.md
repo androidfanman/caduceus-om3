@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  Latest: <b>v0.41</b> (2026-12-11)
+  Latest: <b>v0.41.1</b> (2026-12-12), also as an <b>SD card release</b>
 </p>
 
 ## What it does
@@ -70,6 +70,10 @@ About 15 minutes. **[Step-by-step install guide](https://androidfanman.github.io
    Nothing else to download: the film sims are in `OM3MOD`.
 5. **Update the camera:** camera off, **hold OK** and switch on. Steady light = writing (up to about five minutes, don't
    touch anything); blinking = done.
+
+**SD card release:** each release also comes as an SD card release, with only a small loader flashed and Caduceus
+read from the card (about 2 seconds slower to start; take the card out for a stock camera).
+[More](https://androidfanman.github.io/caduceus-om3/pages/install/#the-sd-card-release).
 
 To undo, [go back to the camera's own firmware](https://androidfanman.github.io/caduceus-om3/pages/install/#going-back-to-the-cameras-own-firmware). For
 problems, see [if something goes wrong](https://androidfanman.github.io/caduceus-om3/pages/install/#if-something-goes-wrong).

@@ -854,6 +854,17 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   unless the COLOR's Shading (setting 912 + k) is not 0, then the CPU route (Shading + key 12 = monochrome, owner test).
 - Space: ext11 (proven 64 KiB) ~60.9 KB used; GUIDES.BIN 14200 B of the 16448 B malloc cap.
 
+## v0.41.1 release (release/v0.41.1: main 6a0178d + VERSION + release/v0.41.1-sd; 2026-12-12)
+
+- Firmware: main's sources (#148 Fn lever per custom mode, camera-tested as lv2) with `firmware/VERSION` "v0.41.1".
+  E1479999.BIN c86e0dfb…a554, CODE.BIN e951a4f6…d12a; emulator suite 340 pass, 0 FAIL (om-emu 88e6502); camera-tested
+  2026-12-12. `patch.py --release v0.41.1` makes it byte for byte.
+- SD card release `releases/v0.41.1-sd/` (sd.json + v0.41.1's patch.json): `patch.py --release v0.41.1-sd` makes the
+  loader firmware dd17db5c… (unchanged since v0.41's SD build), CORE.BIN 66a2cc90…, CADUCEUS.BIN b7da1588…, SDFULL.BIN
+  5b3c0a03…, byte for byte the camera-tested package. `build_sd.py --release-main` takes any release build; v41.s reads
+  the release name from CADUCEUS.BIN and the patch list after its section 6. A `vX-sd` folder is its own GitHub
+  release (releases.yml, never Latest) and patch.py makes only the SD card build from it.
+
 ## v0.41 release (release/v0.41: try/v0.41-beta9 a97f4ab + feature/films-file + feature/channel-swap-row; 2026-12-11)
 
 - Firmware: v0.41-rc1's sources (camera-tested 2026-12-11; E1479999.BIN 2ed4fb4f…dc94) with `firmware/VERSION` "v0.41".
