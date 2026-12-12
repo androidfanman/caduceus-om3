@@ -54,3 +54,11 @@ and the second start found the first one's file, so the camera did start the car
 Still open: why only one of 1c's five switch-ons left a line (1c waited 5 s between switch-ons; the gap here was not
 noted). Flaw in 1c's per-start names: they are the start's ms (808, 952, 792), close at every start, so two starts can
 share a name; the line count in `SDPROBE.TXT` is the count to trust. Next: 1c's sequence again with the same files.
+
+**1c's five switch-ons again (2026-12-12):** same files, same steps as 1c (three plain switch-ons 5 s apart, one with
+a quick photo, one with OK held). `SDPROBE.TXT` gained four lines, starts 4 to 7: hook at 649 / 647 / 645 / 641 ms
+(sections 0x3ff each time), all in at 790..813 ms, CORE.BIN on the first try, each start reading the file before it
+back in full; four new per-start files. Four lines for five switch-ons, the OK-held one skipped. **Camera-tested:
+the loader runs once at every switch-on, OK held skips the card**, nine starts out of nine (2026-12-12) with no lag or
+odd screen reported. 1c's single line stays unexplained (not seen again); the loader and card code did not change
+between the two runs. **Milestone 1 (the loader) is done.** Next: sl2, memory.
