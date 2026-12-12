@@ -552,6 +552,9 @@ fnl_cf:                            /* `call fnl_cf,[d2,d3,a2,a3],20` from fnl_hp
  mov (SEC_READY),d0               /* fnl_rd's cm_gnow is section 6's, fnl_wrr's ub_cpy too: wait for section 7 */
  and 0x40,d0
  beq 9f
+ call FNL_MOV,[],4                /* movie: the card is not looked at (video untouched); a later photo shutter event */
+ cmp 1,d0
+ beq 9f
  call hl_ok,[a2],16
  cmp 2,d0                         /* HL_NOMED: no card, the switch as last seen */
  bne 1f
