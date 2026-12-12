@@ -74,3 +74,13 @@ loader's 764 bytes, none equal to a stock byte that is not FF; CORE.BIN with the
 From the official file it makes the camera-tested files byte for byte (dd17db5c, 08a3e90f, 4b3aaa5d) in 0.5 s;
 `static_check.py` (release-rebuild) now runs it too: all 8 checks pass on the v0.41 build. docs/INSTALL.md: "The
 SD card build" section. Left: the stray " ms" on the memory test's line (a CORE.BIN change: with the next build).
+
+**v0.41.1 SD card build (owner via cad, 2026-12-12: "two releases: a flash firmware release (the usual) and a new
+release called SD card release"):** branch `release/v0.41.1-sd` (from `release/v0.41.1` f9185f8). build_sd.py takes
+any release build (`--release-main`, its build.json checks the main block and names it); v41.s prints the release's
+name from CADUCEUS.BIN, reads the patch list just past the release's own section-6 block, and loses the memory
+test's stray " ms" (CORE.BIN `66a2cc90…`). v0.41.1: CADUCEUS.BIN `b7da1588…` (section 4 to 0x60aa0800), loader
+unchanged (`dd17db5c…`); om-emu 88e6502: sdcard41 7 pass (v0.41.1 runs from the card, its debug log "Build:
+v0.41.1"), sdload 11 pass. Package `test-builds/2026-12-12-v0411-sd-1`. A release folder named `vX-sd` (sd.json +
+vX's patch.json + card files) is its own release page: patch.py makes only the SD card build from it, releases.yml
+titles it "…, SD card release" and never marks it Latest (8fc06a0).
