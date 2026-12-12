@@ -111,3 +111,9 @@ titles it "…, SD card release" and never marks it Latest (8fc06a0).
   Fix (7e9ea81): no switch-over before 5 s after power-on; the start's line written before the switch-over and
   "  hooks in at T ms" after it (appended: the camera's "w" does not cut a file shorter). Package
   `test-builds/2026-12-12-v0411-sd-6` (CORE.BIN `210b3b39…`).
+- Tests 7 / 8 (breadcrumbs at 0xa103ef00, kept over a restart, not over a power-off): after a power-on the camera
+  restarts right after the whole switch-over, as soon as the camera's own code runs again (step 10 / 11: all 600
+  records, the cache steps; the card write after it removed in test 8 changed nothing); the start after a restart is
+  fine. A/B next (`test-builds/2026-12-12-v041-sd-ab`): v0.41's CADUCEUS.BIN (camera-tested, never restarted) with the
+  same card code and loader, to tell v0.41.1's new code (#148) from the switch-over. Found on the way: build_sd.py
+  takes the label's version from the worktree's VERSION when the release build folder has none.
