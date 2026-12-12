@@ -23,7 +23,7 @@ Copy DCOLYMP and OM3MOD to the top of the SD card: that is the whole install.
 release and makes only this): the SD card build instead. The firmware is the
 official one plus a small loader only (firmware/sdcard/loader.s); Caduceus itself comes from the card at each
 switch-on (OM3MOD/CORE.BIN, OM3MOD/CADUCEUS.BIN, both made here from the official file and the release's patch, and
-OM3MOD/SDFULL.BIN). It starts about 2 seconds after switch-on. Without the card the camera runs as stock.
+OM3MOD/SDFULL.BIN). It starts about a second and a half after switch-on. Without the card the camera runs as stock.
 
 With no --stock, it looks for the official file next to this script, in the project folder and in Downloads, and
 otherwise asks OM's update server for it (the download is checked byte for byte like a local file).
@@ -58,8 +58,8 @@ CARD_README_SD = '''Caduceus for OM-3, SD card build: put it on the camera
 3. Hold the OK button and switch the camera on. This puts the small SD loader in the camera. A steady light means
    it is installing: wait. A blinking light means it is finished.
 4. Switch the camera off, put the card back in your computer and delete DCOLYMP/E1479999.BIN from it.
-5. Switch the camera on. Caduceus starts from the card about 2 seconds after switch-on: half-press the shutter once
-   and your films load.
+5. Switch the camera on. Caduceus starts from the card about a second and a half after switch-on: half-press the
+   shutter once and your films load. (If you hold the shutter button while switching on, it starts when you let go.)
 
 Speed for safety: only a small loader is flashed. Caduceus itself is in OM3MOD (CORE.BIN, CADUCEUS.BIN, SDFULL.BIN)
 and is read at every switch-on. Without the card the camera runs as stock (or take OM3MOD/SDFULL.BIN off the card:
@@ -496,7 +496,7 @@ def main():
     if sd and not a.sd and sys.stdin.isatty():
         print('Which build?')
         print('  1) Firmware build: everything in the camera, starts at once  (the usual one)')
-        print('  2) SD card build: only a small loader in the camera, Caduceus from the card; starts about 2 s after')
+        print('  2) SD card build: only a small loader in the camera, Caduceus from the card; starts about 1.5 s after')
         print('     switch-on, and without the card the camera runs as stock')
         a.sd = ask('Press Enter for 1, or type 2: ') == '2'
     sd = sd if a.sd else None

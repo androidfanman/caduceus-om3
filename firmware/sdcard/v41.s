@@ -704,7 +704,18 @@ k_logstart:
  mov d0,(k_dbg)
  mov (4,sp),a0
  call OS_FCLOSE,[d2,a2,a3],16
+ mov 3,d2                          /* test 11 (camera): the old text could not be read while v0.41 used the card (a
+                                    * first half-press), and the start count began again: three tries, 1 s apart */
+1:
  call k_rdlog,[d2,d3,a2,a3],24
+ mov (k_rok),d0
+ cmp 0,d0
+ bne 9f
+ add -1,d2
+ beq 9f
+ mov 1000,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ bra 1b
 9:
  ret [d2,d3,a2,a3],24
 
@@ -975,6 +986,7 @@ k_icinv:
 k_rdlog:
  clr d0
  mov d0,(k_len)
+ mov d0,(k_rok)                    /* k_rok 1: the file was opened and taken whole (or is empty / too long) */
  mov k_plog,a0
  mov k_rmode,a1
  call OS_FOPEN,[],4
@@ -992,9 +1004,9 @@ k_rdlog:
  mov 2,d1
  call OS_FSEEK,[d2,d3,a2,a3],20
  cmp 0,d2
- beq 3f
+ beq 31f
  cmp KB_KEEP,d2
- bhi 3f
+ bhi 31f
  mov (4,sp),a1
  mov (k_buf),a0
  mov 1,d0
@@ -1003,6 +1015,9 @@ k_rdlog:
  cmp d2,d0
  bne 3f
  mov d0,(k_len)
+31:
+ mov 1,d0
+ mov d0,(k_rok)
 3:
  mov (4,sp),a0
  call OS_FCLOSE,[d2,a2,a3],16
@@ -1363,6 +1378,8 @@ k_lock:
 k_wt:
  .long 0
 k_lgs:
+ .long 0
+k_rok:
  .long 0
 k_md:
  .long 0

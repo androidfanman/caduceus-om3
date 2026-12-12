@@ -146,7 +146,8 @@ from the next release on, the install zip asks too.)
 It is the same Caduceus, but only a small loader goes into the camera. Caduceus itself stays on the card and is read
 each time you switch on.
 
-- **Speed for safety:** Caduceus starts about 2 seconds after switch-on, so your films come in at the first half-press.
+- **Speed for safety:** Caduceus starts about a second and a half after switch-on, so your films come in at the first
+  half-press (hold the shutter button while switching on and it starts when you let go).
   In exchange, the camera's firmware is the official one plus that small loader. Without the card, the camera runs
   exactly as stock.
 - **Installing:** steps 3 to 5 as above (hold OK at switch-on once, then delete `DCOLYMP/E1479999.BIN`). Leave
