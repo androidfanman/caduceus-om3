@@ -139,3 +139,9 @@ titles it "…, SD card release" and never marks it Latest (8fc06a0).
   ms), 3009 words; alive until switched off (52 heartbeats). **Camera-tested: the early, fast switch-over works; a
   switch-over at 5 s restarts the camera.** Which of the three reasons it was stays open (not needed now).
   Left: the start count in SDLOAD.TXT resets when the old file cannot be read 2 s after the switch-over (cosmetic).
+- **Release candidate 1 on the camera (2026-12-12):** test 11's build + the log's three read tries (CORE.BIN
+  `81920a76…`): five starts "hooks in" at 1.20..1.36 s, the lock 0.5..3.1 ms, photos and a video, the Fn lever's sets
+  per mode, OK held = Caduceus still starts; without DEBUG.TXT no SDLOAD.TXT. Owner: "looks good. lets go ahead and
+  update everything". `releases/v0.41.1-sd` now holds these files (re-issued: the first ones, released and then hidden
+  by the main chat the same day, could restart the camera); `releases/v0.41/sd.json` removed (its SD build switched
+  over the slow way); the pages' SD sections back, with the start time (~1.5 s) and without the OK way out.
