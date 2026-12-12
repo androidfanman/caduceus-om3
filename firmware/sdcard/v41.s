@@ -53,6 +53,14 @@
                                     * patch list (K_SPMAX past the block at most), below 0x6103f000; v0.41's own
                                     * scratch use comes later */
  .set K_SLEDLEN, 0x20000
+ .set BC, 0xa103ef00               /* breadcrumbs (uncached, 32 B): past v0.41.1's last scratch (dg_rix to ~0x6103e344),
+                                    * before 0x6103f000 (the proven end); not loaded or cleared at start-up, so the
+                                    * next start finds them: +0 'SDB1', +4 start count, +8 step, +12 records written,
+                                    * +16 the step's time, +20 heartbeats after the switch-over, +24 the last one's time.
+                                    * Steps: 1 started, 2 loaded and checked, 3 waited, 4 line written, 5 nops made, 6
+                                    * tails written, 7 locked, 8 records written, 9 icache, 10 nops run, 11 unlocked,
+                                    * 12 "hooks in" written, then a heartbeat every 250 ms for 30 s */
+ .set K_HBN, 120
  .set K_SPMAX, 131072              /* the patch list's most */
  .set K_S6END, 0x6103f000          /* the patch list is read just past the release's section-6 block (its scratch RAM,
                                     * to here, GX2..GX4-proven unused by the stock firmware), uncached; free until the
@@ -73,6 +81,14 @@
  .macro MSI off                    /* the loader's record (copied) at \off, microseconds, as milliseconds */
  mov (k_li + \off),d0
  call k_ms,[d2,d3,a2],32
+ .endm
+ .macro STEP n
+ mov \n,d0
+ mov d0,(BC + 8)
+ mov (USCLK),d0
+ not d0
+ and 0x7fffffff,d0
+ mov d0,(BC + 16)
  .endm
  .macro MSV var
  mov (\var),d0
@@ -189,6 +205,32 @@ k_main:
  jmp k_ret
 31:
  mov a0,(k_buf)
+ mov BC,a0                         /* the previous start's breadcrumbs, then this start's */
+ mov k_prev,a1
+ mov 8,d1
+311:
+ mov (a0),d0
+ mov d0,(a1)
+ add 4,a0
+ add 4,a1
+ add -1,d1
+ bne 311b
+ mov (k_prev),d0
+ cmp 0x31424453,d0                 /* 'SDB1' */
+ beq 312f
+ clr d0
+ mov d0,(k_prev + 4)
+312:
+ mov 0x31424453,d0
+ mov d0,(BC)
+ mov (k_prev + 4),d0
+ inc d0
+ mov d0,(BC + 4)
+ clr d0
+ mov d0,(BC + 12)
+ mov d0,(BC + 20)
+ mov d0,(BC + 24)
+ STEP 1
  mov k_pdbg,a0                     /* the log only with DEBUG.TXT on the card (owner, 2026-12-12), as v0.41's own */
  mov k_rmode,a1
  call OS_FOPEN,[],4
@@ -433,33 +475,43 @@ k_main:
  /* owner, 2026-12-12 (v0.41.1 SD test 3: a boot loop after a quick half-press at switch-on): the hooks go in only
   * once the shutter button has been released for K_QUIET ms, so no shutter event is under way while the camera's
   * code is switched over. Held for K_WAITMAX: none this power-on (stock). */
+ STEP 2
  call k_quiet,[d2,d3,a2,a3],24
  cmp 0,d0
  beq 83f
  mov 12,d0
  jmp k_fail
 83:
+ STEP 3
  NOW d0                            /* the start's line before the switch-over (a start that restarts the camera */
  mov d0,(k_t4)                     /* ends with it), then "  hooks in at T ms" after it: the file only grows (the */
  mov 13,d0                         /* camera's "w" does not cut a file shorter, om-emu) */
  mov d0,(k_res)
  call k_line,[d2,d3,a2,a3],24
  call k_wlog,[d2,d3,a2,a3],24
+ STEP 4
  call k_mksled,[d2],8              /* the nops, written before the lock (uncached) */
  call FLUSH,[d2,d3],16             /* this CPU's data cache out (the loader's record lines among them) */
+ STEP 5
  mov 2,d0
  call k_apply,[d2,d3,a2,a3],24     /* the tails */
+ STEP 6
  clr d0
  call LOCK,[d2],8
  mov d0,(k_tok)
+ STEP 7
  mov 3,d0
  call k_apply,[d2,d3,a2,a3],24     /* the firmware's own bytes */
+ STEP 8
  call k_icinv,[d2],8
+ STEP 9
  mov K_SLED,a0                     /* and run the nops: no line from before the switch-over stays */
  calls (a0)
+ STEP 10
  mov (k_tok),d0
  call UNLOCK,[d2],8
  call FLUSH,[d2,d3],16
+ STEP 11
  NOW d0
  mov d0,(k_t4)
  call k_begin,[],4
@@ -468,8 +520,20 @@ k_main:
  S k_crlf
  call k_end,[],4
  call k_wlog,[d2,d3,a2,a3],24
+ STEP 12
  mov (k_buf),a0
  call free,[],4
+ mov K_HBN,d2                      /* heartbeats: how long the camera kept going after the switch-over */
+85:
+ mov 250,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ mov (BC + 20),d0
+ inc d0
+ mov d0,(BC + 20)
+ NOW d0
+ mov d0,(BC + 24)
+ add -1,d2
+ bne 85b
  call sdl_ext_tsk,[a2],8           /* the task ends here: its caller's code (.ext1) is v0.41's now */
 9:
  bra 9b
@@ -815,6 +879,9 @@ k_apply:
 3:
  movbu (a1),d0
  movbu d0,(a0)
+ mov (BC + 12),d0                  /* breadcrumbs: records written */
+ inc d0
+ mov d0,(BC + 12)
 4:
  NEXT
  bra 1b
@@ -974,6 +1041,24 @@ k_line:
  mov (k_n),d0
  inc d0
  D
+ mov (k_prev + 4),d0               /* the previous start's breadcrumbs */
+ cmp 0,d0
+ beq 21f
+ S k_p1
+ mov (k_prev + 8),d0
+ D
+ S k_p2
+ mov (k_prev + 12),d0
+ D
+ S k_p3
+ MSV k_prev + 16
+ S k_p4
+ mov (k_prev + 20),d0
+ D
+ S k_p5
+ MSV k_prev + 24
+ S k_p6
+21:
  S k_s3
  MSI 16
  S k_s4
@@ -1210,6 +1295,8 @@ k_nbad:
  .long 0
 k_qms:
  .long 0
+k_prev:
+ .space 32
 k_qwait:
  .long 0
 k_nheld:
@@ -1310,6 +1397,18 @@ k_r13:
  .asciz "putting the hooks in (no \"hooks in\" line after this: the camera restarted then)"
 k_hin:
  .asciz "  hooks in at "
+k_p1:
+ .asciz " (the start before: step "
+k_p2:
+ .asciz ", records "
+k_p3:
+ .asciz ", at "
+k_p4:
+ .asciz " ms; heartbeats "
+k_p5:
+ .asciz ", the last at "
+k_p6:
+ .asciz " ms)"
 k_c1:
  .asciz "  check "
 k_c2:
