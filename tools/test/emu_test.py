@@ -185,6 +185,12 @@ FN_DRIVE_NEXT = 'ok wait down wait down wait main+1 wait'   # #31: the quick pan
 FN_SUBJECT_NEXT = 'ok wait down wait right wait main+1 wait'   # #31: the quick panel's Subject Detection one step on
 FN_ONE_DRIVE = (f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait lever:0 wait s1 '  # #31:
                 'wait wait lever:1 wait s1 wait wait poweroff')   # a Drive on position 1, to 2 and back to 1
+FN_P_SET = (f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait lever:0 wait s1 wait wait '
+            'lever:1 wait s1 wait wait')   # #144: P with a Drive on position 1, the lever back on position 1
+FN_DRIVE_AGAIN = 'ok wait main+1 wait'   # #144: Drive one step on again (the panel opens on the Drive cell it was left on)
+FN_TO_C1 = 'mode:7 wait wait wait s1 wait wait'   # #144: a turn to C1 (MODE_DIAL_C1), a half-press
+FN_C1_HOLD = ('menu wait ok wait ok wait down wait down wait ok wait left wait ok wait menu wait menu wait menu wait '
+              'wait')   # #144: C1's Save Settings to Hold, the menu opening on Custom Mode (as BOOT1_C5_HOLD for C5)
 FILM_2_LINE = r'^Picture mode: COLOR \d+, FILM 2\b'   # debug log dl9 (v0.30 test 10): NOW's picture mode line
 
 # In P: picks a film, assigns it to C1 (menu), then picks another film in P.
@@ -1485,6 +1491,33 @@ TESTS = {
             r'^#31 events:.* \| ev3 missed flip fn \d+ pos2 \| ev3 drive kept for the position left (\d+) pos2 \| .*'
             r'ev3 drive put back (?!\1)\d+ pos2']),      # ev3: the release before; om-emu's own lever check then flips
                                                           # back to its lever (position 1), as the poke left them apart
+    ],
+    # #144: one set per mode (P / A / S / M / B, C1..C5), as the films' custom-mode record. FN_P_SET leaves P with a
+    # Drive on position 1 (position 2 the one it had), the lever on position 1. In C1 (never assigned, Save Settings:
+    # Reset) a Drive set on position 2 is C1's own: back in P, the flip to position 2 puts P's back, not C1's, and C1's
+    # change is not kept (Reset: its set stays empty in the record).
+    'fn-lever-custom-mode-keeps-its-own': [
+        LeverBoot(f'{FN_P_SET} {FN_TO_C1} lever:0 wait s1 wait wait {FN_DRIVE_AGAIN} s1 wait wait lever:1 wait s1 wait wait '
+                  f'mode:{MODE_DIAL_P} wait wait wait s1 wait wait lever:0 wait s1 wait wait poweroff', expect=[
+            r'^#31 events:.* to C1 pos1 \| .*drive set (\d+) pos2 \| .* to P/A/S/M/B 0 pos1 \| .*flip fn \d+ pos2 \| '
+            r'.*drive put back (?!\1)\d+ pos2$',
+            r'^#31 modes: now P \| C1 drive 255 / 255, subject 255 / 255, pos 255 \| .* \| P drive (\d+) / (?!\1)\d+, '
+            r'subject \d+ / \d+, pos 2$']),
+    ],
+    # Assign > Set to C1 copies P's set (with the values now for the lever's position): in C1 the flip to position 2
+    # puts back P's position-2 Drive.
+    'fn-lever-assign-copies-the-set-to-the-custom-mode': [
+        LeverBoot(f'{FN_P_SET} {ASSIGN_C1} s1 wait wait {FN_TO_C1} lever:0 wait s1 wait wait poweroff', expect=[
+            r'^#31 events:.* assigned to C1 pos1 \| .* to C1 pos1 \| .*flip fn \d+ pos2 \| .*drive put back (\d+) pos2',
+            r'^#31 modes: now C1 \| C1 drive (\d+) / (?!\1)(\d+), subject \d+ / \d+, pos 1 \| .* \| P drive \1 / \2, ']),
+    ],
+    # Save Settings: Hold on C1 (after the Assign the menu opens on Custom Mode): a Drive set on position 2 in C1 is
+    # kept in C1's set; P's stays as it was.
+    'fn-lever-custom-mode-on-hold-keeps-its-changes': [
+        LeverBoot(f'{FN_P_SET} {ASSIGN_C1} s1 wait wait {FN_C1_HOLD} s1 wait wait {FN_TO_C1} lever:0 wait s1 wait wait '
+                  f'{FN_DRIVE_AGAIN} s1 wait wait lever:1 wait s1 wait wait poweroff', expect=[
+            r'^#31 events:.* drive set (\d+) pos2 \| .*flip fn \d+ pos1 \| .*drive kept for the position left \1 pos1',
+            r'^#31 modes: now C1 \| C1 drive \d+ / (\d+), subject \d+ / \d+, pos 1 \| .* \| P drive \d+ / (?!\1)\d+, ']),
     ],
     # Dial Swap (dialswap.s): Delete set to Dial Swap (DS_DELETE). om-emu starts with Fn Lever Function = mode2 (534 = 4),
     # the lever on position 2, so the dials have position 1's jobs; a press gives them position 2's (as mode1's flip).

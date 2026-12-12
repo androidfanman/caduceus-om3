@@ -21291,6 +21291,7 @@ cm_rec:                           /* `call cm_rec,[d2,d3,a2,a3],20`: d0 = slot 0
  mov d1,d3
  cmp 5,d2
  bcc 9f
+ call fnl_as,[d2,d3,a2,a3],20     /* #144: the Fn lever's set for that custom mode too (fnlever.s; d0, d1 as entered) */
  call cm_ld,[d2,d3,a2,a3],20
  movbu (cm_ram + CM_FL),d0
  mov 1,d1
@@ -21882,6 +21883,8 @@ cm_rcl:
  mov d0,(4,sp)
  call cm_rstock,[],0              /* d0, d1, a0 as entered */
  mov d0,(8,sp)
+ mov (4,sp),d0
+ call fnl_rc,[d2,d3,a2,a3],20     /* #144: the Fn lever's set of that custom mode, at the next look (fnlever.s) */
  mov (4,sp),d0
  cmp 5,d0
  bcc 1f
