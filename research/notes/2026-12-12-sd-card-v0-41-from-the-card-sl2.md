@@ -89,3 +89,8 @@ titles it "…, SD card release" and never marks it Latest (8fc06a0).
   sdcard41 8 pass with the new `no-debug-txt-no-sd-log`). Camera package `test-builds/2026-12-12-v0411-sd-2`.
   v0.41.1 SD test 1 on the camera: loaded and hooks in at 1966 ms; the Fn lever kept C1's and P's Subject Detection
   apart from the card (CADLOG "#31 modes").
+- Owner, 2026-12-12: "remove the hold ok at launch to go back to stock": loader.s reads the key only when built with
+  OKSKIP=1 (`build_sd.py --ok-skip`, the v0.41 SD tests' `dd17db5c…` byte for byte); the default loader (`822767b8…`)
+  reads the card whatever is held. The way back to stock is the card out (or SDFULL.BIN off it). build.json /
+  sd.json carry `loader_ok_skip` / `ok_skip`; releases/v0.41/sd.json stays as camera-tested (the OK-skip loader).
+  d03b965; sdcard41 8 pass, sdload 11 pass. Camera package `test-builds/2026-12-12-v0411-sd-3` (one flash).
