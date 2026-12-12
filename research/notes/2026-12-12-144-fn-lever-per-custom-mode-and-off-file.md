@@ -59,4 +59,4 @@ modes and the apsm modes." Branch `feature/fn-lever-custom-modes` from `origin/m
   per mode (om-emu's panel writes it another way), whether the camera's own custom-mode recall of Drive / Subject
   Detection is complete when the mode code changes (the learn at a mode change relies on it), a power-on in a custom
   mode, the off file on the camera's card.
-- VERSION "v0.41-lv1 (#144 Fn lever per custom mode + off file)". Package: `fn-lever-144-1` (not in the repo).
+- Full suite on 0225823: 342 pass, 0 FAIL, 0 known. VERSION "v0.41-lv1 (#144 Fn lever per custom mode + off file)". Package `fn-lever-144-1` (not in the repo): E1479999.BIN 56fce84f…aebd, GUIDES.BIN 73763833…465e, CODE.BIN 7a05b702…65cc (rebuilt from the commit: same).
