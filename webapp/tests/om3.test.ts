@@ -330,3 +330,19 @@ describe('v0.28: Halation, Tone Balance, film WB, half steps, Blacks / Whites ±
     expect(parseLook({ ...exportLook(l), film_wb: { mode: 'auto' } }).film_wb).toBeUndefined();
   });
 });
+
+describe('films after FILM 20 (LookLab only)', () => {
+  const look = (n: string) => exportLook(blankLook('colour', n));
+  it('a looks file keeps them in order and leaves the card files alone', () => {
+    const bank = emptyBank(); bank[0][0] = parseLook(look('On camera'));
+    const file = { schema: 'caduceus-om3-bank/1', name: 'x', bank: bank.map((r) => r.map((l) => (l ? exportLook(l) : null))), more: [look('Film 21'), null, look('Film 22')] };
+    const f = parseBank(JSON.parse(JSON.stringify(file)), parseLook);
+    expect(f.more?.map((l) => l.name)).toEqual(['Film 21', 'Film 22']);
+    expect(f.bank.flat().filter(Boolean).map((l) => l!.name)).toEqual(['On camera']);
+    expect(profilesBin(f.bank, 28)).toEqual(profilesBin(parseBank({ ...file, more: undefined }, parseLook).bank, 28));
+  });
+  it('a file without them says so (the list keeps its own)', () => {
+    expect(parseBank({ schema: 'caduceus-om3-bank/1', name: 'x', bank: emptyBank() }, parseLook).more).toBeUndefined();
+    expect(parseBank({ schema: 'caduceus-om3-bank/1', name: 'x', bank: emptyBank(), more: [] }, parseLook).more).toEqual([]);
+  });
+});

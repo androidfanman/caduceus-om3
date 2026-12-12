@@ -7,13 +7,15 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (67), buttons-dials (23), code-space (19), crop (27), custom-modes (11), debug-log (7), film-rolls (22), films (54), grain (29), halation (18), looklab (14), menus (46), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (49), tooling (6), video (2)
+Areas: borders (20), bugs (67), buttons-dials (23), code-space (19), crop (27), custom-modes (11), debug-log (7), film-rolls (23), films (54), grain (29), halation (18), looklab (14), menus (46), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (49), tooling (7), video (2)
 
 - 2026-12-12 camera-tested start-up,code-space [SD-card sl2: the released v0.41 put into memory from the card (load only / full), emulator 7 pass](2026-12-12-sd-card-v0-41-from-the-card-sl2.md)
 - 2026-12-11 camera-tested start-up,code-space [SD-card loader sl1 on the camera: the hook runs at 0.72 s, CORE.BIN runs at 0.96 s; probe 1's line count fails (probe 1b)](2026-12-11-sd-card-loader-probe-1-camera-result.md)
 - 2026-12-11 emulator start-up,code-space [Caduceus from the SD card: loader probe sl1 and the plan to move v0.41 onto the card (emulator only, camera test pending)](2026-12-11-sd-card-loader-probe-1-and-plan.md)
 - 2026-12-11 emulator films,code-space [One films file: OM3MOD/FILMS.BIN, and ISOLOCK.BIN renamed CODE.BIN (emulator only, camera test pending)](2026-12-11-one-films-file-films-bin-code-bin.md)
 - 2026-12-11 emulator tone-colour [Channel Swap: a Picture Mode row, and each film's swap from CURVES.BIN (emulator; public build not camera-tested)](2026-12-11-channel-swap-row-and-per-film-swap.md)
+- 2026-12-10 emulator tooling [om-emu 0819080 -> 88e6502: what the suite needed (emulator only)](2026-12-10-om-emu-88e6502-what-the-suite-needed.md)
+- 2026-12-10 emulator film-rolls [Film Rolls: under om-emu's camapp 3 a still's half-press reaches the end-of-roll check (emulator only)](2026-12-10-film-rolls-release-check-under-camapp-3.md)
 - 2026-12-10 camera-tested borders,debug-log [Border band: build 4927520 on the camera, and a diagnostic for the Style 3 flicker](2026-12-10-border-band-still-flickers-at-style-3-diagnostic.md)
 - 2026-12-10 camera-tested borders,debug-log [Border band: flicker gone on the camera, gray line removed, grid lines scaled into the band](2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)
 - 2026-12-09 camera-tested borders,screen-info [Border band: see-through in the viewfinder, fixed with OSD1 at full level](2026-12-09-border-band-see-through-in-the-viewfinder.md)

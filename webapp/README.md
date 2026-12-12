@@ -10,17 +10,25 @@ by cakelesscoder (Apache-2.0), which also gave it its tone model, preview and st
 OM-3 only: the E-P7 side (its packs, `EP7MOD/LOOKS.BIN`, look codes and export targets) was removed. Use
 cakelesscoder's own tool for the E-P7.
 
-- **The list**: FILM 1–20 in camera order (positions in a bank of 4 × 5, `src/om3.ts`). Drag, ↑ ↓ or Alt+↑/↓ move a
-  film; × empties a place. An empty place offers a blank look, a film sim, a library look or a pasted link.
+- **The list**: FILM 1–20 in camera order (positions in a bank of 4 × 5, `src/om3.ts`), then any number of films
+  after them (21, 22, …: LookLab only, never in the card files; `more` in a list, a looks file and a share link).
+  Drag, ↑ ↓ or Alt+↑/↓ move a film; × empties a place; right-click or Ctrl / ⌘ C, V copy and paste a film. An empty
+  place offers a blank look, a film sim, a library look or a pasted link.
 - **Editor**: Hue / Lightness / Saturation ±5 per colour, Tone (Highlights / Shadows / Midtones ±7, Blacks / Whites
   ±7), the camera's Contrast, Sharpness and Shading, a WB shift (±7), split toning (v0.26, `src/split.ts`) and the
   Extras: Noise Filter, Glow / Clarity, lens vignette correction and Grain. Names are up to 15 characters.
-- **Lists**: named sets of all 20 films (localStorage `caduceus.om3.lists.v1`; the looks from before lists are
-  "Default"), with Save as…, Rename and Delete; the current list is the one being edited.
-- **Film sims**: our own film looks (`src/data/om3films.json`, made by `scripts/films.py` from hand-written recipes),
-  the 20 defaults first.
+- **Lists**: named sets of films (localStorage `caduceus.om3.lists.v1`: `lists` the 20 of each, `more` the films
+  after them; the looks from before lists are "Default"), with New list…, Save as…, Rename and Delete; the current
+  list is the one being edited.
+- **Library**: the sidebar's second tab (`src/library.ts`): our own film looks (`src/data/om3films.json`, made by
+  `scripts/films.py` from hand-written recipes), the 20 defaults first, and your saved film sims; a click shows a
+  film on the big photo.
+- **Backup**: everything LookLab keeps in the browser (localStorage keys and IndexedDB, photos included) in one file
+  (`src/backup.ts`).
 - **Preview**: turns hue the OM-3 way (+ toward the clockwise neighbour) and includes Contrast, Sharpness, Shading,
-  split toning and the grain (`research/grain/model.py`). Drag the line on the photo to compare before and after.
+  split toning and the grain (`research/grain/model.py`). Drag the line on the photo to compare before and after, or
+  another film (Compare). Exposure (`src/exposure.ts`) is preview only. Raw photos are unpacked in a worker and the
+  last five kept (`src/rawcache.ts`, `src/rawworker.ts`).
 - **Open**: a `FILMS.BIN`, a `LOOKS.BIN`, a `CURVES.BIN`, a `FILMISO.BIN` or a looks file (`*.om3.json`).
 - **Export**: for v0.41 or later one `FILMS.BIN` (looks, names, curves, grain, radius, Channel Swap, ISOs); for older firmware `LOOKS.BIN`, `CURVES.BIN` (for v0.28 or later), `FILMISO.BIN` (v0.41-beta8 – beta9) and `NAMES.BIN` (the names as pictures in the camera's label style) straight to the card
   (Chrome / Edge), as a card zip, or singly; a looks file; RapidRAW presets. "Firmware on the camera" picks the file
@@ -48,7 +56,11 @@ cakelesscoder's own tool for the E-P7.
 | `src/wheel.ts` | The color wheel's "Sat. All" (all 12 saturations together) |
 | `src/history.ts` | Undo / redo |
 | `src/recipe.ts` | Reads a readable recipe `.json` (photo code plus curves and Color Mix) |
-| `src/saved.ts` | Your own saved film sims, kept in this browser |
+| `src/saved.ts` | Your own saved film sims, kept in this browser (and Reset look back to one) |
+| `src/library.ts` | The Library's sections, makers and order |
+| `src/backup.ts` | Save backup / Import backup |
+| `src/exposure.ts` | The preview's Exposure |
+| `src/rawcache.ts`, `src/rawworker.ts` | Quicker raw photos: unpacked away from the page, the last few kept |
 | `src/photos.ts`, `src/photostore.ts` | Your own photos in the preview, and keeping them for your next visit |
 | `src/theme.css`, `src/fonts/` | Look of the tour and guide pages, and the self-hosted fonts |
 | `src/reset.ts` | Reset a look to its library or film values |

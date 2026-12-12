@@ -14,6 +14,22 @@ const { PLAYER_PARSER } = await import(EMU + '/scenarios/session_replay.mjs');
 const { cardFromImage, cardImage } = await import(EMU + '/src/lab/sdcard.mjs');
 const OSD_RECT = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_RECTANGLE;   // rectf: verb (the #127 hunt)
 const OSD_LINE = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_LINE;        // linef: verb (the #127 hunt)
+const set_bit = (img, b, bit, v) => { if (v) img[b] |= 1 << bit; else img[b] &= ~(1 << bit) & 0xFF; };   // play.mjs keeps its own private since om-emu 88e6502
+// om-emu 88e6502's Kernel._sync_native spreads the whole new part of the interrupt log into one push, which overflows
+// the stack once a long run's log is large. Same result, one entry at a time. Replaced only while om-emu's text is the
+// one this copies: any other om-emu stops here, to be checked by hand.
+const { Kernel } = await import(EMU + '/src/lab/rtos.mjs');
+const SYNC_NATIVE_88E6502 = '_sync_native() { if (this.intc !== null) { const log = this.intc.sync(); '
+  + 'this._delivered.push(...log.slice(this._native_seen)); this._native_seen = log.length; } }';
+if (Kernel.prototype._sync_native.toString().replace(/\s+/g, ' ') !== SYNC_NATIVE_88E6502) {
+  throw new Error("om-emu's Kernel._sync_native changed: check the driver's replacement against it");
+}
+Kernel.prototype._sync_native = function () {
+  if (this.intc === null) return;
+  const log = this.intc.sync();
+  for (let i = this._native_seen; i < log.length; i++) this._delivered.push(log[i]);
+  this._native_seen = log.length;
+};
 const STATE = 0x62b4dd16, POOL = 0xa2852000, HMAX = 0xae81;
 // OM_WORKER_ENTRY=HEX: a task of ours (#85: the debug log's writer, lg_wk) the firmware makes and starts; the lab refuses
 // to start a task entry it does not model, so it joins the application's allowed entries (decoded address), as in
@@ -38,7 +54,10 @@ const nvram = process.env.NV_FILE ? (await import(EMU + '/host/nvram.mjs')).file
 const env = { rom, resBlock: loadBlock(), createHash, card, ...(nvram ? { nvram } : {}),
   deflate: (b, l) => new Uint8Array(zlib.deflateSync(b, { level: l })), inflate: (b) => new Uint8Array(zlib.inflateSync(b)) };
 let DEV = process.env.DEVICE || 'tft';   // framelines-1: DEVICE=evf runs and shoots the viewfinder (1024 x 768); eye / tft switch it
-const pl = new Player({ ...PLAYER_PARSER, no_browser: true, idle: 'off', a15: 'on', out: '<out>', no_wait_on_error: true, device: DEV },
+const pl = new Player({ ...PLAYER_PARSER, no_browser: true, idle: 'off', a15: 'on', out: '<out>', no_wait_on_error: true, device: DEV,
+  // CAMAPP=N: om-emu's control camapp N (play's --camapp). Absent: om-emu's default, 3 on E147 since 88e6502 (the
+  // shooting components with their transactions native: a half-press enters READY, a full press READY_TRIG2)
+  ...(process.env.CAMAPP ? { camapp: process.env.CAMAPP } : {}) },
   { ...env, wallClock: () => performance.now() / 1000 });
 const WATCH = new Set((process.env.WATCH || '').split(',').filter(Boolean).map((x) => parseInt(x, 16) >>> 0));
 let curStep = 'start'; const hits = [];
@@ -56,9 +75,33 @@ if (process.env.WBOOT && process.env.WATCH) {
   const Base = PlaySession.lab_class;
   PlaySession.lab_class = class extends Base { preinit(opts) { super.preinit(opts); bootLab = this; armWatch(this); } };
 }
-// CAMAPP=3: om-emu's shooting components with their transactions native (its `control camapp 3`), so a half-press
-// enters the shooting sequence's READY state and a full press its READY_TRIG2 (the default mode reaches neither).
-if (process.env.CAMAPP) { pl.camapp_components = true; pl.camapp_native_tra = process.env.CAMAPP === '3'; }
+// LEVER0=1|2: the Fn lever's position at the start (#31's tests were written when om-emu started E147 at 2; 88e6502
+// starts it at 1). Set in the key images when the lab is made, before the camera's start reads them, so the start sees
+// no flip. Absent: om-emu's own start.
+const LEVER_BIT = { 1: 1, 2: 0 };   // om-emu's lever bit for each position (the lever: token's values)
+if (process.env.LEVER0) {
+  const bit0 = LEVER_BIT[process.env.LEVER0];
+  if (bit0 === undefined) throw new Error(`LEVER0=${process.env.LEVER0}: 1 or 2`);
+  const { PlaySession, BY_ID } = await import(EMU + '/src/lab/play.mjs');
+  const made = PlaySession.prototype.lab_created;
+  PlaySession.prototype.lab_created = function (l) {
+    const [g, b, bit] = BY_ID.get('lever').uiin;
+    set_bit(this.images[g], b, bit, bit0);
+    return made.call(this, l);
+  };
+}
+// MONITOR_NORMAL=1: the monitor out of the selfie position at the start. om-emu 88e6502's camapp 3 starts E147's
+// monitor at position 4, the selfie position (its A-MONPINS-1), where the camera greys out Image Review. Pin 0x2403's
+// bit set in the key images before the camera's start reads them.
+const MONITOR_PIN = 0x2403;
+if (process.env.MONITOR_NORMAL) {
+  const { PlaySession, uiin_layout } = await import(EMU + '/src/lab/play.mjs');
+  const made = PlaySession.prototype.lab_created;
+  PlaySession.prototype.lab_created = function (l) {
+    uiin_layout(rom).groups.forEach(({ entries }, g) => entries.forEach(([b, bit, c]) => { if (c === MONITOR_PIN) set_bit(this.images[g], b, bit, 1); }));
+    return made.call(this, l);
+  };
+}
 pl.open_session();
 const s = pl.session, lab = s.lab, log = []; let saved_sp_for_desc;
 const { rd, u16, u32 } = readers(lab);
@@ -76,7 +119,7 @@ const snap = (k) => {
   console.log(JSON.stringify(e));
 };
 const PHOTO_VIDEO_SWITCH = 0x1909;   // uiin input code of the photo/video switch
-const { uiin_layout, set_bit } = await import(EMU + '/src/lab/play.mjs');
+const { uiin_layout } = await import(EMU + '/src/lab/play.mjs');
 const pset = (code, k) => { const { groups } = uiin_layout(rom); const pos = []; groups.forEach(({ entries }, g) => entries.forEach(([b, bit, c, typ, pol]) => { if (c === code && typ === 1) pos.push([g, b, bit, pol]); }));
   pos.forEach(([g, b, bit, pol], i) => set_bit(s.images[g], b, bit, i === k ? pol : 1 - pol));
   for (const g of new Set(pos.map((x) => x[0]))) { const [codes] = s.push_group(g); for (const c of codes || []) { const [idx] = s.keymap(c); if (idx !== null) s.event(idx); } }
@@ -733,6 +776,9 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     const P = POOL + u16(STATE) - 1; for (const kv of t.slice(6).split(',')) { const [o, hex] = kv.split('='); lab.sim.write((P + Number(o)) >>> 0, Uint8Array.from(Buffer.from(hex, 'hex'))); }
   }
   else if (t === 'poweroff') {           // the power lever off and the firmware's own power-off (om-emu H-POWER, S-SHUTDOWN); ends the run
+    // om-emu 88e6502 cannot power off at the viewfinder (the stock firmware's power-off writes the RAM log to NAND om-emu
+    // does not model): the eye leaves first, as it can before a real power-off
+    if (DEV === 'evf') { s.display_input('eye', 0); s.camapp.pump(); DEV = 'tft'; s.idle_slice(lab.lab_time() + 500e6); }
     s.switch_input('power', 1 - s.bit_of('power')); const off = s.power_down(); log.push({ step: t, power_off: off ? true : null }); break;
   }
   else if (t.startsWith('tap:')) {        // tap:X:Y touches the rear screen at X,Y (pixels) for 150 ms

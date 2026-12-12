@@ -55,5 +55,5 @@ test-emu: check-workspace ## Emulator suite on BUILD_DIR (pass / known / FAIL li
 	OM3_EMU="$(OM3_EMU)" $(PY) tools/test/emu_test.py "$(BUILD_DIR)" --stock "$(OM3_STOCK)"
 
 looklab: build-webapp ## Rebuild the published looklab/ from webapp/dist
-	rm -f looklab/assets/index-*.js looklab/assets/index-*.css
+	rm -f looklab/assets/index-*.js looklab/assets/index-*.css looklab/assets/rawworker-*.js
 	cp -R webapp/dist/. looklab/

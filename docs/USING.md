@@ -131,7 +131,7 @@ half-press is needed in between. Set a film's shift in LookLab too.
 Every JPEG taken on a FILM keeps the film in its EXIF: the name (Image Description, for example `FILM 9 Velvia 50`) and
 the whole recipe as a short code in the User Comment: the film as it was set when you took the photo, with your
 changes on the camera and the white balance. Open the JPEG in LookLab (**Open...**), or paste the
-comment with **Paste link**, and the film is added to your films. Photos on COLOR 1–4 with your own settings, CRT, ART
+comment into **Open…**, and the film is added to your films. Photos on COLOR 1–4 with your own settings, CRT, ART
 and MONO don't get one. From v0.40.3-beta playback shows each photo's own film, read from the photo (a photo taken
 with no film shows "COLOR n").
 
