@@ -16,3 +16,11 @@ Tests: `OM3_EMU=... python3 tools/test/sdload_test.py DIR`.
 
 Status and plan: `research/notes/2026-12-11-sd-card-loader-probe-1-and-plan.md`. Without a card, or with OK held at
 switch-on, the camera is a stock camera.
+
+## sl2: v0.41 from the card (v41.s)
+
+`build_sd.py ... --body firmware/sdcard/v41.s --v041 V041_BUILD/main.bin` also writes `CADUCEUS.BIN` (v0.41's main
+block as blocks + a checked patch list over the camera's image), `CADUCEUS-emu.BIN` (the same against main-emu.bin,
+om-emu only) and `SDFULL.BIN` (the switch: on the card = v0.41's hooks go in; without it the card code only loads the
+blocks and tests the memory). Emulator: `tools/test/sdcard41_test.py BUILD V041_BUILD`. Details:
+`research/notes/2026-12-12-sd-card-v0-41-from-the-card-sl2.md`.
