@@ -117,3 +117,20 @@ titles it "…, SD card release" and never marks it Latest (8fc06a0).
   fine. A/B next (`test-builds/2026-12-12-v041-sd-ab`): v0.41's CADUCEUS.BIN (camera-tested, never restarted) with the
   same card code and loader, to tell v0.41.1's new code (#148) from the switch-over. Found on the way: build_sd.py
   takes the label's version from the worktree's VERSION when the release build folder has none.
+- A/B and tests 9 / 10 (camera): v0.41's CADUCEUS.BIN restarts the same way (so not #148's code); the data cache
+  flushed inside the lock and whole-word stores: no change; without the 15 hook jumps that cross a cache line
+  (`--skip-crossing-jumps`): no change. No hook has a call that returns into changed bytes (3 return into nops).
+- **Read together:** every logged switch-over at 1.4..3.1 s after power-on ran (v0.41 morning x2, v0.41.1 test 1,
+  step 2 x3, test 4 x3, test 5 x2); with the 5 s wait (test 6 on) every cold start restarted right after it, and
+  the start after such a restart ran. The 5 s wait was the wrong turn (taken from test 5's unlogged failures).
+  Which of these it is, is open: the lock held too long once live view / stabilisation run (our heap code runs
+  uncached: tens of ms with interrupts off), the other CPUs' cached lines once they run the patched code, or v0.41
+  needing to be in before the screens are built. All three say: early, and short.
+- **Test 11 (6d71dbc):** no wait (CADUCEUS.BIN opened first, the mode after the load, the log 2 s after the
+  switch-over); CADUCEUS.BIN format 2 with a word table {uncached address, word} (tails, then records, first word
+  last) stored under the lock by `kf_apply`, 14 bytes run from cached scratch RAM (0x60fe0000; `kf_sum` there too:
+  the blocks' sums in ms instead of ~0.35 s); the tails under the lock too (nothing of the camera's written before
+  it); the shutter button looked at through the load. Emulator: lock ~0.1 ms, sdcard41 9 pass. Package
+  `test-builds/2026-12-12-v0411-sd-11`.
+- **The published v0.41 SD card build (releases/v0.41/sd.json, #149) has the same risk** (a half-press right at
+  switch-on while the hooks go in; the long lock): tell the owner; fix or pull once test 11's result is in.
