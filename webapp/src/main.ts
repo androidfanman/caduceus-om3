@@ -17,11 +17,14 @@ import { rrpreset } from './rapidraw';
 import { c1Style, lrPreset } from './presetexport';
 import { previewToneLut } from './tone';
 import { satAllValue, shiftSat } from './wheel';
-import { STORE_SAVED, putSaved, readSaved, savedCopy, savedIndex, writeSaved } from './saved';
+import { collect, countBackup, decodeBackup, encodeBackup, restore, type Counts } from './backup';
+import { STORE_SAVED, fromSaved, putSaved, readSaved, savedIndex, savedSourceOf, writeSaved } from './saved';
 import { JobQueue, MAX_OWN, TILE_PX, fitSize, takeFiles } from './photos';
 import { decodeTiff, isTiff, TiffError } from './tiff';
 import { KEEP_PX, PhotoShelf, idbPhotoKV } from './photostore';
-import { isRawName, MIN_PREVIEW, RawError, rawHead, rawOpen, type Gains, type RawHead, type RawPhoto } from './rawfile';
+import { isRawName, MIN_PREVIEW, RawError, rawHead, type Gains, type RawHead, type RawPhoto } from './rawfile';
+import { rawOpen, unpackAhead, unpackBeside } from './rawcache';
+import { evLabel, exposed } from './exposure';
 import { rawToRgba } from './rawlook';
 import { isRecipe, lookFromRecipe } from './recipe';
 import {
@@ -31,7 +34,8 @@ import {
 import { namesBin } from './om3names';
 import { SPLIT_COLOURS, SPLIT_STEPS, fromSteps, toSteps, type Split } from './split';
 import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, SWAP_NAMES, curveDelta, flatCurves, flatMix, hasCurves, hasMix, type Channel } from './curves';
-import { CAMERA_FILMS, FILMS, FILM_GROUPS, filmLook, filmOf, type Film, type FilmGroup } from './om3films';
+import { CAMERA_FILMS, filmByName, filmLook, filmOf } from './om3films';
+import { LIB_GROUPS, byName, librarySections } from './library';
 import { parseLook } from './pack';
 import { base as rollBase, drawGroups, film as rollFilm } from './rollart';
 import { ROLL_ISOS, ROLL_NAME_MAX, ROLL_SWATCHES, cleanRollName, defaultRoll, hexRgb, rollOf, rollTooBig, rollartBin, shelfOf, type Roll } from './rollshelf';
@@ -68,37 +72,45 @@ const STORE_OM3 = 'caduceus.om3.bank.v1';
 const CAM = 'om3' as const;
 const samples = () => OM3_SAMPLES;
 /** The OM-3 look bank: 4 COLORs x 5 numbers, positional like the camera's Film page. */
-// The extra spot (owner 2026-12-02): one look kept below FILM 1-20 that is not on the camera, so opening a shared look
-// while all 20 are in use replaces none of them. Selected when O.k is SPARE. Kept in this browser (the same for every
-// list), never in the card files or a shared looks link.
-const STORE_SPARE = 'caduceus.om3.spare.v1', SPARE = -1;
-function readSpare(): Look | null {
-  try { const s = localStorage.getItem(STORE_SPARE); return s ? parseLook(JSON.parse(s), 'extra look') : null; } catch { return null; }
-}
-const O = { name: 'OM-3 looks', bank: startBank(), k: 0, v: 0, spare: readSpare() };
-const slotGet = (k: number, v: number): Look | null => (k < 0 ? O.spare : O.bank[k][v]);
-const slotSet = (k: number, v: number, l: Look | null) => { if (k < 0) O.spare = l; else O.bank[k][v] = l; };
+// Films after FILM 20 (owner 2026-12-12: "add more film sims in my list other than the 20, but only the first 20 can go
+// on camera"): each list holds as many more as you like, numbered 21, 22, ... and never in the card files. Selected
+// when O.k is MORE (O.v = the place among them). They replace the single "extra spot" of 2026-12-02
+// (caduceus.om3.spare.v1, moved into the list you're on once).
+const STORE_SPARE = 'caduceus.om3.spare.v1', MORE = -1, CAM_N = COLORS * PER;
+const O = { name: 'OM-3 looks', bank: startBank(), k: 0, v: 0, more: [] as Look[] };
+const slotGet = (k: number, v: number): Look | null => (k < 0 ? O.more[v] ?? null : O.bank[k][v]);
+/** k < 0: a film after FILM 20; null takes it out of the list (the ones after it move up), a film past the end goes last. */
+const slotSet = (k: number, v: number, l: Look | null) => {
+  if (k >= 0) O.bank[k][v] = l;
+  else if (!l) { if (v < O.more.length) O.more.splice(v, 1); }
+  else if (v < O.more.length) O.more[v] = l; else O.more.push(l);
+};
+/** A place in the whole list: 0..19 = FILM 1-20, 20 and up = the films after them. */
+const posOf = (k: number, v: number) => (k < 0 ? CAM_N + v : k * PER + v);
+const slotAt = (n: number): [number, number] => (n < CAM_N ? [Math.floor(n / PER), n % PER] : [MORE, n - CAM_N]);
+const fixSel = () => { if (O.k < 0 && O.v >= O.more.length) { if (O.more.length) O.v = O.more.length - 1; else { O.k = 0; O.v = 0; } } };
 // Saved lists ("playlists"): named copies of all four COLORs' looks, kept in this browser. The list you're on is the
 // one you edit: every change is saved into it. The looks you had before lists existed are the list "Default".
 const STORE_LISTS = 'caduceus.om3.lists.v1', LIST_NAME_MAX = 40;
-interface Lists { current: string; lists: Record<string, Bank> }
+interface Lists { current: string; lists: Record<string, Bank>; more: Record<string, Look[]> }
 const LISTS: Lists = (() => {
   try {
     const raw = localStorage.getItem(STORE_LISTS);
     if (raw) {
       const j = JSON.parse(raw) as { current?: unknown; lists?: Record<string, unknown> };
-      const lists: Record<string, Bank> = {};
+      const lists: Record<string, Bank> = {}, more: Record<string, Look[]> = {};
       for (const [n, b] of Object.entries(j.lists ?? {})) {
         try { lists[n] = parseBank({ schema: BANK_SCHEMA, name: n, bank: b }, parseLook).bank; } catch { /* skip a damaged list */ }
       }
+      for (const [n, m] of Object.entries((j as { more?: Record<string, unknown> }).more ?? {})) if (lists[n]) more[n] = parseMore(m);
       const names = Object.keys(lists);
       if (names.length) {
         const current = typeof j.current === 'string' && lists[j.current] ? j.current : names[0];
-        return { current, lists };
+        return { current, lists, more };
       }
     }
   } catch { /* storage blocked or damaged: start from the looks you have */ }
-  return { current: 'Default', lists: { Default: O.bank } };
+  return { current: 'Default', lists: { Default: O.bank }, more: {} };
 })();
 // v0.22 (once): film sims added before they had a Sharp value get their film's, unless you set one yourself.
 (() => {
@@ -111,14 +123,26 @@ const LISTS: Lists = (() => {
   }
   try {
     localStorage.setItem(KEY, '1');
-    if (n) localStorage.setItem(STORE_LISTS, JSON.stringify({ current: LISTS.current, lists: LISTS.lists }));
+    if (n) localStorage.setItem(STORE_LISTS, JSON.stringify({ current: LISTS.current, lists: LISTS.lists, more: LISTS.more }));
   } catch { /* private mode */ }
   if (n) libNotice = (libNotice ? libNotice + ' ' : '') + `Film sims now set Sharp (firmware v0.22): ${n} of your film looks got their film's value.`;
 })();
-O.bank = LISTS.lists[LISTS.current]; O.name = LISTS.current;
+O.bank = LISTS.lists[LISTS.current]; O.name = LISTS.current; O.more = LISTS.more[LISTS.current] ?? [];
+// The old extra spot (one look for every list) becomes the first film after FILM 20 of the list you're on.
+try {
+  const sp = localStorage.getItem(STORE_SPARE);
+  if (sp) { O.more.push(parseLook(JSON.parse(sp), 'extra look')); localStorage.removeItem(STORE_SPARE); LISTS.more[LISTS.current] = O.more; storeLists(); }
+} catch { /* storage blocked or a damaged look */ }
+/** The films after FILM 20 in a list or file (anything that isn't a look is left out). */
+function parseMore(v: unknown): Look[] {
+  const out: Look[] = [];
+  if (Array.isArray(v)) v.forEach((x, i) => { if (x) try { out.push(parseLook(x, `film ${CAM_N + i + 1}`)); } catch { /* skip */ } });
+  return out;
+}
 function storeLists() {
   LISTS.lists[LISTS.current] = O.bank;
-  try { localStorage.setItem(STORE_LISTS, JSON.stringify({ current: LISTS.current, lists: LISTS.lists })); } catch { /* private mode */ }
+  if (O.more.length) LISTS.more[LISTS.current] = O.more; else delete LISTS.more[LISTS.current];
+  try { localStorage.setItem(STORE_LISTS, JSON.stringify({ current: LISTS.current, lists: LISTS.lists, more: LISTS.more })); } catch { /* private mode */ }
 }
 const listNames = () => Object.keys(LISTS.lists).sort((a, b) => (a === 'Default' ? -1 : b === 'Default' ? 1 : a.localeCompare(b)));
 function startBank(): Bank {
@@ -132,12 +156,12 @@ function startBank(): Bank {
 }
 const bankSnapshot = () => JSON.stringify({ schema: BANK_SCHEMA, name: O.name, bank: O.bank });
 
-let saveTimer = 0;
+let saveTimer = 0, noSave = false;   // noSave: a backup is being brought in (the page reloads after it)
 function flush() {
   clearTimeout(saveTimer);
+  if (noSave) return;
   try {
     localStorage.setItem(STORE_OM3, bankSnapshot()); storeLists();
-    if (O.spare) localStorage.setItem(STORE_SPARE, JSON.stringify(O.spare)); else localStorage.removeItem(STORE_SPARE);
   } catch { /* private mode */ }
 }
 function persist() { clearTimeout(saveTimer); saveTimer = window.setTimeout(flush, 250); }
@@ -146,7 +170,7 @@ window.addEventListener('pagehide', flush);
 // ---------------------------------------------------------------- undo / redo
 // Every edit calls save(). Continuous edits (slider drags, typing) run inside draft(): they are saved but only become
 // an undo step at the end of the gesture (the input's change event: pointer-up, blur or Enter) via checkpoint().
-const snapshot = () => JSON.stringify({ b: bankSnapshot(), s: O.spare });
+const snapshot = () => JSON.stringify({ b: bankSnapshot(), m: O.more });
 let hist = new History(snapshot(), 200);
 let drafting = false;
 function save() { persist(); if (!drafting) checkpoint(); }
@@ -161,10 +185,10 @@ function step(dir: 'undo' | 'redo') {
   checkpoint();
   const s = dir === 'undo' ? hist.undo() : hist.redo();
   if (s === null) return;
-  const j = JSON.parse(s) as { b: string; s: unknown };
+  const j = JSON.parse(s) as { b: string; m: unknown };
   O.bank = parseBank(JSON.parse(j.b), parseLook).bank;
-  O.spare = j.s ? parseLook(j.s, 'extra look') : null;
-  if (O.k < 0 && !O.spare) { O.k = 0; O.v = 0; }
+  O.more = parseMore(j.m);
+  fixSel();
   persist(); renderAll(); undoUi();
 }
 const isTextField = (t: EventTarget | null) => t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable) ||
@@ -196,7 +220,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...
 }
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
-function download(name: string, data: Uint8Array | string, type = 'application/octet-stream') {
+function download(name: string, data: Uint8Array | string | Blob, type = 'application/octet-stream') {
   const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
   const a = h('a', { href: url, download: name });
   document.body.append(a);
@@ -246,13 +270,14 @@ function shell() {
           ['Reset looks to standard', () => newBank('library')],
           ['Empty looks', () => newBank('empty')],
         ]),
-        h('button', { onclick: openFile, title: 'The card\'s OM3MOD/LOOKS.BIN (pick its CURVES.BIN with it to keep each film\'s curves and colour mix), a looks file, or one look\'s .json (LookLab\'s own, or a recipe with the photo code)' }, 'Open…'),
-        h('button', { onclick: () => om3FilmPicker(), title: 'Add film simulations to your films' }, 'Film sims'),
-        h('button', { onclick: () => $<HTMLInputElement>('#grade').click(), title: 'Make a film from your own .cube LUT, Lightroom preset (.xmp, .lrtemplate) or Capture One style (.costyle)' }, 'From LUT / preset…'),
-        h('button', { onclick: pasteDialog, title: 'Open a shared look or looks link' }, 'Paste link'),
-        h('button', { onclick: om3Share }, 'Share looks'),
+        h('button', { onclick: openBox, title: 'Bring in looks: your card\'s films, a looks file, a camera photo, a LUT or preset, or a shared link' }, 'Open…'),
+        h('button', { onclick: () => setSideTab(sideTab === 'lib' ? 'mine' : 'lib'), title: 'The film sims Library in the sidebar: see any film on your photo, add it to your list' }, 'Film sims'),
+        menu('Backup', [
+          ['Save backup', () => void saveBackup()],
+          ['Import backup…', importBackup],
+        ]),
         h('button', { onclick: om3InstallDialog }, 'Install firmware'),
-        h('button', { class: 'primary', onclick: om3ExportDialog }, 'Export'))),
+        h('button', { class: 'primary', onclick: () => om3ExportDialog(), title: 'Save to the card, download the card files and presets, or share a link to your looks' }, 'Export & share'))),
     h('main', { class: 'layout' },
       h('aside', { class: 'pane list-pane', id: 'list' }),
       h('section', { class: 'pane preview-pane', id: 'preview' }),
@@ -270,6 +295,10 @@ function shell() {
   // owner 2026-11-13: the film list is as tall as the preview and scrolls on its own
   const listPane = $<HTMLElement>('#list'), pvPane = $<HTMLElement>('#preview');
   new ResizeObserver(() => listPane.style.setProperty('--pv-h', `${pvPane.offsetHeight}px`)).observe(pvPane);
+  // the wide layout: the photo is sized again when the pane or what is under the photo changes size
+  const ro = new ResizeObserver(() => { if (WIDE.matches) refit(); });
+  ro.observe(pvPane);
+  for (const c of pvPane.children) if (!c.classList.contains('pv-wrap')) ro.observe(c);
 }
 
 function menu(label: string, items: [string, () => void][]): HTMLElement {
@@ -282,6 +311,7 @@ function menu(label: string, items: [string, () => void][]): HTMLElement {
 function renderAll() {
   renderList();
   renderEditor();
+  showBadges();
   schedulePreview();
 }
 
@@ -297,11 +327,75 @@ function focusSel() { ($('#list li.sel') as HTMLElement | null)?.focus(); }
 function renderEditor() {
   const el = $('#editor');
   const l = cur();
-  if (!l) { el.replaceChildren(emptySlotPanel()); return; }
+  if (!l) { el.replaceChildren(emptySlotPanel()); el.prepend(rawCtl); return; }
   renderOm3Editor(l);
   if (O.k < 0) el.prepend(h('div', { class: 'spare-note' },
-    h('p', {}, h('b', {}, 'Not on the camera. '), 'This look is in the extra spot: you can try it on your photos, change and share it, but only FILM 1–20 go to the camera.'),
+    h('p', {}, h('b', {}, 'Not on the camera. '), `This is film ${CAM_N + O.v + 1} in your list: you can try it on your photos, change and share it, but only FILM 1–20 go to the camera.`),
     h('button', { class: 'primary', onclick: putOnCamera }, 'Put on camera…')));
+  el.prepend(rawCtl);
+  foldSections(el);
+  // the Notes box grows with its text (owner 2026-12-02: "adjust the notes box to fit the text")
+  for (const t of el.querySelectorAll<HTMLTextAreaElement>(':scope > .field textarea')) {
+    t.classList.add('fit');
+    t.addEventListener('input', () => fitText(t));
+    requestAnimationFrame(() => fitText(t));
+  }
+}
+function fitText(t: HTMLTextAreaElement) {
+  t.style.height = 'auto';
+  const b = getComputedStyle(t);
+  t.style.height = `${t.scrollHeight + parseFloat(b.borderTopWidth) + parseFloat(b.borderBottomWidth)}px`;
+}
+
+// ---- the film's sections fold open and closed (owner 2026-12-02: they "can collapse"), remembered, with Fold all /
+// Open all / One at a time
+const SEC_FOLD_KEY = 'caduceus.om3.secfold', SEC_SOLO_KEY = 'caduceus.om3.secsolo';
+let secFolded = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(SEC_FOLD_KEY) ?? '[]') as string[]; } catch { return []; } })());
+let secSolo = (() => { try { return localStorage.getItem(SEC_SOLO_KEY) === '1'; } catch { return false; } })();
+const keepSecFold = () => { try { localStorage.setItem(SEC_FOLD_KEY, JSON.stringify([...secFolded])); localStorage.setItem(SEC_SOLO_KEY, secSolo ? '1' : ''); } catch { /* not kept */ } };
+/** A section's name: its heading, or for the groups of camera rows, what they hold. */
+function sectionName(g: Element): string {
+  const lbl = g.querySelector(':scope > .cam-head .lbl');
+  if (lbl) return [...lbl.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim();
+  const rows = [...g.querySelectorAll('.cname')].map((c) => c.textContent ?? '');
+  if (rows.some((r) => r.startsWith('Channel Swap'))) return 'Channel Swap';
+  if (rows.some((r) => r.startsWith('Contrast'))) return 'Contrast & Sharpness';
+  if (rows.some((r) => r.startsWith('Noise Filter'))) return 'Noise, Shading & Glow';
+  if (rows.some((r) => r.startsWith('Film Grain'))) return 'Grain & Border';
+  return 'More settings';
+}
+function foldSections(ed: HTMLElement) {
+  const groups = [...ed.querySelectorAll<HTMLElement>(':scope > .group.cam')];
+  if (!groups.length) return;
+  const names = groups.map(sectionName);
+  const show = () => groups.forEach((g, i) => { const shut = secFolded.has(names[i]); g.classList.toggle('folded', shut); g.querySelector('.fold-btn')?.setAttribute('aria-expanded', String(!shut)); });
+  const toggle = (name: string) => {
+    const opening = secFolded.has(name);
+    if (opening && secSolo) secFolded = new Set(names.filter((n) => n !== name));
+    else if (opening) secFolded.delete(name); else secFolded.add(name);
+    keepSecFold(); show();
+    if (opening) groups[names.indexOf(name)]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  if (secSolo) { const open = names.filter((n) => !secFolded.has(n)); if (open.length > 1) { for (const n of open.slice(1)) secFolded.add(n); keepSecFold(); } }
+  const solo = h('input', { type: 'checkbox', checked: secSolo, onchange: () => {
+    secSolo = solo.checked;
+    if (secSolo) { const open = names.find((n) => !secFolded.has(n)); secFolded = new Set(names.filter((n) => n !== open)); }
+    keepSecFold(); show();
+  } });
+  groups[0].before(h('div', { class: 'foldbar' },
+    h('button', { type: 'button', class: 'link', onclick: () => { secFolded = new Set(names); keepSecFold(); show(); } }, 'Fold all'),
+    h('button', { type: 'button', class: 'link', onclick: () => { secSolo = false; solo.checked = false; secFolded.clear(); keepSecFold(); show(); } }, 'Open all'),
+    h('label', { class: 'solo', title: 'Opening a section folds the others, so the sidebar stays short' }, solo, ' One at a time')));
+  groups.forEach((g, i) => {
+    const name = names[i];
+    let head = g.querySelector<HTMLElement>(':scope > .cam-head');
+    if (!head) { head = h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, name)); g.prepend(head); }
+    head.prepend(h('button', { type: 'button', class: 'fold-btn', title: 'Fold or open this section', 'aria-label': `${name}: fold or open`, onclick: (e: Event) => { e.stopPropagation(); toggle(name); } }));
+    head.classList.add('foldable');
+    // a click on the heading itself (not on its ?, Reset or other buttons) folds it too
+    head.addEventListener('click', (e) => { if (!(e.target as Element).closest('button, a, input, select, label')) toggle(name); });
+  });
+  show();
 }
 
 /** The camera's slider bar: − and + at the ends (one step each, like a dial click) around the slider. */
@@ -1040,11 +1134,11 @@ function wbModeRow(l: Look, changed: () => void): HTMLElement {
     mode !== 'auto' && odd ? h('p', { class: 'help' }, 'Not shown in the preview (it follows the water or your own measurement).') : null);
 }
 
-/** The firmware chosen under Export › Firmware on the camera (v0.28 or later by default, from the v0.28 release). Settings a firmware can't
+/** The firmware chosen under Export › Firmware on the camera (v0.41 or later by default, from 2026-12-12; v0.28 or later before). Settings a firmware can't
  *  take are left out of the preview as they are left out of its LOOKS.BIN: split toning before v0.26; Halation, Tone
  *  Balance, the film's WB mode and Blacks / Whites past ±5 before v0.28 (split toning then in whole v0.26 steps). */
 const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43'];
-const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 28; };
+const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 43; };
 const om3Fw25 = () => fwSetting() >= 25;
 const om3Fw28 = () => fwSetting() >= 28;
 const om3Fw41 = () => fwSetting() >= 41;   // card grain: CURVES.BIN v2 carries Film Grain 1..5, Grain Size and Halation Radius
@@ -1066,7 +1160,7 @@ const needs28 = (what: string) => (om3Fw28() ? null : h('p', { class: 'warn' }, 
 function refreshProblems() {
   const el = document.getElementById('problems');
   const probs = validateBank(O.bank), at = O.k * PER + O.v;
-  if (el) { const mine = O.k < 0 ? (O.spare ? validateProfile(O.spare) : []) : probs.filter((p) => p.look === at); el.replaceChildren(...(mine.length ? [h('ul', { class: 'problems' }, ...mine.map((p) => h('li', {}, p.message)))] : [])); }
+  if (el) { const mine = O.k < 0 ? (O.more[O.v] ? validateProfile(O.more[O.v]) : []) : probs.filter((p) => p.look === at); el.replaceChildren(...(mine.length ? [h('ul', { class: 'problems' }, ...mine.map((p) => h('li', {}, p.message)))] : [])); }
   const bad = new Set(probs.map((p) => p.look));
   document.querySelectorAll('#list li.look').forEach((li) => li.classList.toggle('bad', bad.has(Number((li as HTMLElement).dataset.at))));
 }
@@ -1084,7 +1178,8 @@ interface RawWb { kelvin: number; tint: number; exact?: [number, number] }
 /** The raw photo being shown: its decoded sensor data (kept for the one photo on show only) and last development. */
 let rawOn: { id: string; raw: RawPhoto; lin: { w: number; h: number; rgb: Float32Array } | null } | null = null;
 let rawPicking = false;
-let rawCtl: HTMLElement;
+// a raw photo's white balance: at the top of the right sidebar (owner 2026-12-02), above the film's settings
+const rawCtl: HTMLElement = h('div', { class: 'raw-wb', hidden: true });
 const isRaw = (f: Blob & { name?: string }) => isRawName(f.name ?? '');
 const own: OwnPhoto[] = [];
 /** Your photos kept for your next visit (owner 2026-11-23): a preview-size copy of each in this browser's storage. */
@@ -1097,8 +1192,27 @@ let ownSeq = 0;
 const tileJobs = new JobQueue();
 let canvas: HTMLCanvasElement;
 let beforeCv: HTMLCanvasElement;
+let pvEv = 0;   // the preview's Exposure in stops (src/exposure.ts): never in the look or the card
 let beforeOf: ImageData | null = null;
 let previewQueued = false;
+
+/** Exposure under the photo (src/exposure.ts): preview only, in the camera's 1/3 EV steps, −3 to +3. */
+function exposureSlider(): HTMLElement {
+  const out = h('output', {}, '0 EV');
+  const row = h('label', { class: 'ev', title: 'Preview only: shows the photo as if shot this many stops over (+) or under (−), with the film on. Not saved in the look, not sent to the camera. Double-click to go back to 0.' });
+  let queued = false;
+  const inp = h('input', { type: 'range', min: '-9', max: '9', step: '1', value: '0', 'aria-label': 'Exposure, preview only',
+    oninput: () => {
+      const v = Number(inp.value) / 3;
+      out.textContent = evLabel(v); row.classList.toggle('on', v !== 0);
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; pvEv = Number(inp.value) / 3; schedulePreview(); });
+    },
+    ondblclick: () => { inp.value = '0'; inp.dispatchEvent(new Event('input')); } });
+  row.append(h('span', {}, 'Exposure'), inp, out, h('span', { class: 'ev-tag' }, 'preview only'));
+  return row;
+}
 
 function buildPreview() {
   canvas = h('canvas', { class: 'pv', 'aria-label': 'Approximate preview of the selected look' });
@@ -1135,19 +1249,23 @@ function buildPreview() {
     'Shows the photo at one of the camera\'s Image Aspect shapes: 4:3 (the whole photo), 3:2, 16:9, 1:1, 3:4, and the crops 5:4, XPan and 21:9 (firmware v0.40).',
     'It is a camera setting, not part of the look: the preview makes the look on the whole photo, then cuts it as the camera does, and the Border sits inside the cut.',
     'How to use: pick a shape. On the camera: the super control panel or the Image Aspect menu.']);
+  thumbs.prepend(h('span', { class: 'strip-lbl' }, 'Samples'));
+  // owner 2026-12-02: "a scrollable film strip at the bottom like many other photo editors": your photos, then the samples
+  const strip = h('div', { class: 'strip', 'aria-label': 'Photos' }, h('div', { id: 'own', class: 'own-photos' }), thumbs);
+  strip.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
   $('#preview').replaceChildren(
-    h('div', { class: 'pv-wrap' }, frame, h('span', { class: 'badge' }, 'Before'), h('span', { class: 'badge r' }, 'After · approximate')),
-    thumbs,
-    h('div', { id: 'own', class: 'own-photos' }),
+    h('div', { class: 'pv-wrap' }, frame, (badgeL = h('span', { class: 'badge' }, 'Before')), (badgeR = h('span', { class: 'badge r' }, 'After · approximate')), libBar),
     h('div', { class: 'pv-opts' },
+      exposureSlider(),
+      comparePicker(),
       h('label', { class: 'aspect' },
         'Image Aspect ',
         h('select', { onchange: (e: Event) => { S.aspect = (e.target as HTMLSelectElement).value; try { localStorage.setItem('caduceus.om3.aspect', S.aspect); } catch { /* storage blocked */ } schedulePreview(); } },
           ...ASPECTS.map((a) => h('option', { value: a.id, selected: a.id === S.aspect }, a.label))), aspectHelp.q),
       h('span', { class: 'help' }, 'Includes Contrast, Sharp, Shading, Film Grain, Border, Glow, Halation and the lens corners.'),
       h('button', { class: 'link', onclick: () => $<HTMLInputElement>('#photo').click() }, 'Add your own photos…')),
-    (rawCtl = h('div', { class: 'raw-wb', hidden: true })),
     aspectHelp.box,
+    strip,
     h('p', { class: 'help' }, 'Drag the line on the photo to compare before and after. Shading, grain, border, glow and the lens corners follow the camera\'s own maths, checked against photos from an OM-3; colours are close but not exact (strong blues and purples differ most), so check a new look on the camera. Your own photos never leave this browser: it keeps a copy of each for your next visit, until you remove it.'));
   renderOwn();
   pickImage(S.image);
@@ -1165,6 +1283,11 @@ async function pickImage(id: string) {
   if (p) {
     if (p.raw && !rawOn) {
       try {
+        // unpacked away from the page first (rawcache.ts): the page keeps working, the tile shows it is opening
+        const tile = document.querySelector(`.own-tile[data-id="${CSS.escape(id)}"]`);
+        tile?.classList.add('opening');
+        await unpackAhead(p.raw.file, p.name).finally(() => tile?.classList.remove('opening'));
+        if (S.image !== id) return;   // another photo was picked meanwhile
         rawOn = { id, raw: rawOpen(await p.raw.file.arrayBuffer(), p.name), lin: null };
         p.big = await rawDevelop(p, previewPx());
         const bmp = await createImageBitmap(p.big);     // the grid picture with the white balance kept from last time
@@ -1174,6 +1297,9 @@ async function pickImage(id: string) {
       try { p.big = (await readPhoto(p.file, { big: true, small: false })).big; } catch { toast('That photo could not be read again', 'err'); return; }
     }
     if (S.image === id) { srcData = p.big; renderRawCtl(); schedulePreview(); }
+    // the raw photos beside it, unpacked ahead so stepping to them is quick
+    const i = own.indexOf(p);
+    void unpackBeside([own[i + 1], own[i - 1], own[i + 2], own[i - 2]].flatMap((x) => (x?.raw ? [{ file: x.raw.file, name: x.name }] : [])));
     return;
   }
   try {
@@ -1266,19 +1392,22 @@ function rawGains(raw: RawHead, wb: RawWb): Gains {
 }
 /** For a raw photo, a film's WB mode is the white balance the camera would shoot with: the raw developed at that
  *  kelvin, for the After side (made in the background the first time, then kept for that kelvin). */
-let rawFilm: { id: string; kelvin: number; img: ImageData } | null = null, rawFilmBusy = false;
+// the raw photo developed at a film's WB, by photo and Kelvin (a few kept: the film you edit and the one Compare shows)
+const rawFilm = new Map<string, ImageData>();
+let rawFilmBusy = false;
 function rawAfterSrc(l: Look): ImageData | null {
   const p = own.find((x) => x.id === S.image), r = rawOn;
   if (!p?.raw || !r || r.id !== p.id) return null;
   const k = filmWbKelvin(l.film_wb);
   if (!k) return null;
-  if (rawFilm && rawFilm.id === p.id && rawFilm.kelvin === k) return rawFilm.img;
+  const key = `${p.id}|${k}`, have = rawFilm.get(key);
+  if (have) return have;
   if (!rawFilmBusy) {
     rawFilmBusy = true;
     (async () => {
       const d = r.raw.develop(r.raw.wbForKelvin(k));
       const bmp = await createImageBitmap(new ImageData(rawToRgba(d.rgb, d.w, d.h), d.w, d.h));
-      try { rawFilm = { id: p.id, kelvin: k, img: toImageData(bmp, bmp.width, bmp.height) }; } finally { bmp.close(); }
+      try { if (rawFilm.size >= 3) rawFilm.delete(rawFilm.keys().next().value!); rawFilm.set(key, toImageData(bmp, bmp.width, bmp.height)); } finally { bmp.close(); }
     })().catch(() => { /* keep the plain preview */ }).finally(() => { rawFilmBusy = false; schedulePreview(); });
   }
   return null;
@@ -1511,7 +1640,7 @@ function removeAllOwn() {
 
 /** One grid picture: the current film on the small copy, at the preview's Image Aspect. */
 function drawTile(p: OwnPhoto) {
-  const src = p.small, cr = cropRect(src.width, src.height, S.aspect), cv = p.tile;
+  const src = exposed(p.small, pvEv), cr = cropRect(src.width, src.height, S.aspect), cv = p.tile;
   if (cv.width !== cr.w || cv.height !== cr.h) { cv.width = cr.w; cv.height = cr.h; }
   const ctx = cv.getContext('2d')!;
   const l = cur();
@@ -1526,10 +1655,28 @@ function drawTile(p: OwnPhoto) {
 function sizeFrame(w: number, h: number) {
   const frame = canvas.parentElement as HTMLElement | null;
   if (!frame) return;
+  frameWH = [w, h];
   frame.style.aspectRatio = `${w} / ${h}`;
-  const vh = own.length ? 60 : 70;   // with your own photos, a little lower so the grid shows below it
-  frame.style.width = `min(100%, ${(vh * w / h).toFixed(2)}vh)`;
+  const pane = document.getElementById('preview'), wrap = frame.closest<HTMLElement>('.pv-wrap');
+  if (pane && wrap && WIDE.matches) {
+    // the wide layout: the middle pane never scrolls (owner 2026-12-02), so the photo takes the room the rest leaves
+    const cs = getComputedStyle(pane);
+    let room = pane.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    for (const c of pane.children as HTMLCollectionOf<HTMLElement>) {
+      if (c === wrap || !c.getClientRects().length) continue;
+      const m = getComputedStyle(c);
+      room -= c.offsetHeight + parseFloat(m.marginTop) + parseFloat(m.marginBottom);
+    }
+    frame.style.width = `min(100%, ${Math.max(120, Math.floor(room - 4) * w / h).toFixed(1)}px)`;
+    return;
+  }
+  frame.style.width = `min(100%, ${(70 * w / h).toFixed(2)}vh)`;
 }
+/** The wide layout (style.css): three panes one screen high, the side panes scroll, the photo fits the middle. */
+const WIDE = window.matchMedia('(min-width: 1181px)');
+let frameWH: [number, number] | null = null;
+const refit = () => { if (frameWH) sizeFrame(...frameWH); };
+WIDE.addEventListener('change', refit);
 
 function schedulePreview() {
   // the grid redraws one picture at a time, shortly after the last change (a slider drag moves the big preview only)
@@ -1542,31 +1689,92 @@ function schedulePreview() {
     const cr = cropRect(srcData.width, srcData.height, S.aspect);   // Image Aspect: the part the camera keeps
     if (canvas.width !== cr.w || canvas.height !== cr.h) { canvas.width = cr.w; canvas.height = cr.h; }
     sizeFrame(cr.w, cr.h);
-    const key = `${S.aspect}`;
-    if (beforeOf !== srcData || beforeCv.dataset.aspect !== key) {   // the untouched photo, drawn once per photo and crop
-      beforeCv.width = cr.w; beforeCv.height = cr.h; beforeCv.getContext('2d')!.putImageData(srcData, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h);
+    // Before: the untouched photo (drawn once per photo and crop), or the film Compare shows
+    const src = exposed(srcData, pvEv), cmp = cmpChoice ? cmpLook(cmpChoice) : null;
+    const key = `${S.aspect}|${pvEv}|${cmp ? `${cmpChoice}|${JSON.stringify(cmp)}|${rawAfterSrc(splitPv(cmp)) ? 1 : 0}` : ''}`;
+    if (beforeOf !== srcData || beforeCv.dataset.aspect !== key) {
+      beforeCv.width = cr.w; beforeCv.height = cr.h;
+      const bctx = beforeCv.getContext('2d')!;
+      if (cmp) drawLookOn(bctx, src, cmp, cr); else bctx.putImageData(src, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h);
       beforeOf = srcData; beforeCv.dataset.aspect = key;
     }
     const ctx = canvas.getContext('2d')!;
-    const l = cur();
-    if (!l) { ctx.putImageData(srcData, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h); return; }
-    const out = ctx.createImageData(srcData.width, srcData.height);
-    // a raw photo under a film with a WB mode: the After side is the raw developed at the film's WB (as the camera
-    // shoots with it), so the film's WB is not added on top of the photo's
-    const lk = splitPv(l), alt = rawAfterSrc(lk);
-    if (alt && alt.width === srcData.width && alt.height === srcData.height) {
-      const { film_wb: _fw, ...noWb } = lk;
-      renderLook(alt, out, noWb, { advice: true, camera: CAM, crop: cr });
-    } else renderLook(srcData, out, lk, { advice: true, camera: CAM, crop: cr });
-    ctx.putImageData(out, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h);
+    const l = libShow?.look ?? cur();
+    if (!l) { ctx.putImageData(src, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h); return; }
+    drawLookOn(ctx, src, l, cr);
     afterPreview?.();
   });
+}
+/** A look on the photo in a preview canvas, cut for Image Aspect. A raw photo under a film with a WB mode is the raw
+ *  developed at the film's WB (as the camera shoots with it), so the film's WB is not added on top of the photo's. */
+function drawLookOn(ctx: CanvasRenderingContext2D, src: ImageData, l: Look, cr: ReturnType<typeof cropRect>) {
+  const out = ctx.createImageData(src.width, src.height);
+  const lk = splitPv(l), raw = rawAfterSrc(lk), alt = raw && exposed(raw, pvEv);
+  if (alt && alt.width === src.width && alt.height === src.height) {
+    const { film_wb: _fw, ...noWb } = lk;
+    renderLook(alt, out, noWb, { advice: true, camera: CAM, crop: cr });
+  } else renderLook(src, out, lk, { advice: true, camera: CAM, crop: cr });
+  ctx.putImageData(out, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h);
 }
 /** The open editor's notes that depend on the preview (Halation: shown or not on this photo). */
 let afterPreview: (() => void) | null = null;
 
 // ---------------------------------------------------------------- import / export / share
+// ---------------------------------------------------------------- backup (src/backup.ts)
+const countsText = (c: Counts) => `${c.lists} list${c.lists === 1 ? '' : 's'} with ${c.looks} film${c.looks === 1 ? '' : 's'}, ${c.saved} saved film sim${c.saved === 1 ? '' : 's'}, ${c.photos} photo${c.photos === 1 ? '' : 's'}${c.rawPhotos ? ` (${c.rawPhotos} raw)` : ''}`;
+/** Save backup: everything LookLab keeps in this browser, as one file. */
+async function saveBackup() {
+  try {
+    flush();
+    const b = await collect('LookLab');
+    download(`looklab-backup-${b.made.slice(0, 10)}.looklab`, encodeBackup(b), 'application/octet-stream');
+    toast(`Backup saved: ${countsText(countBackup(b))}. Import backup… brings it back, here or in another browser.`);
+  } catch (e) { toast(`Backup failed: ${(e as Error).message}`, 'err'); }
+}
+/** Import backup…: a backup file, checked, then confirmed before anything changes; the page reloads with it. */
+function importBackup() {
+  const inp = h('input', { type: 'file', accept: '.looklab', hidden: true });
+  inp.addEventListener('change', async () => {
+    const f = inp.files?.[0]; inp.remove();
+    if (!f) return;
+    try {
+      const b = decodeBackup(await f.arrayBuffer());
+      if (!confirm(`Replace everything LookLab keeps in this browser with this backup?\n\n${f.name}\nmade ${new Date(b.made).toLocaleString()}\n${countsText(countBackup(b))}\n\nYour current lists, saved film sims and photos here are replaced.`)) return;
+      noSave = true;
+      await restore(b);
+      location.reload();
+    } catch (e) { noSave = false; toast(`Backup not imported: ${(e as Error).message}`, 'err'); }
+  });
+  document.body.append(inp);
+  inp.click();
+}
+
 function openFile() { $<HTMLInputElement>('#file').click(); }
+/** One Open… for everything that brings a look in (owner 2026-12-02: "combine open, from lut/preset/paste link into one
+ *  box"): choose or drop a file (the card's files, looks files, one look, a camera JPEG, LUTs and presets), or paste a
+ *  link or code. */
+function openBox() {
+  const pick = h('button', { type: 'button', class: 'primary', onclick: () => { dlg.close(); openFile(); } }, 'Choose a file…');
+  const zone = h('div', { class: 'open-zone',
+    ondragover: (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); zone.classList.add('over'); } },
+    ondragleave: () => zone.classList.remove('over'),
+    ondrop: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); zone.classList.remove('over'); const f = [...(e.dataTransfer?.files ?? [])]; dlg.close(); if (f.length) void om3OpenFiles(f); },
+  }, h('div', {}, h('b', {}, 'Drop a file here'), h('span', {}, 'or')), pick);
+  const kinds = h('ul', { class: 'open-kinds' }, ...([
+    ['Your card\'s films', 'OM3MOD/FILMS.BIN, or LOOKS.BIN (pick its CURVES.BIN with it to keep each film\'s curves and colour mix)'],
+    ['A looks file or one look', '.json, from LookLab or from someone else'],
+    ['A photo from the camera', 'a JPEG taken with a Caduceus film: its film comes back'],
+    ['A film from a LUT or preset', '.cube LUT, Lightroom preset (.xmp, .lrtemplate), Capture One style (.costyle)'],
+  ] as const).map(([b, t]) => h('li', {}, h('b', {}, b), ` · ${t}`)));
+  const ta = h('textarea', { rows: 2, spellcheck: 'false', placeholder: 'A shared look or looks link (…#op1_… or …#ob1_…), or a photo\'s om3 code' });
+  const msg = h('p', { class: 'help' });
+  const go = h('button', { type: 'button', disabled: true }, 'Open link');
+  ta.addEventListener('input', () => { go.disabled = !ta.value.trim(); msg.textContent = ''; msg.className = 'help'; });
+  go.addEventListener('click', async () => { if (await om3ImportCode(ta.value, false)) dlg.close(); else msg.className = 'help err'; });
+  importCodeMsg = (m) => (msg.textContent = m);
+  const dlg = modal('Open a look', h('div', { class: 'open-box' }, zone, kinds, h('div', { class: 'open-or' }, 'or paste a link or code'), h('div', { class: 'open-paste' }, ta, go), msg));
+  pick.focus();
+}
 function pasteDialog() {
   const ta = h('textarea', { rows: 3, placeholder: 'Paste a shared look or looks link (…#op1_… or …#ob1_…), or a photo\'s om3 code', spellcheck: 'false' });
   const msg = h('p', { class: 'help' });
@@ -1587,7 +1795,7 @@ const rrName = (n: string) => n.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, ''
 // The OM-3 has no look list: each of COLOR 1-4 holds five numbered looks (the camera's Film page, dial 1-5).
 const OB_PREFIX = 'ob1_', OP_PREFIX = 'op1_';
 const OM3_GH = 'https://github.com/androidfanman/caduceus-om3';
-const at = (k: number, v: number) => (k < 0 ? 'the extra spot' : `FILM ${k * PER + v + 1}`);   // owner 2026-11-08: one list, FILM 1-20 (COLOR k = (n - 1) / 5 on the card)
+const at = (k: number, v: number) => (k < 0 ? `film ${CAM_N + v + 1} (not on the camera)` : `FILM ${k * PER + v + 1}`);   // owner 2026-11-08: one list, FILM 1-20 (COLOR k = (n - 1) / 5 on the card)
 
 function newBank(kind: 'library' | 'empty') {
   if (!confirm(kind === 'library' ? 'Reset to the 20 films in the standard FILM 1–20 order? Your current films are replaced (Undo brings them back).'
@@ -1605,14 +1813,14 @@ function swapSlots(a: [number, number], b: [number, number]) {
   slotSet(a[0], a[1], slotGet(b[0], b[1]));
   slotSet(b[0], b[1], t);
   [O.k, O.v] = b;
-  if (O.k < 0 && !O.spare) { O.k = 0; O.v = 0; }
+  fixSel();
   save(); renderAll(); focusSel();
 }
 function clearSlot(k: number, v: number) {
   const l = slotGet(k, v);
   if (!l) return;
   slotSet(k, v, null);
-  O.k = k < 0 ? 0 : k; O.v = k < 0 ? 0 : v;
+  O.k = k; O.v = v; fixSel();
   save(); renderAll();
   toast(`Removed "${l.name}" from ${at(k, v)} (Undo brings it back)`);
 }
@@ -1625,24 +1833,27 @@ function listsBar(): HTMLElement {
   return h('div', { class: 'lists-bar' },
     h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'List'), sel),
     h('div', { class: 'lists-btns' },
+      h('button', { onclick: () => nameDialog('New empty list', '', 'Create', (n) => {
+        flush(); LISTS.lists[n] = emptyBank(); delete LISTS.more[n]; switchList(n, `New empty list "${n}". Add films from Film sims, or paste them.`);
+      }), title: 'Start a new, empty list of films' }, 'New list…'),
       h('button', { onclick: () => nameDialog('Save as a new list', '', 'Save', (n) => {
-        flush(); LISTS.lists[n] = JSON.parse(JSON.stringify(O.bank)) as Bank; switchList(n, `Saved as "${n}". You're now on "${n}"; changes save into it.`);
+        flush(); LISTS.lists[n] = JSON.parse(JSON.stringify(O.bank)) as Bank; if (O.more.length) LISTS.more[n] = JSON.parse(JSON.stringify(O.more)) as Look[]; switchList(n, `Saved as "${n}". You're now on "${n}"; changes save into it.`);
       }), title: 'Save all 20 films under a new name' }, 'Save as…'),
       h('button', { onclick: () => nameDialog(`Rename "${LISTS.current}"`, LISTS.current, 'Rename', (n) => {
-        const b = LISTS.lists[LISTS.current]; delete LISTS.lists[LISTS.current];
+        const b = LISTS.lists[LISTS.current]; delete LISTS.lists[LISTS.current]; delete LISTS.more[LISTS.current];
         LISTS.lists[n] = b; LISTS.current = n; O.name = n; flush(); renderList(); toast(`Renamed to "${n}"`);
       }) }, 'Rename'),
       h('button', { class: 'danger', disabled: names.length < 2, title: names.length < 2 ? 'The only list can\'t be deleted' : undefined, onclick: () => {
         if (!confirm(`Delete the list "${LISTS.current}"? Its looks are removed from this browser (this can't be undone).`)) return;
-        const gone = LISTS.current; delete LISTS.lists[gone];
-        LISTS.current = listNames()[0]; O.bank = LISTS.lists[LISTS.current]; O.name = LISTS.current; O.k = 0; O.v = 0;
+        const gone = LISTS.current; delete LISTS.lists[gone]; delete LISTS.more[gone];
+        LISTS.current = listNames()[0]; O.bank = LISTS.lists[LISTS.current]; O.more = LISTS.more[LISTS.current] ?? []; O.name = LISTS.current; O.k = 0; O.v = 0;
         hist = new History(snapshot(), 200); undoUi(); flush(); renderAll(); toast(`Deleted "${gone}"; now on "${LISTS.current}"`);
       } }, 'Delete')));
 }
 function switchList(n: string, msg?: string) {
   if (!LISTS.lists[n]) return;
   flush();
-  LISTS.current = n; O.bank = LISTS.lists[n]; O.name = n; O.k = 0; O.v = 0;
+  LISTS.current = n; O.bank = LISTS.lists[n]; O.more = LISTS.more[n] ?? []; O.name = n; O.k = 0; O.v = 0;
   hist = new History(snapshot(), 200); undoUi();
   flush(); renderAll(); toast(msg ?? `Loaded "${n}"`);
 }
@@ -1663,78 +1874,124 @@ function nameDialog(title: string, value: string, ok: string, done: (name: strin
 
 function renderBank() {
   const el = $('#list');
+  el.classList.toggle('lib-on', sideTab === 'lib');
+  if (sideTab === 'lib') { el.replaceChildren(sideTabs(), libEl); libDraw(); return; }
   const bad = new Set(validateBank(O.bank).map((p) => p.look));
   const used = O.bank.flat().filter(Boolean).length;
-  // owner 2026-11-08: one list FILM 1-20, as on the camera (FILM n = COLOR (n - 1) / 5 + 1, look (n - 1) % 5 + 1 in LOOKS.BIN)
-  const N = COLORS * PER, slot = (n: number): [number, number] => [Math.floor(n / PER), n % PER];
-  const films = h('ol', { class: 'looks bank' }, ...O.bank.flatMap((row, k) => row.map((l, v) => {
-      const n = k * PER + v;
-      const sel = k === O.k && v === O.v;
-      const li = h('li', {
-        class: `look${sel ? ' sel' : ''}${l ? '' : ' empty-slot'}${bad.has(k * PER + v) ? ' bad' : ''}`, 'data-at': k * PER + v,
-        draggable: l ? 'true' : 'false', tabindex: 0,
-        onclick: () => { O.k = k; O.v = v; renderAll(); },
-        onkeydown: (e: KeyboardEvent) => {
-          const go = (m: number) => { if (m >= 0 && m < COLORS * PER) { O.k = Math.floor(m / PER); O.v = m % PER; renderAll(); focusSel(); } };
-          if (e.key === 'ArrowUp' && e.altKey && n > 0) { swapSlots([k, v], slot(n - 1)); e.preventDefault(); }
-          else if (e.key === 'ArrowDown' && e.altKey && n < N - 1) { swapSlots([k, v], slot(n + 1)); e.preventDefault(); }
-          else if (e.key === 'ArrowUp') { go(n - 1); e.preventDefault(); }
-          else if (e.key === 'ArrowDown') { go(n + 1); e.preventDefault(); }
-          else if ((e.key === 'Delete' || e.key === 'Backspace') && l) { clearSlot(k, v); e.preventDefault(); }
-        },
-        ondragstart: (e: DragEvent) => { bankDrag = [k, v]; e.dataTransfer?.setData('text/plain', `${k},${v}`); li.classList.add('dragging'); },
-        ondragend: () => li.classList.remove('dragging'),
-        ondragover: (e: DragEvent) => { e.preventDefault(); li.classList.add('over'); },
-        ondragleave: () => li.classList.remove('over'),
-        ondrop: (e: DragEvent) => { e.preventDefault(); li.classList.remove('over'); if (bankDrag) swapSlots(bankDrag, [k, v]); bankDrag = null; },
+  // owner 2026-11-08: one list FILM 1-20, as on the camera (FILM n = COLOR (n - 1) / 5 + 1, look (n - 1) % 5 + 1 in LOOKS.BIN);
+  // owner 2026-12-12: then as many more as you like (21, 22, ...), not on the camera
+  const last = CAM_N + O.more.length - 1;
+  const row = (k: number, v: number, l: Look | null) => {
+    const n = posOf(k, v), off = k < 0;
+    const sel = k === O.k && v === O.v;
+    const li = h('li', {
+      class: `look${off ? ' spare' : ''}${sel ? ' sel' : ''}${l ? '' : ' empty-slot'}${bad.has(n) ? ' bad' : ''}`, 'data-at': n,
+      draggable: l ? 'true' : 'false', tabindex: 0,
+      onclick: () => { O.k = k; O.v = v; endLibPreview(); renderAll(); },
+      onkeydown: (e: KeyboardEvent) => {
+        const go = (m: number) => { if (m >= 0 && m <= Math.max(last, CAM_N - 1)) { [O.k, O.v] = slotAt(m); renderAll(); focusSel(); } };
+        if (e.key === 'ArrowUp' && e.altKey && n > 0 && l) { swapSlots([k, v], slotAt(n - 1)); e.preventDefault(); }
+        else if (e.key === 'ArrowDown' && e.altKey && n < last && l) { swapSlots([k, v], slotAt(n + 1)); e.preventDefault(); }
+        else if (e.key === 'ArrowUp') { go(n - 1); e.preventDefault(); }
+        else if (e.key === 'ArrowDown') { go(n + 1); e.preventDefault(); }
+        else if ((e.key === 'Delete' || e.key === 'Backspace') && l) { clearSlot(k, v); e.preventDefault(); }
+        else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') { copyFilm(k, v); e.preventDefault(); }
+        else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'v') { pasteFilm(k, v); e.preventDefault(); }
       },
-      h('span', { class: 'grip', 'aria-hidden': 'true' }, l ? '⋮⋮' : ''),
-      h('span', { class: 'idx' }, String(n + 1)),
-      h('span', { class: 'nm' }, l ? l.name || '(no name)' : 'Empty'),
-      h('span'),
-      h('span', { class: 'row-btns' },
-        h('button', { class: 'icon', title: 'Move up (Alt+↑)', 'aria-label': 'Move up', disabled: n === 0, onclick: (e: Event) => { e.stopPropagation(); swapSlots([k, v], slot(n - 1)); } }, '↑'),
-        h('button', { class: 'icon', title: 'Move down (Alt+↓)', 'aria-label': 'Move down', disabled: n === N - 1, onclick: (e: Event) => { e.stopPropagation(); swapSlots([k, v], slot(n + 1)); } }, '↓'),
-        h('button', { class: 'icon danger', title: 'Remove (leaves the number empty)', 'aria-label': 'Remove', disabled: !l, onclick: (e: Event) => { e.stopPropagation(); clearSlot(k, v); } }, '×')));
-      return li;
-    })));
-  const sp = O.spare;
-  const spare = sp ? [
-    h('div', { class: 'list-head spare-head' }, h('span', {}, 'Not on the camera'), h('span', { class: 'count' }, 'extra spot')),
-    h('ol', { class: 'looks bank spare' }, h('li', {
-      class: `look spare${O.k < 0 ? ' sel' : ''}`, 'data-at': String(SPARE * PER), draggable: 'true', tabindex: 0,
-      onclick: () => { O.k = SPARE; O.v = 0; renderAll(); },
-      onkeydown: (e: KeyboardEvent) => { if (e.key === 'Delete' || e.key === 'Backspace') { clearSlot(SPARE, 0); e.preventDefault(); } },
-      ondragstart: (e: DragEvent) => { bankDrag = [SPARE, 0]; e.dataTransfer?.setData('text/plain', `${SPARE},0`); },
-      ondragover: (e: DragEvent) => { e.preventDefault(); },
-      ondrop: (e: DragEvent) => { e.preventDefault(); if (bankDrag) swapSlots(bankDrag, [SPARE, 0]); bankDrag = null; },
+      oncontextmenu: (e: MouseEvent) => filmMenu(e, k, v),
+      ondragstart: (e: DragEvent) => { bankDrag = [k, v]; e.dataTransfer?.setData('text/plain', `${k},${v}`); li.classList.add('dragging'); },
+      ondragend: () => li.classList.remove('dragging'),
+      ondragover: (e: DragEvent) => { e.preventDefault(); li.classList.add('over'); },
+      ondragleave: () => li.classList.remove('over'),
+      ondrop: (e: DragEvent) => {
+        e.preventDefault(); li.classList.remove('over');
+        const lib = e.dataTransfer?.getData(LIB_DRAG);
+        if (lib) libDrop(JSON.parse(lib) as LibPick, k, v); else if (bankDrag) swapSlots(bankDrag, [k, v]);
+        bankDrag = null;
+      },
     },
-    h('span', { class: 'grip', 'aria-hidden': 'true' }, '⋮⋮'),
-    h('span', { class: 'idx' }, '+'),
-    h('span', { class: 'nm' }, sp.name || '(no name)'),
+    h('span', { class: 'grip', 'aria-hidden': 'true' }, l ? '⋮⋮' : ''),
+    h('span', { class: 'idx' }, String(n + 1)),
+    h('span', { class: 'nm' }, l ? l.name || '(no name)' : 'Empty'),
     h('span'),
     h('span', { class: 'row-btns' },
-      h('button', { class: 'icon danger', title: 'Remove the extra look', 'aria-label': 'Remove', onclick: (e: Event) => { e.stopPropagation(); clearSlot(SPARE, 0); } }, '×')))),
-    h('p', { class: 'help' }, 'A look you open while all 20 films are in use waits here, so none is replaced. It isn\'t on the camera until you use Put on camera… (or drag it onto a film); the film it replaces moves here.'),
-  ] : [];
+      h('button', { class: 'icon', title: 'Move up (Alt+↑)', 'aria-label': 'Move up', disabled: n === 0 || !l, onclick: (e: Event) => { e.stopPropagation(); swapSlots([k, v], slotAt(n - 1)); } }, '↑'),
+      h('button', { class: 'icon', title: 'Move down (Alt+↓)', 'aria-label': 'Move down', disabled: n >= last || !l, onclick: (e: Event) => { e.stopPropagation(); swapSlots([k, v], slotAt(n + 1)); } }, '↓'),
+      h('button', { class: 'icon danger', title: off ? 'Remove from the list' : 'Remove (leaves the number empty)', 'aria-label': 'Remove', disabled: !l, onclick: (e: Event) => { e.stopPropagation(); clearSlot(k, v); } }, '×')));
+    return li;
+  };
+  const films = h('ol', { class: 'looks bank' }, ...O.bank.flatMap((r, k) => r.map((l, v) => row(k, v, l))));
+  // a film dropped here goes last, after FILM 20 (its place in FILM 1-20 is left empty)
+  const drop = h('li', { class: 'look spare-drop', 'aria-hidden': 'true',
+    oncontextmenu: (e: MouseEvent) => filmMenu(e, MORE, O.more.length),
+    ondragover: (e: DragEvent) => { e.preventDefault(); drop.classList.add('over'); },
+    ondragleave: () => drop.classList.remove('over'),
+    ondrop: (e: DragEvent) => {
+      e.preventDefault(); drop.classList.remove('over');
+      const lib = e.dataTransfer?.getData(LIB_DRAG);
+      if (lib) libDrop(JSON.parse(lib) as LibPick, MORE, O.more.length); else if (bankDrag && bankDrag[0] >= 0) swapSlots(bankDrag, [MORE, O.more.length]);
+      bankDrag = null;
+    },
+  }, h('span', { class: 'nm' }, O.more.length ? 'Drop a film here to put it last' : 'Drop a film here to keep it off the camera'));
   el.replaceChildren(
+    sideTabs(),
     listsBar(),
-    h('div', { class: 'list-head' }, h('span', {}, 'Films'), h('span', { class: 'count' }, `${used} / ${N}`)),
+    h('div', { class: 'list-head' }, h('span', {}, 'Films on the camera'), h('span', { class: 'count' }, `${used} / ${CAM_N}`)),
     films,
     h('p', { class: 'help' }, 'The camera lists these as FILM 1–20 in Picture Mode, after COLOR 1–4, in this order. Drag a film to another place, or use ↑ ↓. Empty places are left out of the camera\'s list (the films after them move up a number).'),
-    ...spare);
+    h('div', { class: 'list-head spare-head' }, h('span', {}, 'More films (not on the camera)'), h('span', { class: 'count' }, String(O.more.length))),
+    h('ol', { class: 'looks bank spare' }, ...O.more.map((l, v) => row(MORE, v, l)), drop),
+    h('p', { class: 'help' }, 'Keep as many films here as you like: try them on your photos, change and share them. Only FILM 1–20 go to the camera: drag a film up into FILM 1–20 (the film there moves down here), or use Put on camera….'));
 }
 
-/** Put on camera…: pick which of FILM 1-20 the extra look goes to; the film there (if any) moves to the extra spot. */
+// Copy / Paste a film (owner 2026-12-02): right-click a film or a number, or Ctrl / ⌘ C and V on a picked film. The copy
+// is the whole look, so it can be pasted into another list too; one Undo each.
+let copied: Look | null = null;
+function copyFilm(k: number, v: number) {
+  const l = slotGet(k, v);
+  if (!l) { toast('That number is empty: nothing to copy.'); return; }
+  copied = JSON.parse(JSON.stringify(l)) as Look;
+  toast(`Copied "${l.name}". Right-click a number and Paste (or Ctrl / ⌘ V).`);
+}
+function pasteFilm(k: number, v: number) {
+  if (!copied) { toast('Copy a film first (right-click it, Copy).'); return; }
+  const have = slotGet(k, v);
+  if (have && !confirm(`Replace ${at(k, v)} ("${have.name}") with the copied "${copied.name}"?`)) return;
+  const l = parseLook(JSON.parse(JSON.stringify(copied)), copied.name);
+  if (copied.origin !== undefined) l.origin = copied.origin;
+  if (copied.lib !== undefined) l.lib = copied.lib;
+  slotSet(k, v, l); O.k = k; O.v = Math.min(v, k < 0 ? O.more.length - 1 : v);
+  save(); renderAll(); focusSel();
+  toast(`Pasted "${l.name}" as ${at(O.k, O.v)} (Undo takes it out)`);
+}
+function filmMenu(e: MouseEvent, k: number, v: number) {
+  e.preventDefault();
+  document.querySelector('.ctx-menu')?.remove();
+  const have = slotGet(k, v);
+  const close = () => { m.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', esc, true); window.removeEventListener('blur', close); };
+  const out = (ev: Event) => { if (!m.contains(ev.target as Node)) close(); };
+  const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') close(); };
+  const item = (text: string, on: () => void, off: boolean) => h('button', { type: 'button', role: 'menuitem', disabled: off, onclick: () => { close(); on(); } }, text);
+  const m = h('div', { class: 'ctx-menu', role: 'menu' },
+    item(have ? `Copy "${have.name}"` : 'Copy', () => copyFilm(k, v), !have),
+    item(copied ? `Paste "${copied.name}"${have ? ' (replaces)' : ''}` : 'Paste', () => pasteFilm(k, v), !copied));
+  document.body.append(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = `${Math.min(e.clientX, innerWidth - r.width - 8)}px`;
+  m.style.top = `${Math.min(e.clientY, innerHeight - r.height - 8)}px`;
+  document.addEventListener('mousedown', out, true); document.addEventListener('keydown', esc, true); window.addEventListener('blur', close);
+}
+
+/** Put on camera…: pick which of FILM 1-20 the selected film after FILM 20 goes to; the film there (if any) takes its place. */
 function putOnCamera() {
-  const l = O.spare;
+  const from = O.v, l = O.k < 0 ? O.more[from] : undefined;
   if (!l) return;
   const dlg = modal(`Put "${l.name}" on the camera`, h('div', { class: 'replace-box' },
-    h('p', { class: 'help' }, `Pick the place for "${l.name}". The film there moves to the extra spot, so nothing is lost (Undo also brings it back).`),
+    h('p', { class: 'help' }, `Pick the place for "${l.name}". The film there moves down to film ${CAM_N + from + 1}, so nothing is lost (Undo also brings it back).`),
     h('div', { class: 'replace-grid' }, ...O.bank.map((row, k) => h('div', { class: 'replace-col' },
       ...row.map((x, v) => h('button', { class: 'replace-slot', title: `${at(k, v)}: ${x?.name ?? 'Empty'}`, onclick: () => {
-        dlg.close(); swapSlots([SPARE, 0], [k, v]);
-        toast(`"${l.name}" is now ${at(k, v)}${x ? `; "${x.name}" moved to the extra spot` : ''}`);
+        dlg.close(); swapSlots([MORE, from], [k, v]);
+        toast(`"${l.name}" is now ${at(k, v)}${x ? `; "${x.name}" moved to film ${CAM_N + from + 1} (not on the camera)` : ''}`);
       } }, h('span', { class: 'num' }, String(k * PER + v + 1)), h('span', { class: 'nm' }, x?.name ?? 'Empty')))))),
     h('div', { class: 'modal-actions' }, h('button', { onclick: () => dlg.close() }, 'Cancel'))));
 }
@@ -1841,13 +2098,13 @@ function rollShelf() {
 /** The editor for a number with no look: make one. */
 function emptySlotPanel(): HTMLElement {
   const k = O.k, v = O.v;
-  const put = (l: Look, msg: string) => { O.bank[k][v] = l; save(); renderAll(); toast(msg); };
+  const put = (l: Look, msg: string) => { slotSet(k, v, l); save(); renderAll(); toast(msg); };
   return h('div', { class: 'empty-slot-panel' },
     h('h3', {}, `${at(k, v)}: Empty`),
     h('p', { class: 'help' }, 'On the camera this number shows "Empty" and loads neutral settings. Give it a look:'),
     h('div', { class: 'pick-row' },
       h('button', { class: 'primary', onclick: () => put(blankProfile(`Look ${v + 1}`), `New blank look in ${at(k, v)}`) }, 'Blank look'),
-      h('button', { onclick: () => om3FilmPicker({ k, v }) }, 'From the film sims…'),
+      h('button', { onclick: () => { setSideTab('lib'); libInto = { k, v }; } }, 'From the film sims…'),
       h('button', { onclick: om3LibraryPicker }, 'From the built-in library…'),
       h('button', { onclick: pasteDialog }, 'Paste a link…')),
     h('p', { class: 'help' }, 'Library looks are the starter looks of Caduceus for the E-P7 by cakelesscoder, converted for the OM-3: Hue, Light and WB shifts are limited to ±5, a halation glow becomes a plain glow (the OM-3 glow has no colour), and Blur is left out. NR, Glow / Clarity and Art Effects carry over (firmware v0.20).'));
@@ -1867,7 +2124,7 @@ function om3LibraryPicker() {
     class: 'pick', onclick: () => {
       const c = toOm3(fromLibrary(l));
       if (!c.look) return;
-      O.bank[k][v] = c.look; save(); renderAll(); dlg.close();
+      slotSet(k, v, c.look); save(); renderAll(); dlg.close();
       toast(`"${c.look.name}" is now ${at(k, v)}${om3Changes(c)}`);
     },
   }, h('b', {}, l.name), inBank.has(l.name.toLowerCase()) ? h('span', { class: 'tag' }, 'in looks') : null, h('small', {}, l.notes))));
@@ -1883,133 +2140,256 @@ function storeSaved() {
 function saveFilm(l: Look) {
   const name = l.name.trim();
   if (!name) { toast('Give the look a name first', 'err'); return; }
-  if (savedIndex(SAVED, name) >= 0 && !confirm(`"${name}" is already saved in User created. Replace it with this version?`)) return;
+  if (savedIndex(SAVED, name) >= 0 && !confirm(`"${name}" is already in your saved films (Library › Saved). Replace it with this version?`)) return;
   const r = putSaved(SAVED, l);
   SAVED = r.looks; storeSaved();
-  toast(`${r.replaced ? 'Updated' : 'Saved'} "${name}" in Film sims › User created`);
+  toast(`${r.replaced ? 'Updated' : 'Saved'} "${name}" in your saved films (Library › Saved)`);
 }
 
-/** Film sims: browse the fitted films, preview one on the current photo and add it to the looks. With `into`, the
- *  film goes into that (empty) FILM; otherwise into the selected FILM when it is empty, else the first empty FILM (or, when all 20 are used, it asks to replace
- *  the selected look). Removing works as for any look (× in the list). */
-function om3FilmPicker(into?: { k: number; v: number }) {
-  type Pick = FilmGroup | 'all' | 'camera' | 'matched' | 'tuned' | 'saved';
-  let group: Pick = 'all' as Pick, query = '', sel: Film | null = null, selSaved: Look | null = null;
-  const pv = h('canvas', { class: 'film-pv', 'aria-label': 'Preview of the selected film sim' });
-  const pvNote = h('div', { class: 'film-desc' });
-  const drawPv = () => {
-    if (!srcData) { pvNote.replaceChildren(h('p', { class: 'help' }, 'Pick a photo in the preview first.')); return; }
-    const sc = Math.min(1, 520 / srcData.width), W = Math.round(srcData.width * sc), H = Math.round(srcData.height * sc);
-    const c = document.createElement('canvas'); c.width = srcData.width; c.height = srcData.height;
-    const cx = c.getContext('2d')!;
-    const look = sel ? filmLook(sel) : selSaved;
-    if (look) { const out = cx.createImageData(srcData.width, srcData.height); renderLook(srcData, out, splitPv(look), { advice: true, camera: CAM }); cx.putImageData(out, 0, 0); }
-    else cx.putImageData(srcData, 0, 0);
-    pv.width = W; pv.height = H; pv.getContext('2d')!.drawImage(c, 0, 0, W, H);
-    pvNote.replaceChildren(...(sel ? [h('b', {}, sel.film), h('p', {}, sel.desc)]
-      : selSaved ? [h('b', {}, `${selSaved.name} · user created`), ...(selSaved.notes ? [h('p', {}, selSaved.notes)] : [])]
-        : [h('p', { class: 'help' }, 'Click a film to see it on your photo.')]));
-  };
-  const target = (): { k: number; v: number } | null => {
-    if (into && !O.bank[into.k][into.v]) return into;
-    if (O.k >= 0 && !O.bank[O.k][O.v]) return { k: O.k, v: O.v };
-    for (let k = 0; k < COLORS; k++) { const v = O.bank[k].findIndex((l) => !l); if (v >= 0) return { k, v }; }   // the first empty FILM
-    return null;
-  };
-  type Src = { name: string; make: () => Look };
-  const place = (f: Src, t: { k: number; v: number }) => {
+type Src = { name: string; make: () => Look };
+/** Puts a film in the list: into `into` when it is empty, else into the picked FILM when empty, else the first empty
+ *  FILM. With all 20 in use it asks: after FILM 20 (not on the camera), or in place of one of FILM 1–20. */
+function addToList(f: Src, into?: { k: number; v: number }) {
+  const place = (t: { k: number; v: number }) => {
     const old = slotGet(t.k, t.v);
-    slotSet(t.k, t.v, f.make()); O.k = t.k; O.v = t.v; into = undefined;
-    save(); renderAll(); drawRows();
+    slotSet(t.k, t.v, f.make()); O.k = t.k; O.v = t.v;
+    save(); renderAll();
+    if (t.k < 0) document.querySelector(`#list li.look[data-at="${posOf(t.k, t.v)}"]`)?.scrollIntoView({ block: 'nearest' });
     toast(old ? `${f.name} replaced "${old.name}" in ${at(t.k, t.v)}` : `${f.name} added as ${at(t.k, t.v)}`);
   };
-  // All 20 numbers in use: ask first, then let the user pick which COLOR and number to replace.
-  const askReplace = (f: Src) => {
-    const box = h('div', { class: 'replace-box' });
-    const dlg = modal(`Replace a look with ${f.name}?`, box);
-    const choose = () => {
-      box.replaceChildren(
-        h('p', { class: 'help' }, `Pick the look ${f.name} replaces. The look you pick is overwritten (Undo brings it back).`),
-        h('div', { class: 'replace-grid' }, ...O.bank.map((row, k) => h('div', { class: 'replace-col' },
-          ...row.map((l, v) => h('button', { class: 'replace-slot', title: `Replace ${at(k, v)}: ${l?.name ?? 'Empty'}`, onclick: () => { dlg.close(); place(f, { k, v }); } },
-            h('span', { class: 'num' }, String(k * PER + v + 1)), h('span', { class: 'nm' }, l?.name ?? 'Empty')))))),
-        h('div', { class: 'modal-actions' }, h('button', { onclick: () => dlg.close() }, 'Cancel')));
-    };
+  const t = into && into.k >= 0 && !O.bank[into.k][into.v] ? into : freeFilm();
+  if (t) { place(t); return; }
+  const box = h('div', { class: 'replace-box' });
+  const dlg = modal(`Add ${f.name}`, box);
+  const choose = () => {
     box.replaceChildren(
-      h('p', {}, `All 20 films (FILM 1–20) are in use. Replace one of them with ${f.name}, or put it in the extra spot (not on the camera) to try it first?`),
-      ...(O.spare ? [h('p', { class: 'help' }, `The extra spot holds "${O.spare.name}" now: it is replaced (Undo brings it back).`)] : []),
-      h('div', { class: 'modal-actions' },
-        h('button', { onclick: () => dlg.close() }, 'Cancel'),
-        h('button', { onclick: choose }, 'Replace a film…'),
-        h('button', { class: 'primary', onclick: () => { dlg.close(); place(f, { k: SPARE, v: 0 }); } }, 'Put in the extra spot')));
+      h('p', { class: 'help' }, `Pick the look ${f.name} replaces. The look you pick is overwritten (Undo brings it back).`),
+      h('div', { class: 'replace-grid' }, ...O.bank.map((row, k) => h('div', { class: 'replace-col' },
+        ...row.map((l, v) => h('button', { class: 'replace-slot', title: `Replace ${at(k, v)}: ${l?.name ?? 'Empty'}`, onclick: () => { dlg.close(); place({ k, v }); } },
+          h('span', { class: 'num' }, String(k * PER + v + 1)), h('span', { class: 'nm' }, l?.name ?? 'Empty')))))),
+      h('div', { class: 'modal-actions' }, h('button', { onclick: () => dlg.close() }, 'Cancel')));
   };
-  const add = (f: Src) => {
-    const t = target();
-    if (t) place(f, t); else askReplace(f);
+  box.replaceChildren(
+    h('p', {}, `All 20 films (FILM 1–20) are in use. Add ${f.name} after them as film ${CAM_N + O.more.length + 1} (not on the camera), or replace one of FILM 1–20?`),
+    h('div', { class: 'modal-actions' },
+      h('button', { onclick: () => dlg.close() }, 'Cancel'),
+      h('button', { onclick: choose }, 'Replace a film…'),
+      h('button', { class: 'primary', onclick: () => { dlg.close(); place({ k: MORE, v: O.more.length }); } }, `Add as film ${CAM_N + O.more.length + 1}`)));
+}
+
+// ---- the film sims Library in the sidebar (owner 2026-12-02: a Library tab beside the list, in place of the Film sims
+// window). Click a film: it shows on the big photo at once. + (or a double-click, or dragging it onto a number) puts it
+// in your list. Sections and makers fold, remembered; the Library is A to Z except The 20 (FILM 1–20 order).
+type LibPick = { kind: 'film' | 'saved'; name: string };
+const SIDE_KEY = 'caduceus.om3.sidetab', FOLD_KEY = 'caduceus.om3.libfold', LIB_DRAG = 'application/x-looklab-film';
+let sideTab: 'mine' | 'lib' = (() => { try { return localStorage.getItem(SIDE_KEY) === 'lib' ? 'lib' : 'mine'; } catch { return 'mine'; } })();
+let libInto: { k: number; v: number } | undefined;   // "From the film sims…" on an empty number: the film goes there
+let libShow: (LibPick & { look: Look }) | null = null;   // the Library's film on the big photo
+const libLook = (p: LibPick): Look | null => {
+  if (p.kind === 'saved') { const i = savedIndex(SAVED, p.name); return i < 0 ? null : fromSaved(SAVED[i]); }
+  const f = filmByName(p.name);
+  return f ? filmLook(f) : null;
+};
+const libSrc = (p: LibPick): Src | null => (libLook(p) ? { name: p.name, make: () => libLook(p)! } : null);
+function libAdd(p: LibPick) {
+  const f = libSrc(p);
+  if (!f) return;
+  const into = libInto; libInto = undefined;
+  addToList(f, into);
+}
+/** Where a film of the Library (or a saved film, by name) already is in your list. */
+function whereInList(p: LibPick): string[] {
+  const key = p.name.trim().toLowerCase();
+  const is = (l: Look) => (p.kind === 'saved' ? l.name.trim().toLowerCase() === key : filmOf(l)?.name === p.name);
+  return [...O.bank.flatMap((row, k) => row.flatMap((l, v) => (l && is(l) ? [`FILM ${k * PER + v + 1}`] : []))),
+    ...O.more.flatMap((l, v) => (is(l) ? [`film ${CAM_N + v + 1}`] : []))];
+}
+function setSideTab(t: 'mine' | 'lib') {
+  sideTab = t;
+  try { localStorage.setItem(SIDE_KEY, t); } catch { /* not kept */ }
+  if (t === 'mine') { libInto = undefined; endLibPreview(); }
+  renderList();
+  if (t === 'lib') libEl.querySelector<HTMLInputElement>('input[type="search"]')?.focus({ preventScroll: true });
+}
+function sideTabs(): HTMLElement {
+  const tab = (id: 'mine' | 'lib', text: string) => {
+    let spring = 0;   // drag a film over "My films": it opens, to drop the film on a number
+    return h('button', { type: 'button', role: 'tab', class: sideTab === id ? 'on' : '', 'aria-selected': String(sideTab === id), onclick: () => setSideTab(id),
+      ondragenter: () => { clearTimeout(spring); spring = window.setTimeout(() => { if (sideTab !== id) setSideTab(id); }, 350); },
+      ondragleave: () => clearTimeout(spring) }, text);
   };
-  const ofFilm = (f: Film): Src => ({ name: f.name, make: () => filmLook(f) });
-  const ofSaved = (l: Look): Src => ({ name: l.name, make: () => savedCopy(l) });
-  // where each saved film already is in the current list, by name
-  const whereSaved = (l: Look) => O.bank.flatMap((row, k) => row.flatMap((x, v) => (x && x.name.trim().toLowerCase() === l.name.trim().toLowerCase() ? [at(k, v)] : [])));
-  const forget = (l: Look) => {
-    if (!confirm(`Delete "${l.name}" from User created? Looks already in your list keep it.`)) return;
-    SAVED = SAVED.filter((x) => x !== l); storeSaved();
-    if (selSaved === l) { selSaved = null; drawPv(); }
-    drawRows(); toast(`Deleted "${l.name}" from User created`);
+  return h('div', { class: 'side-tabs', role: 'tablist' }, tab('mine', 'My films'), tab('lib', 'Library'));
+}
+let libGroup = 'all', libQuery = '';
+const libFolded = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]') as string[]; } catch { return []; } })());
+const libRows = h('div', { class: 'lib-rows' });
+const libChips = h('div', { class: 'lib-chips' });
+const libEl = h('div', { class: 'lib' },
+  h('input', { type: 'search', placeholder: 'Search films…', 'aria-label': 'Search films', oninput: (e: Event) => { libQuery = (e.target as HTMLInputElement).value.trim().toLowerCase(); libDraw(); } }),
+  libChips, libRows,
+  h('p', { class: 'help' }, 'Click a film to see it on your photo. + puts it in your list (in the empty number you picked, or the first empty one); or drag it onto a number.'));
+function libDraw() {
+  const groups: [string, string][] = [['all', 'All'], ['saved', 'Saved'], ...LIB_GROUPS.map(([g, l]) => [g, l] as [string, string])];
+  libChips.replaceChildren(...groups.map(([g, label]) => h('button', { type: 'button', class: g === libGroup ? 'on' : '', onclick: () => { libGroup = g; libDraw(); } }, label)));
+  const q = libQuery, hit = (name: string, more = '') => !q || `${name} ${more}`.toLowerCase().includes(q);
+  const row = (p: LibPick, sub: string, num?: number) => {
+    const where = whereInList(p);
+    const on = libShow && libShow.kind === p.kind && libShow.name === p.name;
+    return h('div', { class: `lib-row${on ? ' on' : ''}`, draggable: 'true', tabindex: 0, title: `${p.name}: click to see it on your photo`,
+      onclick: () => libPreview(p), ondblclick: () => libAdd(p), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') libPreview(p); },
+      ondragstart: (e: DragEvent) => { e.dataTransfer?.setData(LIB_DRAG, JSON.stringify(p)); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'; } },
+      h('div', { class: 'lib-t' }, h('b', {}, num ? `${num}. ${p.name}` : p.name), h('small', {}, sub)),
+      h('span', { class: 'lib-in', title: where.length ? `Already in your list: ${where.join(', ')}` : '' }, where.length ? `✓ ${where.join(', ')}` : ''),
+      h('button', { type: 'button', class: 'lib-add', title: `Put ${p.name} in your list`, 'aria-label': `Add ${p.name} to your list`, onclick: (e: Event) => { e.stopPropagation(); libAdd(p); } }, '+'),
+      p.kind === 'saved' ? h('button', { type: 'button', class: 'lib-del', title: `Delete ${p.name} from your saved films`, 'aria-label': `Delete ${p.name}`, onclick: (e: Event) => {
+        e.stopPropagation();
+        if (!confirm(`Delete "${p.name}" from your saved films? Films already in your list keep it.`)) return;
+        SAVED = SAVED.filter((x) => x.name !== p.name); storeSaved();
+        if (libShow?.kind === 'saved' && libShow.name === p.name) endLibPreview();
+        libDraw(); toast(`Deleted "${p.name}" from your saved films`);
+      } }, '×') : null);
   };
-  const savedRows = (q: string) => {
-    const ls = SAVED.filter((l) => !q || `${l.name} ${l.notes}`.toLowerCase().includes(q));
-    if (!ls.length) return group === 'saved' ? [h('div', { class: 'film-group' }, h('h3', {}, 'User created'),
-      h('p', { class: 'empty' }, SAVED.length ? 'No saved film matches.' : 'No films saved yet. Pick a look in your list and press Save film sim (next to Reset look) to keep it here.'))] : [];
-    return [h('div', { class: 'film-group' }, h('h3', {}, 'User created'), ...ls.map((l) => {
-      const in_ = whereSaved(l);
-      return h('div', { class: `film-row saved${selSaved === l ? ' on' : ''}${in_.length ? ' in-list' : ''}`, role: 'listitem' },
-        h('button', { class: 'film-pick', onclick: () => { sel = null; selSaved = l; drawPv(); drawRows(); }, 'aria-pressed': String(selSaved === l) },
-          h('b', {}, l.name), h('small', {}, l.notes || 'Your own film')),
-        in_.length ? h('span', { class: 'in-list-tag', title: `Already in "${LISTS.current}": ${in_.join(', ')}` }, '✓ ', in_.join(', ')) : null,
-        h('span', { class: 'film-acts' },
-          h('button', { class: 'film-add', onclick: () => add(ofSaved(l)), title: `Add ${l.name} to your looks` }, '+ Add'),
-          h('button', { class: 'film-del', onclick: () => forget(l), title: `Delete ${l.name} from User created`, 'aria-label': `Delete ${l.name}` }, '×')));
-    }))];
+  const head = (tag: 'h3' | 'h4', title: string, key: string, n: number) => {
+    const shut = libFolded.has(key) && !q;
+    const flip = () => {
+      if (q) return;
+      if (libFolded.has(key)) libFolded.delete(key); else libFolded.add(key);
+      try { localStorage.setItem(FOLD_KEY, JSON.stringify([...libFolded])); } catch { /* not kept */ }
+      libDraw();
+    };
+    return h(tag, { class: `fold-h${shut ? ' shut' : ''}`, tabindex: 0, role: 'button', 'aria-expanded': String(!shut), onclick: flip,
+      onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } } }, h('span', {}, title), h('small', {}, String(n)));
   };
-  // where each film sim already is in the current list (COLOR k, number v), by the look's film origin
-  const where = () => {
-    const m = new Map<string, string[]>();
-    O.bank.forEach((row, k) => row.forEach((l, v) => { const f = l && filmOf(l); if (f) m.set(f.name, [...(m.get(f.name) ?? []), at(k, v)]); }));
-    return m;
+  const open = (key: string) => !libFolded.has(key) || !!q;
+  const out: HTMLElement[] = [];
+  if (libGroup === 'all' || libGroup === 'saved') {
+    const kids = [...SAVED].sort(byName).filter((l) => hit(l.name, l.notes)).map((l) => row({ kind: 'saved', name: l.name }, l.notes || 'Your own film'));
+    if (kids.length) out.push(head('h3', 'Your saved films', 'saved', kids.length), ...(open('saved') ? kids : []));
+    else if (libGroup === 'saved') out.push(h('p', { class: 'help' }, SAVED.length ? 'No saved film matches.' : 'No saved films yet. Press Save film sim next to a film\'s name to keep it here.'));
+  }
+  if (libGroup === 'all' || libGroup === 'camera') {
+    const kids = CAMERA_FILMS.filter((f) => hit(f.name, f.film)).map((f) => row({ kind: 'film', name: f.name }, f.film, CAMERA_FILMS.indexOf(f) + 1));
+    if (kids.length) out.push(head('h3', 'The 20 (FILM 1–20 order)', 'camera', kids.length), ...(open('camera') ? kids : []));
+  }
+  const secs = librarySections((f) => (libGroup === 'all' || libGroup === f.group) && hit(f.name, f.film));
+  for (const g of [...new Set(secs.map(([g]) => g))]) {
+    const parts = secs.filter(([x]) => x === g), n = parts.reduce((a, [, , , fs]) => a + fs.length, 0);
+    out.push(head('h3', parts[0][1], g, n));
+    if (!open(g)) continue;
+    for (const [, , brand, fs] of parts) {
+      const kids = fs.map((f) => row({ kind: 'film', name: f.name }, f.film));
+      if (!brand) { out.push(...kids); continue; }
+      const sub = `${g}/${brand}`;
+      out.push(head('h4', brand, sub, kids.length), ...(open(sub) ? kids : []));
+    }
+  }
+  if (!out.length) out.push(h('p', { class: 'help' }, 'No film matches.'));
+  libRows.replaceChildren(...out);
+}
+function libPreview(p: LibPick) {
+  const look = libLook(p);
+  if (!look) return;
+  libShow = { ...p, look };
+  libBar.hidden = false;
+  libBarName.textContent = `Library: ${p.name}`;
+  showBadges(); schedulePreview(); libDraw();
+}
+function endLibPreview() {
+  if (!libShow) return;
+  libShow = null; libBar.hidden = true;
+  showBadges(); schedulePreview(); if (sideTab === 'lib') libDraw();
+}
+/** A Library film dropped on a number of your list (or after FILM 20). */
+function libDrop(p: LibPick, k: number, v: number) {
+  const f = libSrc(p);
+  if (!f) return;
+  const have = slotGet(k, v);
+  if (have && !confirm(`Replace ${at(k, v)} ("${have.name}") with ${p.name}?`)) return;
+  slotSet(k, v, f.make()); O.k = k; O.v = Math.min(v, k < 0 ? O.more.length - 1 : v);
+  save(); renderAll();
+  toast(have ? `${p.name} replaced "${have.name}" in ${at(O.k, O.v)}` : `${p.name} added as ${at(O.k, O.v)}`);
+}
+const libBarName = h('span', {});
+const libBar = h('div', { class: 'lib-bar', hidden: true }, libBarName,
+  h('button', { type: 'button', class: 'primary', onclick: () => { if (libShow) libAdd(libShow); } }, '+ Add to my list'),
+  h('button', { type: 'button', title: 'Back to the film you are editing', onclick: () => endLibPreview() }, 'Done'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && libShow && !document.querySelector('dialog[open]')) endLibPreview(); });
+
+// ---- Compare (owner 2026-12-02: "compare film sims on the middle image ... how kodachrome 64 looks against 400H"): under
+// the photo, Before or any film of your list, your saved films or the Library; the left of the line shows that film,
+// the right the film you are editing. Values: slot:N (N = the place in your list), saved:NAME, film:NAME.
+let cmpChoice = '';
+function cmpChoices(): [string, [string, string][]][] {
+  const list = [...O.bank.flat().flatMap((l, i) => (l ? [[`slot:${i}`, `FILM ${i + 1} · ${l.name}`] as [string, string]] : [])),
+    ...O.more.map((l, v) => [`slot:${CAM_N + v}`, `${CAM_N + v + 1} · ${l.name}`] as [string, string])];
+  const saved = [...SAVED].sort(byName).map((l) => [`saved:${l.name}`, l.name] as [string, string]);
+  const cam = CAMERA_FILMS.map((f, i) => [`film:${f.name}`, `${i + 1}. ${f.name}`] as [string, string]);
+  const more = librarySections().map(([, title, brand, fs]) => [`${title}${brand ? ` · ${brand}` : ''}`, fs.map((f) => [`film:${f.name}`, f.name] as [string, string])] as [string, [string, string][]]);
+  return ([['Your list', list], ['Your saved films', saved], ['The 20 (FILM 1–20 order)', cam], ...more] as [string, [string, string][]][]).filter(([, x]) => x.length);
+}
+function cmpLook(c: string): Look | null {
+  const i = c.indexOf(':'), kind = c.slice(0, i), v = c.slice(i + 1);
+  if (kind === 'slot') { const [k, j] = slotAt(Number(v)); return slotGet(k, j); }
+  if (kind === 'saved') { const n = savedIndex(SAVED, v); return n < 0 ? null : SAVED[n]; }
+  if (kind === 'film') { const f = filmByName(v); return f ? filmLook(f) : null; }
+  return null;
+}
+/** Where a Compare choice comes from (owner 2026-12-02: two films of the same name, "I don't know which side is which"). */
+function cmpWhere(c: string): string {
+  const i = c.indexOf(':'), kind = c.slice(0, i), v = c.slice(i + 1);
+  if (kind === 'slot') return Number(v) < CAM_N ? `FILM ${Number(v) + 1} of your list` : `Film ${Number(v) + 1} of your list`;
+  if (kind === 'saved') return 'Your saved film';
+  return CAMERA_FILMS.some((f) => f.name === v) ? 'Library · The 20' : 'Library';
+}
+let badgeL: HTMLElement, badgeR: HTMLElement, cmpBtn: HTMLButtonElement;
+/** The badges over the photo: while comparing, each side's film and where it comes from; Before / After otherwise. */
+function showBadges() {
+  if (!badgeL) return;
+  const two = (el: HTMLElement, where: string, name: string) => { el.replaceChildren(h('span', { class: 'b-where' }, where), h('span', { class: 'b-name' }, name)); el.title = `${where}: ${name}`; };
+  const b = cmpChoice ? cmpLook(cmpChoice) : null, mine = cur();
+  if (b) {
+    two(badgeL, `Left · ${cmpWhere(cmpChoice)}`, b.name);
+    if (libShow) two(badgeR, 'Right · Library', libShow.name);
+    else two(badgeR, `Right · ${mine ? `${at(O.k, O.v).replace(' (not on the camera)', '')}, editing` : 'editing'}`, mine?.name || 'This film');
+  } else {
+    badgeL.textContent = 'Before'; badgeL.title = '';
+    badgeR.textContent = libShow ? `${libShow.name} · Library` : 'After · approximate'; badgeR.title = '';
+  }
+  badgeL.classList.toggle('cmp', !!b); badgeR.classList.toggle('cmp', !!b);
+  if (cmpBtn) cmpBtn.textContent = b ? `${b.name} · ${cmpWhere(cmpChoice)}` : 'Before (no film)';
+}
+function comparePicker(): HTMLElement {
+  const search = h('input', { type: 'search', placeholder: 'Search films…', 'aria-label': 'Search films to compare' });
+  const list = h('div', { class: 'cmp-list', role: 'listbox' });
+  const pop = h('div', { class: 'cmp-pop', hidden: true }, search, list);
+  const close = () => { pop.hidden = true; cmpBtn.setAttribute('aria-expanded', 'false'); };
+  const pick = (v: string) => { cmpChoice = v; close(); showBadges(); schedulePreview(); };
+  const fill = () => {
+    const q = search.value.trim().toLowerCase();
+    const item = (value: string, text: string) => h('button', { type: 'button', role: 'option', class: value === cmpChoice ? 'on' : '', 'aria-selected': String(value === cmpChoice), onclick: () => pick(value) }, text);
+    const out: HTMLElement[] = [];
+    if (!q || 'before no film'.includes(q)) out.push(item('', 'Before (no film)'));
+    for (const [group, items] of cmpChoices()) {
+      const hits = items.filter(([, t]) => !q || t.toLowerCase().includes(q));
+      if (hits.length) out.push(h('h4', {}, group), ...hits.map(([v, t]) => item(v, t)));
+    }
+    if (!out.length) out.push(h('p', { class: 'help' }, 'No film matches.'));
+    list.replaceChildren(...out);
   };
-  const list = h('div', { class: 'film-list', role: 'list' });
-  const drawRows = () => {
-    const have = where(), q = query.trim().toLowerCase();
-    const hit = (f: Film) => !q || `${f.name} ${f.film}`.toLowerCase().includes(q);
-    // owner 2026-11-08: the camera's 20 first, in their FILM 1-20 order; under All the other films follow by type
-    const cam = group === 'all' || group === 'camera' ? CAMERA_FILMS.filter(hit) : [];
-    const mine = group === 'all' || group === 'saved' ? savedRows(q) : [];
-    const rows = group === 'camera' || group === 'saved' ? [] : FILMS.filter((f) => (group === 'all' ? !CAMERA_FILMS.includes(f) : group === 'matched' ? !!f.matched : group === 'tuned' ? !f.matched : f.group === group) && hit(f));
-    const parts: [string, Film[]][] = [...(cam.length ? [['The 20 (FILM 1–20 order)', cam] as [string, Film[]]] : []),
-      ...FILM_GROUPS.filter(([g]) => rows.some((f) => f.group === g)).map(([g, label]) => [group === 'all' ? `More: ${label.toLowerCase()}` : label, rows.filter((f) => f.group === g)] as [string, Film[]])];
-    const sections = parts.map(([label, fs]) =>
-      h('div', { class: 'film-group' }, h('h3', {}, label), ...fs.map((f) =>
-        h('div', { class: `film-row${sel === f ? ' on' : ''}${have.has(f.name) ? ' in-list' : ''}`, role: 'listitem' },
-          h('button', { class: 'film-pick', onclick: () => { sel = f; selSaved = null; drawPv(); drawRows(); }, 'aria-pressed': String(sel === f) },
-            h('b', {}, CAMERA_FILMS.includes(f) ? `${CAMERA_FILMS.indexOf(f) + 1}. ${f.name}` : f.name),
-            h('small', {}, f.film, f.matched ? h('span', { class: 'matched-tag', title: 'Colour matched: graded against film scans of a colour chart' }, 'colour matched') : null)),
-          have.has(f.name) ? h('span', { class: 'in-list-tag', title: `Already in "${LISTS.current}": ${have.get(f.name)!.join(', ')}` }, '✓ ', have.get(f.name)!.join(', ')) : null,
-          h('button', { class: 'film-add', onclick: () => add(ofFilm(f)), title: `Add ${f.name} to your looks` }, '+ Add')))));
-    list.replaceChildren(...(mine.length || sections.length ? [...mine, ...sections] : [h('p', { class: 'empty' }, 'No film matches.')]));
-  };
-  const chips = h('div', { class: 'seg film-groups', role: 'radiogroup', 'aria-label': 'Film type' },
-    ...([['all', 'All'], ['saved', 'User created'], ['camera', 'The 20'], ['matched', 'Colour matched'], ['tuned', 'Hand-tuned']] as [Pick, string][]).concat(FILM_GROUPS.map(([g, l]) => [g, l.replace(' simulations', '')] as [Pick, string])).map(([g, t]) =>
-      h('button', { role: 'radio', 'aria-checked': String(g === group), class: g === group ? 'on' : '', onclick: (e: Event) => {
-        group = g; (e.currentTarget as HTMLElement).parentElement!.querySelectorAll('button').forEach((b) => { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-        drawRows();
-      } }, t)));
-  const search = h('input', { type: 'search', placeholder: 'Search films…', 'aria-label': 'Search films', oninput: (e: Event) => { query = (e.target as HTMLInputElement).value; drawRows(); } });
-  const body = h('div', { class: 'film-dlg' },
-    h('div', { class: 'film-side' }, pvNote, pv),
-    h('div', { class: 'film-main' }, h('div', { class: 'film-filters' }, search, chips), list));
-  drawRows(); drawPv();
-  modal(into ? `Film sim for ${at(into.k, into.v)}` : 'Film sims', body);
+  cmpBtn = h('button', { type: 'button', class: 'cmp-btn', 'aria-haspopup': 'listbox', onclick: () => {
+    if (!pop.hidden) { close(); return; }
+    search.value = ''; fill(); pop.hidden = false; cmpBtn.setAttribute('aria-expanded', 'true');
+    list.querySelector<HTMLElement>('.on')?.scrollIntoView({ block: 'center' });
+    search.focus();
+  } }, 'Before (no film)');
+  search.addEventListener('input', fill);
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); cmpBtn.focus(); }
+    else if (e.key === 'Enter') { e.preventDefault(); list.querySelector<HTMLButtonElement>('button')?.click(); }
+  });
+  document.addEventListener('mousedown', (e) => { if (!pop.hidden && !pop.contains(e.target as Node) && e.target !== cmpBtn) close(); }, true);
+  return h('div', { class: 'cmp-row', title: 'Show another film on the left of the line, the film you are editing on the right. Drag the line to compare. Before shows the photo without a film.' },
+    h('span', {}, 'Compare'), cmpBtn, pop);
 }
 
 /** Film ISO (firmware v0.41-beta8): the ISO the camera holds while this film is picked, saved as OM3MOD/FILMISO.BIN. */
@@ -2058,28 +2438,41 @@ function renderOm3Editor(l: Look) {
       const p = om3NameProblem(l.name);
       $('#name-help').textContent = p ?? `${l.name.length} / ${OM3_NAME_MAX} · shown under the wheel on the Film page`;
       $('#name-help').className = p ? 'help err' : 'help';
-      const row = document.querySelector(`#list li[data-at="${k * PER + v}"] .nm`);
+      const row = document.querySelector(`#list li[data-at="${posOf(k, v)}"] .nm`);
       if (row) row.textContent = l.name || '(no name)';
       changed();
     }),
   });
   const notesBytes = () => new TextEncoder().encode(l.notes).length;
-  const film = filmOf(l), orig = film ? undefined : libraryOrigin(l, LIBRARY);
+  const film = filmOf(l), mine = film ? null : savedSourceOf(l, SAVED, (n) => !!filmByName(n)), orig = film || mine ? undefined : libraryOrigin(l, LIBRARY);
   el.replaceChildren(
     h('div', { class: 'ed-head' },
       h('label', { class: 'field grow' }, h('span', { class: 'lbl' }, `Name · ${at(k, v)}`), nameInput,
         h('span', { id: 'name-help', class: np ? 'help err' : 'help' }, np ?? `${l.name.length} / ${OM3_NAME_MAX} · shown under the wheel on the Film page`)),
       h('div', { class: 'ed-btns' },
         h('button', {
-          class: 'share-btn', title: film ? `Restore the ${film.name} film sim's values` : orig ? `Restore the built-in "${orig.name}" values (OM-3 version)` : 'Set every value to neutral',
+          class: 'share-btn', title: film ? `Restore the ${film.name} film sim's values` : mine ? `Back to your saved film sim "${mine.name}"` : orig ? `Restore the built-in "${orig.name}" values (OM-3 version)` : 'Set every value to neutral',
           onclick: () => {
-            const r = film ? Object.assign(filmLook(film), { name: l.name }) : toOm3(resetLook(l, LIBRARY, [])).look ?? blankProfile(l.name);
+            const r = film ? Object.assign(filmLook(film), { name: l.name }) : mine ? fromSaved(mine, l.name) : toOm3(resetLook(l, LIBRARY, [])).look ?? blankProfile(l.name);
             if (l.film_iso) r.film_iso = l.film_iso; else delete r.film_iso;   // the film's ISO is not one of its values: kept
-            O.bank[k][v] = r; save(); renderAll();
-            toast(film ? `"${r.name}" restored to the ${film.name} film sim` : orig ? `"${r.name}" restored to the built-in values` : `"${l.name}" reset to neutral`);
+            slotSet(k, v, r); save(); renderAll();
+            toast(film ? `"${r.name}" restored to the ${film.name} film sim` : mine ? `"${r.name}" restored to your saved film sim "${mine.name}"` : orig ? `"${r.name}" restored to the built-in values` : `"${l.name}" reset to neutral`);
           },
         }, 'Reset look'),
-        h('button', { class: 'share-btn', onclick: () => saveFilm(l), title: 'Keep a copy of this look in Film sims › User created, to add it again later' }, 'Save film sim'),
+        // owner 2026-12-02: "There should be an option though to reset all (which resets everything to 0)"
+        h('button', {
+          class: 'share-btn', title: 'Every setting to 0 (the name, notes and Film ISO stay). Reset look brings the film back.',
+          onclick: () => {
+            const r: Look = { ...blankProfile(l.name), notes: l.notes };
+            if (l.origin !== undefined) r.origin = l.origin;
+            if (l.lib !== undefined) r.lib = l.lib;
+            if (l.film_iso) r.film_iso = l.film_iso;
+            slotSet(k, v, r); save(); renderAll();
+            const from = film?.name ?? mine?.name;
+            toast(`"${l.name}": every setting reset to 0${from ? ` (Reset look brings ${from} back)` : ''}. Undo brings them back.`);
+          },
+        }, 'Reset all'),
+        h('button', { class: 'share-btn', onclick: () => saveFilm(l), title: 'Keep a copy of this look in your saved films (Library › Saved), to add it again later' }, 'Save film sim'),
         h('button', { class: 'share-btn', onclick: () => om3ShareProfile(l), title: 'Share this look as a link' }, 'Share'))),
     filmIsoRow(l, changed),
     h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Notes'),
@@ -2220,7 +2613,8 @@ async function zpipe(data: Uint8Array, s: CompressionStream | DecompressionStrea
 const toB64u = (b: Uint8Array) => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const fromB64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 /** A whole bank as it leaves the tool: the newest firmware any of its looks needs, and each look with its own. */
-const exportBank = () => ({ schema: BANK_SCHEMA, min_fw: FW_NAME[bankMinFw(O.bank)], name: O.name, bank: O.bank.map((r) => r.map((l) => (l ? exportLook(l) : null))) });
+const exportBank = () => ({ schema: BANK_SCHEMA, min_fw: FW_NAME[bankMinFw(O.bank)], name: O.name, bank: O.bank.map((r) => r.map((l) => (l ? exportLook(l) : null))),
+  ...(O.more.length ? { more: O.more.map(exportLook) } : {}) });
 /** "Needs Caduceus v0.26 or later on the camera." when more than the oldest the tool exports for. */
 const fwNote = (fw: Fw) => (fw > 20 ? `Needs Caduceus v${FW_NAME[fw]} or later on the camera.` : '');
 async function encodeOm3(prefix: string, v: unknown) { return prefix + toB64u(await zpipe(new TextEncoder().encode(JSON.stringify(v)), new CompressionStream('deflate'))); }
@@ -2231,8 +2625,9 @@ async function decodeOm3(prefix: string, t: string): Promise<unknown> {
 }
 const isOm3Code = (t: string, p: string) => new RegExp(`(^|#)\\s*${p}`).test(t.trim());
 
-function replaceBank(bank: Bank, msg: string, name?: string) {
-  O.bank = bank; if (name) O.name = name; O.k = 0; O.v = 0;
+/** `more`: the file's films after FILM 20; a file without them (the card's LOOKS.BIN, older files) keeps yours. */
+function replaceBank(bank: Bank, msg: string, name?: string, more?: Look[]) {
+  O.bank = bank; if (name) O.name = name; if (more) O.more = more; O.k = 0; O.v = 0;
   save(); renderAll();
   const probs = validateBank(bank);
   toast(probs.length ? `${msg}. ${probs.length} problem(s) to fix before export.` : msg, probs.length ? 'err' : 'ok');
@@ -2240,6 +2635,9 @@ function replaceBank(bank: Bank, msg: string, name?: string) {
 async function om3OnFile(e: Event) {
   const input = e.target as HTMLInputElement, files = [...(input.files ?? [])];
   input.value = '';
+  await om3OpenFiles(files);
+}
+async function om3OpenFiles(files: File[]) {
   // Several files at once (the card's LOOKS.BIN with its CURVES.BIN): the looks first, then the curves and mix on them.
   const read = await Promise.all(files.map(async (f) => ({ f, bytes: new Uint8Array(await f.arrayBuffer()) })));
   const after = (b: Uint8Array) => (b.length >= 4 && ['OM3K', 'OMPI'].includes(String.fromCharCode(...b.subarray(0, 4))) ? 1 : 0);   // CURVES.BIN, FILMISO.BIN
@@ -2263,7 +2661,7 @@ async function om3OpenOne(f: File, bytes: Uint8Array) {
       await om3ImportCode(film ? `${film} ${m[0]}` : m[0], false); return;
     }
     const j = JSON.parse(new TextDecoder().decode(bytes));
-    if (j && j.schema === BANK_SCHEMA) { const b = parseBank(j, parseLook); replaceBank(b.bank, `Opened "${b.name}"`, b.name); return; }
+    if (j && j.schema === BANK_SCHEMA) { const b = parseBank(j, parseLook); replaceBank(b.bank, `Opened "${b.name}"`, b.name, b.more); return; }
     if (isOneLook(j)) { placeLook({ look: parseLook(j, f.name), changed: [], dropped: [] }); return; }
     if (isRecipe(j)) { placeLook({ look: lookFromRecipe(j), changed: [], dropped: [] }); return; }   // a readable recipe with its photo code
     throw new Error('not an OM-3 file');
@@ -2400,16 +2798,15 @@ async function gradeDialog(f: File) {
     h('div', { class: 'modal-actions' }, h('button', { onclick: () => dlg.close() }, 'Cancel'), add));
 }
 
-/** Put a look in the first free FILM, or in the extra spot (not on the camera) when all 20 are in use: opening a look
+/** Put a look in the first free FILM, or after FILM 20 (not on the camera) when all 20 are in use: opening a look
  *  never replaces one of your films (owner 2026-12-02). */
 function putLook(look: Look, t: { k: number; v: number } | null, more: string) {
-  const old = t ? null : O.spare;
-  const [k, v] = t ? [t.k, t.v] : [SPARE, 0];
+  const [k, v] = t ? [t.k, t.v] : [MORE, O.more.length];
   slotSet(k, v, look); O.k = k; O.v = v;
   save(); renderAll();
-  if (!t) document.querySelector('#list li.look.spare')?.scrollIntoView({ block: 'nearest' });
+  if (!t) document.querySelector(`#list li.look[data-at="${posOf(k, v)}"]`)?.scrollIntoView({ block: 'nearest' });
   toast(t ? `Added "${look.name}" as ${at(k, v)}${more}`
-    : `All 20 films are in use, so "${look.name}" opened in the extra spot (not on the camera)${old ? `, replacing "${old.name}" there (Undo brings it back)` : ''}. Put on camera… swaps it in${more}`);
+    : `All 20 films are in use, so "${look.name}" was added as film ${CAM_N + v + 1} (not on the camera). Put on camera… swaps it in${more}`);
 }
 function placeLook(c: { look: Look; changed: string[]; dropped: string[] }): boolean {
   putLook(c.look, freeFilm(), `${om3Changes(c)}${minFw(c.look) > 20 ? ` · needs Caduceus v${FW_NAME[minFw(c.look)]} or later` : ''}`);
@@ -2418,10 +2815,10 @@ function placeLook(c: { look: Look; changed: string[]; dropped: string[] }): boo
 async function om3ImportCode(t: string, fromLink: boolean): Promise<boolean> {
   try {
     if (isOm3Code(t, OB_PREFIX)) {
-      const b = parseBank(await decodeOm3(OB_PREFIX, t), parseLook);
-      const n = b.bank.flat().filter(Boolean).length;
+      const b = parseBank(await decodeOm3(OB_PREFIX, t), parseLook), m = b.more;
+      const n = b.bank.flat().filter(Boolean).length + (m?.length ?? 0);
       if (!confirm(`Open the shared looks "${b.name}" (${n} looks)? They replace your current looks (Undo brings them back).`)) return fromLink;
-      replaceBank(b.bank, `Opened "${b.name}"${bankMinFw(b.bank) > 20 ? ` · needs Caduceus v${FW_NAME[bankMinFw(b.bank)]} or later` : ''}`, b.name);
+      replaceBank(b.bank, `Opened "${b.name}"${bankMinFw(b.bank) > 20 ? ` · needs Caduceus v${FW_NAME[bankMinFw(b.bank)]} or later` : ''}`, b.name, m);
       return true;
     }
     const fromPhoto = PHOTO_RE.test(t) && !isOm3Code(t, OP_PREFIX);
@@ -2435,15 +2832,16 @@ async function om3ImportCode(t: string, fromLink: boolean): Promise<boolean> {
   }
 }
 
-async function om3Share() {
+/** The Share tab: a link to all the looks and their recipe codes. */
+async function shareBody(): Promise<HTMLElement> {
   const code = await encodeOm3(OB_PREFIX, exportBank());
   const link = `${shareBase()}?camera=om3#${code}`;
-  modal('Share these looks', h('div', { class: 'share' },
-    h('p', {}, `A link to all ${O.bank.flat().filter(Boolean).length} OM-3 looks (names, notes, Contrast / Sharp / Shading). Opening it loads them here. Everything is inside the link itself: nothing is stored on a server.`),
+  return h('div', { class: 'share' },
+    h('p', {}, `A link to all ${O.bank.flat().filter(Boolean).length + O.more.length} OM-3 looks (names, notes, Contrast / Sharp / Shading). Opening it loads them here. Everything is inside the link itself: nothing is stored on a server.`),
     h('div', { class: 'code-box link' }, h('input', { type: 'text', readonly: true, value: link, onfocus: (e: Event) => (e.target as HTMLInputElement).select() }),
       h('button', { onclick: () => copy(link, 'Link copied') }, 'Copy link')),
     h('p', { class: 'help' }, `${link.length} characters. ${fwNote(bankMinFw(O.bank))} For one look, use the Share button next to its name.`),
-    ...recipeCodes()));
+    ...recipeCodes());
 }
 /** v0.28: the recipe codes (as the camera writes them into photos), one per film, to post anywhere. */
 function recipeCodes(only?: Look): HTMLElement[] {
@@ -2455,7 +2853,7 @@ function recipeCodes(only?: Look): HTMLElement[] {
     : h('textarea', { readonly: true, rows: Math.min(8, lines.length), onfocus: (e: Event) => (e.target as HTMLTextAreaElement).select() }, text);
   return [
     h('h4', { class: 'share-sub' }, lines.length === 1 ? 'Recipe code' : 'Recipe codes'),
-    h('p', { class: 'help' }, `The short code the camera writes into each photo, ${lines.length === 1 ? 'for this film' : 'one line per film'}: post it anywhere. Paste it into LookLab (Paste link) to get the film back, with every camera setting (not the notes).`),
+    h('p', { class: 'help' }, `The short code the camera writes into each photo, ${lines.length === 1 ? 'for this film' : 'one line per film'}: post it anywhere. Paste it into LookLab (Open…) to get the film back, with every camera setting (not the notes).`),
     h('div', { class: 'code-box link' }, box, h('button', { onclick: () => copy(text, lines.length === 1 ? 'Code copied' : 'Codes copied') }, lines.length === 1 ? 'Copy code' : 'Copy all')),
   ];
 }
@@ -2540,11 +2938,33 @@ async function om3ToCard(files: { name: string; data: Uint8Array }[]) {
       for await (const e of om3.values()) if (held.has(e.name.toUpperCase())) here.push(e.name);
       for (const n of here) { try { await om3.removeEntry(n); gone.push(n); } catch { /* left on the card: FILMS.BIN wins anyway */ } }
     }
-    toast(`Saved ${files.map((f) => f.name).join(', ')}${gone.length ? ` (and took ${gone.join(', ')} off the card: they are in ${FILMS_BIN} now)` : ''} to ${dir.name === om3.name ? dir.name : `${dir.name}/OM3MOD`}. Put the card in the camera and half-press.`);
-  } catch (e) { toast(`Could not write to the card: ${(e as Error).message}`, 'err'); }
+    // owner 2026-12-04: "it doesnt give me a prompt or popup or anything letting me know that the films have been added":
+    // a window on top of Export says what was saved (the films by number and name, the files, the folder)
+    const folder = dir.name === om3.name ? dir.name : `${dir.name}/OM3MOD`;
+    const withFilms = files.some((f) => f.name === FILMS_BIN || f.name === 'LOOKS.BIN');
+    const n = O.bank.flat().filter(Boolean).length;
+    savedWindow(withFilms ? `${n} film${n === 1 ? '' : 's'} saved to the card` : 'Saved to the card', [
+      h('p', {}, `Folder: ${folder}`),
+      ...(withFilms ? [h('ol', { class: 'saved-films' }, ...O.bank.flat().map((l, i) => h('li', { class: l ? '' : 'empty' }, h('span', { class: 'n' }, `FILM ${i + 1}`), l ? l.name : '(empty)')))] : []),
+      h('p', { class: 'help' }, `Files: ${files.map((f) => f.name).join(', ')}${gone.length ? ` (and took ${gone.join(', ')} off the card: they are in ${FILMS_BIN} now)` : ''}.`),
+      ...(withFilms && O.more.length ? [h('p', { class: 'help' }, `Your ${O.more.length} film${O.more.length === 1 ? '' : 's'} after FILM 20 stay in LookLab only.`)] : []),
+      h('p', {}, 'Put the card in the camera and half-press: the films load then.'),
+    ]);
+    toast(`Saved ${files.map((f) => f.name).join(', ')} to ${folder}. Put the card in the camera and half-press.`);
+  } catch (e) {
+    savedWindow('The films were not saved', [
+      h('p', {}, `The card could not be written: ${(e as Error).message}`),
+      h('p', {}, 'Check that the card is in the reader and not locked, then Save to card again.')], true);
+  }
+}
+function savedWindow(title: string, parts: HTMLElement[], bad = false) {
+  const ok = h('button', { class: 'primary', onclick: () => dlg.close() }, 'OK');
+  const dlg = modal(title, h('div', { class: `saved-box${bad ? ' bad' : ''}` }, ...parts), [ok]);
+  ok.focus();
 }
 
-function om3ExportDialog() {
+/** Export & share (owner 2026-12-02: "combine share looks and export in the same thing"): one wider window, two tabs. */
+function om3ExportDialog(tab: 'export' | 'share' = 'export') {
   const probs = validateBank(O.bank);
   const fname = (O.name || 'om3-looks').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'om3-looks';
   const n = O.bank.flat().filter(Boolean).length;
@@ -2600,7 +3020,7 @@ function om3ExportDialog() {
     h('div', {}, h('b', {}, 'Film Rolls canisters (ROLLART.BIN)'), h('p', { class: 'help' }, 'Each film\'s canister and roll ISO, in the camera\'s order. Save to the SD card (below) writes it too while Film Rolls is on; this button writes only it, to OM3MOD/FILMROLL/ROLLART.BIN, and leaves the films on the card alone.'),
       bad.length ? h('p', { class: 'warn' }, h('b', {}, 'Too detailed for the camera: '), `${bad.join(', ')}. Change the name on the canister first.`) : null),
     h('div', { class: 'ex-btns' }, rollCard, h('button', { disabled: bad.length > 0, onclick: () => download('ROLLART.BIN', rollartBin(O.bank)) }, 'ROLLART.BIN')));
-  modal('Export for the OM-3', h('div', { class: 'export' },
+  const exp = h('div', { class: 'export' },
     probs.length
       ? h('div', { class: 'problems-box' }, h('b', {}, `${probs.length} problem(s) to fix first:`), h('ul', { class: 'problems' }, ...probs.slice(0, 12).map((p) => h('li', {}, fmt(p)))))
       : h('p', { class: 'ok' }, `✓ ${n} looks pass the camera's checks (Caduceus for OM-3 v0.19 or later; NR, Glow / Clarity and Art Effects need v0.20, Grain and lens correction v0.21, Sharp v0.22, split toning v0.26, Halation, Tone Balance, the WB mode and Blacks / Whites past ±5 v0.28; the export leaves out what the chosen firmware can't take; on v0.17–v0.18 use the PROFILES.BIN file below).`),
@@ -2647,7 +3067,17 @@ function om3ExportDialog() {
     h('div', { class: 'ex-row' },
       h('div', {}, h('b', {}, 'Capture One styles (.costyle)'), h('p', { class: 'help' }, 'Every look as a Capture One style in a zip (unzip, then Styles › Import), for raw files. Without the per-colour changes. Approximate.')),
       h('button', { disabled: !looks.length, onclick: () => download(`${fname}-captureone.zip`, c1All(), 'application/zip') }, `All ${looks.length} (.zip)`)),
-    h('p', { class: 'help' }, 'The camera checks every file and ignores one that fails. A new LOOKS.BIN keeps the camera on its current setting until you pick a film. From v0.29 the card brings in only the films (LOOKS.BIN, with CURVES.BIN from v0.30); the guide pictures and labels are built into the firmware. The camera takes a card\'s films when they differ from its own. Up to v0.41-beta6 it ignores a set it already had: change anything here to make it new.')));
+    h('p', { class: 'help' }, 'The camera checks every file and ignores one that fails. A new LOOKS.BIN keeps the camera on its current setting until you pick a film. From v0.29 the card brings in only the films (LOOKS.BIN, with CURVES.BIN from v0.30); the guide pictures and labels are built into the firmware. The camera takes a card\'s films when they differ from its own. Up to v0.41-beta6 it ignores a set it already had: change anything here to make it new.'));
+  const shareBox = h('div', { class: 'share-tab' }, h('p', { class: 'help' }, 'Making the link…'));
+  void shareBody().then((b) => shareBox.replaceChildren(b));
+  const tabs = h('div', { class: 'exsh-tabs', role: 'tablist' });
+  const show = (t: 'export' | 'share') => {
+    exp.hidden = t !== 'export'; shareBox.hidden = t !== 'share';
+    tabs.replaceChildren(...([['export', 'Export'], ['share', 'Share']] as const).map(([id, text]) =>
+      h('button', { type: 'button', role: 'tab', class: id === t ? 'on' : '', 'aria-selected': String(id === t), onclick: () => show(id) }, text)));
+  };
+  show(tab);
+  modal('Export & share', h('div', { class: 'exsh' }, tabs, exp, shareBox));
 }
 
 // ---------------------------------------------------------------- start

@@ -97,7 +97,8 @@ export function setGrainStrength(l: Look, x: number) {
 }
 export const OM3_ARTS = ['off', 'star_light', 'pin_hole', 'white_edge', 'frame'] as const;
 export type Bank = (Look | null)[][];          // [COLOR 0..3][profile 0..4]
-export interface BankFile { schema: 'caduceus-om3-bank/1'; name: string; bank: Bank }
+/** `more`: the films after FILM 20 (LookLab only, never on the camera), when the file has them. */
+export interface BankFile { schema: 'caduceus-om3-bank/1'; name: string; bank: Bank; more?: Look[] }
 export const BANK_SCHEMA = 'caduceus-om3-bank/1';
 /** The camera keeps 15 characters per profile name (Caduceus looks: 12). */
 export const OM3_NAME_MAX = 15;
@@ -414,11 +415,13 @@ export function fromOldLookLab(raw: string | null): Bank | null {
 
 /** Parse a saved / opened bank file. */
 export function parseBank(v: unknown, parseLook: (x: unknown, what: string) => Look): BankFile {
-  const o = v as { schema?: unknown; name?: unknown; bank?: unknown };
+  const o = v as { schema?: unknown; name?: unknown; bank?: unknown; more?: unknown };
   if (!o || o.schema !== BANK_SCHEMA || !Array.isArray(o.bank)) throw new Error('Not an OM-3 look bank file.');
   const bank = emptyBank();
   (o.bank as unknown[]).slice(0, COLORS).forEach((row, k) => (Array.isArray(row) ? row : []).slice(0, PER).forEach((x, j) => {
     if (x) bank[k][j] = parseLook(x, `COLOR ${k + 1} look ${j + 1}`);
   }));
-  return { schema: BANK_SCHEMA, name: typeof o.name === 'string' ? o.name : 'OM-3 looks', bank };
+  const r: BankFile = { schema: BANK_SCHEMA, name: typeof o.name === 'string' ? o.name : 'OM-3 looks', bank };
+  if (Array.isArray(o.more)) r.more = o.more.flatMap((x, i) => (x ? [parseLook(x, `film ${COLORS * PER + i + 1}`)] : []));
+  return r;
 }

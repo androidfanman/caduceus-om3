@@ -1,9 +1,9 @@
-// Your own photos in the preview (owner 2026-11-21: "upload more than one photo to test the film sims"): up to 12 at
-// once, shown as a grid of small pictures with the film on, under the big preview. The photos stay in the browser.
+// Your own photos in the preview (owner 2026-11-21: "upload more than one photo to test the film sims"): up to 20 at
+// once (12 until 2026-12-12; owner: "allow me to have 20 pictures of my own uploaded"), shown as a grid of small pictures with the film on, under the big preview. The photos stay in the browser.
 
 /** How many of your own photos the preview takes at once (owner 2026-11-21). */
-export const MAX_OWN = 12;
-/** The grid pictures' working size (long side, px): small enough that 12 redraw quickly when the film changes. */
+export const MAX_OWN = 20;
+/** The grid pictures' working size (long side, px): small enough that 20 redraw quickly when the film changes. */
 export const TILE_PX = 480;
 
 /** Which of the picked files to load: image files only, as many as there is room for. */

@@ -5,8 +5,8 @@ const file = (type: string) => ({ type });
 
 describe('takeFiles', () => {
   it('takes image files only, up to the room left', () => {
-    const r = takeFiles(10, [file('image/jpeg'), file('application/json'), file('image/png'), file('image/heic')]);
-    expect(r.take).toHaveLength(MAX_OWN - 10);
+    const r = takeFiles(MAX_OWN - 2, [file('image/jpeg'), file('application/json'), file('image/png'), file('image/heic')]);
+    expect(r.take).toHaveLength(2);
     expect(r.notImages).toBe(1);
     expect(r.overMax).toBe(1);
   });

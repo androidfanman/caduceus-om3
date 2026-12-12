@@ -55,7 +55,7 @@ COLOR) to put it back.
 
 ### Can I use my own presets or LUTs?
 
-Yes, as a starting point, in LookLab. Choose **From LUT / preset…** and pick a `.cube`
+Yes, as a starting point, in LookLab. Choose **Open…** and pick (or drop) a `.cube`
 LUT, a Lightroom preset (`.xmp` or the older `.lrtemplate`) or a Capture One style (`.costyle`). LookLab finds the camera settings that come
 closest, shows your grade and the film side by side, and says how close they are. It's an approximation: the camera
 has 12 colour sectors, a tone curve, a WB shift, split toning and (from v0.30) RGB curves and Color Mix, while a LUT

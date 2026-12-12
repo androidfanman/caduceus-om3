@@ -137,6 +137,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .looks.spare .look { border-style: dashed; border-color: var(--line); }
 .looks.spare .look.sel { border-color: var(--accent); }
 .looks.spare .row-btns { opacity: 1; }
+.looks.spare .spare-drop { justify-content: center; border: 1px dashed var(--line); color: var(--muted); font-size: 12px; cursor: default; min-height: 28px; }
+.looks.spare .spare-drop .nm { grid-column: 1 / -1; text-align: center; white-space: normal; font-family: inherit; }
+.looks.spare .spare-drop.over { border-color: var(--accent); color: var(--text); }
 .spare-note { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 10px; margin-bottom: 10px;
   border: 1px dashed var(--accent); border-radius: 8px; background: var(--soft); }
 .spare-note p { margin: 0; font-size: 13px; }
@@ -550,3 +553,156 @@ div.roll-tile { cursor: default; }
 .roll-tile-n { font-size: 12px; font-weight: 600; }
 .roll-tile-l { font-size: 11px; color: var(--cs-dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-row > .seg { flex: none; }
+
+/* right-click menu on a film (Copy / Paste) */
+.ctx-menu { position: fixed; z-index: 1000; display: flex; flex-direction: column; min-width: 160px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.ctx-menu button { text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 5px; }
+.ctx-menu button:hover:not(:disabled) { background: var(--soft); }
+/* Open a look: one window for files and links */
+.open-box { display: flex; flex-direction: column; gap: 10px; min-width: min(520px, 80vw); }
+.open-zone { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 22px; border: 2px dashed var(--line); border-radius: 10px; }
+.open-zone > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.open-zone > div span { color: var(--muted); font-size: 12px; }
+.open-zone.over { border-color: var(--accent); background: var(--soft); }
+.open-kinds { margin: 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.open-kinds b { color: var(--ink); font-weight: 600; }
+.open-or { text-align: center; font-size: 12px; color: var(--muted); }
+.open-paste { display: flex; gap: 8px; align-items: stretch; }
+.open-paste textarea { flex: 1; }
+/* Export & share: one wider window, two tabs */
+dialog.modal:has(.exsh) { width: min(860px, calc(100vw - 32px)); }
+.exsh-tabs { position: sticky; top: -10px; z-index: 1; display: flex; gap: 4px; margin: -10px -18px 10px; padding: 8px 18px 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+.exsh-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 12px; color: var(--muted); }
+.exsh-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+/* the window after Save to card */
+.saved-box p { margin: 6px 0; }
+.saved-box.bad h2, .saved-box.bad > p:first-child { color: var(--err); }
+.saved-films { columns: 2; column-gap: 18px; margin: 8px 0; padding: 0; list-style: none; font-size: 13px; }
+.saved-films li { break-inside: avoid; padding: 1px 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.saved-films li.empty { color: var(--muted); }
+.saved-films .n { display: inline-block; min-width: 62px; color: var(--muted); }
+/* the sidebar's two tabs: My films and the film sims Library */
+.side-tabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 3px; border-radius: 9px; background: var(--soft); }
+.side-tabs button { flex: 1; border: 0; background: none; padding: 5px 8px; border-radius: 7px; font-size: 13px; color: var(--muted); }
+.side-tabs button.on { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+.lib input[type="search"] { width: 100%; margin-bottom: 8px; }
+.lib-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.lib-chips button { padding: 2px 9px; border-radius: 999px; font-size: 12px; }
+.lib-chips button.on { border-color: var(--accent); color: var(--accent); }
+.lib-rows { max-height: calc(100vh - 300px); overflow: auto; margin: 0 -6px; padding: 0 6px; }
+.lib h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 12px 0 4px; }
+.lib .fold-h { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; -webkit-user-select: none; border-radius: 6px; padding: 3px 4px; }
+.lib .fold-h:hover { background: var(--soft); color: var(--ink); }
+.lib .fold-h::before { content: ""; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin: 0 3px 2px 2px; transition: transform .12s; flex: none; }
+.lib .fold-h.shut::before { transform: rotate(-45deg); margin-bottom: 0; }
+.lib .fold-h small { margin-left: auto; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.lib h4.fold-h { margin: 6px 0 2px 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.lib-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 7px; cursor: pointer; border: 1px solid transparent; }
+.lib-row:hover { background: var(--soft); }
+.lib-row.on { background: var(--sel); border-color: var(--accent); }
+.lib-t { display: grid; min-width: 0; }
+.lib-t b { font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-t small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-in { font-size: 11px; color: var(--accent); white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+.lib-add, .lib-del { width: 24px; height: 24px; padding: 0; border-radius: 6px; line-height: 1; font-size: 16px; }
+.lib-add:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.lib-del { border-color: transparent; background: none; color: var(--muted); }
+.lib .help { margin-top: 12px; }
+/* the Library's film on the big photo */
+.lib-bar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 14px; border-radius: 999px; background: rgba(14, 16, 20, .82); color: #fff; line-height: 1.3; font-size: 13px; white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, .4); }
+.lib-bar[hidden] { display: none; }
+.lib-bar button { padding: 4px 10px; font-size: 12px; border-radius: 999px; }
+/* Compare: the film on the left of the line */
+.badge.cmp { background: var(--accent); color: var(--accent-ink); text-transform: none; letter-spacing: 0; border-radius: 8px; display: flex; flex-direction: column; max-width: 44%; padding: 4px 10px; }
+.badge.cmp .b-where { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; opacity: .85; }
+.badge.cmp .b-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-row { position: relative; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.cmp-btn { max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 5px 26px 5px 10px; position: relative; text-align: left; }
+.cmp-btn::after { content: "▾"; position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.cmp-pop { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; width: 280px; display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.cmp-pop[hidden] { display: none; }
+.cmp-pop input[type="search"] { width: 100%; }
+.cmp-list { max-height: min(360px, 50vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.cmp-list h4 { margin: 8px 6px 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.cmp-list button { border: 0; background: none; text-align: left; padding: 5px 8px; border-radius: 6px; font-size: 13px; }
+.cmp-list button:hover { background: var(--soft); }
+.cmp-list button.on { background: var(--sel); color: var(--accent); font-weight: 600; }
+/* ---- the photo strip under the photo (owner 2026-12-02: "a scrollable film strip at the bottom like many other photo
+   editors"): your photos, then the samples, in one row that scrolls sideways */
+.strip { display: flex; align-items: stretch; gap: 14px; height: 104px; padding: 8px 2px 4px; margin-top: 8px; overflow-x: auto; overflow-y: hidden;
+  border-top: 1px solid var(--line); scrollbar-width: thin; overscroll-behavior-x: contain; }
+.strip > * { flex: none; }
+.strip #own { display: flex; gap: 10px; margin: 0; }
+.strip .own-head { flex-direction: column; flex-wrap: nowrap; justify-content: center; align-items: flex-start; gap: 3px; width: 92px; margin: 0; font-size: 12px; line-height: 1.25; }
+.strip .own-head .help { display: none; }
+.strip .own-grid { display: flex; gap: 6px; height: 100%; }
+.strip .own-tile { flex: none; height: 100%; border-radius: 6px; }
+.strip .own-pick { width: auto; height: 100%; aspect-ratio: 4 / 3; }
+.strip .thumbs { display: flex; gap: 6px; margin: 0; height: 100%; align-items: stretch; }
+.strip #own:not([hidden]) + .thumbs { padding-left: 14px; border-left: 1px solid var(--line); }
+.strip .thumb { flex: none; width: 86px; height: 100%; border-radius: 6px; }
+.strip .thumb.own { order: -1; width: 96px; border: 1px dashed var(--line); }
+.strip .thumb.own span { font-size: 12px; }
+.strip .strip-lbl { order: -2; writing-mode: vertical-rl; transform: rotate(180deg); align-self: center; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.strip .own-tile.on, .strip .thumb.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* a raw photo being unpacked before it shows (src/rawcache.ts) */
+.own-tile.opening { border-color: var(--accent); animation: opening .9s ease-in-out infinite alternate; }
+@keyframes opening { from { opacity: 1; } to { opacity: .55; } }
+
+/* ---- Exposure under the photo (preview only) */
+.ev { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; flex: 1 1 240px; max-width: 340px; }
+.ev input { flex: 1; min-width: 90px; }
+.ev output { min-width: 56px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.ev .ev-tag { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.ev.on output { color: var(--accent); font-weight: 600; }
+
+/* ---- a raw photo's white balance at the top of the right sidebar */
+#editor > .raw-wb { margin: 0 0 12px; padding: 8px 10px; border-color: var(--accent); }
+#editor > .raw-wb .cam-head { flex-wrap: wrap; }
+
+/* ---- the Notes box fits its text */
+#editor textarea.fit { resize: none; overflow: hidden; min-height: 3.2em; }
+
+/* ---- the film's sections fold */
+.foldbar { display: flex; align-items: center; gap: 4px; margin: 2px 0 6px; font-size: 12px; }
+.foldbar button.link { color: var(--muted); text-decoration: none; padding: 2px 6px; border-radius: 6px; }
+.foldbar button.link:hover { color: var(--ink); background: var(--soft); }
+.foldbar .solo { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); cursor: pointer; }
+.cam-head.foldable { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.fold-btn { flex: none; width: 18px; height: 18px; padding: 0; border: 0; background: none; border-radius: 4px; color: var(--muted); display: inline-grid; place-items: center; margin-left: -2px; }
+.fold-btn::before { content: ""; width: 6px; height: 6px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg) translate(-1px, -1px); transition: transform .12s; }
+.group.cam.folded .fold-btn::before { transform: rotate(-45deg); }
+.fold-btn:hover { color: var(--ink); background: var(--soft); }
+.group.cam.folded > :not(.cam-head) { display: none !important; }
+.group.cam.folded > .cam-head > :not(.fold-btn):not(.lbl) { display: none; }
+.group.cam.folded { padding-bottom: 0; margin-bottom: 4px; }
+/* no icons before the section names (owner 2026-12-02) */
+#editor > .group.cam > .cam-head .pm-ic { display: none; }
+
+/* ---- the wide layout (owner 2026-12-02: "the right side bar and the left side bar should be the only thing that
+   scrolls. the middle window should never scroll"): the top bar, the three panes and a slim footer, one screen high */
+@media (min-width: 1181px) {
+  html, body { height: 100%; overflow: hidden; }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+  #app > .top { flex: none; position: static; }
+  #app > .foot { flex: none; padding: 4px 18px 8px; max-width: none; margin: 0; width: 100%; box-sizing: border-box; }
+  .layout { flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; box-sizing: border-box; grid-template-rows: minmax(0, 1fr); align-items: stretch; padding: 12px 18px 6px; }
+  .layout > .pane { position: static; min-height: 0; max-height: none; }
+  .list-pane, .editor-pane { overflow-y: auto; overscroll-behavior: contain; }
+  .list-pane .looks, .lib-rows { max-height: none; overflow: visible; }
+  .preview-pane, .preview-pane.has-own { overflow: hidden; display: flex; flex-direction: column; max-height: none; }
+  .preview-pane > * { flex: none; }
+  .preview-pane > p.help:last-child { display: none; }   /* the long note under the photo: the photo gets the room */
+  /* the sidebar, a size smaller (owner 2026-12-02: "also be shrunken a bit") */
+  .editor-pane { padding: 12px; }
+  .editor-pane .group { padding-top: 8px; margin-bottom: 8px; }
+  .editor-pane .field { margin-bottom: 8px; }
+  .editor-pane .ed-head { margin-bottom: 8px; }
+  .editor-pane .ed-btns button { padding: 4px 9px; font-size: 13px; }
+  .editor-pane textarea { font-size: 13px; }
+  .editor-pane .crow .cname { font-size: 13px; }
+  .editor-pane .crow output { font-size: 12px; }
+  .editor-pane .help-box { font-size: 12.5px; padding: 8px 10px; }
+}
