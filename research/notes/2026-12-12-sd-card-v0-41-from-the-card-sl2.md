@@ -48,3 +48,12 @@ across two lines may be seen half old, half new by a CPU holding one of them, un
 starting at ~1 s (what it does at power-on, e.g. films at switch-on #56, crops at start-up #83, happens at the first
 half-press instead, as v0.41's own fallbacks do). Package `test-builds/2026-12-12-sd-v041-1` (step A load only,
 step B full).
+
+**Camera (2026-12-12), package `test-builds/2026-12-12-sd-v041-1`, firmware = sl1's loader (`dd17db5c…`) only:**
+- Step A (load only, one 30 s switch-on): the hook at 1058 ms, CADUCEUS.BIN opened at 1096 ms, the 540,672 B of
+  blocks in by 1375 ms (278 ms), read back and checked, done at 1937 ms; the memory test's check at 12 s: unchanged.
+  The camera stock.
+- Step B (full, two switch-ons): both "v0.41 hooks in", at 3092 ms (CORE.BIN on the loader's second try) and at
+  **1682 ms** (blocks in 179 ms). **v0.41 ran from the card:** its own debug log ("Build: v0.41", shutter event 23,
+  2 photos with a film on, the editor opened, the films block in camera memory valid and saved twice, card files
+  matching, peaking and Film ISO hooks in, a grain tile made, "Look at: nothing unusual").
