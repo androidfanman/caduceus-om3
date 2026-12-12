@@ -1,4 +1,4 @@
-/* Caduceus from the SD card, probe 1: a trivial CORE.BIN body that proves the flashed loader (loader.s) on the camera.
+/* Caduceus from the SD card, probe 1 (1b: the old file's size first, then exactly that much read): a trivial CORE.BIN body that proves the flashed loader (loader.s) on the camera.
  * It does nothing to the camera: it relocates itself, checks the first 8 bytes of each firmware function it calls
  * against firmware 1.1 (build.py's pr_ids table; any difference: it only marks sl_info and returns), then appends one
  * line to OM3MOD/SDPROBE.TXT with the loader's own record of this start (sl_info), and returns (the loader's task
@@ -6,7 +6,7 @@
  *
  * The line: "start N: hooks H, first at T0 ms (sections 0xSSS then); all sections at T1 ms; CORE.BIN opened at T2 ms
  * (try K); checked at T3 ms; this line at T4 ms; task id I; tasks too late X". Times are from power-on (the camera's
- * microsecond counter). A file over PR_KEEP bytes starts again with this line. The text is built in one 8 KiB heap
+ * microsecond counter), then "; file before S bytes, read R" (SDPROBE.TXT as this start found it). A file over PR_KEEP bytes starts again with this line. The text is built in one 8 KiB heap
  * block, freed at the end.
  *
  * Linked at two bases by firmware/sdcard/build_sd.py (every moving 32-bit field listed after the code, as Film Rolls'
@@ -15,7 +15,7 @@
  .set USCLK, 0x98900284
  .set PR_BUF, 8192
  .set PR_KEEP, 6000
- .set PR_NID, 4                    /* firmware functions checked (pr_ids) */
+ .set PR_NID, 6                    /* firmware functions checked (pr_ids) */
 
  .macro NOW reg
  mov (USCLK),\reg
@@ -143,16 +143,31 @@ pr_main:
  cmp 0,a0
  beq 2f
  mov a0,(4,sp)
- mov a0,a1
+ clr d0                            /* its size first (seek to the end, tell, back to the start), then exactly that */
+ mov 1,d1                          /* much: the camera's fread gave nothing for a longer count (probe 1, camera) */
+ call OS_FSEEK,[d2,d3,a2,a3],20
+ mov (4,sp),a0
+ call OS_FTELL,[d2,a2,a3],16
+ mov d0,(pr_fsz)
+ mov (4,sp),a0
+ clr d0
+ mov 2,d1
+ call OS_FSEEK,[d2,d3,a2,a3],20
+ mov (pr_fsz),d1
+ cmp 0,d1
+ beq 3f
+ cmp PR_KEEP,d1
+ bhi 3f                            /* too long (or no size): start again */
+ mov (4,sp),a1
  mov (pr_buf),a0
  mov 1,d0
- mov PR_BUF - 512,d1
  call OS_FREAD,[d2,d3,a2,a3],24
- cmp PR_KEEP,d0
- bls 3f
- clr d0                            /* too long: start again */
-3:
+ mov d0,(pr_frd)
+ mov (pr_fsz),d1
+ cmp d1,d0
+ bne 3f
  mov d0,(pr_len)
+3:
  mov (4,sp),a0
  call OS_FCLOSE,[d2,a2,a3],16
 2:
@@ -208,6 +223,12 @@ pr_main:
  S pr_t11
  mov (pr_info),a0
  mov (48,a0),d0
+ D
+ S pr_t12
+ mov (pr_fsz),d0
+ D
+ S pr_t13
+ mov (pr_frd),d0
  D
  S pr_crlf
  mov pr_path,a0
@@ -323,6 +344,8 @@ pr_ids:                            /* {address, first 8 bytes in firmware 1.1}: 
  .long OS_FREAD, 0, 0
  .long OS_FCLOSE, 0, 0
  .long fwrite, 0, 0
+ .long OS_FSEEK, 0, 0
+ .long OS_FTELL, 0, 0
 pr_buf:
  .long 0
 pr_info:
@@ -330,6 +353,10 @@ pr_info:
 pr_len:
  .long 0
 pr_wp:
+ .long 0
+pr_fsz:                            /* SDPROBE.TXT as found: its size, and the bytes fread gave */
+ .long 0
+pr_frd:
  .long 0
 pr_path:
  .asciz "C:\\OM3MOD\\SDPROBE.TXT"
@@ -359,6 +386,10 @@ pr_t10:
  .asciz " ms; task id "
 pr_t11:
  .asciz "; tasks too late "
+pr_t12:
+ .asciz "; file before "
+pr_t13:
+ .asciz " bytes, read "
 pr_crlf:
  .asciz "\r\n"
  .balign 4
