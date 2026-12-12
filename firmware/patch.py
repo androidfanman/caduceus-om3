@@ -19,7 +19,8 @@ and next to it, in "Keep on your computer", never for the card:
   README.txt             what these are and how to go back to stock
 Copy DCOLYMP and OM3MOD to the top of the SD card: that is the whole install.
 
---sd (from v0.41, when the release has sd.json; the wizard asks): the SD card build instead. The firmware is the
+--sd (from v0.41, when the release has sd.json; the wizard asks; a release folder named vX-sd is an SD card
+release and makes only this): the SD card build instead. The firmware is the
 official one plus a small loader only (firmware/sdcard/loader.s); Caduceus itself comes from the card at each
 switch-on (OM3MOD/CORE.BIN, OM3MOD/CADUCEUS.BIN, both made here from the official file and the release's patch, and
 OM3MOD/SDFULL.BIN). It starts about 2 seconds after switch-on. Without the card, or with OK held at switch-on, the
@@ -487,6 +488,8 @@ def main():
     rdir = ROOT / 'releases' / rel
     patch = json.loads((rdir / 'patch.json').read_text())
     sd = json.loads((rdir / 'sd.json').read_text()) if (rdir / 'sd.json').is_file() else None
+    if rel.endswith('-sd'):                        # an SD card release (releases/vX-sd: sd.json + the release's
+        a.sd = True                                # patch.json): the SD card build only, no question
     if a.sd and not sd:
         print(f'Stopped: {rel} has no SD card build (from v0.41).')
         return 1
