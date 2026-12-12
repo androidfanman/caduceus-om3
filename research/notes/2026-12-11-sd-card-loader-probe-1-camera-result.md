@@ -43,3 +43,14 @@ the first switch-on after the card was put back in". Open: (H1) later switch-ons
 kept (no boot, no FastEndCb; the once flag still set), or (H2) the camera boots but FastEndCb runs only on some
 boots. First seen here: section 10 was not yet in when FastEndCb ran (0x1ff), so FastEndCb does not wait for every
 section; the task's SECBITS wait matters.
+
+**Two plain switch-ons, card left in (2026-12-12):** probe 1c unchanged, the 1c card as it was. The owner switched on
+for 10 s, off, on for 10 s. The card then held `SDPROBE.TXT` with three lines: 1c's "start 1", then **start 2**
+(hook at 878 ms, sections 0x3ff; all in at 952 ms; CORE.BIN opened at 1011 ms, try 1; old file opened 1, 263 bytes
+read back) and **start 3** (hook at 651 ms; all in at 792 ms; opened at 796 ms; old file opened 1, 533 bytes read
+back), and the per-start files `SDP00952.TXT` and `SDP00792.TXT`. So the loader ran at both switch-ons, the second
+one too, and both lines stayed on the card: (H2) "FastEndCb runs only at the first start" does not hold for these two,
+and the second start found the first one's file, so the camera did start the card code afresh at each of them.
+Still open: why only one of 1c's five switch-ons left a line (1c waited 5 s between switch-ons; the gap here was not
+noted). Flaw in 1c's per-start names: they are the start's ms (808, 952, 792), close at every start, so two starts can
+share a name; the line count in `SDPROBE.TXT` is the count to trust. Next: 1c's sequence again with the same files.
