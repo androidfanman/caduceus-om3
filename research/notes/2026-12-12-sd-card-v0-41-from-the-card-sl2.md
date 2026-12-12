@@ -103,3 +103,11 @@ titles it "…, SD card release" and never marks it Latest (8fc06a0).
   have been released for 300 ms before the hooks go in; held 60 s: no hooks (stock); the wait is logged. New
   emulator test `hooks-wait-for-the-shutter-button` (fails on the previous CORE.BIN, passes now); sdcard41 9 pass.
   Camera package `test-builds/2026-12-12-v0411-sd-4` (CORE.BIN `7f0c50cc…`, no flash).
+- Tests 4 / 5 (camera): still restarts. Test 5's log: the two starts with the half-press held switched over at
+  3.1 s and ran fine; the owner: "still reboots if i dont halfpress", and those starts left no line (it was written
+  after the switch-over). So: **the switch-over at 1.5..2.5 s, while the camera is still starting, restarts it**
+  (the half-press only helped by delaying it). Meanwhile added (17158d2): 128 KiB of nops run through the cached
+  view right after the records (this CPU's instruction cache replaced for sure; 15 hook jumps cross a 16-byte line).
+  Fix (7e9ea81): no switch-over before 5 s after power-on; the start's line written before the switch-over and
+  "  hooks in at T ms" after it (appended: the camera's "w" does not cut a file shorter). Package
+  `test-builds/2026-12-12-v0411-sd-6` (CORE.BIN `210b3b39…`).
