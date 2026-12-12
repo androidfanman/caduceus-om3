@@ -84,3 +84,8 @@ unchanged (`dd17db5c…`); om-emu 88e6502: sdcard41 7 pass (v0.41.1 runs from th
 v0.41.1"), sdload 11 pass. Package `test-builds/2026-12-12-v0411-sd-1`. A release folder named `vX-sd` (sd.json +
 vX's patch.json + card files) is its own release page: patch.py makes only the SD card build from it, releases.yml
 titles it "…, SD card release" and never marks it Latest (8fc06a0).
+- Owner, 2026-12-12: "only write it when DEBUG.TXT is on the card": v41.s looks for OM3MOD/DEBUG.TXT once at
+  switch-on (the debug log's switch); without it no SDLOAD.TXT is read or written (6571b40, CORE.BIN `0947bbda…`;
+  sdcard41 8 pass with the new `no-debug-txt-no-sd-log`). Camera package `test-builds/2026-12-12-v0411-sd-2`.
+  v0.41.1 SD test 1 on the camera: loaded and hooks in at 1966 ms; the Fn lever kept C1's and P's Subject Detection
+  apart from the card (CADLOG "#31 modes").
