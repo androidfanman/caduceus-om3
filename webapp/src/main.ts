@@ -2017,7 +2017,7 @@ function filmIsoRow(l: Look, changed: () => void) {
   const warn = h('p', { class: 'warn', role: 'status' });
   const showWarn = () => {
     warn.hidden = !l.film_iso || om3Fw42();
-    warn.replaceChildren(h('b', {}, 'Needs firmware v0.41-beta8: '), 'the export is set to an older firmware, so the ISO is not saved to the card. Choose "v0.41-beta8 or later" under Export › Firmware on the camera.');
+    warn.replaceChildren(h('b', {}, 'Needs firmware v0.41: '), 'the export is set to an older firmware, so the ISO is not saved to the card. Choose "v0.41 or later" under Export › Firmware on the camera.');
   };
   const sel = h('select', {
     'aria-label': 'Film ISO',
@@ -2031,7 +2031,7 @@ function filmIsoRow(l: Look, changed: () => void) {
   showWarn();
   return h('div', { class: 'field film-iso' },
     h('label', { class: 'film-iso-row' }, h('span', { class: 'lbl' }, 'Film ISO'), sel),
-    h('span', { class: 'help' }, 'Like a roll of film: while this film is picked, the camera holds this ISO in photos (not video) and gives your own ISO back with a film that has none. Needs Caduceus v0.41-beta8 or later, with its ISOLOCK.BIN in OM3MOD.'),
+    h('span', { class: 'help' }, 'Like a roll of film: while this film is picked, the camera holds this ISO in photos (not video) and gives your own ISO back with a film that has none. Needs Caduceus v0.41 or later, with its CODE.BIN in OM3MOD.'),
     warn);
 }
 
@@ -2159,7 +2159,7 @@ function renderOm3Editor(l: Look) {
           renderEditor(); changed();
         }, [
           'How far the glow reaches around a light: Bloom (the soft halo of v0.40, the default), Tight (close to the light), Medium or Wide (furthest). The glow\'s strength is Halation Effect\'s.',
-          'How to use: pick one. With "v0.41-beta6 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the radius, so films start at Bloom: set Tight, Medium or Wide on the camera\'s Halation Radius row after loading the looks. A photo\'s code carries it, so Open… on a photo or a pasted code brings it back.',
+          'How to use: pick one. With "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the radius, so films start at Bloom: set Tight, Medium or Wide on the camera\'s Halation Radius row after loading the looks. A photo\'s code carries it, so Open… on a photo or a pasted code brings it back.',
           fwLine('Firmware v0.40.3', 'needed (Picture Mode › Halation Radius, under Halation Effect).')],
           rz && !om3Fw41() ? h('p', { class: 'help' }, h('b', {}, 'Set on the camera: '), `the looks file has no place for the radius, so this look starts at Bloom on the camera: set Halation Radius ${['', 'Tight', 'Medium', 'Wide'][rz]} there after loading the looks.`) : null) : null;
         return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, pmIcon('halo'), 'Halation Effect'), steps(inp), out), 'Halation Effect', [
@@ -2182,13 +2182,13 @@ function renderOm3Editor(l: Look) {
           renderEditor(); changed();
         }, [
           'How big the grain is: Fine, Medium or Coarse.',
-          'How to use: pick one. With "v0.41-beta6 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the size, so films start at Medium: set Fine or Coarse on the camera\'s Grain Size row after loading the looks.',
+          'How to use: pick one. With "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries it to the camera. For older firmware the looks file has no place for the size, so films start at Medium: set Fine or Coarse on the camera\'s Grain Size row after loading the looks.',
           fwLine('Firmware v0.40', 'needed.')]);
         show();
         return [withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Film Grain Effect'), steps(inp), out), 'Film Grain Effect', [
           'Colour film grain the camera adds as the photo develops: Off, or 1 (light) to 5 (strong). It is the same in the shadows and the highlights, with a little colour speckle, as on colour film. The preview shows it as the photo looks at this size.',
           'How to use: drag the slider or use − / +; then pick its size on Grain Size.',
-          'The looks file holds 2, 3 or 5 (Low / Med / High on firmware before v0.40); with "v0.41-beta6 or later" under Export › Firmware on the camera, CURVES.BIN carries 1 and 4 too. For older firmware set 1 or 4 on the camera after loading the looks.',
+          'The looks file holds 2, 3 or 5 (Low / Med / High on firmware before v0.40); with "v0.41 or later" under Export › Firmware on the camera, CURVES.BIN carries 1 and 4 too. For older firmware set 1 or 4 on the camera after loading the looks.',
           fwLine('Firmware v0.40', 'needed for 1 to 5 and the size.')]),
           ...(l.film_grain ? [sizeRow] : []), note];
       })(),

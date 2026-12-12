@@ -1,6 +1,6 @@
 // Film ISO (firmware v0.41-beta8): a film's own ISO, and its card file OM3MOD/FILMISO.BIN (docs/FORMATS.md on the beta
 // line; card/mkfilmiso.py makes the same bytes). The camera holds the film's ISO in the photo modes while the film is
-// the Picture Mode, and only with the release's OM3MOD/ISOLOCK.BIN on the card.
+// the Picture Mode, and only with the release's OM3MOD/CODE.BIN on the card (ISOLOCK.BIN in v0.41-beta8 – beta9).
 import { crc32 } from './format';
 import type { Look } from './pack';
 

@@ -12,7 +12,7 @@ commands, and keep replies short.
 | Where | What |
 |---|---|
 | `firmware/` | The patch: `src/editor.s` (flash hooks and code), `src/xblock.s` (the code block loaded from `OM3MOD/GUIDES.BIN`), `src/editor.ld`, `build.py`, `patch.py` (the user-facing patcher). |
-| `card/` | Makers for the card files (`GUIDES.BIN`, `LABELS.BIN`, `LOOKS.BIN`). |
+| `card/` | Makers for the card files (`GUIDES.BIN`, `LABELS.BIN`, `LOOKS.BIN`, `CURVES.BIN`, `FILMISO.BIN`, and `FILMS.BIN`, all of the films' files in one). |
 | `webapp/` | LookLab, the web app (Vite / TypeScript; called the Control Panel until 2026-11-13, the name the E-P7 project uses). The live site is `looklab/` on `main` (GitHub Pages). |
 | `debug-log/` | `DEBUG.TXT` and how to send a debug log (users are linked here and to `releases/latest/download/DEBUG.TXT`, so every release folder carries `DEBUG.TXT`). |
 | `devkit/photo-code/` | The photo code kit (om3.1 and om3.2) for other developers (reader, examples, demo). |

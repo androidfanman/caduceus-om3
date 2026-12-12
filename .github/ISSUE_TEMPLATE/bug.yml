@@ -9,8 +9,8 @@ body:
     id: version
     attributes:
       label: Caduceus version
-      description: The version you installed, for example v0.29 (the debug log also shows it).
-      placeholder: v0.29
+      description: The version you installed, for example v0.41 (the debug log and the camera's Firmware Version page show it).
+      placeholder: v0.41
     validations:
       required: true
   - type: textarea

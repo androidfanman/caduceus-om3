@@ -3,7 +3,7 @@
 **Goal:** make the OM-3 with Caduceus the best film-replicating camera available: looks that render like real film
 stock straight out of the camera, and that load and shoot like a roll of film.
 
-Last updated 2026-11-19 (checked against v0.40). Update the
+Last updated 2026-12-11 (checked against v0.41). Update the
 status column as work moves, and add findings to the research log at the end (details go in
 [`research/notes/`](../research/notes/INDEX.md)). The general roadmap is [`ROADMAP.md`](../ROADMAP.md).
 
@@ -12,25 +12,28 @@ Large = a new area of the firmware · Hard = no camera feature to borrow, everyt
 **Status:** Not started · Researching · Building · Camera testing · Test version · Done.
 Efforts are estimates from what we know of the firmware today.
 
-## What v0.30.3 can do (camera-tested)
+## What v0.41 can do (camera-tested)
 
 - **20 film sims on the camera** as FILM 1–20 in the Picture Mode list, after COLOR 1–4, with their names on the
   title, quick menu, shooting screen and viewfinder. They are ready when the camera starts, and the super control
   panel's dials step COLOR 1–4, then FILM 1–20. LookLab has 67 films to choose from (18 colour matched).
-- **Per film:** colour (hue, saturation, luminance for 12 colours), Color Mix, RGB curves, Highlights / Midtones /
-  Shadows, Blacks / Whites grid (±7), Contrast, Sharp, Noise Filter, Vignette Correction, Shading, WB shift and WB mode,
-  split toning (0–10 with Tone Balance), Halation (0–5).
-- **Added by the user per film, never in a sim:** Film Grain, the Glow row (+ Glow, − Clarity).
+- **Per film:** Color Mix, RGB curves, the colour wheel (hue, saturation, lightness for 12 colours, with an H / S / L
+  bar), split toning on its own row (Shadows, Balance, Highlights), a five-point tone curve with Blacks and Whites,
+  Contrast, Sharp, Noise Filter, Vignette Correction, Shading, WB shift and WB mode, Halation (0–5) with Halation
+  Radius, Border, Channel Swap (false colour, such as infrared film), and its own ISO (Film ISO, set in LookLab).
+- **Added by the user per film, never in a sim:** Film Grain and Grain Size, the Glow row (+ Glow, − Clarity).
 - **Changes kept per film** (`*` = changed, hold OK = back to as built); each custom mode keeps its own copy.
-- **Live view** shows the look. Photos only: video keeps the camera's normal look.
-- **Film in the photo:** each JPEG taken on a FILM has the film's name and the whole recipe as a short code in its EXIF;
-  LookLab opens it as a film ([`docs/PHOTO_CODE.md`](PHOTO_CODE.md)).
+- **Live view** shows the look, the whole Border included. Photos only: video keeps the camera's normal look.
+- **Film in the photo:** each JPEG taken on a FILM has the film's name and the whole recipe as a short code in its EXIF
+  (om3.2 from v0.41: the curves, mix and grain too); LookLab opens it as a film ([`docs/PHOTO_CODE.md`](PHOTO_CODE.md)).
+- **One films file:** LookLab's Save to card writes `OM3MOD/FILMS.BIN` (films, names, curves, grain, radius, swap,
+  ISOs); swapping cards swaps the films.
 - **Creative Dial:** each of the four positions can be set to COLOR and keep its own film.
+- **Crop modes** XPan, 21:9 and 5:4, with frame lines and Cross / Ticks centre grids inside them.
 
 ## Next steps
 
-1. **After v0.40** (crop modes, black and white borders, our own grain, live-view looks and LookLab matched to the
-   camera, released 2026-11-19): see [`ROADMAP.md`](../ROADMAP.md).
+1. **After v0.41** (released 2026-12-11): Film Rolls is being reworked; other plans are in [`ROADMAP.md`](../ROADMAP.md).
 
 ## The film look itself
 
@@ -40,6 +43,8 @@ Efforts are estimates from what we know of the firmware today.
 | Coloured glow (halation) | The red glow around lights of CineStill and other cinema film. | Medium | **Done (v0.28)** | Its own Picture Mode row, 0..5; faster with a smoother fade in v0.30.3; LookLab slider and preview. |
 | Color Mix and RGB curves | Shape colour and tone like a film lab: each colour's strength and hue, and a tone curve per channel. | Medium | **Done (v0.30)** | Two Picture Mode rows; the 20 films regraded with them; in LookLab too. |
 | Film grain: size, colour speckle, by brightness | Film grain depends on the stock: size, colour and where it shows. | Medium | **Done (v0.40)** | Our own colour grain, strength 1–5, and a Grain Size row; round clumps with fewer repeats from v0.40.1; smoother colour grain with less red-green, made faster, from v0.40.2. |
+| False colour (infrared film) | Aerochrome and other infrared films swap colours: green foliage turns red, blue skies purple. | Medium | **Done (v0.41)** | Channel Swap row (Off, R-G, G-B, R-B, GBR, BRG) before the film's Color Mix; per film from LookLab (`CURVES.BIN` v2 byte 19). |
+| Five-point tone curve | Film's toe and shoulder: lifted or deep blacks, soft whites. | Medium | **Done (v0.41)** | Blacks and Whites as the ends of the Highlight & Shadow curve (Sh / Hi, Mid, Blk / Wht pages). |
 | Faster grain with Glow | Grain plus glow cost about 3 s per photo and blocked burst shooting. | Medium | **Done (v0.25)** | Grain from the image processor's texture route: as fast as no grain, with Glow / Clarity and Shading. |
 
 ## Shooting like a roll of film
@@ -50,7 +55,9 @@ Efforts are estimates from what we know of the firmware today.
 | White balance mode per film | Tungsten film (CineStill 800T) shoots at 3200 K, daylight film at 5500 K. | Low | **Done (v0.28)** | Each film remembers its WB (any mode, Custom WB with its Kelvin); a WB mode per film in LookLab. |
 | Film name in the photo's EXIF | Photos say which film and settings made them, for sharing and sorting ([#20](https://github.com/androidfanman/caduceus-om3/issues/20)). | Medium | **Done (v0.27)** | The film's name and the whole recipe as an `om3.1.` code; LookLab opens a film from a JPEG or a pasted code; [devkit/photo-code](../devkit/photo-code/) reads it for other sites. Spec: [PHOTO_CODE.md](PHOTO_CODE.md). |
 | Frame shape | XPan 65:24, 21:9 and 5:4, like wide-format film cameras. | Large | **Done (v0.40)** | Image Aspect choices saved at that shape; live view, grid, focus target and playback labels fit. Idea from Caduceus for the E-P7. |
-| Film borders | A film edge or an instant-print border. | Medium | **Done (v0.40)** | A Border row per film: −5 (black) to +5 (white), at every aspect ratio. |
+| Film borders | A film edge or an instant-print border. | Medium | **Done (v0.40)** | A Border row per film: −5 (black) to +5 (white), at every aspect ratio; the whole band in live view from v0.41. |
+| A film's own ISO | A roll of film has one speed: ISO 400 film shoots at 400. | Medium | **Done (v0.41)** | Film ISO: each film can carry an ISO (L80 to 102400) set in LookLab; the camera holds it in the photo modes while the film is on. |
+| Shoot a roll (Film Rolls) | 24 / 36 / 72 exposures, no peeking until the rewind. | Large | **Being reworked** | In the v0.41-beta2 to beta4 test versions; left out since beta5. |
 
 ## Bigger projects
 
@@ -72,6 +79,7 @@ Efforts are estimates from what we know of the firmware today.
 
 | Date | Item | What it gives film looks |
 |---|---|---|
+| 2026-12-11 | v0.41 released | Channel Swap (false colour such as infrared film), a film's own ISO, the five-point tone curve, split toning on its own row, the H / S / L bar, the whole Border in live view, one films file (`FILMS.BIN`), the full recipe (om3.2) in every photo. |
 | 2026-11-19 | v0.40 released | Crop modes, black and white borders at every ratio, our own grain, looks in live view as you adjust them, faster Halation; LookLab matched to the camera. |
 | 2026-11-17 | v0.40-alpha (test version) | Crop modes XPan, 21:9 and 5:4; a white Border per film; our own colour grain (strength 1–5, Grain Size). |
 | 2026-11-17 | v0.30.3 released | Faster Halation with a smoother fade. |
