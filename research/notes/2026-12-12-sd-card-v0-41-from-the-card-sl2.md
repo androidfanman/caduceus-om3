@@ -63,3 +63,5 @@ step B full).
   effect shows them, ~1.7 MB of pictures, the reader not found yet, camera-only to test): "I dont need that". Not done
   for the SD version; the slower start is the owner's choice too ("you trade speed for safety": a note for the
   download page).
+- Owner, 2026-12-12: future releases come as **both** a firmware build and an SD-card build (same code, one source
+  tree; the SD files made by the patcher from each person's own firmware file, as E1479999.BIN is).
