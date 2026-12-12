@@ -59,7 +59,7 @@
                                     * +16 the step's time, +20 heartbeats after the switch-over, +24 the last one's time.
                                     * Steps: 1 started, 2 loaded and checked, 3 waited, 4 line written, 5 nops made, 6
                                     * tails written, 7 locked, 8 records written, 9 icache, 10 nops run, 11 unlocked,
-                                    * 12 "hooks in" written, then a heartbeat every 250 ms for 30 s */
+                                    * 12 heartbeats running (one every 250 ms for 30 s; no card write after the switch-over) */
  .set K_HBN, 120
  .set K_SPMAX, 131072              /* the patch list's most */
  .set K_S6END, 0x6103f000          /* the patch list is read just past the release's section-6 block (its scratch RAM,
@@ -512,14 +512,9 @@ k_main:
  call UNLOCK,[d2],8
  call FLUSH,[d2,d3],16
  STEP 11
- NOW d0
- mov d0,(k_t4)
- call k_begin,[],4
- S k_hin
- MSV k_t4
- S k_crlf
- call k_end,[],4
- call k_wlog,[d2,d3,a2,a3],24
+ /* test 7 (camera): after a power-on the camera restarted here, within ~0.1 s, while the "hooks in" line was being
+  * written (the start after the restart: fine). No card write after the switch-over now: the heartbeats start at
+  * once and the next start logs them (step 12 = heartbeats running). */
  STEP 12
  mov (k_buf),a0
  call free,[],4
