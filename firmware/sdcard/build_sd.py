@@ -155,11 +155,14 @@ def main():
     ap.add_argument('--v041', '--release-main', dest='v041',
                     help="a release build's main.bin (firmware/build.py --out, v0.41 on): also CADUCEUS.BIN, "
                          "SDFULL.BIN and sd.json. Its build.json next to it gives the version and checks the main block")
+    ap.add_argument('--skip-crossing-jumps', action='store_true', help='diagnostic only: leave out the hook jumps that '
+                    'cross a 16-byte cache line (CADUCEUS.BIN is then not the whole release)')
     ap.add_argument('--ok-skip', action='store_true', help='the loader that skips the card while OK is held at '
                     'switch-on (as camera-tested with v0.41, E1479999 dd17db5c); default: no skip (owner, 2026-12-12)')
     a = ap.parse_args()
-    global OKSKIP
+    global OKSKIP, SKIPX
     OKSKIP = a.ok_skip
+    SKIPX = a.skip_crossing_jumps
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=False)
     raw = Path(a.stock).read_bytes()
@@ -225,8 +228,11 @@ def main():
     print(f'CORE.BIN {len(core)} bytes {rep["core_sha256"]}')
 
 
+SKIPX = False                        # --skip-crossing-jumps: diagnostic CADUCEUS.BIN without the cache-line-crossing hook jumps
+
+
 def mk41(stock, v41, cam, label):
-    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'))
+    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'), SKIPX)
     return dict(file=f, sha256=hashlib.sha256(f).hexdigest(), bytes=len(f), **info)
 
 

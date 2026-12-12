@@ -87,7 +87,7 @@ def blank_core(core, ids_at, count):
     return bytes(c)
 
 
-def caduceus(stock, rel, cam, label):
+def caduceus(stock, rel, cam, label, skip_crossing_jumps=False):
     """CADUCEUS.BIN (firmware/sdcard/v41.s): the release main block rel as blocks + a patch list over cam (stock +
     the loader, as the camera has it in memory; its hook site is one more record, back to what rel has there).
     Checks that cam + the file = rel byte for byte (all but the two end words, used only by the boot)."""
@@ -114,8 +114,13 @@ def caduceus(stock, rel, cam, label):
         d += diffs(cam, rel, at, lo)
         at = hi
     d += diffs(cam, rel, at)
+    skipped = []
     for a, b in runs_of([i for i in d if i not in skip], 4):
-        recs.append((a + BASE, 3, rel[a:b + 1], cam[a:b + 1]))
+        new = rel[a:b + 1]
+        if skip_crossing_jumps and new[0] in (0xdc, 0xdd) and len(new) >= 5 and (a + BASE) // 16 != (a + BASE + 4) // 16:
+            skipped.append((a + BASE, len(new)))   # diagnostic only: a hook jump across a 16-byte cache line, left out
+            continue
+        recs.append((a + BASE, 3, new, cam[a:b + 1]))
     pl = bytearray()
     for a, kind, new, exp in recs:
         assert 0 < len(new) < 65536 and (exp is None) == (kind == 2)
@@ -130,7 +135,8 @@ def caduceus(stock, rel, cam, label):
             if kind == want:
                 assert exp is None or sim[o(a):o(a) + len(new)] == exp
                 sim[o(a):o(a) + len(new)] = new
-    bad = [i for i in diffs(sim, rel) if i not in skip]
+    left = {i for a, n in skipped for i in range(a - BASE, a - BASE + n)}
+    bad = [i for i in diffs(sim, rel) if i not in skip and i not in left]
     assert not bad, [hex(i + BASE) for i in bad[:8]]
     tab = b''.join(struct.pack('<IIII', lo, hi - lo, wordsum(rel[o(lo):o(hi)]), 0) for lo, hi in blocks)
     data = b''.join(bytes(rel[o(lo):o(hi)]) for lo, hi in blocks)
@@ -142,4 +148,5 @@ def caduceus(stock, rel, cam, label):
     assert len(hdr) == 64 and len(f) == total
     k3 = [r for r in recs if r[1] == 3]
     return f, dict(blocks=[f'{lo:#x}..{hi:#x}' for lo, hi in blocks], block_bytes=len(data), patch_list_bytes=len(pl),
-                   tails=sum(1 for r in recs if r[1] == 2), patches=len(k3), patch_bytes=sum(len(r[2]) for r in k3))
+                   tails=sum(1 for r in recs if r[1] == 2), patches=len(k3), patch_bytes=sum(len(r[2]) for r in k3),
+                   skipped=[[f'{a:#x}', n] for a, n in skipped])

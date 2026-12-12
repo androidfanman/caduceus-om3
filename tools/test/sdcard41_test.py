@@ -75,6 +75,7 @@ def main():
     debug = (REPO / 'debug-log/DEBUG.TXT').read_bytes() if (REPO / 'debug-log/DEBUG.TXT').is_file() else (REPO / 'releases/v0.41/DEBUG.TXT').read_bytes()
     lg_wk = syms(tc, v / 'p.elf')['lg_wk']
     blocks, recs, spo, spl = parse41(f41)
+    left_out = {int(a, 16): n for a, n in bj.get('caduceus_bin', {}).get('skipped', [])}   # (diagnostic builds)
     ranges = [(x, n) for x, n, _ in blocks] + [(r[0], len(r[2])) for r in recs]
     workers = f"{se['sl_task']:x},{lg_wk:x}"
 
@@ -112,6 +113,12 @@ def main():
             p += n
             is_v41 = want_blocks if k < len(blocks) else want_recs
             exp = (v41 if is_v41 else img)[x - BASE:x - BASE + n]
+            if is_v41 and k >= len(blocks):        # a left-out record's bytes: as booted (diagnostic builds)
+                exp = bytearray(exp)
+                for la, ln in left_out.items():
+                    for i in range(max(la, x), min(la + ln, x + n)):
+                        exp[i - x] = img[i - BASE]
+                exp = bytes(exp)
             if got == exp:
                 continue
             bad = [j for j in range(n) if j >= len(got) or got[j] != exp[j]]
