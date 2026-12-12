@@ -94,3 +94,12 @@ titles it "…, SD card release" and never marks it Latest (8fc06a0).
   reads the card whatever is held. The way back to stock is the card out (or SDFULL.BIN off it). build.json /
   sd.json carry `loader_ok_skip` / `ok_skip`; releases/v0.41/sd.json stays as camera-tested (the OK-skip loader).
   d03b965; sdcard41 8 pass, sdload 11 pass. Camera package `test-builds/2026-12-12-v0411-sd-3` (one flash).
+- **v0.41.1 SD test 3 on the camera (2026-12-12): a boot loop.** The first start after the flash worked; the retest
+  looped at a normal switch-on (not OK held; without the card: stock, fine). Isolation: load only (no SDFULL.BIN),
+  two starts fine; full again, three starts fine (one in C1). Owner: the loop comes from "half pressing the shutter
+  too quickly after starting the camera": the hooks go in at 1.4..2.0 s, and switching the camera's code over while
+  a shutter event is under way crashed it (with the button still held through the restart: again at every start).
+  Fix (4a7162a): v41.s waits until S1 / S2 (key_state 0x601780e5, codes 0x100 / 0x101 as the camera's own callers)
+  have been released for 300 ms before the hooks go in; held 60 s: no hooks (stock); the wait is logged. New
+  emulator test `hooks-wait-for-the-shutter-button` (fails on the previous CORE.BIN, passes now); sdcard41 9 pass.
+  Camera package `test-builds/2026-12-12-v0411-sd-4` (CORE.BIN `7f0c50cc…`, no flash).
