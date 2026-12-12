@@ -1,0 +1,76 @@
+---
+date: 2026-12-12
+status: camera-tested
+areas: [start-up, code-space]
+branch: feature/sd-card-loader
+---
+
+## SD-card sl2: the released v0.41 put into memory from the card (load only / full), emulator 7 pass
+
+Owner, 2026-12-12: "Since this is an sd card build, lets go full beans. Test the .41 code on the card". So sl2 (memory)
+and the hooks in one step, behind a card switch. Commit a11d524. The flashed firmware is sl1's loader, unchanged
+(`dd17db5c…`): no new flash.
+
+**What v0.41 changes (analysis, its main block against stock 1.1):** 513,217 bytes. Section 4 loaded to 0x60aa0000
+and section 6 to 0x60fbd000 (end words 0x60045e94 / 0x60045e9c), 482 KB of new code and data there; the tails ext1..
+ext10; 590 runs over the firmware's own bytes (3,746 B: hooks, call targets, tables), 160 of them across a 16-byte
+cache line. Component 2 too (frames.py, the white Frame layers): not done from the card.
+
+**CADUCEUS.BIN** (build_sd.py `--v041`, from v0.41's own main.bin; sha of the v0.41 release main checked): the two
+blocks whole (stock's end to v0.41's, with v0.41's FF and zero bytes: on a stock camera that RAM is not loaded),
+the tails as records written whatever is there (.ext1 / .ext4 hold the loader's code and record, written whole),
+and every place where the camera's image (stock + loader) differs from v0.41 as a checked record: the bytes the
+camera must have, then v0.41's. So the loader's own hook at FastEndCb is one record back to stock. The builder checks
+camera image + file = v0.41 byte for byte (all but the two end words). 560,656 B.
+
+**v41.s** (CORE.BIN, 4,784 B): checks 13 firmware functions' first bytes; reads the blocks straight into place
+through the uncached view (64 KiB freads) and their sums back from memory; the patch list (19,888 B) into 0xa0fbd000
+(v0.41's scratch RAM, unused by stock: the camera's malloc gives at most ~16 KiB); then
+- no `OM3MOD/SDFULL.BIN`: **load only**: nothing else; the task stays as a memory test (the blocks' sums every 10 s,
+  16 KiB at a time with 2 ms waits; a line at checks 1, 6, 30, every 30th and on a change);
+- `SDFULL.BIN`: **full**: every checked record compared with memory (one differs: nothing written); FLUSH; the tails;
+  under LOCK the records (first byte last), then this CPU's instruction cache emptied (cache control 0x8070: off +
+  0x10, then on, as the start-up's 0x30 / 3 and FLUSH's data-cache sequence at 0x60070e69 suggest; new, never run on a
+  camera); FLUSH; the task ends itself (its caller's code in .ext1 is v0.41's now).
+One line per start in `OM3MOD/SDLOAD.TXT` with the loader's times, the load time and the result.
+
+**Emulator (om-emu cafd92d, `tools/test/sdcard41_test.py`, 7 pass):** main-emu.bin (the loader on the shutter
+handler) with CADUCEUS-emu.BIN (the same file made against that image). Full: memory equals v0.41 over every block,
+tail and record right after the load (only v0.41's own variables differ once its code runs: gr_oid, bf_pool), and
+on a second start; v0.41's debug log is written at the next half-presses, so v0.41's code runs from the card. Load
+only: every record place as booted. A changed camera byte, a damaged block, a file for another firmware, no
+CADUCEUS.BIN, OK held: none of the camera's own bytes written. Driver additions: several `OM_WORKER_ENTRY`s,
+`DUMPMEM` / `DUMPOUT`, `CFLUSH_ANY` (om-emu lists the cache flush's callers; the card code runs from the heap).
+Not run: the v0.41 suite on the card version (in om-emu the load comes at the first half-press, not at start-up).
+
+**Camera only:** the load time; the instruction-cache step; CPUs 1 and 2 (no way to empty their caches: a record
+across two lines may be seen half old, half new by a CPU holding one of them, until the line is reloaded); v0.41
+starting at ~1 s (what it does at power-on, e.g. films at switch-on #56, crops at start-up #83, happens at the first
+half-press instead, as v0.41's own fallbacks do). Package `test-builds/2026-12-12-sd-v041-1` (step A load only,
+step B full).
+
+**Camera (2026-12-12), package `test-builds/2026-12-12-sd-v041-1`, firmware = sl1's loader (`dd17db5c…`) only:**
+- Step A (load only, one 30 s switch-on): the hook at 1058 ms, CADUCEUS.BIN opened at 1096 ms, the 540,672 B of
+  blocks in by 1375 ms (278 ms), read back and checked, done at 1937 ms; the memory test's check at 12 s: unchanged.
+  The camera stock.
+- Step B (full, two switch-ons): both "v0.41 hooks in", at 3092 ms (CORE.BIN on the loader's second try) and at
+  **1682 ms** (blocks in 179 ms). **v0.41 ran from the card:** its own debug log ("Build: v0.41", shutter event 23,
+  2 photos with a film on, the editor opened, the films block in camera memory valid and saved twice, card files
+  matching, peaking and Film ISO hooks in, a grain tile made, "Look at: nothing unusual").
+- Owner: "everything worked like normal, no lag". Still open: the white Frame layers (component 2), what v0.41
+  does in the first ~1.7 s, CPUs 1 / 2 and records across a cache line (no fault seen), the memory test past 12 s.
+- Owner, 2026-12-12, on the white Frame layers (component 2, frames.py; only the camera's own Art Filter "Frame"
+  effect shows them, ~1.7 MB of pictures, the reader not found yet, camera-only to test): "I dont need that". Not done
+  for the SD version; the slower start is the owner's choice too ("you trade speed for safety": a note for the
+  download page).
+- Owner, 2026-12-12: future releases come as **both** a firmware build and an SD-card build (same code, one source
+  tree; the SD files made by the patcher from each person's own firmware file, as E1479999.BIN is).
+
+**The installer (owner, 2026-12-12: "yes, start on the installer"):** `firmware/patch.py --sd` (the wizard asks
+"Which build?", Enter = firmware) makes the SD card build on each person's computer: `firmware/sdcard/sdcard.py` (pure
+Python, shared with build_sd.py) builds the loader firmware, fills CORE.BIN's function table from the official file
+and makes CADUCEUS.BIN from the release's main block (patch.json). Published: `releases/v0.41/sd.json` only (the
+loader's 764 bytes, none equal to a stock byte that is not FF; CORE.BIN with the table zeroed; every file's sha256).
+From the official file it makes the camera-tested files byte for byte (dd17db5c, 08a3e90f, 4b3aaa5d) in 0.5 s;
+`static_check.py` (release-rebuild) now runs it too: all 8 checks pass on the v0.41 build. docs/INSTALL.md: "The
+SD card build" section. Left: the stray " ms" on the memory test's line (a CORE.BIN change: with the next build).

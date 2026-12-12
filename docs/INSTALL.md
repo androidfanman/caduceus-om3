@@ -138,6 +138,20 @@ properly, check the battery is fully charged and try once more. If you know how,
 
 Next: [how to use it](USING.md).
 
+## The SD card build (from v0.41)
+
+The launcher asks **which build** you want. Press Enter for the usual firmware build, or type **2** for the SD card build.
+It is the same Caduceus, but only a small loader goes into the camera. Caduceus itself stays on the card and is read
+each time you switch on.
+
+- **Speed for safety:** Caduceus starts about 2 seconds after switch-on, so your films come in at the first half-press.
+  In exchange, the camera's firmware is the official one plus that small loader. Without the card, or if you hold
+  **OK** while switching on, the camera runs exactly as stock.
+- **Installing:** steps 3 to 5 as above (hold OK at switch-on once, then delete `DCOLYMP/E1479999.BIN`). Leave
+  `CORE.BIN`, `CADUCEUS.BIN` and `SDFULL.BIN` in `OM3MOD`: the camera needs them at every switch-on.
+- **Not in the SD card build:** the white frame pictures of the camera's own Frame Art Effect (an old leftover).
+- **Going back:** use the camera's own firmware as below. Or just take the card out.
+
 ## Updating from an earlier version
 
 Do steps 1–5 again with the new version. From v0.29 on, copying both folders (`DCOLYMP` and `OM3MOD`) is always safe: the camera
