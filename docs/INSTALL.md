@@ -141,6 +141,8 @@ Next: [how to use it](USING.md).
 ## The SD card build (from v0.41)
 
 The launcher asks **which build** you want. Press Enter for the usual firmware build, or type **2** for the SD card build.
+(v0.41: in the whole project download, Code › Download ZIP. Its small install zip came out before the SD card build;
+from the next release on, the install zip asks too.)
 It is the same Caduceus, but only a small loader goes into the camera. Caduceus itself stays on the card and is read
 each time you switch on.
 
