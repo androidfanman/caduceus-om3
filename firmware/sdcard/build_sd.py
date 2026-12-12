@@ -209,7 +209,7 @@ def main():
                   core_ids=14, core_sha256=hashlib.sha256(core).hexdigest(),
                   caduceus_label=label, caduceus_sha256=card41['sha256'],
                   release_package_sha256=rbj['package_sha256'], release_main_sha256=rbj['main_sha256'],
-                  ok_skip=OKSKIP)
+                  ok_skip=OKSKIP, caduceus_format=2)
         assert sdc.fill_core(bytes.fromhex(sd['core_template']), stock_main, sd['core_ids_at'], 14) == core
         assert sdc.loader_main(stock_main, sd['loader_runs']) == m
         (out / 'sd.json').write_text(json.dumps(sd, indent=1) + '\n')
@@ -232,7 +232,7 @@ SKIPX = False                        # --skip-crossing-jumps: diagnostic CADUCEU
 
 
 def mk41(stock, v41, cam, label):
-    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'), SKIPX)
+    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'), SKIPX, fmt=2)
     return dict(file=f, sha256=hashlib.sha256(f).hexdigest(), bytes=len(f), **info)
 
 

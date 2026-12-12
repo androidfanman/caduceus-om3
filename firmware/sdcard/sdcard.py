@@ -87,10 +87,13 @@ def blank_core(core, ids_at, count):
     return bytes(c)
 
 
-def caduceus(stock, rel, cam, label, skip_crossing_jumps=False):
+def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1):
     """CADUCEUS.BIN (firmware/sdcard/v41.s): the release main block rel as blocks + a patch list over cam (stock +
     the loader, as the camera has it in memory; its hook site is one more record, back to what rel has there).
-    Checks that cam + the file = rel byte for byte (all but the two end words, used only by the boot)."""
+    Checks that cam + the file = rel byte for byte (all but the two end words, used only by the boot).
+    fmt 1 (the v0.41 SD build as camera-tested 2026-12-12): the card code writes the records byte by byte.
+    fmt 2: after the records' end mark, a word table: u32 n, n x {uncached address, word}: the tails' words, then
+    each record's (its first word last), each word as it is in the finished image, for one aligned store each."""
     o = lambda a: a - BASE
     u32 = lambda b, a: struct.unpack_from('<I', b, o(a))[0]
     blocks, skip = [], set()
@@ -135,6 +138,23 @@ def caduceus(stock, rel, cam, label, skip_crossing_jumps=False):
             if kind == want:
                 assert exp is None or sim[o(a):o(a) + len(new)] == exp
                 sim[o(a):o(a) + len(new)] = new
+    if fmt == 2:
+        words = []
+        for want in (2, 3):
+            for a, kind, new, exp in recs:
+                if kind != want:
+                    continue
+                ws = list(range(o(a) & ~3, (o(a) + len(new) + 3) & ~3, 4))
+                for w in (ws if kind == 2 else ws[1:] + ws[:1]):
+                    words.append(struct.pack('<I', w + BASE + 0x40000000) + bytes(sim[w:w + 4]))
+        pl += struct.pack('<I', len(words)) + b''.join(words)
+        chk = bytearray(cam)                   # the table alone (after the blocks) gives the same image
+        for lo, hi in blocks:
+            chk[o(lo):o(hi)] = rel[o(lo):o(hi)]
+        for w in words:
+            at = struct.unpack_from('<I', w)[0] - 0x40000000 - BASE
+            chk[at:at + 4] = w[4:]
+        assert chk == sim
     left = {i for a, n in skipped for i in range(a - BASE, a - BASE + n)}
     bad = [i for i in diffs(sim, rel) if i not in skip and i not in left]
     assert not bad, [hex(i + BASE) for i in bad[:8]]
@@ -142,7 +162,7 @@ def caduceus(stock, rel, cam, label, skip_crossing_jumps=False):
     data = b''.join(bytes(rel[o(lo):o(hi)]) for lo, hi in blocks)
     spo = 64 + len(tab) + len(data)
     total = spo + len(pl)
-    hdr = struct.pack('<IIIIIIIII', 0x4b334d4f, 1, FWID, len(blocks), spo, len(pl), wordsum(pl), total,
+    hdr = struct.pack('<IIIIIIIII', 0x4b334d4f, fmt, FWID, len(blocks), spo, len(pl), wordsum(pl), total,
                       wordsum(tab)) + label.ljust(28, b'\0')[:28]
     f = hdr + tab + data + bytes(pl)
     assert len(hdr) == 64 and len(f) == total
