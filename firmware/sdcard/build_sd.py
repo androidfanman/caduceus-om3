@@ -148,7 +148,9 @@ def main():
     ap.add_argument('--toolchain', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--body', default=str(HERE / 'probe.s'))
-    ap.add_argument('--v041', help="v0.41's main.bin (firmware/build.py --out): also CADUCEUS.BIN and SDFULL.BIN")
+    ap.add_argument('--v041', '--release-main', dest='v041',
+                    help="a release build's main.bin (firmware/build.py --out, v0.41 on): also CADUCEUS.BIN, "
+                         "SDFULL.BIN and sd.json. Its build.json next to it gives the version and checks the main block")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=False)
@@ -180,20 +182,26 @@ def main():
     card41 = None
     if a.v041:
         v41 = Path(a.v041).read_bytes()
-        card41 = mk41(stock_main, v41, bytes(m))
+        rbj = json.loads((Path(a.v041).parent / 'build.json').read_text())
+        assert hashlib.sha256(v41).hexdigest() == rbj['main_sha256'], 'main.bin is not its build.json\'s'
+        ver = (Path(a.v041).parent / 'VERSION').read_text().strip() if (Path(a.v041).parent / 'VERSION').is_file() \
+            else (HERE.parent / 'VERSION').read_text().strip()
+        label = f"{ver} {rbj['package_sha256'][:8]}"
+        card41 = mk41(stock_main, v41, bytes(m), label)
         (out / 'CADUCEUS.BIN').write_bytes(card41['file'])
-        (out / 'CADUCEUS-emu.BIN').write_bytes(mk41(stock_main, v41, bytes(images[True][0]))['file'])   # om-emu only
+        (out / 'CADUCEUS-emu.BIN').write_bytes(mk41(stock_main, v41, bytes(images[True][0]), label)['file'])   # om-emu only
         ids = info['symbols']['k_ids']
         sd = dict(name='Caduceus for OM-3, SD card build', loader_runs=sdc.loader_runs(stock_main, m),
                   loader_main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
                   loader_result_sha256=hashlib.sha256(pkg).hexdigest(),
                   core_template=sdc.blank_core(core, 32 + int(ids, 16), 13).hex(), core_ids_at=32 + int(ids, 16),
                   core_ids=13, core_sha256=hashlib.sha256(core).hexdigest(),
-                  caduceus_label='v0.41 6cd92c53', caduceus_sha256=card41['sha256'])
+                  caduceus_label=label, caduceus_sha256=card41['sha256'],
+                  release_package_sha256=rbj['package_sha256'], release_main_sha256=rbj['main_sha256'])
         assert sdc.fill_core(bytes.fromhex(sd['core_template']), stock_main, sd['core_ids_at'], 13) == core
         assert sdc.loader_main(stock_main, sd['loader_runs']) == m
         (out / 'sd.json').write_text(json.dumps(sd, indent=1) + '\n')
-        (out / 'SDFULL.BIN').write_bytes(b'Caduceus SD: v0.41 full (hooks in). Remove this file for load only.\r\n')
+        (out / 'SDFULL.BIN').write_bytes(sdc.SDFULL_TEXT)
     rep = dict(package_sha256=hashlib.sha256(pkg).hexdigest(), main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
                core_sha256=hashlib.sha256(core).hexdigest(), core_bytes=len(core),
                main_bytes_changed=len(changed), main_changed_ranges=ranges(changed),
@@ -208,12 +216,8 @@ def main():
     print(f'CORE.BIN {len(core)} bytes {rep["core_sha256"]}')
 
 
-V041_MAIN_SHA = '2d157a93f0c3d73ba653921e00ec6ba7c25ab253f13113a1d6950983913d2b7a'   # releases/v0.41 (6cd92c53...)
-
-
-def mk41(stock, v41, cam):
-    assert hashlib.sha256(v41).hexdigest() == V041_MAIN_SHA, 'not the v0.41 release main block'
-    f, info = sdc.caduceus(stock, v41, cam)
+def mk41(stock, v41, cam, label):
+    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'))
     return dict(file=f, sha256=hashlib.sha256(f).hexdigest(), bytes=len(f), **info)
 
 

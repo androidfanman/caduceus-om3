@@ -21,6 +21,7 @@ TAILS = [EXT1, EXT4, (0x607187a8, 0x60718800), (0x6081fe10, 0x60820000), (0x60ad
          (0x60f49590, 0x60f49800), (0x6164afd0, 0x6164b000), (0x617e45f0, 0x617e4800), (0x619a9670, 0x619a9800),
          (0x61aa4300, 0x61aa4800)]    # editor.ld's .ext1 .. .ext10, each to its section's loaded end
 CHUNK = 4096
+SDFULL_TEXT = b'Caduceus SD card build: full (hooks in). Remove this file for load only.\r\n'
 
 
 def wordsum(b):
@@ -86,7 +87,7 @@ def blank_core(core, ids_at, count):
     return bytes(c)
 
 
-def caduceus(stock, rel, cam, label=b'v0.41 6cd92c53'):
+def caduceus(stock, rel, cam, label):
     """CADUCEUS.BIN (firmware/sdcard/v41.s): the release main block rel as blocks + a patch list over cam (stock +
     the loader, as the camera has it in memory; its hook site is one more record, back to what rel has there).
     Checks that cam + the file = rel byte for byte (all but the two end words, used only by the boot)."""

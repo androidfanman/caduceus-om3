@@ -68,7 +68,6 @@ Leave these files on the card. OM3MOD/SDLOAD.TXT is the loader's own log.
 The camera's original firmware is in the folder "Keep on your computer", next to this one. Use it to go back to stock.
 Full guide: https://androidfanman.github.io/caduceus-om3/pages/install/
 '''
-SDFULL_TEXT = b'Caduceus SD: v0.41 full (hooks in). Remove this file for load only.\r\n'
 KEEP_README = '''Caduceus for OM-3: keep this folder on your computer. Do not copy it to the SD card.
 
 restore/E1479999.BIN  the camera's own firmware (OM-3 firmware 1.1), unchanged.
@@ -238,6 +237,12 @@ def apply(raw, patch):
     if decode(parse(pkg)[0]['enc']) != bytes(main):
         raise Refuse('internal: re-encoding check failed')
     return pkg
+
+
+def sdc_full_text():
+    sys.path.insert(0, str(HERE / 'sdcard'))
+    import sdcard as sdc
+    return sdc.SDFULL_TEXT
 
 
 def apply_sd(raw, patch, sd):
@@ -534,7 +539,7 @@ def main():
         (out / 'OM3MOD').mkdir(parents=True, exist_ok=True)
         (out / 'OM3MOD' / 'CORE.BIN').write_bytes(core)
         (out / 'OM3MOD' / 'CADUCEUS.BIN').write_bytes(cad)
-        (out / 'OM3MOD' / 'SDFULL.BIN').write_bytes(SDFULL_TEXT)
+        (out / 'OM3MOD' / 'SDFULL.BIN').write_bytes(sdc_full_text())
     (out / 'README.txt').write_text(CARD_README_SD if sd else CARD_README)
     (keep / 'README.txt').write_text(KEEP_README)
     (keep / 'VERSION.txt').write_text(f'{patch["name"]} {patch["version"]}' + (' (SD card build)' if sd else '') + '\n')

@@ -24,7 +24,7 @@
  * Every write to the firmware's memory goes through the uncached view (+0x40000000), as Film Rolls' card hooks
  * (frblock.s fb_hook, camera-proven) and OMKit's: the firmware guards its code through the cached view.
  *
- * One line per start in OM3MOD/SDLOAD.TXT: "Caduceus SD v0.41 (MODE), start N: hook at A ms; all sections at B ms;
+ * One line per start in OM3MOD/SDLOAD.TXT: "Caduceus SD RELEASE (MODE), start N: hook at A ms; all sections at B ms;
  * CORE.BIN opened at C ms (try K); CADUCEUS.BIN opened at D ms; E blocks, F bytes in by G ms (H ms); patch list I
  * bytes; RESULT; done at J ms". Times from power-on (the microsecond counter). Starts are counted by the lines that
  * begin with "C". Over SL_KEEP bytes the file starts again.
@@ -40,9 +40,9 @@
  .set K_SLOW, 16384                /* the memory test reads this much, then waits 2 ms */
  .set K_NBMAX, 4
  .set K_SPMAX, 131072              /* the patch list's most */
- .set K_SPBUF, 0xa0fbd000          /* where it is read: the start of the RAM past v0.41's section 6 (v0.41's scratch, to
-                                    * 0x6103f000, GX2..GX4-proven unused by the stock firmware), uncached; free until
-                                    * v0.41's hooks are in (the camera's malloc gives at most ~16 KiB) */
+ .set K_S6END, 0x6103f000          /* the patch list is read just past the release's section-6 block (its scratch RAM,
+                                    * to here, GX2..GX4-proven unused by the stock firmware), uncached; free until the
+                                    * hooks are in (the camera's malloc gives at most ~16 KiB) */
 
  .macro NOW reg
  mov (USCLK),\reg
@@ -337,7 +337,34 @@ k_main:
  mov 8,d0
  jmp k_failc
 76:
- mov K_SPBUF,a0
+ mov 0x60f49800,d2                 /* where: the end of the block in the section-6 window, 16-aligned */
+ mov k_tab,a2
+ mov (k_nb),d3
+761:
+ mov (a2),d0
+ cmp 0x60f49800,d0
+ bcs 762f
+ mov (4,a2),d1
+ add d1,d0
+ cmp d2,d0
+ bls 762f
+ mov d0,d2
+762:
+ add 16,a2
+ add -1,d3
+ bne 761b
+ add 15,d2
+ and 0xfffffff0,d2
+ mov d2,d0
+ mov (k_hdr + 20),d1
+ add d1,d0
+ cmp K_S6END,d0                    /* and it ends before the proven space does */
+ bls 763f
+ mov 8,d0
+ jmp k_failc
+763:
+ mov d2,a0
+ add UNC,a0
  mov a0,(k_sp)
  mov (k_hdr + 20),d1
  call k_rdn,[d2,d3,a2,a3],32
@@ -819,6 +846,10 @@ k_end:
 k_line:
  call k_begin,[],4
  S k_s1
+ clr d0                            /* the release's own name from CADUCEUS.BIN (+36, e.g. "v0.41.1 c86e0dfb") */
+ movbu d0,(k_hdr + 63)
+ S k_hdr + 36
+ S k_s1b
  mov (k_full),d0
  cmp 0,d0
  beq 1f
@@ -919,7 +950,7 @@ k_cline:
  call k_x8,[d2,d3,a2],24
  S k_c8
 3:
- S k_crlf
+ S k_eol
  call k_end,[],4
  ret [d2,d3,a2,a3],24
 
@@ -1077,7 +1108,9 @@ k_rmode:
 k_wmode:
  .asciz "w"
 k_s1:
- .asciz "Caduceus SD v0.41 ("
+ .asciz "Caduceus SD "
+k_s1b:
+ .asciz " ("
 k_sfull:
  .asciz "full"
 k_sload:
@@ -1110,14 +1143,16 @@ k_s14:
  .asciz "; done at "
 k_crlf:
  .asciz " ms\r\n"
+k_eol:
+ .asciz "\r\n"
 k_r0:
- .asciz "v0.41 hooks in"
+ .asciz "hooks in"
 k_r1:
  .asciz "no CADUCEUS.BIN: stock"
 k_r2:
  .asciz "CADUCEUS.BIN too short: stock"
 k_r3:
- .asciz "not a v0.41 file for firmware 1.1: stock"
+ .asciz "not a Caduceus file for firmware 1.1: stock"
 k_r4:
  .asciz "bad block table: stock"
 k_r5:

@@ -72,7 +72,7 @@ def main():
     full = (b / 'SDFULL.BIN').read_bytes()
     img = (b / 'main-emu.bin').read_bytes()
     v41 = (v / 'main.bin').read_bytes()
-    debug = (REPO / 'releases/v0.41/DEBUG.TXT').read_bytes()
+    debug = (REPO / 'debug-log/DEBUG.TXT').read_bytes() if (REPO / 'debug-log/DEBUG.TXT').is_file() else (REPO / 'releases/v0.41/DEBUG.TXT').read_bytes()
     lg_wk = syms(tc, v / 'p.elf')['lg_wk']
     blocks, recs, spo, spl = parse41(f41)
     ranges = [(x, n) for x, n, _ in blocks] + [(r[0], len(r[2])) for r in recs]
@@ -145,13 +145,13 @@ def main():
         card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'SDFULL.BIN': full, 'DEBUG.TXT': debug})
         rc, c1, lines, mem = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')      # (no shutter event after the load)
         e = [] if rc == 0 else [f'boot 1: exit {rc} (boot1.log)']
-        if not lines or not one(lines[0], 'Caduceus SD v0.41 (full), start 1:', 'v0.41 hooks in'):
+        if not lines or not one(lines[0], '(full), start 1:', 'hooks in'):
             e.append(f'SDLOAD.TXT: {lines}')
         e += compare(mem, True, True, vars_ok=True)
         # start 2: in again, then v0.41 at work (its debug log at the shutter events); its own variables change
         # from here, so only the patch records (code and tables) are compared
         rc, c2, lines, mem = boot(d, 2, c1, f's1 {WAITS} s1 wait wait s1 wait wait')
-        if rc or not lines or len(lines) != 2 or not one(lines[1], '(full), start 2:', 'v0.41 hooks in'):
+        if rc or not lines or len(lines) != 2 or not one(lines[1], '(full), start 2:', 'hooks in'):
             e.append(f'second start: exit {rc}, {lines}')
         e += ['start 2: ' + x for x in compare(mem, True, True) if x.startswith('record') and
               not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]       # (.ext1 / .ext4 hold variables)
@@ -198,7 +198,7 @@ def main():
     full_files = lambda f: {'CORE.BIN': core, 'CADUCEUS.BIN': bytes(f), 'SDFULL.BIN': full}
     refused('a-different-camera-byte-writes-nothing', full_files(fixsum(changed)), ['(full)', 'not stock 1.1'], True)
     refused('a-bad-block-writes-nothing', full_files(flipped), ['(full)', "sum wrong after loading"], None)
-    refused('other-firmware-file-refused', full_files(other), ['(full)', 'not a v0.41 file'], False)
+    refused('other-firmware-file-refused', full_files(other), ['(full)', 'not a Caduceus file'], False)
     refused('no-caduceus-bin', {'CORE.BIN': core, 'SDFULL.BIN': full}, ['(full)', 'no CADUCEUS.BIN'], False)
     refused('ok-held-skips-the-card', full_files(f41), None, False, f'ok:down s1 wait ok:up {WAITS}')
 
