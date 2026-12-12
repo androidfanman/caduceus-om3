@@ -70,3 +70,11 @@ reserved, 0), so lv1's v2 record on the owner's camera stays valid. VERSION "v0.
 130432 B. Full suite 340 pass, 0 FAIL. Package `fn-lever-144-2` (not in the repo): E1479999.BIN 8a1abb97…3183,
 GUIDES.BIN 19a53889…b989, CODE.BIN b770add2…b62e (rebuilt from the commit: same). Per-mode sets camera-tested on lv1
 (`2026-12-12-144-lv1-camera-log-1.md`); lv2 not on a camera yet.
+
+### lv2 on the camera (2026-12-12; camera-tested)
+Owner: "it works well". The log (written once, at shutter event 2, in A: the flips are not in it): start-up normal,
+"nothing unusual". Every set held drive 0 / 0, subject 0 / 5, C1..C5 at position 255: a v1 record carried into every
+mode. Between lv1 and lv2 the camera ran the SD-card loader test, plain v0.41 loaded from the card (its SDLOAD.TXT:
+"v0.41 hooks in"); v0.41 rejects the v2 record, starts with nothing kept and writes v1 at the same M + 0x3C400, so lv2
+read v1 and copied it into every mode (the update path). C1's own set from lv1 was lost that way. Expected for a
+downgrade (above); worth knowing while v0.41 and per-mode builds alternate on one camera.
