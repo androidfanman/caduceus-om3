@@ -134,6 +134,7 @@ ENGINE_CASES = {
 STATIC_PREFIX = 'static:'
 STATIC = [STATIC_PREFIX + n for n in static_check.CHECKS]
 BOOT_TIMEOUT_S = 300
+GRAINTILE_TIMEOUT_S = 600   # the grain tile's four fills: about 255 s alone on om-emu 88e6502, past 300 under a full run
 AUDIT_TOKENS = 'wait:100'
 LOG_PATH = 'OM3MOD/CADLOG.TXT'
 # A branch that changes these needs a suite pass on its HEAD before a pull request (tools/test/pr_gate.py).
@@ -709,6 +710,14 @@ class Boot:
     tids: bool = False                             # hits get (symbol, path at a0, task id, the HLS_EVENT task's id)
     env: tuple = ()                                # (name, value) pairs added to the driver's environment
 
+LEVER_POS2 = (('LEVER0', '2'),)   # the driver starts the Fn lever at position 2
+
+
+def LeverBoot(*args, env=(), **kw):
+    """A Boot with the Fn lever at position 2 at the start (#31's tests)."""
+    return Boot(*args, env=LEVER_POS2 + tuple(env), **kw)
+
+
 EDITS_MAGIC, EDITS_LEN = 0x54334d4f, 16 + 24 * 68    # TWMAGIC, TW_LEN in firmware/src/editor.s
 
 
@@ -973,6 +982,7 @@ REFUSED = lambda n: rf'^Film Roll screen and shutter: .*shutter refused at the e
 PB_REFUSED = lambda n: rf'^Film Roll screen and shutter: .*playback refused {n},'   # D1
 # D2: Image Review (setting 19; its screen in the shooting menu, tab 1, row 5: Off 0, 0.3 s 3, ...) set to 0.3 s
 SET_IMAGE_REVIEW_03 = 'menu' + ' right' * 7 + ' down down down down wait ok wait right wait ok wait wait menu wait wait'
+MONITOR_NORMAL = (('MONITOR_NORMAL', '1'),)   # D2: out of om-emu camapp 3's selfie position, where Image Review is greyed out
 IR_LINE = lambda off, back: rf'^Film Roll renderers .*image review off {off}, back {back};'
 ISO_BACK = lambda n: rf'^Film Roll this power-on: .*ISO from before the roll back {n},'   # rl_ibk (2026-11-26)
 ISO_PICKED = lambda le: f'expect:mem:636fda50={le}'   # setting 1701 (the ISO as picked, 0 Auto), u16 little-endian
@@ -1130,6 +1140,13 @@ def film_roll_waits_for_the_first_look(hits):
         if n not in names[first:]:
             errors.append(f'{n} did not run after the first look')
     return errors
+
+
+def film_roll_movie_press_reaches_the_check(hits):
+    """The movie press asks the release check (fc_rel) after the switch: hits outside start-up, the photo half-press
+    and the power-off. With REFUSED(1), the photo half-press's, that shows the check let it through."""
+    movie = [h for h in hits if h[2].split('#')[0] not in ('start', 's1', 'poweroff')]
+    return [] if movie else ['the movie press did not reach the release check (fc_rel)']
 
 
 def watch_hit_seen(hits):
@@ -1388,48 +1405,52 @@ TESTS = {
     ],
     # #31 listening fl1 (fnlever.s): each Fn lever flip the camera's lever routine handles and each Drive change through
     # SetValue is noted in the debug log. om-emu leaves section 6's ready bit clear, so the gate is opened by a poke (the
-    # camera sets it while it starts). om-emu's lever bit: 1 = position 1, 0 = position 2 (it boots at position 2).
+    # camera sets it while it starts). om-emu's lever bit: 1 = position 1, 0 = position 2. These tests start the lever
+    # at position 2 (LeverBoot), where om-emu started E147 before 88e6502.
     'fn-lever-flips-in-debug-log': [
-        Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait lever:0 wait s1 wait wait poweroff', expect=[
+        LeverBoot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait lever:0 wait s1 wait wait poweroff', expect=[
             r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, flips 2, missed 0$',
             r'^#31 events:.* flip fn \d+ pos1( \| ev\d+ \w+ kept for the position left \d+ pos1)* \| ev\d+ flip fn \d+ pos2'
             r'( \| ev\d+ \w+ kept for the position left \d+ pos2)*$']),   # fl3: the values kept at each flip
     ],
     'fn-lever-drive-change-in-debug-log': [
-        Boot('poke:a32de58c=ff030000 s1 wait wait ok wait down wait down wait main+1 wait s1 wait wait poweroff',
+        LeverBoot('poke:a32de58c=ff030000 s1 wait wait ok wait down wait down wait main+1 wait s1 wait wait poweroff',
              expect=[r'^#31 events:.* drive set \d+ pos\d']),
     ],
     'fn-lever-puts-drive-back': [            # Drive set on position 1 only: position 2 keeps the one it had
-        Boot(FN_ONE_DRIVE, expect=[
+        LeverBoot(FN_ONE_DRIVE, expect=[
             r'^#31 events:.* flip fn \d+ pos2 \| .*drive put back (\d+) pos2 \| .*flip fn \d+ pos1 \| .*drive put back (?!\1)\d+ pos1$',
             r'^#31 kept: drive (\d+) / (?!\1)\d+, subject \d+ / \d+, last pos 1, live yes, put back 2, record writes \d+, '
             r'waiting 0 / 0$']),
     ],
     'fn-lever-drive-kept-over-power-off': [
-        Boot(FN_ONE_DRIVE),
-        Boot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
+        LeverBoot(FN_ONE_DRIVE),
+        LeverBoot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
             r'^#31 events: \| ev\d+ live \d+ pos2 \| ev\d+ drive kept for the position left (\d+) pos2 \| .*drive put back (?!\1)\d+ pos2',
             r'^#31 kept: drive (\d+) / (?!\1)\d+, subject \d+ / \d+, last pos 2, live yes, put back 1, ']),
     ],
-    'fn-lever-puts-subject-detection-back': [       # om-emu's panel writes it without SetValue, as a way fl2 missed
-        Boot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_SUBJECT_NEXT} s1 wait wait lever:0 wait s1 wait wait '
+    # om-emu's panel writes it without SetValue, as a way fl2 missed. Control camapp 1: under om-emu 88e6502's camapp 3 a
+    # Subject Detection change leaves the camera stuck (later lever flips unlogged, the power-off hung), stock too.
+    'fn-lever-puts-subject-detection-back': [
+        LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_SUBJECT_NEXT} s1 wait wait lever:0 wait s1 wait wait '
              'lever:1 wait s1 wait wait poweroff', expect=[
             r'^#31 events:.* flip fn \d+ pos2 \| .*subject kept for the position left (\d+) pos2 \| .*subject put back (?!\1)\d+ pos2 \| '
             r'.*flip fn \d+ pos1 \| .*subject put back \1 pos1$',
-            r'^#31 kept: drive \d+ / \d+, subject (\d+) / (?!\1)\d+, last pos 1, live yes, put back 2, ']),
+            r'^#31 kept: drive \d+ / \d+, subject (\d+) / (?!\1)\d+, last pos 1, live yes, put back 2, '],
+             env=(('CAMAPP', '1'),)),
     ],
     # fl5 (fl4's camera test: a put back at the first release never reached the camera, yet was counted, and the next
     # flip kept the camera's values for that position). om-emu's camera always takes the write, so the tests mark a
     # put back as waiting by a poke: position 2's kept Drive 11 that the camera does not have (drive 0 now).
     'fn-lever-put-back-that-did-not-take-tried-again': [
-        Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
+        LeverBoot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
              'poke:{fnl_rk}=000b000001 poke:{fnl_pb}=0100 s1 wait wait poweroff', expect=[
             r'^#31 events:.* drive put back 11 pos2$',
             r'^#31 lever fn \d+, movie fn \d+, pos 2, drive 11, ',
             r'^#31 kept: drive 0 / 11, .*, waiting 0 / 1$']),
     ],
     'fn-lever-waiting-put-back-not-kept-at-a-flip': [     # tries used up: still waiting, so the flip keeps no Drive
-        Boot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
+        LeverBoot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
              'poke:{fnl_rk}=000b000001 poke:{fnl_pb}=0104 lever:1 wait s1 wait wait poweroff', expect=[
             r'^#31 events:.* flip fn \d+ pos1 \| ev\d+ subject kept for the position left \d+ pos1$',
             r'^#31 kept: drive 0 / 11, .*, last pos 1, .*, waiting 0 / 0$']),
@@ -1438,7 +1459,7 @@ TESTS = {
     # path the hook does not see). The store is poked to position 2 while om-emu's lever stays on 1: at the next release
     # the move is caught and handled as a flip.
     'fn-lever-move-the-hook-missed-caught-at-a-release': [
-        Boot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
+        LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
              's1 wait wait poweroff', expect=[
             r'^#31 events:.* missed flip fn \d+ pos2 \| ev\d+ drive kept for the position left (\d+) pos2 \| .*'
             r'drive put back (?!\1)\d+ pos2',
@@ -1449,8 +1470,8 @@ TESTS = {
     # was off gets its position's values at the GUI's first state change (the end of start-up, as the films and the
     # crop), before any shutter event; the first release checks them once more (waiting 0 / 1: they held).
     'fn-lever-moved-while-off-put-back-at-start-up': [
-        Boot(FN_ONE_DRIVE),
-        Boot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
+        LeverBoot(FN_ONE_DRIVE),
+        LeverBoot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
             r'^#31 events: \| ev0 live 1 pos2 \| ev0 drive kept for the position left (\d+) pos2 \| .*'
             r'ev0 drive put back (?!\1)\d+ pos2',
             r'^#31 kept: drive (\d+) / (?!\1)\d+, .*, last pos 2, .*, waiting 0 / 1$']),
@@ -1459,7 +1480,7 @@ TESTS = {
     # next GUI state change (here the menu opened), before the next shutter event: the event number of the release
     # before it.
     'fn-lever-move-the-hook-missed-caught-at-a-screen-change': [
-        Boot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
+        LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
              'menu wait menu wait wait s1 wait wait poweroff', expect=[
             r'^#31 events:.* \| ev3 missed flip fn \d+ pos2 \| ev3 drive kept for the position left (\d+) pos2 \| .*'
             r'ev3 drive put back (?!\1)\d+ pos2']),      # ev3: the release before; om-emu's own lever check then flips
@@ -1486,7 +1507,7 @@ TESTS = {
              expect=[r'^Dial Swap: on, presses 1,']),
     ],
     'dial-swap-ended-by-the-lever': [               # the lever's flip (fnlever.s) ends it; gate opened as fn-lever's
-        Boot(f'poke:a32de58c=ff030000 s1 wait wait {DS_DELETE} s1 wait wait delete wait lever:1 wait s1 wait wait '
+        LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait {DS_DELETE} s1 wait wait delete wait lever:1 wait s1 wait wait '
              'poweroff', expect=[r'^Dial Swap: off, presses 1, ended by the lever 1,']),
     ],
     'dial-swap-not-assigned-leaves-the-dials': [    # behaviour left alone: Delete not set to it, dials as stock
@@ -2207,13 +2228,25 @@ TESTS = {
     # r3 (owner: "Yes, stop it"): at a roll's end a still's release is refused (ctrlRelease -> fc_rel -> rl_rel answers
     # "not ready"; om-emu reaches it on s2, twice on a held press); the rewind frees it; a movie press is not a key
     # release (key_1st 0): never refused. om-emu takes no photo, so the shot itself is camera-only
+    # REFUSED(1) in boots 2 and 3: under om-emu 88e6502's camapp 3 a still's half-press also reaches the check with
+    # key_1st 2, as a full press does. Each is the half-press while the roll is full: boot 2's first, before the wind
+    # back; boot 3's after ROLL_FULL, before the movie switch
+    # (research/notes/2026-12-10-film-rolls-release-check-under-camapp-3.md)
     'film-roll-shutter-stops-at-the-end-until-the-rewind': [
         Boot(f's1 wait wait {ROLL_FULL} s1 wait wait s2 wait wait hold:s2 wait wait s1 wait wait poweroff',
              card=FR_CARD, expect=[ROLL_LINE(1, 54, 1792, 24, 0), REFUSED('[1-9]')]),
         Boot(f'wait wait s1 wait wait {LAST_BACK("0136180000070000")} menu wait wait s1 wait wait s2 wait wait hold:s2 wait wait '
-             's1 wait wait poweroff', expect=[ROLL_LINE(0, 0, 0, 0, 0), REFUSED(0)]),
+             's1 wait wait poweroff', expect=[ROLL_LINE(0, 0, 0, 0, 0), REFUSED(1)]),
         Boot(f'wait wait s1 wait wait {ROLL_FULL} s1 wait wait pset:1 wait wait s1 wait wait s2 wait wait s1 wait wait '
-             'poweroff', expect=[ROLL_LINE(1, 54, 1792, 24, 0), REFUSED(0)]),
+             'poweroff', expect=[ROLL_LINE(1, 54, 1792, 24, 0), REFUSED(1)]),
+    ],
+    # ... and a movie press at a full roll is never refused: it reaches the check with key_1st 0. The photo half-press
+    # before the switch is the one refusal (a movie press reaches the check only after a switch from photo, om-emu)
+    'film-roll-movie-press-never-refused-at-the-end': [
+        Boot(f's1 wait wait {ROLL_FULL} s1 wait wait poweroff', card=FR_CARD, expect=[ROLL_LINE(1, 54, 1792, 24, 0)]),
+        Boot('wait wait s1 wait wait pset:1 wait wait s2 wait wait wait poweroff',
+             expect=[ROLL_LINE(1, 54, 1792, 24, 0), REFUSED(1)],
+             watch=('fc_rel',), regs=True, hits=film_roll_movie_press_reaches_the_check),
     ],
     # D1 ("you can't peek at film"; owner, 2026-11-24, after E2's "Not developed" screen froze the camera on leaving
     # it: "im ok with playback doing nothing"): with a roll in and frames shot, the Playback button does nothing (the
@@ -2224,7 +2257,8 @@ TESTS = {
              f'expect:mem:610beb1a=dc {KEY_SITE_HOOKED} {R13_SITE_HOOKED} {CC_SITE_STOCK} poweroff',   # the Color Creator's stays stock
              card={**FR_CARD, '/DCIM/100OLYMP/PB240001.JPG': 'PHOTO_JPG'},
              expect=[ROLL_LINE(1, 54, 1792, 5, 0), PB_REFUSED('[1-9]'), KEY_HOOK_IN, RENDERER_HOOKS_IN]),
-        Boot(f'wait wait s1 wait wait {OPEN_ROLL}{REWIND(5)} menu wait wait s1 wait wait play wait wait '
+        # a photo of the camera's own after the rewind: om-emu 88e6502's camapp 3 plays no PHOTO_JPG (no picture)
+        Boot(f'wait wait s1 wait wait {OPEN_ROLL}{REWIND(5)} menu wait wait s1 wait wait s2 wait wait wait play wait wait '
              'expect:gui:ID_ST_DISP_SIMPLE s1 wait wait poweroff', expect=[ROLL_LINE(0, 0, 0, 0, 0), PB_REFUSED(0)]),
     ],
     # B1 (owner: "the roll belongs to the card", nothing on the camera): the roll is written to OM3MOD/FILMROLL/ROLL.BIN
@@ -2281,10 +2315,10 @@ TESTS = {
     # changes. (om-emu shows no review picture: the setting's writes are what is checked.)
     'film-roll-image-review-off-during-a-roll': [
         Boot(f's1 wait wait {SET_IMAGE_REVIEW_03} s1 wait wait {ROLL_POKE} s1 wait wait s1 wait wait poweroff',
-             card=FR_CARD, expect=[ROLL_LINE(1, 54, 1792, 5, 0), IR_LINE(1, 0)]),
+             card=FR_CARD, expect=[ROLL_LINE(1, 54, 1792, 5, 0), IR_LINE(1, 0)], env=MONITOR_NORMAL),
         Boot(f'wait wait s1 wait wait {OPEN_ROLL}{REWIND(5)} menu wait wait s1 wait wait s1 wait wait poweroff',
-             expect=[ROLL_LINE(0, 0, 0, 0, 0), IR_LINE(0, 1)]),
-        Boot('wait wait s1 wait wait s1 wait wait poweroff', expect=[IR_LINE(0, 0)]),
+             expect=[ROLL_LINE(0, 0, 0, 0, 0), IR_LINE(0, 1)], env=MONITOR_NORMAL),
+        Boot('wait wait s1 wait wait s1 wait wait poweroff', expect=[IR_LINE(0, 0)], env=MONITOR_NORMAL),
     ],
     # E1 (owner: "Yes, per-film rolls"): the roll's drawing comes from OM3MOD/FILMROLL/ROLLART.BIN, the entry of its
     # film and length (3 x film + length): a 24 roll on COLOR 1 -> entry 60, read once; another roll (FILM 10, 72) ->
@@ -2865,9 +2899,9 @@ TESTS = {
              ' expect:count:{cm_hp}=1 s1 wait wait poweroff'),
     ],
     # border preview: with no Border on any COLOR, the grid read (bl_gv) asks the GUI for no picture mode (111): a
-    # menu open and close makes the camera's own 25 reads, as stock (with the extra read: 50).
+    # menu open and close makes the camera's own 26 reads, as stock on om-emu 88e6502 (with the extra read: 52).
     'border-preview-grid-read-asks-only-what-it-needs': [
-        Boot('s1 wait wait count:{gui_get}:6f menu wait wait menu wait wait expect:count:{gui_get}=25 poweroff'),
+        Boot('s1 wait wait count:{gui_get}:6f menu wait wait menu wait wait expect:count:{gui_get}=26 poweroff'),
     ],
     'color-wheel-dial-label-follows-the-page': [
         Boot(WHEEL_PAGE_LABELS),
@@ -3412,12 +3446,13 @@ def look_model(table, ks, kh, balance, curves):
     return out
 
 
-def run_ncall(emu, build, d, card0, tokens, spec):
+def run_ncall(emu, build, d, card0, tokens, spec, timeout=BOOT_TIMEOUT_S):
     """One boot of the driver in d: tokens ending in ncall, which runs spec's calls -> {name: result}, or an error."""
     (d / 'spec.json').write_text(json.dumps(spec))
     env = {**os.environ, 'OM_EMU_MODEL': MODEL, 'NCALL': str(d / 'spec.json'), 'NOUT': str(d / 'out.json'),
            **writer_env(build)}
-    r = node(DRIVER, emu, build / 'main.bin', card0, d / 'boot.json', d / 'card.omsd', tokens_arg(tokens, d), env=env)
+    r = node(DRIVER, emu, build / 'main.bin', card0, d / 'boot.json', d / 'card.omsd', tokens_arg(tokens, d), env=env,
+             timeout=timeout)
     (d / 'boot.log').write_text(r.stdout + r.stderr)
     if r.returncode or not (d / 'out.json').exists():
         return f'driver exit {r.returncode}, no ncall result (boot.log)'
@@ -3801,7 +3836,7 @@ def run_graintile(emu, build, out, card0):
                      [f"{sym['tg_bad']:#x}", '00']],
              'regs': {'d0': hex(bus)}, 'read': [[hex(bus), 1536 * 3072], [tg, 23]]}
             for name, w, bus in GRAINTILE_CASES]
-    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec, timeout=GRAINTILE_TIMEOUT_S)
     if isinstance(res, str):
         return GRAINTILE, [res]
     errors, nf0 = [], 0
