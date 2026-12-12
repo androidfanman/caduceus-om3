@@ -34,3 +34,12 @@ the switch-on where the owner shot right away. Open between (A) the body runs at
 old file back, and (B) FastEndCb runs only at some switch-ons. Probe 1c (CORE.BIN `dce2fbf0…`, firmware unchanged)
 also writes each start's line to its own `OM3MOD/SDPnnnnn.TXT` (nnnnn = that start's ms) and logs whether the old
 file opened, so the count needs no read-back.
+
+**Probe 1c on the camera (2026-12-11):** three plain switch-ons, one with a quick photo, one with OK held: ONE
+per-start file (`SDP00808.TXT`, "hooks 1, first at 614 ms (sections 0x1ff then); all sections at 808 ms; CORE.BIN
+opened at 813 ms (try 1) … old file opened 0"), dated 20 s before the photos, so written at an earlier switch-on of
+the session, not the photo one. So the card code ran at one switch-on of five: (A) is out. All three tests fit "only
+the first switch-on after the card was put back in". Open: (H1) later switch-ons wake the camera with its memory
+kept (no boot, no FastEndCb; the once flag still set), or (H2) the camera boots but FastEndCb runs only on some
+boots. First seen here: section 10 was not yet in when FastEndCb ran (0x1ff), so FastEndCb does not wait for every
+section; the task's SECBITS wait matters.
