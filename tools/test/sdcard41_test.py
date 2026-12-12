@@ -209,7 +209,17 @@ def main():
         if lines is not None:
             e.append(f'SDLOAD.TXT written without DEBUG.TXT: {lines}')
         return e + compare(mem, True, True, vars_ok=True)
-    refused('ok-held-skips-the-card', full_files(f41), None, False, f'ok:down s1 wait ok:up {WAITS}')
+    if bj.get('loader_ok_skip', True):         # (build.json before 2026-12-12: the OK-skip loader)
+        refused('ok-held-skips-the-card', full_files(f41), None, False, f'ok:down s1 wait ok:up {WAITS}')
+    else:
+        @test('ok-held-still-loads')           # owner, 2026-12-12: no OK way out (the card out is)
+        def _(d):
+            card(d / 'c0.omsd', full_files(f41))
+            rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f'ok:down s1 wait ok:up {WAITS}')
+            e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+            if not lines or not one(lines[0], '(full), start 1:', 'hooks in'):
+                e.append(f'SDLOAD.TXT: {lines}')
+            return e + compare(mem, True, True, vars_ok=True)
 
     names = a.only or list(tests)
     fails = 0

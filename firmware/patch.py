@@ -23,8 +23,7 @@ Copy DCOLYMP and OM3MOD to the top of the SD card: that is the whole install.
 release and makes only this): the SD card build instead. The firmware is the
 official one plus a small loader only (firmware/sdcard/loader.s); Caduceus itself comes from the card at each
 switch-on (OM3MOD/CORE.BIN, OM3MOD/CADUCEUS.BIN, both made here from the official file and the release's patch, and
-OM3MOD/SDFULL.BIN). It starts about 2 seconds after switch-on. Without the card, or with OK held at switch-on, the
-camera runs as stock.
+OM3MOD/SDFULL.BIN). It starts about 2 seconds after switch-on. Without the card the camera runs as stock.
 
 With no --stock, it looks for the official file next to this script, in the project folder and in Downloads, and
 otherwise asks OM's update server for it (the download is checked byte for byte like a local file).
@@ -63,7 +62,8 @@ CARD_README_SD = '''Caduceus for OM-3, SD card build: put it on the camera
    and your films load.
 
 Speed for safety: only a small loader is flashed. Caduceus itself is in OM3MOD (CORE.BIN, CADUCEUS.BIN, SDFULL.BIN)
-and is read at every switch-on. Without the card, or holding OK while you switch on, the camera runs as stock.
+and is read at every switch-on. Without the card the camera runs as stock (or take OM3MOD/SDFULL.BIN off the card:
+Caduceus is then only loaded and checked, not switched on).
 Leave these files on the card. OM3MOD/SDLOAD.TXT is the loader's own log.
 
 The camera's original firmware is in the folder "Keep on your computer", next to this one. Use it to go back to stock.
@@ -497,7 +497,7 @@ def main():
         print('Which build?')
         print('  1) Firmware build: everything in the camera, starts at once  (the usual one)')
         print('  2) SD card build: only a small loader in the camera, Caduceus from the card; starts about 2 s after')
-        print('     switch-on, and without the card (or holding OK at switch-on) the camera runs as stock')
+        print('     switch-on, and without the card the camera runs as stock')
         a.sd = ask('Press Enter for 1, or type 2: ') == '2'
     sd = sd if a.sd else None
     print(f'{patch["name"]} ({patch["version"]})' + (', SD card build' if sd else ''))

@@ -56,6 +56,9 @@ def syms_of(t, elf):
     return {l.split()[2]: int(l.split()[0], 16) for l in nm.splitlines() if len(l.split()) == 3}
 
 
+OKSKIP = False                       # --ok-skip: the loader with the OK-held skip (the v0.41 SD tests' dd17db5c)
+
+
 def loader(t, out, m, emu):
     """assemble and link loader.s; write its hook and tails into m (a bytearray of the main block) -> symbols"""
     tag = '-emu' if emu else ''
@@ -65,7 +68,8 @@ def loader(t, out, m, emu):
     lds = out / f'loader{tag}.ld'
     lds.write_text('SECTIONS {\n  .hook_fe 0x%x : { *(.hook_fe) }\n  .ext1 0x%x : { *(.ext1) }\n'
                    '  .ext4 0x%x : { *(.ext4) }\n  /DISCARD/ : { *(.text) *(.data) *(.bss) }\n}\n' % (site, EXT1[0], EXT4[0]))
-    run(tc(t, 'as'), *(['--defsym', 'EMU=1'] if emu else []), '-o', out / f'loader{tag}.o', HERE / 'loader.s')
+    run(tc(t, 'as'), *(['--defsym', 'EMU=1'] if emu else []), *(['--defsym', 'OKSKIP=1'] if OKSKIP else []),
+        '-o', out / f'loader{tag}.o', HERE / 'loader.s')
     run(tc(t, 'ld'), '-T', lds, *[f'--defsym={k}={v:#x}' for k, v in FW.items()], '-o', out / f'loader{tag}.elf',
         out / f'loader{tag}.o')
     sy = syms_of(t, out / f'loader{tag}.elf')
@@ -151,7 +155,11 @@ def main():
     ap.add_argument('--v041', '--release-main', dest='v041',
                     help="a release build's main.bin (firmware/build.py --out, v0.41 on): also CADUCEUS.BIN, "
                          "SDFULL.BIN and sd.json. Its build.json next to it gives the version and checks the main block")
+    ap.add_argument('--ok-skip', action='store_true', help='the loader that skips the card while OK is held at '
+                    'switch-on (as camera-tested with v0.41, E1479999 dd17db5c); default: no skip (owner, 2026-12-12)')
     a = ap.parse_args()
+    global OKSKIP
+    OKSKIP = a.ok_skip
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=False)
     raw = Path(a.stock).read_bytes()
@@ -197,12 +205,13 @@ def main():
                   core_template=sdc.blank_core(core, 32 + int(ids, 16), 13).hex(), core_ids_at=32 + int(ids, 16),
                   core_ids=13, core_sha256=hashlib.sha256(core).hexdigest(),
                   caduceus_label=label, caduceus_sha256=card41['sha256'],
-                  release_package_sha256=rbj['package_sha256'], release_main_sha256=rbj['main_sha256'])
+                  release_package_sha256=rbj['package_sha256'], release_main_sha256=rbj['main_sha256'],
+                  ok_skip=OKSKIP)
         assert sdc.fill_core(bytes.fromhex(sd['core_template']), stock_main, sd['core_ids_at'], 13) == core
         assert sdc.loader_main(stock_main, sd['loader_runs']) == m
         (out / 'sd.json').write_text(json.dumps(sd, indent=1) + '\n')
         (out / 'SDFULL.BIN').write_bytes(sdc.SDFULL_TEXT)
-    rep = dict(package_sha256=hashlib.sha256(pkg).hexdigest(), main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
+    rep = dict(loader_ok_skip=OKSKIP, package_sha256=hashlib.sha256(pkg).hexdigest(), main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
                core_sha256=hashlib.sha256(core).hexdigest(), core_bytes=len(core),
                main_bytes_changed=len(changed), main_changed_ranges=ranges(changed),
                body=dict(src=Path(a.body).name, **info),
