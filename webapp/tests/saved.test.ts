@@ -1,7 +1,7 @@
 // Your own film sims ("User created" in the Film sims window): saved apart from the lists, in this browser.
 import { describe, expect, it } from 'vitest';
 import { blankLook } from '../src/pack';
-import { putSaved, readSaved, savedCopy, savedIndex, writeSaved } from '../src/saved';
+import { SAVED_ORIGIN, fromSaved, putSaved, readSaved, savedCopy, savedIndex, savedSourceOf, writeSaved } from '../src/saved';
 
 const look = (name: string, hue0 = 0) => { const l = blankLook('colour', name); l.hue[0] = hue0; l.notes = 'test'; return l; };
 
@@ -42,5 +42,21 @@ describe('saved film sims', () => {
     expect(readSaved(null)).toEqual([]);
     expect(readSaved('not json')).toEqual([]);
     expect(readSaved(JSON.stringify({ looks: [{ bad: 1 }, JSON.parse(writeSaved([l])).looks[0]] }))).toHaveLength(1);
+  });
+});
+
+describe('Reset look on a film from your saved film sims', () => {
+  const saved = [{ ...blankLook('colour', 'Warm roll'), notes: 'mine' }];
+  const noFilm = () => false;
+  it('a film added from them remembers it, under its own name', () => {
+    const l = fromSaved(saved[0], 'Warm roll 2');
+    expect(l.origin).toBe(SAVED_ORIGIN + 'Warm roll');
+    expect(savedSourceOf(l, saved, noFilm)).toBe(saved[0]);
+  });
+  it('an older film with a saved film\'s name finds it; a film sim or a built-in look does not', () => {
+    expect(savedSourceOf(blankLook('colour', 'warm roll '), saved, noFilm)).toBe(saved[0]);
+    expect(savedSourceOf(blankLook('colour', 'Warm roll'), saved, () => true)).toBeNull();
+    expect(savedSourceOf({ ...blankLook('colour', 'Warm roll'), origin: 'Some built-in look' }, saved, noFilm)).toBeNull();
+    expect(savedSourceOf(fromSaved({ ...saved[0], name: 'Gone' }), saved, noFilm)).toBeNull();
   });
 });

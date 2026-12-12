@@ -37,3 +37,20 @@ export function putSaved(looks: Look[], l: Look): { looks: Look[]; replaced: boo
   const next = looks.slice(); next[i] = c;
   return { looks: next, replaced: true };
 }
+
+/** A look added from your saved film sims remembers it (Look.origin = "saved:NAME"), so Reset look brings it back. */
+export const SAVED_ORIGIN = 'saved:';
+
+/** A saved film as a look for the list, remembering where it came from. */
+export function fromSaved(s: Look, name = s.name): Look {
+  return { ...savedCopy(s), name, origin: SAVED_ORIGIN + s.name };
+}
+
+/** The saved film sim a look comes from: by its origin, or, for a look with no other origin and no film sim's name,
+ *  by its name (owner 2026-12-02: "reset look should reset back to the saved film sim, not everything to 0"). */
+export function savedSourceOf(l: Look, looks: Look[], isFilmName: (name: string) => boolean): Look | null {
+  if (l.origin?.startsWith(SAVED_ORIGIN)) { const i = savedIndex(looks, l.origin.slice(SAVED_ORIGIN.length)); return i < 0 ? null : looks[i]; }
+  if (l.origin !== undefined || isFilmName(l.name)) return null;
+  const i = savedIndex(looks, l.name);
+  return i < 0 ? null : looks[i];
+}
