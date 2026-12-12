@@ -1,3 +1,8 @@
+> **Branch `feature/sd-card-loader` (work in progress, not for use).** A second version of Caduceus that lives on the
+> SD card: the only flashed change is a small loader (`firmware/sdcard/`), everything else comes from the card. Step 1,
+> the loader probe, is emulator-tested and waits for its camera test. Status and plan:
+> `research/notes/2026-12-11-sd-card-loader-probe-1-and-plan.md`.
+
 <h1 align="center">Caduceus for OM-3</h1>
 
 <p align="center"><strong>Film looks and a color editor, built into the OM SYSTEM OM-3.</strong></p>
