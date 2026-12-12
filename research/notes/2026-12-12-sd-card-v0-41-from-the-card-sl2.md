@@ -59,3 +59,7 @@ step B full).
   matching, peaking and Film ISO hooks in, a grain tile made, "Look at: nothing unusual").
 - Owner: "everything worked like normal, no lag". Still open: the white Frame layers (component 2), what v0.41
   does in the first ~1.7 s, CPUs 1 / 2 and records across a cache line (no fault seen), the memory test past 12 s.
+- Owner, 2026-12-12, on the white Frame layers (component 2, frames.py; only the camera's own Art Filter "Frame"
+  effect shows them, ~1.7 MB of pictures, the reader not found yet, camera-only to test): "I dont need that". Not done
+  for the SD version; the slower start is the owner's choice too ("you trade speed for safety": a note for the
+  download page).
