@@ -24,7 +24,7 @@
  * Every write to the firmware's memory goes through the uncached view (+0x40000000), as Film Rolls' card hooks
  * (frblock.s fb_hook, camera-proven) and OMKit's: the firmware guards its code through the cached view.
  *
- * One line per start in OM3MOD/SDLOAD.TXT: "Caduceus SD RELEASE (MODE), start N: hook at A ms; all sections at B ms;
+ * With OM3MOD/DEBUG.TXT on the card (the debug log's switch; owner, 2026-12-12), one line per start in OM3MOD/SDLOAD.TXT: "Caduceus SD RELEASE (MODE), start N: hook at A ms; all sections at B ms;
  * CORE.BIN opened at C ms (try K); CADUCEUS.BIN opened at D ms; E blocks, F bytes in by G ms (H ms); patch list I
  * bytes; RESULT; done at J ms". Times from power-on (the microsecond counter). Starts are counted by the lines that
  * begin with "C". Over SL_KEEP bytes the file starts again.
@@ -175,7 +175,18 @@ k_main:
  jmp k_ret
 31:
  mov a0,(k_buf)
+ mov k_pdbg,a0                     /* the log only with DEBUG.TXT on the card (owner, 2026-12-12), as v0.41's own */
+ mov k_rmode,a1
+ call OS_FOPEN,[],4
+ cmp 0,a0
+ beq 32f
+ mov a0,(4,sp)
+ mov 1,d0
+ mov d0,(k_dbg)
+ mov (4,sp),a0
+ call OS_FCLOSE,[d2,a2,a3],16
  call k_rdlog,[d2,d3,a2,a3],24
+32:
  NOW d0
  mov d0,(k_t0)
  mov k_pfull,a0                    /* the mode: SDFULL.BIN on the card = full */
@@ -807,6 +818,9 @@ k_rdlog:
 
 /* k_wlog: `call k_wlog,[d2,d3,a2,a3],24`: k_buf (k_len bytes) as SDLOAD.TXT. Local (4) the file. */
 k_wlog:
+ mov (k_dbg),d0                    /* no DEBUG.TXT: nothing written */
+ cmp 0,d0
+ beq 9f
  mov k_plog,a0
  mov k_wmode,a1
  call OS_FOPEN,[],4
@@ -1097,6 +1111,10 @@ k_t3:
  .long 0
 k_t4:
  .long 0
+k_dbg:
+ .long 0
+k_pdbg:
+ .asciz "C:\\OM3MOD\\DEBUG.TXT"
 k_plog:
  .asciz "C:\\OM3MOD\\SDLOAD.TXT"
 k_pdat:

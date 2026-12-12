@@ -162,7 +162,7 @@ def main():
 
     @test('load-only-leaves-the-camera-stock')
     def _(d):
-        card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41})
+        card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'DEBUG.TXT': debug})
         rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')
         e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
         if not lines or not one(lines[0], '(load only), start 1:', 'blocks in and checked, hooks not put in'):
@@ -195,11 +195,20 @@ def main():
     flipped[64 + 16 * len(blocks) + 1000] ^= 0x01         # a byte of the first block
     other = bytearray(f41)
     struct.pack_into('<I', other, 8, 0x01481100)
-    full_files = lambda f: {'CORE.BIN': core, 'CADUCEUS.BIN': bytes(f), 'SDFULL.BIN': full}
+    full_files = lambda f: {'CORE.BIN': core, 'CADUCEUS.BIN': bytes(f), 'SDFULL.BIN': full, 'DEBUG.TXT': debug}
     refused('a-different-camera-byte-writes-nothing', full_files(fixsum(changed)), ['(full)', 'not stock 1.1'], True)
     refused('a-bad-block-writes-nothing', full_files(flipped), ['(full)', "sum wrong after loading"], None)
     refused('other-firmware-file-refused', full_files(other), ['(full)', 'not a Caduceus file'], False)
-    refused('no-caduceus-bin', {'CORE.BIN': core, 'SDFULL.BIN': full}, ['(full)', 'no CADUCEUS.BIN'], False)
+    refused('no-caduceus-bin', {'CORE.BIN': core, 'SDFULL.BIN': full, 'DEBUG.TXT': debug}, ['(full)', 'no CADUCEUS.BIN'], False)
+
+    @test('no-debug-txt-no-sd-log')
+    def _(d):                                   # owner, 2026-12-12: SDLOAD.TXT only with DEBUG.TXT on the card
+        card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'SDFULL.BIN': full})
+        rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')
+        e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+        if lines is not None:
+            e.append(f'SDLOAD.TXT written without DEBUG.TXT: {lines}')
+        return e + compare(mem, True, True, vars_ok=True)
     refused('ok-held-skips-the-card', full_files(f41), None, False, f'ok:down s1 wait ok:up {WAITS}')
 
     names = a.only or list(tests)
