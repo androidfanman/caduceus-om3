@@ -74,3 +74,10 @@ Picture Mode in one press (state 0x5100, test `picture-mode-button-with-the-arro
 pm2 / pm3 also: the log's key record ("Picture Mode button keys": the last 8 key events 0x1000000..0x10000ff at the
 walk's end, {event, machine +4, state, found, handler}) and "checked N" (presses that reached the button check); a
 press whose +4 is empty uses the event itself (0x1000032 is also AF-ON's own press).
+
+## Camera test 3 (2026-12-13, bae2570): camera-tested on AF-ON
+
+AF-ON set to Picture Mode: the owner pressed it twice, the log reads "presses 2, opened 2, panel turned to Picture Mode
+2" and Picture Mode opened (owner: "Yes, it opened"). The camera's key record for ▼ (also set to Picture Mode, not
+caught): press 0x1000002 in state 0x5100, found, handler 0x610b9197; release 0x1000003 in state 0x5101, found (second
+walk) with 0x610aef37 — the same pattern as om-emu run dn9.
