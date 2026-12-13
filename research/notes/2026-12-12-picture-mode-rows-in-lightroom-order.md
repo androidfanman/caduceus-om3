@@ -288,7 +288,7 @@ After steps 2 and 3, 16 rows:
 - **Why the box costs so much:** OSD type 11 runs are at most 16 pixels, so a 680-pixel row is at least 43 tokens
   (~69 B) even all one colour, clear included: ~8.3 KB for the 120 empty rows. A bigger box or bigger letters need a
   picture type with longer runs (not looked at yet).
-- Row pages on the camera's slider band (emulator only, build out-mo-y4): the stock slider screen draws its ground as
+- Row pages on the camera's slider band (emulator only, builds out-mo-y4 .. y7): the stock slider screen draws its ground as
   its own picture, 10957 (900 x 90, rear) / 10956 (800 x 90, viewfinder), at (0, 510), from firmware (no stream
   buffer). The wheel screen's frame widget (object 966, picture 10172) is looked up twice per draw: first with MDR
   HS_HDRAW (the object at (16,sp)), then again for the picture actually drawn. On the Halation, Film Grain, Vignette
@@ -297,3 +297,10 @@ After steps 2 and 3, 16 rows:
   bar ground is now clear (mkrowpage GROUND 0), so the band shows through. Picture types: every large picture is
   type 11; type 10 (4 bpp, 16 colours) cannot hold our palette entries 52 / 108 / 109. Test:
   row-pages-on-the-camera-slider-band (caught on out-mo-y3).
+- Band, take 2 (out-mo-y7): changing the frame's and the guide's boxes during the draw broke Picture Mode opened
+  straight onto a row page (out-mo-y5: the camera's partial redraw used the old boxes, our page drawn 157 px right,
+  no band). Now no box changes at run time: the frame's layout rectangle is the band's (build.py 0x61451e40: 0, 510,
+  800 / 900 x 90), the guide stays at y 464 (the title's baseline at page row 34, 12 rows over the band), and the
+  lookups only pick the picture: the band on the row pages, clear on the wheel and Split toning rows (in the band's
+  box the 180-px frame's bottom edge showed under their bars), stock elsewhere. Curves and Color Mix pages pixel-identical.
+  The Vignette row's left cell: the camera's Shading icon (16244) for both values.

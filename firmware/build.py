@@ -170,7 +170,9 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # bar, the bar's bottom edge where it was, as w2 / w3's taller picture (the frame stays 400 x 64, as then;
         # camera-shown in w2). v0.41-a3: the hint at the camera's guide size, 50 rows (mkhbar.PAD): 400 x 114 at y 464.
         # The camera's own 175 x 50 guides, centred, sit 25 px higher than in v0.41-alpha.
-        0x61451e40: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 514, 400, 64, 157, 514, 400, 64)),
+        # feature/menu-order: the frame the camera's slider band's box (viewfinder 800 x 90, rear 900 x 90 at y 510): the
+        # row pages draw the band in it (rgbcurves.inc), the wheel and Split toning rows nothing.
+        0x61451e40: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 0, 510, 800, 90, 0, 510, 900, 90)),
         # feature/menu-order: 680 px wide (viewfinder x 116..796 of its 800, rear 157..837), for the Halation and Film
         # Grain pages; the two bars keep their 400 px at the left (mkhbar.PW: clear after them). 120 rows: mkhbar.BOT clear
         # ones under the bars, for those pages' padding (the camera centres the picture in the widget).

@@ -31,8 +31,8 @@ NW, DW = 208, 44                      # the label's name part (margin, sign, nam
 TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 22, 21   # letter heights (camera tests 1, 2: 21 / 13 / 16 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
-TITLE_BASE, NAME_BASE = 37, 27      # the title's baseline 12 rows over the camera's band (its descenders 5), as the
-                                    # camera's own slider titles; the page at y 461 (rgbcurves.inc PG_GY1)
+TITLE_BASE, NAME_BASE = 34, 27      # the title's baseline 12 rows over the camera's band (y 510, row 46 of the page at
+                                    # y 464; its descenders 5 over it), as the camera's own slider titles
 X0 = 24                               # the label part's margin (the block centred under the screen's middle)
 SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44

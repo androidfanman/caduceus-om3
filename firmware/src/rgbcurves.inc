@@ -1355,7 +1355,7 @@ cv_ic:
  bne 122f                         /* TITLE_H rows taller on the curve pages, for "Curves" over the guide */
  mov mdr,d1                       /* (rgbpics.titled); stock elsewhere */
  cmp HS_HDRAW,d1
- bne 139f
+ bne 123f
  mov (16,sp),a0
  add -8,sp
  mov (cv_gid),d1
@@ -1366,89 +1366,6 @@ cv_ic:
  mov a0,(cv_gob)
  cmp 0,a0
  beq 123f
- movhu (hb_item),d1               /* menu-order, the row pages (rowpages.s): the frame draws the camera's slider band */
- cmp HL_IT,d1                     /* (its own slider screen's ground: PG_BNDE 800 x 90 viewfinder, PG_BNDR 900 x 90 */
- beq 130f                         /* rear) full width at the screen's bottom, the page at PG_GY1 on it */
- cmp GS_IT,d1
- beq 130f
- cmp VF_IT,d1
- beq 130f
- cmp GL_IT,d1
- beq 130f
- movhu (10,a0),d1                 /* elsewhere: the guide and the frame back to stock from ours */
- cmp PG_GY1,d1
- bne 131f
- mov PG_GY0,d1
- movhu d1,(10,a0)
-131:
- mov (16,sp),a0
- movhu (12,a0),d1
- cmp PG_BNDEW,d1
- beq 132f
- cmp PG_BNDRW,d1
- bne 133f
-132:
- mov (pg_fsv),d1
- mov d1,(8,a0)
- mov (pg_fsv + 4),d1
- mov d1,(12,a0)
-133:
- mov (cv_gob),a0
- bra 134f
-130:
- movhu (10,a0),d1
- cmp PG_GY0,d1
- bne 135f
- mov PG_GY1,d1
- movhu d1,(10,a0)
-135:
- movhu (8,a0),d1                  /* the guide's x: PG_GXE in the viewfinder (build.py, 0x61451e50) */
- mov PG_BNDR,d0
- cmp PG_GXE,d1
- bne 136f
- mov PG_BNDE,d0
-136:
- mov (16,sp),a0                   /* the frame's object (stock 400 x 64): its box kept, then the band's */
- movhu (12,a0),d1
- cmp PG_BNDEW,d1
- beq 137f
- cmp PG_BNDRW,d1
- beq 137f
- mov (8,a0),d1
- mov d1,(pg_fsv)
- mov (12,a0),d1
- mov d1,(pg_fsv + 4)
-137:
- mov PG_BXY,d1
- mov d1,(8,a0)
- mov PG_BWHR,d1
- cmp PG_BNDE,d0
- bne 138f
- mov PG_BWHE,d1
-138:
- mov d1,(12,a0)
- bra 123f
-139:
- movhu (hb_item),d1               /* the frame's second lookup (its picture drawn): the band again on the row pages */
- cmp HL_IT,d1
- beq 1391f
- cmp GS_IT,d1
- beq 1391f
- cmp VF_IT,d1
- beq 1391f
- cmp GL_IT,d1
- bne 123f
-1391:
- mov (cv_gob),a0
- cmp 0,a0
- beq 123f
- movhu (8,a0),d1
- mov PG_BNDR,d0
- cmp PG_GXE,d1
- bne 123f
- mov PG_BNDE,d0
- bra 123f
-134:
  mov (cv_on),d1                   /* Tone, RGB and Mix (1..3) */
  cmp 0,d1
  bne 124f
@@ -1464,6 +1381,32 @@ cv_ic:
  lsr 16,d1
  movhu d1,(14,a0)
 123:
+ movhu (hb_item),d1               /* menu-order, the row pages (rowpages.s), both lookups: the frame (its box the */
+ cmp HL_IT,d1                     /* band's, build.py 0x61451e40) draws the camera's slider band, its own slider */
+ beq 1231f                        /* screen's ground (PG_BNDE viewfinder, PG_BNDR rear); clear on the wheel and */
+ cmp GS_IT,d1                     /* Split toning rows (their bars over it, its edge out under them) */
+ beq 1231f
+ cmp VF_IT,d1
+ beq 1231f
+ cmp GL_IT,d1
+ beq 1231f
+ cmp 5397,d1
+ beq 1232f
+ cmp ST_IT,d1
+ bne 1233f
+1232:
+ mov cv_ent + 4 * CVI_N,a0
+ retf [],0
+1231:
+ mov (cv_gob),a0                  /* the guide's object (this draw's first lookup): its x says which screen */
+ cmp 0,a0
+ beq 1233f
+ movhu (8,a0),d1
+ mov PG_BNDR,d0
+ cmp PG_GXE,d1
+ bne 1233f
+ mov PG_BNDE,d0
+1233:
  mov d0,d1
  exthu d1
 122:
@@ -1639,16 +1582,7 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
  .set CV_GFID, 10172              /* the H&S page's guide frame picture (om-emu), its object 966 */
  .set PG_BNDE, 10956               /* the camera's slider band: viewfinder 800 x 90, rear 900 x 90 (om-emu, at y 510) */
  .set PG_BNDR, 10957
- .set PG_BNDEW, 800
- .set PG_BNDRW, 900
- .set PG_BNDY, 510
- .set PG_BNDH, 90
- .set PG_BXY, PG_BNDY << 16       /* the band's box: x 0, y; w, h */
- .set PG_BWHR, PG_BNDH << 16 | PG_BNDRW
- .set PG_BWHE, PG_BNDH << 16 | PG_BNDEW
- .set PG_GXE, 116                 /* the guide's x in the viewfinder; its y 464 (build.py), 3 higher on the row pages */
- .set PG_GY0, 464
- .set PG_GY1, 461
+ .set PG_GXE, 116                 /* the guide's x in the viewfinder (build.py, 0x61451e50) */
  .set CV_GDID, 967                /* the guide picture's object: x 360, y 528, 180 x 50 as stock */
  .set CV_GD0, 50 << 16 | 528      /* its y (+10) and h (+14): stock, and with the title (rgbpics.py TITLE_H 70) */
  .set CV_GD1Y, 528 - 70
@@ -2464,8 +2398,6 @@ cv_gob:                           /* the guide picture's object cv_fnd found at 
  .long 0
 cv_gid:                           /* the guide picture's object id cv_fnd looks for (a test sets one no object has) */
  .long CV_GDID
-pg_fsv:                           /* the frame object's own box (x, y, w, h) under the row pages' band */
- .long 0, 0
 cv_gen:
  .long 0
 cv_dgen:

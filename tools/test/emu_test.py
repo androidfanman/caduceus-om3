@@ -488,11 +488,13 @@ HBAR_IS = lambda c, h, s, l, axis: (lambda b: f'expect:mem:{GDESC + 2:x}={U16(mk
 # H / S / L bar's place and style: S Shadows strength, B Tone Balance, H Highlights strength), byte for byte, for COLOR
 # k's Shadows colour / strength, Highlights colour / strength (strength 0..10), Tone Balance and the page mode (0
 # Shadows, 1 Highlights, 2 Balance); its colours in palette 62's 108..120 (PAL_STRIP). The guide widgets' static
-# rectangles are the bar's 400 x 64 (GUIDE_PLACE).
+# rectangles: the band's and the bar's (GUIDE_PLACE).
 import mkstwheel  # noqa: E402
 _ST = mkstwheel.pieces()
 RECT_IS = lambda a, xv, xr, y, w, h: f'expect:mem:{a:x}={U16(xv)}{U16(y)}{U16(w)}{U16(h)}{U16(xr)}{U16(y)}{U16(w)}{U16(h)}'
-GUIDE_PLACE = f'{RECT_IS(0x61451e40, 116, 157, 514, 400, 64)} {RECT_IS(0x61451e50, 116, 157, 464, mkhbar.PW, mkhbar.PH)}'   # v0.41-a3: + the hint's 50 rows
+# menu-order: the frame's rectangle the camera's slider band's (viewfinder 800 x 90, rear 900 x 90 at y 510)
+GUIDE_PLACE = (f'expect:mem:61451e40={U16(0)}{U16(510)}{U16(800)}{U16(90)}{U16(0)}{U16(510)}{U16(900)}{U16(90)} '
+               f'{RECT_IS(0x61451e50, 116, 157, 464, mkhbar.PW, mkhbar.PH)}')   # v0.41-a3: + the hint's 50 rows
 STRIP_IS = lambda sc, ss, hc, hs, b, mode: (lambda s: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)}{U16(mkhbar.PH)} '
                                                        f'expect:mem:{GDESC + 12:x}={U32(len(s))} expect:mem:{GDESC:x}+10*={s.hex()}')(
     mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
@@ -1052,11 +1054,12 @@ VIGNETTE_PAGE = (f's1 wait wait {OPEN_SHADING} {PAGE_V(2, 1, 5)} expect:noink:{V
                  f'main+1 wait expect:p:84=00 expect:noink:{VF_STAR} sub+1 wait expect:val:912=-1 '
                  f'{PAGE_V(2, 1, 4)} expect:ink:{VF_STAR} sub-1 wait expect:val:912=0 '
                  f'{PAGE_V(2, 1, 5)} poweroff')
-# menu-order: the row pages on the camera's slider band (900 x 90 at y 510): its ground (Y 29) left of our page,
-# gone again on the colour wheel row
+# menu-order: the row pages on the camera's slider band (900 x 90 at y 510): its ground (Y 29) left of our page, also
+# with Picture Mode opened straight onto a row page (out-mo-y5 drew it there in the frame's old box); on the colour
+# wheel row no band and no frame edge under the bar
 BAND_AT = 'expect:pxy:50,590,25,35'
-BAND_GONE = 'expect:pxy:50,590,0,20'
-ROW_BAND = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {BAND_AT} {PM_MOVE("Halation", "Glow")} {BAND_AT} '
+BAND_GONE = 'expect:pxy:50,590,0,20 expect:pxy:450,578,0,20 expect:pxy:370,578,0,20'   # the frame's edge was at y 578, x 362..538
+ROW_BAND = (f's1 wait wait {OPEN_SHADING} {BAND_AT} {PM_MOVE("Vignette Correction", "Glow")} {BAND_AT} '
             f'{PM_MOVE("Glow", "Color wheel")} {BAND_GONE} poweroff')
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
 GLOW_PAGE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} {PAGE_V(3, 5, 0)} main+1 wait {PAGE_V(3, 6, 0)} '

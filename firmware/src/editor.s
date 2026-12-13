@@ -2848,9 +2848,9 @@ nr_l2:                            /* the strip: words in the camera's font (type
 vf_l0:
  OPT 0, 4, ST_VIG                 /* the title stays "Vignette Correction" */
  OPT 1, 4, ST_VIG
-vf_l1:                            /* the left column: "Vignette" over Off / On */
- OPT 0, 3, IC_V0
- OPT 1, 3, IC_V1
+vf_l1:                            /* the left column: the camera's Shading icon (16244) */
+ OPT 0, 3, 16244
+ OPT 1, 3, 16244
 vf_l2:                            /* the strip: the camera's Off / On icons */
  OPT 0, 3, VF_I0
  OPT 1, 3, VF_I1
