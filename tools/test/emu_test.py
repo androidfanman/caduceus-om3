@@ -624,7 +624,7 @@ WHEEL_INFO_HINT = (f'{OPEN_WHEEL} {GUIDE_PLACE} {HBAR_IS(0, 0, 0, 0, 0)} expect:
 # say split tone"): over the Split toning bar its own hint, "Split Tone [INFO]" (mkstwheel.HINT) in the same design and
 # place, on all three steps; STRIP_IS compares the whole picture (hint and bar) with mkstwheel.stream. The rows left
 # and right of it (x 271..482) stay clear. Back on the colour wheel row, "H/S/L [INFO]" again.
-SPLIT_HINT_LEFT, SPLIT_HINT_RIGHT = '160,466,266,512', '490,466,555,512'
+SPLIT_HINT_LEFT, SPLIT_HINT_RIGHT = '160,466,266,508', '490,466,555,508'   # clear of the band (y 510)
 SPLIT_INFO_HINT = (f'{OPEN_SPLIT} {GUIDE_PLACE} {STRIP_IS(0, 0, 0, 0, 0, 0)} expect:ink:{HINT_BOX} '
                    f'expect:noink:{SPLIT_HINT_LEFT} expect:noink:{SPLIT_HINT_RIGHT} '
                    f'info wait {STRIP_IS(0, 0, 0, 0, 0, 2)} expect:ink:{HINT_BOX} info wait {STRIP_IS(0, 0, 0, 0, 0, 1)} '
