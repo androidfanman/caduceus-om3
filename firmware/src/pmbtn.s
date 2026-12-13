@@ -18,9 +18,9 @@
  *   one (0x610842ca on the machine's +0), so +0 becomes the button's own release instead of the shared 0x1000033. The
  *   camera then opens the control panel as for OK (SS_MENU_LV), so every key there works as for the panel.
  * - Picture Mode, not the panel: after that release (pm_req) the camera application's post of the GUI's "open screen"
- *   event 0x9715 with 0 (the panel) gets 4 (Picture Mode, ID_ST_DIRECT_PICTUREMODE_ART): pm_post, at the post's call
- *   0x6119a06b. Film Rolls did the same at the same place for OK at a roll's end (camera-tested 2026-11-25, test 22;
- *   frblock.s fb_tpost, a card-file hook that now finds this hook's bytes and leaves it alone). The post comes right
+ *   event 0x9715 with 0 (the panel) gets 4 (Picture Mode, ID_ST_DIRECT_PICTUREMODE_ART): pm_post, just before the
+ *   post's call 0x6119a06b. Film Rolls did the same at that call for OK at a roll's end (camera-tested 2026-11-25,
+ *   test 22; frblock.s fb_tpost, a card-file hook there, which this one leaves free). The post comes right
  *   after the release handler, before the next walk (om-emu), so pm_req lives only from that release to the next walk.
  * - Anywhere else (menus, playback, recording state 0x5400, a button not set to it) nothing changes. If OK's press
  *   handler refuses (the camera is busy), the camera stays where it was and the release is left as it is.
@@ -38,11 +38,12 @@
  .set PM_MV, 0x5300               /* movie live view */
  .set PM_OKST, 0x5911             /* the state OK's press handler leaves the camera in until the release */
  .set PM_EV, 0x9715               /* the GUI's "open screen" event: 0 the control panel, 4 Picture Mode */
-                                  /* PM_VALF, PM_OKP, PM_OKR, pm_gb, pm_gr: editor.ld */
+                                  /* PM_VALF, PM_OKP, PM_OKR, pm_gc: editor.ld */
 
 .section .hook_pmp,"ax"
- jmp pm_post                       /* stock 0x6119a06b: call 0x610f48c3,[d2,d3,a2,a3],44 (7 bytes) */
- .byte 0xcb, 0xcb
+ jmp pm_post                       /* stock 0x6119a063: mov sp,a2; add 36,a2; mov a2,(4,sp); mov 0,a0; mov a0,a1 (8 B),
+                                   * just before the call of the message builder at 0x6119a06b (Film Rolls' card hook) */
+ .byte 0xcb, 0xcb, 0xcb
 
 .section .ext16,"ax"
 /* pm_look <- .hook_dl (editor.s; the state block walk's end 0x610ba015), in the walk's frame: (40,sp) the state
@@ -163,8 +164,9 @@ pm_is:
 9:
  ret [d2,d3,a2,a3],24
 
-/* pm_post <- .hook_pmp in the camera application's table post: d0 the GUI event, d1 its parameter, a0 = a1 = 0
- * (only these two free). After our button's release (pm_req): the panel's request 0x9715 / 0 asks for Picture Mode. */
+/* pm_post <- .hook_pmp in the camera application's table post: d0 the GUI event, d1 its parameter (a0 / a1 / a2 are
+ * set next). After our button's release (pm_req): the panel's request 0x9715 / 0 asks for Picture Mode. Then the five
+ * stock instructions and on to the builder's call (0x6119a06b, untouched: Film Rolls' card file may hook it). */
 pm_post:
  mov (pm_req),a0
  cmp 0,a0
@@ -180,9 +182,12 @@ pm_post:
  inc a0
  mov a0,(pm_nf)
 9:
+ mov sp,a2
+ add 36,a2
+ mov a2,(4,sp)
  mov 0,a0
- call pm_gb,[d2,d3,a2,a3],44
- jmp pm_gr
+ mov a0,a1
+ jmp pm_gc
 
 pm_str:                            /* jmp from minss.s ls_str's chain (dialswap.s ds_str; its frame, ret [d2],8; d0 the
                                    * id): our two strings, else on to peakmenu.s pk_str */

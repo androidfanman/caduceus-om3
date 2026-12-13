@@ -35,10 +35,12 @@ What was found (static + om-emu, base = main ceb743e):
   button-function handler, in 0x5100 / 0x5300, of a button whose setting is 3991 (the dispatcher's own steps:
   `0x610830c9` then `0x610833b3`) runs OK's press handler instead and notes its release; that release, in 0x5911, runs
   OK's release handler (the walk's writes for that entry, +0 = the button's release) and sets `pm_req`; `pm_post`
-  (new hook `.hook_pmp` at `0x6119a06b`, stock `dd 58 a8 f5 ff f0 2c`) turns the next 0x9715 / 0 into 4. `pm_req` is
+  (new hook `.hook_pmp` at `0x6119a063`, stock `3e 22 24 4b 04 90 00 91`, just before the builder's call) turns the
+  next 0x9715 / 0 into 4. `pm_req` is
   cleared by any later walk, so a refused OK never leaves it set. Anything else goes on to `dl_look` as before.
-  Recording (0x5400), menus and playback: nothing changes. Film Rolls' card-file hook at the same site (`fb_tpost`)
-  now finds changed bytes and is not installed (Film Rolls is out of the releases since beta5).
+  Recording (0x5400), menus and playback: nothing changes. The first try hooked the call itself (`0x6119a06b`), which
+  is Film Rolls' card-file hook site (`fb_tpost`): Film Rolls then refused its hooks and 4 film-roll tests failed, so
+  the hook moved 8 bytes earlier and leaves that call free.
 - Space: `.ext16` 67840 -> 72704 B (section 4's gap, GX5-proven to 0x60ad8000); `ds_buf` 12288 -> 16384 B for the
   longer list copies.
 
