@@ -2,10 +2,10 @@
 """The Halation and Film Grain pages (feature/menu-order): one row each in Picture Mode, both values at once.
 
 The page is the guide picture (680 x 120 at y 464, mkhbar.PW / PH) on the colour wheel screen, as the Split toning
-row's bar, with the camera's wheel and its dial labels hidden. Top to bottom: the title and a grey note (neither
+row's bar, with the camera's wheel and its dial labels hidden. Top to bottom: the title and a white note (neither
 effect shows in live view), then two bars: Strength (the rear dial) and Radius or Size (the front dial). Each bar: the
 dial's sign, its name and value, and a slider drawn in the camera's slider style (our own drawing): - and + at the
-ends, a grey line with a dot at each step, a white dot above the value as built, a lime knob on the value. Lower values
+ends, a black line with a dot at each step, a white dot above the value as built, a lime knob on the value. Lower values
 always on the left.
 
 Values: Halation Strength 0..5, Radius 1 Tight, 2 Medium, 3 Wide; Film Grain Strength 0..5, Size 1 Fine, 2 Medium,
@@ -47,9 +47,8 @@ KNOB, STEP_R, DEF_R = 10, 2.5, 3      # radii: the knob, a step's dot, the dot a
 DEF_Y = LINE_Y - 15                   # the value-as-built dot's centre row
 LIME = 0xffd4ec00                     # the knob (the camera's slider knob colour, matched by eye)
 OLIVE = 0xff6e8501                    # the selected word's box (the camera's own Off / On row, om-emu: 110, 133, 1)
-NOTE_GREY = 0xffcccccc                # the note ("not shown live"): lighter than GREY_TXT, in its black outline
 LINE = 7                              # palette 62: 0xff000000, black as the camera's own slider line
-NPAL = 3                              # entries 108 (knob), 109 (selected word's box), 110 (the note), the same on every page
+NPAL = 2                              # entries 108 (knob), 109 (selected word's box), the same on every page
 WORD_PAD, WORD_ROWS = 24, (1, 33)     # the selected word's box: columns past the word each side, rows
 # the value parts: 0..5, -5..+5, blank
 DIGITS = [str(v) for v in range(6)] + [('\u00b10' if v == 0 else f'{v:+d}') for v in range(-5, 6)] + ['']
@@ -100,8 +99,8 @@ def edge(fillm, soft=None):
 
 
 def pal(p):
-    """page p's colours (ARGB) of entries 108..: the knob's lime, the selected word's olive, the note's grey (every page the same)"""
-    return [LIME, OLIVE, NOTE_GREY]
+    """page p's colours (ARGB) of entries 108..: the knob's lime, the selected word's olive (every page the same)"""
+    return [LIME, OLIVE]
 
 
 def text(word, cap, bold=False):
@@ -115,7 +114,7 @@ def text(word, cap, bold=False):
     return a, base
 
 
-def put_text(out, word, cap, x, base_row, bold=False, grey=False):
+def put_text(out, word, cap, x, base_row, bold=False, flat=False):
     """word with its baseline on base_row from column x, the camera's outline style -> its width"""
     a, base = text(word, cap, bold)
     m = np.zeros(out.shape, dtype=bool); s = np.zeros(out.shape, dtype=bool)
@@ -125,8 +124,8 @@ def put_text(out, word, cap, x, base_row, bold=False, grey=False):
     sub = a[ys.start - y0:ys.stop - y0]
     m[ys, xs] = sub > 128; s[ys, xs] = (sub > 40) & (sub <= 128)
     e = edge(m, s & ~m)
-    if grey:
-        e[(e == 10) | (e == 11)] = SLOT0 + 2                   # NOTE_GREY, its soft edge too: one colour, longer runs
+    if flat:
+        e[e == 11] = 10                                         # soft edge white too: one colour, longer runs
     out[e != 0] = e[e != 0]
     return w
 
@@ -284,7 +283,7 @@ def title_part(p):
         ink = np.nonzero((a > 40).any(axis=0))[0]
         x = PW - NOTE_R - ink[-1] - 1                           # right-aligned with the box
         assert x + ink[0] >= X0 + w + 12, 'the note runs into the title'
-        put_text(out, note, NOTE_CAP, x, TITLE_BASE, grey=True)
+        put_text(out, note, NOTE_CAP, x, TITLE_BASE, flat=True)        # white: a grey one looked see-through in the viewfinder
     return out
 
 
