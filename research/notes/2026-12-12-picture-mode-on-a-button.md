@@ -132,3 +132,9 @@ walk) with 0x610aef37 — the same pattern as om-emu run dn9.
 - Test `renamed-settings-are-found` (`tools/test/sdcard41_test.py`, dumps the hash): FAIL on the build before the fix
   (sids 50 / 52 / 571 filed under 37 / 60 / 47, not found), pass after; the SD suite 10 pass, 0 FAIL. om-emu: ▲'s
   and ◀'s pickers open with their choices. Camera: test 6.
+
+## Camera test 6 (2026-12-13, dbeca33): passed
+
+Owner: "it works!". ▲'s and ◀'s pickers open with their choices on the SD card build; both open Picture Mode
+(log: presses 2, opened 2, last check ◀ setting 52 = 3991; Up set to Picture Mode). SDLOAD.TXT: "settings re-filed 3",
+lock held 1713 us (480..834 us before the fix). ▲ ▼ ◀ ▶ and AF-ON are camera-tested.
