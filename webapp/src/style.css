@@ -713,10 +713,10 @@ dialog.modal:has(.exsh) { width: min(860px, calc(100vw - 32px)); }
   .preview-pane, .preview-pane.has-own { overflow: hidden; display: flex; flex-direction: column; max-height: none; }
   .preview-pane > * { flex: none; }
   .preview-pane > p.help:last-child { display: none; }   /* the long note under the photo: the photo gets the room */
-  /* Compare's settings: their own scroll box, so the photo keeps most of the middle pane */
-  .preview-pane > .cmp-table { max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; padding-top: 0; }
-  .preview-pane > .cmp-table .cmp-head { position: sticky; top: 0; z-index: 2; background: var(--panel); padding-top: 10px; margin-bottom: 0; padding-bottom: 6px; }
-  .preview-pane > .cmp-table thead th { top: 36px; z-index: 1; }
+  /* Compare's settings (owner 2026-12-13: "Scroll down to settings"): the photo keeps its size and the middle pane
+     scrolls down to them, only while they show */
+  .preview-pane.cmp-on { overflow-y: auto; overscroll-behavior: contain; }
+  .preview-pane.cmp-on .cmp-table thead th { top: -14px; z-index: 1; box-shadow: 0 1px 0 var(--line); }   /* the pane's own top padding */
   /* the sidebar, a size smaller (owner 2026-12-02: "also be shrunken a bit") */
   .editor-pane { padding: 12px; }
   .editor-pane .group { padding-top: 8px; margin-bottom: 8px; }

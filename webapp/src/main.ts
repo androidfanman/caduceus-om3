@@ -1665,7 +1665,7 @@ function sizeFrame(w: number, h: number) {
     const cs = getComputedStyle(pane);
     let room = pane.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     for (const c of pane.children as HTMLCollectionOf<HTMLElement>) {
-      if (c === wrap || !c.getClientRects().length) continue;
+      if (c === wrap || c === cmpTable || !c.getClientRects().length) continue;   // Compare's settings: below, the pane scrolls to them
       const m = getComputedStyle(c);
       room -= c.offsetHeight + parseFloat(m.marginTop) + parseFloat(m.marginBottom);
     }
@@ -2400,7 +2400,8 @@ function comparePicker(): HTMLElement {
 
 // ---- Compare's settings side by side (a suggestion on the Discord, 2026-12-13; owner: "Yeah! Thats a great idea!!"): while
 // Compare shows another film, both films' settings under the photos, in the editor's order and names; by default only
-// the settings that differ.
+// the settings that differ. In the wide layout the photo keeps its size and the middle pane scrolls while they show
+// (the one exception to "the middle window should never scroll", owner 2026-12-13).
 let cmpSee: HTMLButtonElement;
 const cmpPref = (k: string) => { try { return localStorage.getItem(k) !== '0'; } catch { return true; } };
 const cmpSave = (k: string, on: boolean) => { try { localStorage.setItem(k, on ? '1' : '0'); } catch { /* storage blocked */ } };
@@ -2412,6 +2413,9 @@ function drawCmpTable() {
   const a = cmpChoice ? cmpLook(cmpChoice) : null, b = libShow ? libShow.look : cur();
   cmpTable.hidden = !a || !b || !cmpShown;
   if (cmpSee) cmpSee.hidden = !a || !b || cmpShown;
+  // owner 2026-12-13 ("Scroll down to settings"): the photo keeps its size and the middle pane scrolls down to them
+  const pane = document.getElementById('preview');
+  if (pane) { pane.classList.toggle('cmp-on', !cmpTable.hidden); if (cmpTable.hidden) pane.scrollTop = 0; }
   if (!a || !b) { cmpTable.replaceChildren(); return; }
   const rows = compareRows(a, b), diff = rows.filter((r) => r.differs).length;
   const shown = rows.filter((r) => (cmpOnlyDiff ? r.differs : r.differs || !r.neutral));
