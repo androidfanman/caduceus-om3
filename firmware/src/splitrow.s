@@ -39,7 +39,7 @@ sp_upd:                           /* 1 while the camera asks "changed?" for this
  * Reset guide follows the tints (sp_isdef). */
 sp_case:
  mov ST_IT,d0
-sp_case1:                         /* menu-order: the Halation and Film Grain rows' case too, d0 = the row (rowpages.s) */
+sp_case1:                         /* menu-order: the row pages' case too, d0 = the row (rowpages.s) */
  movhu d0,(hb_item)
  add -4,sp                        /* our call's slot (the screen update's own (0,sp) stays, as pu_hook) */
  call sp_sync,[d2,d3,a2,a3],20
@@ -130,15 +130,7 @@ sp_sync:
  cmp EMAGIC,d0
  bne 9f
  movbu (AXIS,a2),d0
- cmp HL_IT,d2                     /* menu-order: the Halation and Film Grain rows: page 6 with st_bal (rowpages.s) */
- beq 5f
- cmp GS_IT,d2
- beq 5f
- cmp VF_IT,d2
- beq 5f
- cmp GL_IT,d2
- bne 6f
-5:
+ MO_ROW d2, 6f                   /* menu-order: the row pages: page 6 with st_bal (rowpages.s) */
  cmp 6,d0
  bne 51f
  movbu (st_bal),d1
@@ -232,16 +224,8 @@ sp_all:
  movbu (AXIS,a2),d0
  cmp 6,d0
  bne 3f
- movhu (hb_item),d0               /* menu-order: on the Halation and Film Grain rows their Strength (rowpages.s) */
- cmp HL_IT,d0
- beq 4f
- cmp GS_IT,d0
- beq 4f
- cmp VF_IT,d0
- beq 4f
- cmp GL_IT,d0
- bne 5f
-4:
+ movhu (hb_item),d0               /* menu-order: on the row pages their rear dial value (rowpages.s) */
+ MO_ROW d0, 5f
  jmp mo_set
 5:
  cmp -5,d1

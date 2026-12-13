@@ -466,6 +466,7 @@ pg_rd:
  clr d2
 53:
  movbu d2,(pg_v + 1)
+ movbu (EDK,a2),d0                /* k (d0 holds 64k here) */
  call pg_nr,[d2,d3,a2,a3],20
  add 2,d0
  cmp 4,d0

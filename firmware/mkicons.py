@@ -5,7 +5,7 @@ are copied.
 - Slider rows (46 x 46, the stock "S" icon's size): the words "Blk" / "Wht" / "A-B" / "G-M" in the place of the
   Sharpness row's "S", so the camera draws its own value ("-2") next to them.
 - Choice rows (100 x 76, the stock "COLOR / 1" cell picture's size): two lines, the setting's short name over its
-  value: "Noise" Off / Low / Std / High. The Corrections row: an icon (corr_icon).
+  value. The Corrections row: an icon (corr_icon).
 Output: OSD type-11 streams, patched into the firmware by build.py (in PICTURES order; ids 0x7f80 + index).
 usage: mkicons.py [--preview PNG]"""
 import argparse
@@ -20,9 +20,8 @@ CW, CH = 100, 76                   # choice-row cell picture
 # (lines, width, height): one line = (text, cap height px, baseline row)
 PICTURES = [
     ([('Blk', 18, 30), ('Wht', 18, 60)], CW, CH), ([], 8, 2), ([], 8, 2), ([], W, H),  # v0.28 the Blacks / Whites grid row's left cell before it is drawn with its values (was the Blk / Wht slider icons); A-B unused (the WB grid row shows the camera's WB± picture); borders b1c: the Border row's icon in G-M's place (border_icon)
-    ([], CW, CH), ([], CW, CH),   # menu-order: the Corrections row's cell for both values (corr_icon; was "Vignette" Off / On)
-    ([('Noise', 15, 30), ('Off', 18, 60)], CW, CH), ([('Noise', 15, 30), ('Low', 18, 60)], CW, CH),
-    ([('Noise', 15, 30), ('Std', 18, 60)], CW, CH), ([('Noise', 15, 30), ('High', 18, 60)], CW, CH),
+    ([], CW, CH), ([], 8, 2),     # menu-order: the Corrections row's cell for both values (corr_icon), then unused (were "Vignette" Off / On)
+    ([], 8, 2), ([], 8, 2), ([], 8, 2), ([], 8, 2),   # unused since menu-order (were the Noise Filter row's "Noise" Off / Low / Std / High)
     ([('HSL', 26, 44)], 82, 62),   # v0.24 film test 7 (owner): the Color row's cell, stock "Color / Vivid" (82 x 62)
     ([('Glow', 20, 33)], W, H),    # v0.25: the Glow (+) / Clarity (-) slider's icon (owner: named for the + side)
     ([('Halo', 20, 33)], W, H), ([('Bal', 20, 33)], W, H),  # v0.28: the Halation and Tone Balance sliders' icons (Frame Off / On's places)
@@ -680,7 +679,7 @@ def corr_icon():
     return px
 
 
-CUSTOM = {3: border_icon, 4: corr_icon, 5: corr_icon, 10: hsl_pie, 11: glow_icon, 12: halo_icon, 13: bal_icon, 14: grain_icon, 23: split_icon}
+CUSTOM = {3: border_icon, 4: corr_icon, 10: hsl_pie, 11: glow_icon, 12: halo_icon, 13: bal_icon, 14: grain_icon, 23: split_icon}
 CUSTOM.update({k: (lambda i=i: swap_cell(i)) for i, k in enumerate((15, 16, 17, 18, 19, 20))})   # menu-order: ids IC_RZ0 + 0..3, IC_RZS + 0..1
 
 

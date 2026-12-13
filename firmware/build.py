@@ -175,8 +175,8 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # toning bars. The camera reads the frame's picture from its layout only (no lookup through cv_ic: camera test 3).
         0x61451e40: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 0, 510, 800, 90, 0, 510, 900, 90)),
         **{0x61451d60 + 16 * i: (struct.pack('<H', stock), struct.pack('<H', 10957)) for i, stock in enumerate((10172, 10173, 10172))},
-        # feature/menu-order: 680 px wide (viewfinder x 116..796 of its 800, rear 157..837), for the Halation and Film
-        # Grain pages; the two bars keep their 400 px at the left (mkhbar.PW: clear after them). 120 rows: mkhbar.BOT clear
+        # feature/menu-order: 680 px wide (viewfinder x 116..796 of its 800, rear 157..837), for the row pages
+        # (Halation, Film Grain, Corrections, Glow / Clarity); the two bars take mkhbar.W (676) px at the left (mkhbar.PW: clear after them). 120 rows: mkhbar.BOT clear
         # ones under the bars, for those pages' padding (the camera centres the picture in the widget).
         0x61451e50: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 464, 680, 120, 157, 464, 680, 120)),
         # camera test 5 of #152 (owner, 2026-12-13: the Curves title "cut at first", whole after another row and back):

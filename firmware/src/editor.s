@@ -2673,6 +2673,19 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set HL_IT, 5380                  /* v0.28 Halation slider row (class 12, slot +30, 0..5) */
 .set HLB, 0x7ed0                  /* its bar ids + k (row 13; row 12 is WGB) */
 .set GS_IT, 5388                  /* better grain g2: the Film Grain strength slider (class 15, 0..5; gs_eff / gs_wr) */
+/* MO_ROW r, no: the row in r one of the row pages (rowpages.s: Halation, Film Grain, Corrections, Glow / Clarity),
+ * on to the code after it; else to `no`. Flags only. */
+ .macro MO_ROW r, no
+ cmp HL_IT,\r
+ beq .Lmo\@
+ cmp GS_IT,\r
+ beq .Lmo\@
+ cmp VF_IT,\r
+ beq .Lmo\@
+ cmp GL_IT,\r
+ bne \no
+.Lmo\@:
+ .endm
 .set GSB, 0x7e90                  /* g2: their bar ids + k (row 9: the films' FLB rows end at 0x7e83) */
 .set SZB, 0x7e98
 .set SW_IT, 5374                  /* Channel Swap: the Channel Swap row (class 18: 0 Off .. 5 BRG; swaprow.s) */
@@ -2702,9 +2715,9 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set IC_WH, 0x7f81
 .set IC_AB, 0x7f82
 .set IC_GM, 0x7f83
-.set IC_V0, 0x7f84                /* "Corrections" for both values (left column, 100 x 76) */
+.set IC_V0, 0x7f84                /* "Corrections" for both values (left column, 100 x 76); IC_V1 unused since menu-order */
 .set IC_V1, 0x7f85
-.set IC_N0, 0x7f86                /* "Noise / Off", "/ Low", "/ Std", "/ High" */
+.set IC_N0, 0x7f86                /* empty since menu-order (were "Noise / Off", "/ Low", "/ Std", "/ High": the Noise Filter row, now on Corrections) */
 .set IC_N1, 0x7f87
 .set IC_N2, 0x7f88
 .set IC_N3, 0x7f89
@@ -2850,7 +2863,7 @@ vf_l0:
  OPT 1, 4, ST_VIG
 vf_l1:                            /* the left column: our "Corrections" picture */
  OPT 0, 3, IC_V0
- OPT 1, 3, IC_V1
+ OPT 1, 3, IC_V0
 vf_l2:                            /* the strip: the camera's Off / On icons */
  OPT 0, 3, VF_I0
  OPT 1, 3, VF_I1
@@ -24845,7 +24858,7 @@ bb_l:
  .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */
  .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext11) */
  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */
- .include "rowpages.s"            /* menu-order: the Halation and Film Grain pages, both values at once (ext11) */
+ .include "rowpages.s"            /* menu-order: the row pages (Halation, Film Grain, Corrections, Glow / Clarity), all values at once (ext11) */
  .include "abkt.s"                /* #114: COLOR 1-4 out of ART BKT (ext6) */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */

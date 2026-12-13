@@ -68,7 +68,6 @@ PAGES = (
 )
 NP = len(PAGES)
 assert TH + 2 * BH == PH and LINE_Y + KNOB + 2 <= BH and DEF_Y - DEF_R >= 0
-assert LW - NW - DW > 0                 # the filler part: a part 0 px wide hangs the camera's draw (om-emu fault)
 
 
 def sets():
@@ -386,6 +385,8 @@ def inc(P=None):
                 bd += [loff[p]] + [0] * 15
                 continue
             nmi, n, si, cw, d, vi = bar_desc(b)
+            # every part pg_row puts out at least 1 px wide: its loop never ends on a 0 px part (an om-emu fault)
+            assert min(NW, DW, cw, P['lead'][si].shape[1], P['trail'][si].shape[1]) > 0, b
             bd += [nmi, n, soff[si], cw, 0xffff if d is None else d, ld[si], P['lead'][si].shape[1], tr[si],
                    P['trail'][si].shape[1], vi] + [0] * 6
     cols = sorted({x >> 4 for x in toks})

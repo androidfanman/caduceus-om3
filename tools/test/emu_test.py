@@ -1051,6 +1051,10 @@ CORRECTIONS_PAGE = (f's1 wait wait {OPEN_CORRECTIONS} {PAGE_V(2, 1, 2)} expect:n
                     f'{PAGE_V(2, 1, 1)} expect:ink:{STAR_BOX('Corrections')} sub+1 wait sub+1 wait expect:p:83=03 {PAGE_V(2, 1, 0)} '
                     f'sub-1 wait sub-1 wait {PAGE_V(2, 1, 2)} sub-1 wait expect:p:83=04 {PAGE_V(2, 1, 3)} '
                     f'sub-1 wait {PAGE_V(2, 1, 3)} poweroff')
+# The page reads the COLOR on screen's own Noise Filter: COLOR 2 (Picture Mode's row one step right) set to Off
+# (slot +51 = 3) shows Off while COLOR 1 keeps Std
+CORRECTIONS_COLOR_2 = (f's1 wait wait pokep:{NR_SLOT_COLOR2}=03 wait ok wait ok wait right wait '
+                       f'{PM_DOWN("Corrections")} {PAGE_V(2, 1, 0)} poweroff')
 # menu-order: the wheel screen's frame draws the camera's slider band (900 x 90 at y 510, from its layout): its ground
 # (Y 29) left of our page, also with Picture Mode opened straight onto a row page, and under the colour wheel's bar
 BAND_AT = 'expect:pxy:50,590,25,35'
@@ -1926,6 +1930,7 @@ TESTS = {
     # dial direction: the rear and front dials step Glow, Halation, Split Tone Balance and Film Grain as Contrast.
     'glow-dial-steps-as-contrast': [Boot(GLOW_DIAL)],
     'corrections-page-vignette-and-noise-filter': [Boot(CORRECTIONS_PAGE)],
+    'corrections-page-reads-its-colour': [Boot(CORRECTIONS_COLOR_2)],
     'glow-page-one-slider': [Boot(GLOW_PAGE)],
     'row-pages-on-the-camera-slider-band': [Boot(ROW_BAND)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],

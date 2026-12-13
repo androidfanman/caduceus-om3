@@ -47,6 +47,7 @@ def inc():
                     for y in list(range(lo)) + list(range(hi + 1, H)):
                         assert (P['text'][f][a][v][y] == blank).all()
     txb = tid(blank)
+    assert Hb.PW > Hb.W                                  # bar_row's loop never ends on a 0 px part
     padt = tid(np.zeros(Hb.PW - Hb.W, dtype=np.uint8))   # each bar row's clear part to the picture's width
     clrt = tid(np.zeros(Hb.PW, dtype=np.uint8))          # menu-order: a clear row under the bar (Hb.BOT of them)
     swr = [tid(PH['swatch'][y]) for y in range(H)]

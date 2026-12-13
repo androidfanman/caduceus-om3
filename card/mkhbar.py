@@ -46,8 +46,8 @@ BOT = 6                               # menu-order: clear rows under the bar, fo
                                       # widget, so the bar stays where it was
 PH = H + PAD + BOT                    # the INFO hint (hint_rows), the camera's guide height (v0.41-a3); the Split toning
                                       # bar leaves them clear (entry 0), so both bars stay where they were
-PW = 680                              # the picture's width (feature/menu-order): the Halation and Film Grain pages' two
-                                      # bars take it whole; this bar keeps its 400 px at the left, clear (entry 0) after
+PW = 680                              # the picture's width (feature/menu-order): the row pages (Halation, Film Grain, Corrections, Glow / Clarity)
+                                      # take it whole; this bar takes W px at the left, clear (entry 0) after
 HINT = 'H/S/L'                        # the hint: INFO steps the page H -> S -> L (sp_inf, hb_next)
 HINT_R = 400                          # the hint's centring span's right end (see hint_layout)
 KEYW = 66                             # the guide's INFO key part (rgbpics.info_key: the key and its rim)
@@ -195,6 +195,7 @@ def row_parts(c, h, s, l, axis, y, P):
 
 
 def row_tokens(row):
+    row = [int(v) for v in row]           # plain ints: numpy's per-item reads made this the card build's slowest step
     toks = []; i = 0
     while i < len(row):
         v = int(row[i]); r = 1
@@ -267,7 +268,7 @@ def hint_rows(word=None):
 
 
 def pad_tokens():
-    """a bar row's clear part after its 400 px, to the picture's width"""
+    """a bar row's clear part after its W px, to the picture's width"""
     return row_tokens(np.zeros(PW - W, dtype=np.uint8))
 
 

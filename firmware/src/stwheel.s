@@ -43,16 +43,8 @@ st_bv:
  movbu (st_bal),d3
  cmp 0,d3
  beq 9f
- movhu (hb_item),d3               /* menu-order: the Halation and Film Grain rows' Strength (rowpages.s) */
- cmp HL_IT,d3
- beq 2f
- cmp GS_IT,d3
- beq 2f
- cmp VF_IT,d3
- beq 2f
- cmp GL_IT,d3
- bne 3f
-2:
+ movhu (hb_item),d3               /* menu-order: the row pages' rear dial value (rowpages.s) */
+ MO_ROW d3, 3f
  jmp mo_bv
 3:
  movbu (63,a2),d0
@@ -206,16 +198,8 @@ st_rd:
  mov d1,(8,sp)
  mov a0,(12,sp)
  mov a1,(16,sp)
- movhu (hb_item),d0               /* menu-order: the Halation and Film Grain pages (rowpages.s) */
- cmp HL_IT,d0
- beq 1f
- cmp GS_IT,d0
- beq 1f
- cmp VF_IT,d0
- beq 1f
- cmp GL_IT,d0
- bne 2f
-1:
+ movhu (hb_item),d0               /* menu-order: the row pages (rowpages.s) */
+ MO_ROW d0, 2f
  jmp pg_rd
 2:
  mov (hb_b0),d0
