@@ -1368,7 +1368,7 @@ cv_ic:
  beq 123f
  movhu (hb_item),d1               /* menu-order, the row pages (rowpages.s): the frame draws the camera's slider band */
  cmp HL_IT,d1                     /* (its own slider screen's ground: PG_BNDE 800 x 90 viewfinder, PG_BNDR 900 x 90 */
- beq 130f                         /* rear) full width at the screen's bottom, the page PG_GDY lower, in it */
+ beq 130f                         /* rear) full width at the screen's bottom, the page at PG_GY1 on it */
  cmp GS_IT,d1
  beq 130f
  cmp VF_IT,d1
@@ -1646,9 +1646,9 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
  .set PG_BXY, PG_BNDY << 16       /* the band's box: x 0, y; w, h */
  .set PG_BWHR, PG_BNDH << 16 | PG_BNDRW
  .set PG_BWHE, PG_BNDH << 16 | PG_BNDEW
- .set PG_GXE, 116                 /* the guide's x in the viewfinder; its y 464 (build.py), 9 lower on the row pages */
+ .set PG_GXE, 116                 /* the guide's x in the viewfinder; its y 464 (build.py), 3 higher on the row pages */
  .set PG_GY0, 464
- .set PG_GY1, 473
+ .set PG_GY1, 461
  .set CV_GDID, 967                /* the guide picture's object: x 360, y 528, 180 x 50 as stock */
  .set CV_GD0, 50 << 16 | 528      /* its y (+10) and h (+14): stock, and with the title (rgbpics.py TITLE_H 70) */
  .set CV_GD1Y, 528 - 70

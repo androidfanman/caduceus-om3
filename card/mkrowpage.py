@@ -25,13 +25,14 @@ from scipy import ndimage
 from mkguides import raster, BOLD
 from mkhbar import SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 
-TH, BH = 44, 38                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
+TH, BH = 52, 34                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
 LW, SW = 262, 408                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
 NW, DW = 208, 44                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
 TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 22, 21   # letter heights (camera tests 1, 2: 21 / 13 / 16 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
-TITLE_BASE, NAME_BASE = 35, 28      # the title 7 rows clear of the bars' ground ("some space between them")
+TITLE_BASE, NAME_BASE = 37, 27      # the title's baseline 12 rows over the camera's band (its descenders 5), as the
+                                    # camera's own slider titles; the page at y 461 (rgbcurves.inc PG_GY1)
 X0 = 24                               # the label part's margin (the block centred under the screen's middle)
 SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
@@ -48,7 +49,7 @@ LIME = 0xffd4ec00                     # the knob (the camera's slider knob colou
 OLIVE = 0xff6e8501                    # the selected word's box (the camera's own Off / On row, om-emu: 110, 133, 1)
 LINE = 11                             # palette 62: 0xffaaaaaa
 NPAL = 2                              # entries 108 (knob), 109 (selected word's box), the same on every page
-WORD_PAD, WORD_ROWS = 24, (2, 36)     # the selected word's box: columns past the word each side, rows
+WORD_PAD, WORD_ROWS = 24, (1, 33)     # the selected word's box: columns past the word each side, rows
 # the value parts: 0..5, -5..+5, blank
 DIGITS = [str(v) for v in range(6)] + [('\u00b10' if v == 0 else f'{v:+d}') for v in range(-5, 6)] + ['']
 DG_S, DG_BLANK = 6, len(DIGITS) - 1

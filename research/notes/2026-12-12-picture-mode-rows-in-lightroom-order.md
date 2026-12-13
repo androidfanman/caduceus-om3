@@ -293,7 +293,7 @@ After steps 2 and 3, 16 rows:
   buffer). The wheel screen's frame widget (object 966, picture 10172) is looked up twice per draw: first with MDR
   HS_HDRAW (the object at (16,sp)), then again for the picture actually drawn. On the Halation, Film Grain, Vignette
   and Glow rows (hb_item) rgbcurves.inc answers both with the band, sets the frame's box to the band's, and moves
-  the guide 9 rows lower (y 473), the bars centred in the band. Elsewhere both go back to stock (pg_fsv). The page's
+  the guide 3 rows higher (y 461): title band 52 rows, bars 34 each, the title's baseline 12 rows over the band. Elsewhere both go back to stock (pg_fsv). The page's
   bar ground is now clear (mkrowpage GROUND 0), so the band shows through. Picture types: every large picture is
   type 11; type 10 (4 bpp, 16 colours) cannot hold our palette entries 52 / 108 / 109. Test:
   row-pages-on-the-camera-slider-band (caught on out-mo-y3).
