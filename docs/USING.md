@@ -59,7 +59,7 @@ The rows under Picture Mode change the film (or the COLOR) you're on, straight a
 | **Film Grain Effect** | Off, Low, Med or High. Added in colour, with no extra wait after the photo. From v0.40-alpha: our own colour grain, Off and 1 to 5 (a film's Low / Med / High become 2 / 3 / 5); highlights stay white and Halation keeps its glow. |
 | **Grain Size** | From v0.40-alpha: Fine, Medium or Coarse, for Film Grain. From v0.40.1 the clumps are round, with fewer repeats; from v0.40.2 the colour speckle is smoother, with less red-green. |
 | **Border** | −5 to +5, the same width on every side: minus is black, plus is white, 0 is off. JPEG only: the photo keeps its size and the border covers its outer edge; RAW is untouched. From v0.41 live view shows the whole band, on the rear screen and in the viewfinder, and on the COLOR / FILM pages; the grid stops at it. Not in video. |
-| **Channel Swap** | From v0.41: Off, R-G, G-B, R-B, GBR or BRG. Swaps the camera's colour channels before the film's Color Mix, for false-colour looks such as infrared film (with R-G, green leaves turn red). Photos only. See [Channel Swap](#channel-swap-from-v041). |
+| **Channel Swap** | From v0.41: Off, R-G, G-B, R-B, GBR or BRG. Swaps the camera's colour channels before the film's Color Mix, for false-colour looks such as infrared film (with R-G, green leaves turn red). In test builds after v0.41.1 also black and white: B&W, B&W Yellow, Orange, Red and Green. Photos only. See [Channel Swap](#channel-swap-from-v041). |
 
 The rows come five to a page in this order, as the camera works on a photo: the film and its colour, then white
 balance and tone, then detail, lens and light effects, then grain, the border and (from v0.41) Channel Swap. The 20 film sims have their own Color Mix and RGB
@@ -328,6 +328,15 @@ such as infrared film: with **R-G**, green leaves turn red and red things turn g
 - Each COLOR and film keeps its own. Photos only, like Color Mix; video is left alone.
 - A film made in LookLab can carry its own swap (under Color Mix): picking the film sets the row. A swap you change on
   the camera stays until the film is picked again or the Mix row is reset.
+
+**Black and white** (test builds after v0.41.1): after BRG come **B&W**, **B&W Yellow**, **B&W Orange**, **B&W Red** and
+**B&W Green** (on the strip `B&W`, `BWY`, `BWO`, `BWR`, `BWG`), like the colour filters of the camera's Monochrome
+mode. B&W keeps each colour's natural brightness; Yellow darkens blue skies a little, Orange more, Red a lot (lighter
+skin and reds); Green lightens leaves and darkens reds.
+
+- The film's Color Mix still works first, as a colour filter of your own; the curves, contrast and split toning (a
+  warm or cool tint on the greys) work as usual. The colour wheel has no colour left to change.
+- Halation glows grey and Film Grain is grey on a black and white film.
 
 ## Questions
 
