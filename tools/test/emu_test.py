@@ -291,7 +291,7 @@ NR_ROW_STAR = lambda star: f'expect:isdef:{{ed_isdef}}:{NR_ROW_COLOR2:x}={0 if s
 PM_ROWS = {'Picture Mode': 111, 'Highlight & Shadow': 5398,
            'Color wheel': 5397, 'Split toning': 5375, 'Color Mix': 5377, 'Channel Swap': 5374, 'WB Compensation': 5384,
            'Contrast': 8, 'Sharpness': 7,
-           'Noise Filter': 5394, 'Vignette Correction': 5389, 'Glow': 5382, 'Halation': 5380,
+           'Corrections': 5389, 'Shading': 5399, 'Glow': 5382, 'Halation': 5380,
            'Film Grain': 5388, 'Border': 5381}
 # The Tone Curve (menu-order): the H&S row opens on the Tone page; INFO steps Tone -> Red -> Green -> Blue -> Tone.
 HS_TO_RGB = 'info wait'
@@ -1007,10 +1007,10 @@ SWATCH_MINUS = 'expect:pxy:58,568,0,5 expect:pxy:56,568,100,130 expect:pxy:70,56
 SWATCH_PLUS = 'expect:pxy:810,568,240,255 expect:pxy:820,564,140,155'
 # a stock slider (Sharpness): the bar's ground (Y 29) where the swatches go
 NO_SWATCH = 'expect:pxy:58,568,20,40 expect:pxy:810,568,20,40'
-# gentler Shading: Shading is on the Vignette row's page (menu-order), its front dial; setting 912 = COLOR 1's. The
-# front dial steps as Contrast's: om-emu's sub+1 is a step down.
-OPEN_SHADING = f'ok wait ok wait {PM_DOWN("Vignette Correction")}'
-SHADING_TO_M3 = f'{OPEN_SHADING}' + ' sub+1 wait' * 3 + ' expect:val:912=-3 menu wait wait s1 wait wait'
+# gentler Shading: the camera's own Shading row; setting 912 = COLOR 1's
+OPEN_SHADING = f'ok wait ok wait {PM_DOWN("Shading")}'
+SHADING_TO_M3 = f'{OPEN_SHADING}' + ' left wait' * 3 + ' expect:val:912=-3 menu wait wait s1 wait wait'
+OPEN_CORRECTIONS = f'ok wait ok wait {PM_DOWN("Corrections")}'
 # border-dial-direction (2026-11-18): a dial click on the Border row steps it the way it steps the camera's own
 # Contrast row (COLOR 1's setting 908).
 CONTRAST_COLOR_1 = 908
@@ -1041,19 +1041,20 @@ GLOW_DIAL = (f'{CONTRAST_CLICKS} {PM_MOVE("Contrast", "Glow")} main+1 wait main+
 PAGE_DIAL = lambda row, off, two, one: (f'{CONTRAST_CLICKS} {PM_MOVE("Contrast", row)} main+1 wait main+1 wait expect:p:{off}={two}'
                                         f' main-1 wait expect:p:{off}={one} sub+1 wait menu wait wait s1 wait wait poweroff')
 HALATION_DIAL = PAGE_DIAL('Halation', 62, '02', '01')
-# menu-order: Vignette Correction and Shading on one page (Correction on the rear dial: slot +52, 0 On / 1 Off; Shading
-# on the front, the camera's setting 912), drawn as card/mkrowpage.py page 2; the row's '*' counts both
-# The Vignette label's "e" ends at x 95: the row's '*' (x 88..106) checked right of it.
-VF_STAR = '98,84,106,96'
-VIGNETTE_PAGE = (f's1 wait wait {OPEN_SHADING} {PAGE_V(2, 1, 5)} expect:noink:{VF_STAR} '
-                 f'main-1 wait expect:p:84=01 {PAGE_V(2, 0, 5)} expect:ink:{VF_STAR} '
-                 f'main+1 wait expect:p:84=00 expect:noink:{VF_STAR} sub+1 wait expect:val:912=-1 '
-                 f'{PAGE_V(2, 1, 4)} expect:ink:{VF_STAR} sub-1 wait expect:val:912=0 '
-                 f'{PAGE_V(2, 1, 5)} poweroff')
+# menu-order: Corrections, Vignette Correction and Noise Filter on one page (Vignette on the rear dial: slot +52, 0 On /
+# 1 Off; Noise Filter on the front, slot +51: 1 Std, 2 Low, 3 Off), drawn as card/mkrowpage.py page 2 (front value:
+# Noise Filter + 2); the row's '*' counts both. The front dial steps as Contrast's (sub+1 down) and stops at Off and
+# High (slot +51 = 4).
+CORRECTIONS_PAGE = (f's1 wait wait {OPEN_CORRECTIONS} {PAGE_V(2, 1, 2)} expect:noink:{STAR_BOX('Corrections')} '
+                    f'main-1 wait expect:p:84=01 {PAGE_V(2, 0, 2)} expect:ink:{STAR_BOX('Corrections')} '
+                    f'main+1 wait expect:p:84=00 expect:noink:{STAR_BOX('Corrections')} sub+1 wait expect:p:83=02 '
+                    f'{PAGE_V(2, 1, 1)} expect:ink:{STAR_BOX('Corrections')} sub+1 wait sub+1 wait expect:p:83=03 {PAGE_V(2, 1, 0)} '
+                    f'sub-1 wait sub-1 wait {PAGE_V(2, 1, 2)} sub-1 wait expect:p:83=04 {PAGE_V(2, 1, 3)} '
+                    f'sub-1 wait {PAGE_V(2, 1, 3)} poweroff')
 # menu-order: the wheel screen's frame draws the camera's slider band (900 x 90 at y 510, from its layout): its ground
 # (Y 29) left of our page, also with Picture Mode opened straight onto a row page, and under the colour wheel's bar
 BAND_AT = 'expect:pxy:50,590,25,35'
-ROW_BAND = (f's1 wait wait {OPEN_SHADING} {BAND_AT} {PM_MOVE("Vignette Correction", "Glow")} {BAND_AT} '
+ROW_BAND = (f's1 wait wait {OPEN_CORRECTIONS} {BAND_AT} {PM_MOVE("Corrections", "Glow")} {BAND_AT} '
             f'{PM_MOVE("Glow", "Color wheel")} {BAND_AT} poweroff')
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
 GLOW_PAGE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} {PAGE_V(3, 5, 0)} main+1 wait {PAGE_V(3, 6, 0)} '
@@ -1924,7 +1925,7 @@ TESTS = {
     'border-dial-steps-as-contrast': [Boot(DIAL_AS_CONTRAST)],
     # dial direction: the rear and front dials step Glow, Halation, Split Tone Balance and Film Grain as Contrast.
     'glow-dial-steps-as-contrast': [Boot(GLOW_DIAL)],
-    'vignette-page-correction-and-shading': [Boot(VIGNETTE_PAGE)],
+    'corrections-page-vignette-and-noise-filter': [Boot(CORRECTIONS_PAGE)],
     'glow-page-one-slider': [Boot(GLOW_PAGE)],
     'row-pages-on-the-camera-slider-band': [Boot(ROW_BAND)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],

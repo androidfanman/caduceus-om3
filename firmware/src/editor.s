@@ -2634,11 +2634,11 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
                                    * Tone Curve (the H&S row; INFO reaches the RGB curves), colour (the colour wheel, Split
                                    * toning, Color Mix, Channel Swap), WB Compensation (after the colour rows: the tone and
                                    * colour rows, most often changed, come first), Contrast (just above
-                                   * Sharpness), Detail (Sharpness, Noise Filter), Lens (Vignette: Correction and Shading on one
-                                   * page), Effects (Glow / Clarity, Halation, Film Grain), each a page of ours (rowpages.s), Border. Five rows a
+                                   * Sharpness), Detail (Sharpness, Corrections: Vignette Correction and Noise
+                                   * Filter on one page), Shading (stock), Effects (Glow / Clarity, Halation, Film Grain), each a page of ours (rowpages.s), Border. Five rows a
                                    * page. No Tone Balance row (p4): it is the Split toning row's Balance step. AB_IT =
                                    * the WB grid (no G-M row). tools/test/emu_test.py PM_ROWS lists the same order. */
- .long 111, 5398, 5397, ST_IT, MX_IT, SW_IT, AB_IT, 8, 7, NR_IT, VF_IT, GL_IT, HL_IT, GS_IT, FR_IT
+ .long 111, 5398, 5397, ST_IT, MX_IT, SW_IT, AB_IT, 8, 7, VF_IT, 5399, GL_IT, HL_IT, GS_IT, FR_IT
 .set PM_N, (. - pm_list) / 4
 
 /* Picture Mode rows of COLOR 1-4 that are Extras settings of the selected look (slot k = P + 32 + 64k):
@@ -2702,7 +2702,7 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set IC_WH, 0x7f81
 .set IC_AB, 0x7f82
 .set IC_GM, 0x7f83
-.set IC_V0, 0x7f84                /* "Vignette / Off", "Vignette / On" (left column, 100 x 76) */
+.set IC_V0, 0x7f84                /* "Corrections" for both values (left column, 100 x 76) */
 .set IC_V1, 0x7f85
 .set IC_N0, 0x7f86                /* "Noise / Off", "/ Low", "/ Std", "/ High" */
 .set IC_N1, 0x7f87
@@ -2819,7 +2819,7 @@ nr_title:
  .short 4, 188                    /* string 188 "Noise Filter" */
  .long 0x6154b480
 vf_title:
- .short 4, ST_VIG                 /* our string "Vignette Correction" (st_get); the camera's own would be 254 "Shading
+ .short 4, ST_VIG                 /* our string "Corrections" (st_get); the camera's own would be 254 "Shading
  .long 0x6154b480                 * Comp.", too close to Shading (owner, 2026-11-07) */
 /* option lists {value, type, id, 0x6154b480}: type 4 = string, 3 = icon. Noise Filter shows words (camera test 6:
  * the reversed grain icons carry the grain's words, so Off read "High"; the camera has no Low / Std / High word
@@ -2846,11 +2846,11 @@ nr_l2:                            /* the strip: words in the camera's font (type
  OPT 0, 4, ST_STD                 /* "Std" (ours: the camera's "Standard" is too wide for a cell) */
  OPT 1, 4, 267                    /* "High" */
 vf_l0:
- OPT 0, 4, ST_VIG                 /* the title stays "Vignette Correction" */
+ OPT 0, 4, ST_VIG                 /* the title stays "Corrections" */
  OPT 1, 4, ST_VIG
-vf_l1:                            /* the left column: the camera's Shading icon (16244) */
- OPT 0, 3, 16244
- OPT 1, 3, 16244
+vf_l1:                            /* the left column: our "Corrections" picture */
+ OPT 0, 3, IC_V0
+ OPT 1, 3, IC_V1
 vf_l2:                            /* the strip: the camera's Off / On icons */
  OPT 0, 3, VF_I0
  OPT 1, 3, VF_I1
@@ -3011,8 +3011,8 @@ hal_str:                          /* v0.28 "Halation"; colour menu (test 7): "Ha
  .balign 16
 std_str:                          /* "Std" */
  .short 83, 116, 100, 0
-vig_str:                          /* "Vignette Correction", UTF-16 */
- .short 86, 105, 103, 110, 101, 116, 116, 101, 32, 67, 111, 114, 114, 101, 99, 116, 105, 111, 110, 0
+vig_str:                          /* "Corrections" (menu-order: Vignette Correction + Noise Filter), UTF-16 */
+  .short 67, 111, 114, 114, 101, 99, 116, 105, 111, 110, 115, 0
 
 /* ch_id: `call ch_id,[d2,d3,a2],20`, d1 = our id base (NRB / VFB) -> d0 = base + k on COLOR 1-4 (picture modes
  * 54/55/56/64), else 0. As 0x611c308a (Film Grain's lookup) answers its callers. */

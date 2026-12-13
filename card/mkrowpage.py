@@ -26,8 +26,8 @@ from mkguides import raster, BOLD
 from mkhbar import SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 
 TH, BH = 52, 34                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
-LW, SW = 262, 408                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
-NW, DW = 212, 40                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
+LW, SW = 270, 400                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
+NW, DW = 222, 40                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
 TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 22, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
@@ -59,14 +59,16 @@ DG_S, DG_BLANK = 6, len(DIGITS) - 1
 PAGES = (
     ('Halation', NOTE, (('Strength', False, 'slider', 6, 0, 0, 0), ('Radius', True, 'slider', 3, 1, 1, 1))),
     ('Film Grain', NOTE, (('Strength', False, 'slider', 6, 0, 0, 0), ('Size', True, 'slider', 3, 1, 1, 1))),
-    # Shading on the front dial: its camera setting is written by SetValue from the dial's own event (as ed_l / ed_r),
-    # never inside the rear dial's write (tn_set, itself inside a SetValue)
-    ('Vignette', None, (('Shading', True, 'slider', 11, 5, DG_S, 1), ('Correction', False, 'words', ('Off', 'On'), None, None, 0))),
+    # Noise Filter on the front dial: written by SetValue from the dial's own event (as ed_l / ed_r), never inside the
+    # rear dial's write (tn_set, itself inside a SetValue)
+    ('Corrections', None, (('Noise Filter', True, 'words', ('Off', 'Low', 'Std', 'High'), None, None, 1),
+                           ('Vignette', False, 'words', ('Off', 'On'), None, None, 0))),
     ('Glow / Clarity', '* ' + NOTE, (('Amount', False, 'slider', 11, 5, DG_S, 0),
                                       ('legend', None, 'legend', ('Clarity *', 'Glow'), None, None, None))),
 )
 NP = len(PAGES)
 assert TH + 2 * BH == PH and LINE_Y + KNOB + 2 <= BH and DEF_Y - DEF_R >= 0
+assert LW - NW - DW > 0                 # the filler part: a part 0 px wide hangs the camera's draw (om-emu fault)
 
 
 def sets():
@@ -217,14 +219,15 @@ def plain(out, word, cap, x, base_row, colour=10):
 
 
 def word_part(word, sel, cw):
-    """cw x BH: an Off / On cell, the word centred, on the camera's olive box when selected"""
+    """cw x BH: a word's cell (Off / On, Off / Low / Std / High), the word centred, on the camera's olive box when selected"""
     out = np.full((BH, cw), GROUND, dtype=np.uint8)
     a, _ = text(word, NAME_CAP)
     ink = np.nonzero((a > 40).any(axis=0))[0]
     w = ink[-1] - ink[0] + 1
     x = (cw - w) // 2
     if sel:
-        out[WORD_ROWS[0]:WORD_ROWS[1], x - WORD_PAD:x + w + WORD_PAD] = SLOT0 + 1
+        pad = min(WORD_PAD, x, cw - x - w)   # a wide word in a narrow cell ("High" of four): the box stays in its cell
+        out[WORD_ROWS[0]:WORD_ROWS[1], x - pad:x + w + pad] = SLOT0 + 1
     plain(out, word, NAME_CAP, x, NAME_BASE)
     return out
 
@@ -425,4 +428,4 @@ if __name__ == '__main__':
     s = inc()
     open(a.out, 'w').write(s)
     if a.preview:
-        preview([(0, 3, 1), (1, 0, 0), (2, 1, 3), (2, 0, 10), (3, 2, 0)], a.preview)
+        preview([(0, 3, 1), (1, 0, 0), (2, 1, 3), (2, 0, 0), (3, 2, 0)], a.preview)

@@ -5,7 +5,7 @@ are copied.
 - Slider rows (46 x 46, the stock "S" icon's size): the words "Blk" / "Wht" / "A-B" / "G-M" in the place of the
   Sharpness row's "S", so the camera draws its own value ("-2") next to them.
 - Choice rows (100 x 76, the stock "COLOR / 1" cell picture's size): two lines, the setting's short name over its
-  value: "Vignette" Off / On, "Noise" Off / Low / Std / High.
+  value: "Noise" Off / Low / Std / High. The Corrections row: an icon (corr_icon).
 Output: OSD type-11 streams, patched into the firmware by build.py (in PICTURES order; ids 0x7f80 + index).
 usage: mkicons.py [--preview PNG]"""
 import argparse
@@ -20,7 +20,7 @@ CW, CH = 100, 76                   # choice-row cell picture
 # (lines, width, height): one line = (text, cap height px, baseline row)
 PICTURES = [
     ([('Blk', 18, 30), ('Wht', 18, 60)], CW, CH), ([], 8, 2), ([], 8, 2), ([], W, H),  # v0.28 the Blacks / Whites grid row's left cell before it is drawn with its values (was the Blk / Wht slider icons); A-B unused (the WB grid row shows the camera's WB± picture); borders b1c: the Border row's icon in G-M's place (border_icon)
-    ([('Vignette', 15, 30), ('Off', 18, 60)], CW, CH), ([('Vignette', 15, 30), ('On', 18, 60)], CW, CH),
+    ([], CW, CH), ([], CW, CH),   # menu-order: the Corrections row's cell for both values (corr_icon; was "Vignette" Off / On)
     ([('Noise', 15, 30), ('Off', 18, 60)], CW, CH), ([('Noise', 15, 30), ('Low', 18, 60)], CW, CH),
     ([('Noise', 15, 30), ('Std', 18, 60)], CW, CH), ([('Noise', 15, 30), ('High', 18, 60)], CW, CH),
     ([('HSL', 26, 44)], 82, 62),   # v0.24 film test 7 (owner): the Color row's cell, stock "Color / Vivid" (82 x 62)
@@ -651,7 +651,36 @@ def swap_cell(k):
     return px
 
 
-CUSTOM = {3: border_icon, 10: hsl_pie, 11: glow_icon, 12: halo_icon, 13: bal_icon, 14: grain_icon, 23: split_icon}
+def corr_icon():
+    """the Corrections row's left cell (menu-order, 100 x 76, both values): a photo's frame, grey: its left half
+    darker to the corners (the vignette) and specked (the noise), its right half clean (both corrected); a 2 px dark edge round
+    it"""
+    w, h, S = CW, CH, 4
+    x0, y0, x1, y1 = 26, 17, 74, 59
+    yy, xx = np.mgrid[0:h, 0:w]
+    rr = np.hypot((xx - 50) / 24, (yy - 38) / 21)
+    px = np.zeros((h, w), dtype=np.uint8)
+    inside = (xx > x0 + 2) & (xx < x1 - 2) & (yy > y0 + 2) & (yy < y1 - 2)
+    px[inside] = 11
+    left = xx < 50                                # the left half as shot, the right half corrected
+    px[inside & left & (rr > 0.9)] = 12
+    px[inside & left & (rr > 1.1)] = 7
+    rng = np.random.default_rng(5)
+    for _ in range(30):
+        x, y = rng.integers(x0 + 6, 49), rng.integers(y0 + 6, y1 - 6)
+        px[y:y + 2, x:x + 2] = (7, 10)[int(rng.integers(2))]
+    im = Image.new('L', (w * S, h * S), 0)
+    ImageDraw.Draw(im).rounded_rectangle((x0 * S, y0 * S, x1 * S, y1 * S), radius=4 * S, outline=255, width=3 * S)
+    frame = np.array(im.resize((w, h), Image.BOX)).astype(float) / 255
+    f = quant(frame)
+    m = (f != 0) & ~inside
+    px[m] = f[m]
+    ring = ndimage.binary_dilation(px > 0, structure=np.ones((3, 3)), iterations=2) & (px == 0) & ~inside
+    px[ring] = 7
+    return px
+
+
+CUSTOM = {3: border_icon, 4: corr_icon, 5: corr_icon, 10: hsl_pie, 11: glow_icon, 12: halo_icon, 13: bal_icon, 14: grain_icon, 23: split_icon}
 CUSTOM.update({k: (lambda i=i: swap_cell(i)) for i, k in enumerate((15, 16, 17, 18, 19, 20))})   # menu-order: ids IC_RZ0 + 0..3, IC_RZS + 0..1
 
 

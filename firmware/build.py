@@ -629,7 +629,7 @@ def build(defaults, testfile, out):
         tg = [t for k, t in (struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)) if k == 5394]
         assert len(tg) == 1, hex(base)
         for item, pre in ((NR_IT, 'nr'), (VF_IT, 'vf'), (AB_IT, 'wg'), (SW_IT, 'sw')):   # v0.25: AB_IT = the WB grid row (borders: FR_IT is a slider now)
-            if item == VF_IT and base not in MO_SLIDER:             # menu-order: the Vignette page's panel is the wheel's (below)
+            if item == VF_IT and base not in MO_SLIDER:             # menu-order: the Corrections page's panel is the wheel's (below)
                 continue
             t = sy[pre + '_' + OWN[base]] if base in OWN else sy['lc_' + pre] if base == 0x6155124c else tg[0]
             sw_add(base, n, item, t)
@@ -686,7 +686,7 @@ def build(defaults, testfile, out):
             struct.pack_into('<I', m, o(base) + 8 * wi + 4, sy['sp_whl'])
             wt = sy['sp_case']
         sw_add(base, n, ST_IT, wt)
-        # menu-order: Halation, Film Grain, Vignette and Glow / Clarity open the wheel's panel as Split toning
+        # menu-order: Halation, Film Grain, Corrections and Glow / Clarity open the wheel's panel as Split toning
         # (rowpages.s); their left cells and '*' stay their own (MO_SLIDER, above)
         if base not in MO_SLIDER:
             for item, case in ((HL_IT, 'mo_case_h'), (GS_IT, 'mo_case_g'), (VF_IT, 'mo_case_v'), (GL_IT, 'mo_case_l')):

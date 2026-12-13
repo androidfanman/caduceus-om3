@@ -1,5 +1,5 @@
 /* ================================================================== the row pages (feature/menu-order)
- * One row each for Halation (Strength + Radius), Film Grain (Strength + Size), Vignette (Correction + Shading) and
+ * One row each for Halation (Strength + Radius), Film Grain (Strength + Size), Corrections (Vignette + Noise Filter) and
  * Glow / Clarity (one value), all its values on one page: the rows open the colour wheel screen as the Split toning
  * row does, on its Balance step's footing (the Highlights page with st_bal: no camera wheel, no "Color" / "Tint"
  * labels, no rear-dial mark; splitrow.s sp_case), and in the guide picture's place (680 x 120) card/mkrowpage.py's
@@ -11,7 +11,7 @@
  *    cursor is not shown on these pages); st_rd (the readout's picture) to pg_rd.
  * Values (rear dial / front dial): Halation Strength slot +30 (0..5) / Radius rz_eff / rz_wr (1 Tight, 0 = 2 Medium,
  * 3 Wide); Film Grain gs_eff / gs_wr (Strength 0..5 / Size 0..2); Vignette Correction slot +52 (0 On, 1 Off) /
- * Shading, the camera's setting 912 + k (-5..+5; read with sget, written with SetValue from the dial's own event,
+ * Noise Filter, our bar NRB + k (-2 Off .. +1 High; read with sget, written with SetValue from the dial's own event,
  * never inside the rear dial's write); Glow / Clarity slot +49 (-5 Glow .. +5 Clarity, shown the other way) / none. */
 .section .ext11,"ax"
 .section .ext16,"ax"                /* the pages' tables and pool (~39 KB): section 4's gap (GX5), .ext11 has no room */
@@ -72,20 +72,25 @@ mo_case_l:
  mov GL_IT,d0
  jmp sp_case1
 
-/* pg_shd: `call pg_shd,[d2,d3,a2,a3],20`, d0 = k -> d0 = COLOR k's Shading (-5..+5), read with sget (lock-free: sp_all
- * reads settings with it inside the camera's own SetValue). Uses d1, a0, a1. */
-pg_shd:
- add 912,d0
- add -4,sp                        /* the getter's return address goes below our frame */
- call sget,[],4
- add 4,sp
- extb d0
+/* pg_nr: `call pg_nr,[d2,d3,a2,a3],20`, d0 = k -> d0 = COLOR k's Noise Filter (-2 Off .. +1 High; the camera's own
+ * when the look keeps it), as the Noise Filter row read it (sl_gb: sl_slot, SL_VAL); 0 Std without a look. The stock
+ * getter sget knows only the camera's ids: our NRB faults there (om-emu). Uses d1, a0, a1. */
+pg_nr:
+ add NRB,d0
+ call sl_slot,[d2,d3,a2],16
+ cmp 0,a0
+ beq 1f
+ SL_VAL
+ ret [d2,d3,a2,a3],20
+1:
+ clr d0
  ret [d2,d3,a2,a3],20
 
-/* pg_sset: `call pg_sset,[d2,d3,a2,a3],20`, d0 = k, d1 = value: SetValue(912 + k, mode 0, value), as the camera's
- * own Shading slider writes it. Only from a dial's own event (mo_fd), never inside a SetValue. Uses d0, d1, a0, a1. */
-pg_sset:
- add 912,d0
+/* pg_nset: `call pg_nset,[d2,d3,a2,a3],20`, d0 = k, d1 = value: SetValue(NRB + k, mode 0, value), as the Noise
+ * Filter row's own strip wrote it (sl_set: slot +51). Only from a dial's own event (mo_fd), never inside a SetValue.
+ * Uses d0, d1, a0, a1. */
+pg_nset:
+ add NRB,d0
  mov d0,(mo_s)
  mov d1,(mo_a1)
  call facade,[],4
@@ -209,7 +214,7 @@ mo_set:
  jmp sp_all8
 
 /* mo_fl / mo_fr <- jmp from st_l / st_r on the Balance footing (every register as at entry): on our rows the front
- * dial steps the Radius / Size / Shading, then ed_l / ed_r (the cursor's step: the readout's refresh); on Split
+ * dial steps the Radius / Size / Noise Filter, then ed_l / ed_r (the cursor's step: the readout's refresh); on Split
  * toning's Balance step and Glow / Clarity nothing (d0 = 1). */
 mo_fl:
  mov d0,(mo_sv)
@@ -243,20 +248,20 @@ mo_fd:
  movhu (hb_item),d1
  cmp VF_IT,d1
  bne 10f
- call pg_shd,[d2,d3,a2,a3],20     /* Shading: the camera's setting, written as its own slider does */
+ call pg_nr,[d2,d3,a2,a3],20      /* Noise Filter, written as its row's strip wrote it */
  mov (mo_dir),d1                  /* as Contrast's front dial: ed_l (its sub+1 in om-emu) steps down */
  add d1,d0
- cmp -5,d0
+ cmp -2,d0
  bge 11f
- mov -5,d0
+ mov -2,d0
 11:
- cmp 5,d0
+ cmp 1,d0
  ble 12f
- mov 5,d0
+ mov 1,d0
 12:
  mov d0,d1
  mov (mo_k),d0
- call pg_sset,[d2,d3,a2,a3],20
+ call pg_nset,[d2,d3,a2,a3],20
  bra 8f
 10:
  asl 6,d0
@@ -327,8 +332,8 @@ mo_fd:
  jmp ed_l
 
 /* mo_def <- jmp from fl_isdef (its frame: `call fl_isdef,[d2,d3,a2],24`), d0 = HLB + k, GSB + k or VFB + k: the row's
- * '*' and Reset guide count both its values -> d0 1 when both are as built (Strength and Radius / Size, Correction
- * and Shading), else 0. */
+ * '*' and Reset guide count both its values -> d0 1 when both are as built (Strength and Radius / Size, Vignette
+ * and Noise Filter), else 0. */
 mo_def:
  mov d0,(4,sp)
  call fl_isdef0,[d2,d3,a2],24
@@ -347,7 +352,7 @@ mo_def:
  add -VFB,d1
  cmp 4,d1
  bcc 3f
- add 912 - VFB,d0                 /* Vignette Correction with Shading (the camera's setting 912 + k) */
+ add NRB - VFB,d0                 /* Vignette Correction with Noise Filter (our bar id NRB + k) */
  bra 2f
 3:
  add SZB - GSB,d0
@@ -452,7 +457,7 @@ pg_rd:
  movbu d1,(pg_v + 2)
  bra 6f
 52:
- mov 2,d1                         /* Vignette: Correction (slot +52: 0 On, 1 Off), Shading + 5 */
+ mov 2,d1                         /* Corrections: Vignette (slot +52: 0 On, 1 Off), Noise Filter + 2 (0 Off .. 3 High) */
  movbu d1,(pg_v)
  movbu (52,a0),d1
  mov 1,d2
@@ -461,11 +466,11 @@ pg_rd:
  clr d2
 53:
  movbu d2,(pg_v + 1)
- call pg_shd,[d2,d3,a2,a3],20
- add 5,d0
- cmp 11,d0
+ call pg_nr,[d2,d3,a2,a3],20
+ add 2,d0
+ cmp 4,d0
  bcs 531f
- mov 5,d0
+ mov 2,d0
 531:
  movbu d0,(pg_v + 2)
  bra 6f
