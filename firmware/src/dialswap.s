@@ -106,9 +106,41 @@ ds_k1:                             /* jmp from .hook_dsk, the dispatcher's frame
  mov d3,(ds_ev)
  mov d3,d0                        /* the stock two instructions */
  call DS_K1F,[d2,d3,a2,a3],20
+ mov (16,sp),d1                   /* pm4: the key handler's questions (caller 0x61084000..0x61084fff) into the debug
+                                   * log's lookup record (pmbtn.s pm_q: event, setting, code, caller); d1 / a0 / a1 only */
+ add -0x61084000,d1
+ cmp 0x1000,d1
+ bcc 9f
+ mov (pm_qi),d1
+ mov d1,a1
+ inc d1
+ and 7,d1
+ mov d1,(pm_qi)
+ mov a1,d1
+ asl2 d1
+ asl2 d1
+ mov pm_q,a0
+ add d1,a0
+ mov a0,(pm_qp)
+ mov d3,(a0)
+ mov d0,(4,a0)
+ clr d1
+ mov d1,(8,a0)
+ mov (16,sp),d1
+ mov d1,(12,a0)
+9:
  jmp DS_K1B                       /* 0x61083046: mov d0,d3 (the button's setting) */
 
 ds_val:                            /* jmp from .hook_dsv: d0 = the button's function code, d3 = its setting */
+ mov (16,sp),d1                   /* pm4: the key handler's question: its code into the lookup record */
+ add -0x61084000,d1
+ cmp 0x1000,d1
+ bcc 0f
+ mov (pm_qp),a0
+ cmp 0,a0
+ beq 0f
+ mov d0,(8,a0)
+0:
  mov d0,d2
  cmp DS_CODE,d2
  beq 1f
@@ -123,6 +155,13 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
  clr d2                           /* action 0: nothing else */
  jmp DS_VE
 2:
+ mov (16,sp),d0                   /* pm4: asked by the key handler (a real press or release of a button set to it):
+                                   * pmbtn.s pm_look takes the arrow pad's next press as ours (pm_kd) */
+ cmp DS_KCALL,d0
+ bne 3f
+ mov 1,d0
+ mov d0,(pm_kd)
+3:
  clr d2
  jmp DS_VE                        /* 0x6108306b: mov d2,d0; ret [d2,d3],16 */
 
