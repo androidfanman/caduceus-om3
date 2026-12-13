@@ -7,10 +7,11 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (67), buttons-dials (25), code-space (21), crop (27), custom-modes (13), debug-log (8), film-rolls (23), films (56), grain (31), halation (18), looklab (14), menus (46), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (49), tooling (7), video (2)
+Areas: borders (20), bugs (67), buttons-dials (25), code-space (21), crop (27), custom-modes (13), debug-log (9), film-rolls (23), films (57), grain (31), halation (18), looklab (14), menus (46), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (49), tooling (7), video (2)
 
 - 2026-12-13 analysis films,grain,code-space [RAW Data Edit and JPEG Edit with our films: what works, what could be added (analysis, on v0.41.1 main 1cd88a1)](2026-12-13-raw-data-edit-and-jpeg-edit-with-films.md)
 - 2026-12-13 emulator films,grain,debug-log,code-space [In-camera editor e1: our film code follows the RAW Data Edit's own COLOR (emulator only, camera test pending)](2026-12-13-in-camera-editor-e1-raw-edit-follows-its-color.md)
+- 2026-12-13 camera-tested films,debug-log [In-camera editor e1, camera test 1: the edit's COLOR reaches the film code; paused (camera-tested, SD card build)](2026-12-13-in-camera-editor-e1-camera-test-1-paused.md)
 - 2026-12-12 camera-tested start-up,code-space [SD-card sl2: the released v0.41 put into memory from the card (load only / full), emulator 7 pass](2026-12-12-sd-card-v0-41-from-the-card-sl2.md)
 - 2026-12-12 camera-tested buttons-dials,custom-modes [#144 lv1 on the camera, log 1: start-up and the P group (camera-tested; custom modes not in the log)](2026-12-12-144-lv1-camera-log-1.md)
 - 2026-12-12 emulator buttons-dials,custom-modes [#144 Fn lever: Drive / Subject Detection per custom mode, and an off file (lv1; emulator only, camera test pending)](2026-12-12-144-fn-lever-per-custom-mode-and-off-file.md)

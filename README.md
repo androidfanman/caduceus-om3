@@ -1,3 +1,8 @@
+> [!WARNING]
+> **Branch `feature/incamera-editor`: paused (owner, 2026-12-13), not for use.** RAW Data Edit's own COLOR for the film
+> code (e1, camera test 1: the mechanism works; no film was on the COLOR used). See
+> `research/notes/2026-12-13-in-camera-editor-e1-camera-test-1-paused.md`.
+
 <h1 align="center">Caduceus for OM-3</h1>
 
 <p align="center"><strong>Film looks and a color editor, built into the OM SYSTEM OM-3.</strong></p>
