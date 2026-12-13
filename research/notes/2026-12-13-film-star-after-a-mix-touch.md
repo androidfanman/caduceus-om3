@@ -1,6 +1,6 @@
 ---
 date: 2026-12-13
-status: emulator
+status: camera-tested
 areas: [films, bugs]
 branch: fix/film-star-mismatch
 ---
@@ -25,4 +25,4 @@ built-in curves, mix and grain (CURVES_F1, made-up values), a Mix click and back
 cell has no '*'. Without the fix: caught (the star's box has ink). The debug log's "Films with changes" line said
 "none" in both builds, so the test checks the screen.
 
-Not yet camera-tested.
+Camera-tested 2026-12-13 (owner, SD card build film-star-1, the loader log "2c939271"): "it works".
