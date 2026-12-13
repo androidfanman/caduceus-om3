@@ -196,7 +196,7 @@ describe('OM-3 profile bank', () => {
     expect(filmByName('Portra 400 PV')?.name).toBe('Portra 400');        // older names map to their film
     expect(filmByName('Polaroid 690')?.name).toBe('Polaroid 600');
     expect(filmLook(filmByName('Polaroid 600')!).advice.sharpness).toBe(-3);
-    expect(filmLook(filmByName('Provia 100F')!).advice.sharpness).toBe(1);
+    expect(filmLook(filmByName('Velvia 50')!).advice.sharpness).toBe(1);
   });
 
   it('the owner\'s films (2026-12-13): Aerochrome comes with Channel Swap R-G, CineStill 800T with Halation', () => {
