@@ -349,13 +349,14 @@ lv_rr:                            /* the entry a new output takes */
  * shared with the RGB page), the sub dial (event 0x9031) its hue (Hi, the right header slot under that dial's symbol,
  * label "Hue" in that colour), the main dial (0x9032) its strength (Sh, the left slot, "Sat"), as the camera's own page
  * pairs them (om-emu); hold OK = COLOR k's mix off. The picture: a ring with the three
- * colours as dots (where each sits now: angle = its start + MX_DEG x hue, radius MXR + 4 x strength), marks where they
+ * colours as dots (where each sits now: angle = its start + MX_DEG x hue, radius MXR + MXRS x strength), marks where they
  * start, spokes from the centre; three rings (strength -7, 0, +7) and the splits between the colours out to the last; the chosen one bigger, ringed white (mx_pre, mx_line, from cv_draw).
  * menu-order: the rings, splits, start marks and centre are a picture in the graph's place, each colour's third in
  * its tint (rgbpics.mix_wheel); mx_line draws the spokes and dots. */
 .section .ext12,"ax"
  .set MXC, 150                    /* the ring's centre and radius in the 300 x 300 picture */
- .set MXR, 90
+ .set MXR, 98                     /* rgbpics.MXR / MX_RS: the wheel as tall as the curve graph (menu-order) */
+ .set MXRS, 5
  .set MXW, 14                     /* curve-layer white */
 
 /* mx_case: the column's update switch for MX_IT (as H&S's case 0x611d04e5, our page marked on) */
@@ -504,10 +505,11 @@ mx_pre:
  add d1,d0
  add d0,d0
  mov d0,a3                        /* its offset in mx_ux / mx_uy */
- movbu (1,a2),d0                  /* strength -> the radius MXR + 4 s */
+ movbu (1,a2),d0                  /* strength -> the radius MXR + MXRS s */
  extb d0
  call mx_c7,[],0
- asl2 d0
+ mov MXRS,d1
+ mul d1,d0
  add MXR,d0
  mov d0,d2
  mov mx_ux,a0
@@ -555,11 +557,11 @@ mx_c7:
  ret [],0
 
 /* mx_line: `call mx_line,[d2,d3,a2,a3],20`, d0 = the row y: the Mix picture's row into CV_WRK + CW_ROW (cleared by
- * cv_draw): the spokes, the two other dots, the chosen dot (white ring, then its colour). The rings, splits, start
+ * cv_draw): the spokes (white), the two other dots, the chosen dot (white ring, then its colour). The rings, splits, start
  * marks and centre are a picture under it (rgbpics.mix_wheel). Uses d0, d1, a0, a1, MDR. */
 mx_line:
  mov d0,(mx_y)
- clr d3                           /* the spokes, each colour's dim */
+ clr d3                           /* the spokes, white as the curve line */
 6:
  mov MXC,d0
  mov d0,(mx_sg)
@@ -574,12 +576,7 @@ mx_line:
  add d0,a0
  mov (a0),d1
  mov d1,(mx_sg + 12)
- mov d3,d0
- asl 1,d0
- mov cv_col,a0
- add d0,a0
- movbu (a0),d0
- mov d0,a1
+ mov MXW,a1
  call mx_seg,[d2,d3,a2,a3],20
  inc d3
  cmp 3,d3

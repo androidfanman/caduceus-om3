@@ -615,16 +615,16 @@ SPLIT_BALANCE_NO_LABELS = (f'{OPEN_SPLIT} {LABEL_IS("Tint")} expect:ink:{COLOR_W
                            f'info wait {AXIS_IS(6)} {LABEL_IS("Tint")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} '
                            f'up wait {LABEL_IS("Sat")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} poweroff')
 # v0.41-a2 / a3: over the H / S / L bar its INFO hint ("H/S/L [INFO]" as the camera's guides, mkhbar.hint_rows; HBAR_IS
-# compares the whole picture), in the picture's 50 new rows (400 x 114 at y 464, GUIDE_PLACE). The rows left and
+# compares the whole picture), left-aligned with the row pages' titles, in the picture's 50 new rows (400 x 114 at y 464, GUIDE_PLACE). The rows left and
 # right of the hint stay clear (a5: the Split toning bar's hint, wider, is checked by its own test).
-HINT_BOX, HINT_LEFT, HINT_RIGHT = '300,468,455,512', '160,466,296,508', '462,466,555,508'   # beside it: over the band (y 510)
+HINT_BOX, HINT_LEFT, HINT_RIGHT = '176,468,330,512', '160,466,176,508', '380,466,555,508'   # beside it: over the band (y 510)
 WHEEL_INFO_HINT = (f'{OPEN_WHEEL} {GUIDE_PLACE} {HBAR_IS(0, 0, 0, 0, 0)} expect:ink:{HINT_BOX} expect:noink:{HINT_LEFT} '
                    f'expect:noink:{HINT_RIGHT} info wait expect:ink:{HINT_BOX} down wait up wait expect:ink:{HINT_BOX} poweroff')
 # v0.41-a4 / a5 (owner, a3 on the camera: "a title like the added to H/S/L wheel to the Split Tone"; then "it should
 # say split tone"): over the Split toning bar its own hint, "Split Tone [INFO]" (mkstwheel.HINT) in the same design and
 # place, on all three steps; STRIP_IS compares the whole picture (hint and bar) with mkstwheel.stream. The rows left
-# and right of it (x 271..482) stay clear. Back on the colour wheel row, "H/S/L [INFO]" again.
-SPLIT_HINT_LEFT, SPLIT_HINT_RIGHT = '160,466,266,508', '490,466,555,508'   # clear of the band (y 510)
+# and right of it stay clear. Back on the colour wheel row, "H/S/L [INFO]" again.
+SPLIT_HINT_LEFT, SPLIT_HINT_RIGHT = HINT_LEFT, '380,466,555,508'   # clear of the band (y 510)
 SPLIT_INFO_HINT = (f'{OPEN_SPLIT} {GUIDE_PLACE} {STRIP_IS(0, 0, 0, 0, 0, 0)} expect:ink:{HINT_BOX} '
                    f'expect:noink:{SPLIT_HINT_LEFT} expect:noink:{SPLIT_HINT_RIGHT} '
                    f'info wait {STRIP_IS(0, 0, 0, 0, 0, 2)} expect:ink:{HINT_BOX} info wait {STRIP_IS(0, 0, 0, 0, 0, 1)} '
@@ -702,9 +702,10 @@ OPEN_MIX = f's1 wait wait ok wait ok wait {PM_DOWN("Color Mix")}'
 # lines from the centre between the colours (luma 102 straight down from it, between green and blue).
 MIX_THIRDS = f'{OPEN_MIX} expect:pxy:554,160,5,15 expect:pxy:590,300,23,33 expect:pxy:693,410,95,110 poweroff'
 # menu-order ("3 concentric circles with 3 radial lines that line up with them"): rings at strength -7, 0, +7
-# (radius 62, 90, 118 round the centre 694, 300), the blue third's tint between them, the splits ending at the outer ring
-MIX_RINGS = (f'{OPEN_MIX} expect:pxy:576,300,95,110 expect:pxy:604,300,95,110 expect:pxy:632,300,95,110 '
-             'expect:pxy:590,300,23,33 expect:pxy:618,300,23,33 expect:pxy:693,410,95,110 expect:pxy:693,425,5,15 poweroff')
+# (radius 63, 98, 133 round the centre 694, 300: the wheel as tall as the curve graph), the blue third's tint between
+# them, the splits ending at the outer ring
+MIX_RINGS = (f'{OPEN_MIX} expect:pxy:561,300,95,110 expect:pxy:596,300,95,110 expect:pxy:631,300,95,110 '
+             'expect:pxy:578,300,23,33 expect:pxy:613,300,23,33 expect:pxy:693,410,95,110 expect:pxy:693,440,5,15 poweroff')
 # menu-order ("a transparent colored background behind each third-slice"): the wheel is a picture, each
 # colour's third in the RGB graph's tint toward it, more see-through (luma: red 27, green 33, blue 28), clear outside
 # the outer ring
@@ -1089,7 +1090,7 @@ GRAIN_2_COARSE = '^Film Grain on COLOR 1-4: 2 Coarse, Off, Off, Off$'
 # grain, the debug log's NOW lines)
 OPEN_HALATION = f'ok wait ok wait {PM_DOWN("Halation")}'
 PAGE_GROUND = lambda xy: f'expect:pxy:{xy},26,32'
-PAGE_CLEAR = 'expect:pxy:700,475,8,14'           # right of the note
+PAGE_CLEAR = 'expect:pxy:860,475,8,14'           # right of the note
 # Film Rolls on the card (frcard.s / frblock.s): the Film Roll row is the last of Picture Mode (after PM_ROWS) and only there
 # while OM3MOD/FILMROLL/FILMROLL.BIN is loaded; without it the step past the last row wraps to the top (item 111)
 OPEN_ROLL = 'ok wait ok wait' + ' down wait' * len(PM_ROWS)   # one step past the last row: the roll row, or the top

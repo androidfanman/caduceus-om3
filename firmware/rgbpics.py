@@ -254,8 +254,9 @@ def streams():
 
 MX_ANG = (-90, 30, 150)      # the Mix page: red at the top; clockwise yellow, green, cyan, blue, purple (screen y down)
 MX_DEG = 5                    # degrees a hue step
-MXR = 90                      # the ring's radius (editor's MXR); centre 150, 150
-MX_RS = 4                     # the radius a strength step (editor's MXR + 4 s)
+MXR = 98                      # the ring's radius (editor's MXR); centre 150, 150 (menu-order: was 90)
+MX_RS = 5                     # the radius a strength step (editor's MXR + MXRS s; menu-order: was 4, the wheel
+                              # as tall as the curve graph: the +7 ring at 133, the chosen dot (16) to the box's edge)
 MX_RINGS = (MXR - 7 * MX_RS, MXR, MXR + 7 * MX_RS)   # menu-order: strength -7, 0, +7
 
 
@@ -271,7 +272,7 @@ def wheel_argb():
 def mix_wheel():
     """menu-order: the Mix page's wheel, shown in the graph's place (picture 4145, rgbcurves.inc): on the graph's 304 x
     304, centre (152, 152), each colour's third (MX_ANG +- 60) out to the outer ring in its tint (as the RGB graph's
-    toward it), three grey rings (strength -7, 0, +7), the splits between the colours to the outer ring, each colour's
+    toward it), three 1 px grey rings as the curve grid (strength -7, 0, +7), the splits between the colours to the outer ring, each colour's
     start mark and the centre. The spokes and dots are drawn live over it (colourmix.inc mx_line)."""
     import math
     c0 = GRAPH_IN + 150
@@ -280,12 +281,12 @@ def mix_wheel():
     third = np.argmin([np.abs((a - m + 180) % 360 - 180) for m in MX_ANG], axis=0)
     px = np.where(d <= MX_RINGS[-1] + 1.5, WHEEL0 + third, 0).astype(np.uint8)
     for r in MX_RINGS:
-        px[np.abs(d - r) <= 1.5] = GRID
+        px[np.abs(d - r) <= 0.5] = GRID
     pt = lambda ang, r: (c0 + r * math.cos(math.radians(ang)), c0 + r * math.sin(math.radians(ang)))
     for m in MX_ANG:
-        _line(px, [pt(m + 60, 0), pt(m + 60, MX_RINGS[-1])], GRID, 2)   # the split after colour m
-        _line(px, [pt(m, MXR - 9), pt(m, MXR + 9)], GRID, 2)            # its start mark
-    px[c0 - 2:c0 + 3, c0 - 2:c0 + 3] = GRID
+        _line(px, [pt(m + 60, 0), pt(m + 60, MX_RINGS[-1])], GRID, 1.2)   # the split after colour m: 1 to 2 px, the centre on a pixel corner
+        _line(px, [pt(m, MXR - 9), pt(m, MXR + 9)], GRID, 1.2)            # its start mark
+    px[c0 - 1:c0 + 2, c0 - 1:c0 + 2] = GRID
     return px
 
 

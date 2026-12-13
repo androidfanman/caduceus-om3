@@ -26,9 +26,9 @@ from mkguides import raster, BOLD
 from mkhbar import SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 
 TH, BH = 52, 34                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
-LW, SW = 270, 400                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
+LW, SW = 270, 386                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
 NW, DW = 222, 40                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
-TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 22, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
+TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 24, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
 TITLE_BASE, NAME_BASE = 34, 27      # the title's baseline 12 rows over the camera's band (y 510, row 46 of the page at
@@ -47,8 +47,9 @@ KNOB, STEP_R, DEF_R = 10, 2.5, 3      # radii: the knob, a step's dot, the dot a
 DEF_Y = LINE_Y - 15                   # the value-as-built dot's centre row
 LIME = 0xffd4ec00                     # the knob (the camera's slider knob colour, matched by eye)
 OLIVE = 0xff6e8501                    # the selected word's box (the camera's own Off / On row, om-emu: 110, 133, 1)
-LINE = 11                             # palette 62: 0xffaaaaaa
-NPAL = 2                              # entries 108 (knob), 109 (selected word's box), the same on every page
+NOTE_GREY = 0xffcccccc                # the note ("not shown live"): lighter than GREY_TXT, in its black outline
+LINE = 7                              # palette 62: 0xff000000, black as the camera's own slider line
+NPAL = 3                              # entries 108 (knob), 109 (selected word's box), 110 (the note), the same on every page
 WORD_PAD, WORD_ROWS = 24, (1, 33)     # the selected word's box: columns past the word each side, rows
 # the value parts: 0..5, -5..+5, blank
 DIGITS = [str(v) for v in range(6)] + [('\u00b10' if v == 0 else f'{v:+d}') for v in range(-5, 6)] + ['']
@@ -99,8 +100,8 @@ def edge(fillm, soft=None):
 
 
 def pal(p):
-    """page p's colours (ARGB) of entries 108..: the knob's lime, the selected word's olive (every page the same)"""
-    return [LIME, OLIVE]
+    """page p's colours (ARGB) of entries 108..: the knob's lime, the selected word's olive, the note's grey (every page the same)"""
+    return [LIME, OLIVE, NOTE_GREY]
 
 
 def text(word, cap, bold=False):
@@ -125,7 +126,7 @@ def put_text(out, word, cap, x, base_row, bold=False, grey=False):
     m[ys, xs] = sub > 128; s[ys, xs] = (sub > 40) & (sub <= 128)
     e = edge(m, s & ~m)
     if grey:
-        e[e == 10] = GREY_TXT
+        e[(e == 10) | (e == 11)] = SLOT0 + 2                   # NOTE_GREY, its soft edge too: one colour, longer runs
     out[e != 0] = e[e != 0]
     return w
 

@@ -49,7 +49,8 @@ PH = H + PAD + BOT                    # the INFO hint (hint_rows), the camera's 
 PW = 680                              # the picture's width (feature/menu-order): the row pages (Halation, Film Grain, Corrections, Glow / Clarity)
                                       # take it whole; this bar takes W px at the left, clear (entry 0) after
 HINT = 'H/S/L'                        # the hint: INFO steps the page H -> S -> L (sp_inf, hb_next)
-HINT_R = 400                          # the hint's centring span's right end (see hint_layout)
+HINT_R = 400                          # the hint's right limit (see hint_layout)
+HINT_X = 22                           # the hint's left margin: its ink at screen x 181, as the row pages' titles
 KEYW = 66                             # the guide's INFO key part (rgbpics.info_key: the key and its rim)
 GHDR = bytes([(PH - 1) & 255, ((PH - 1) >> 8 & 3) | (((PW - 1) & 15) << 4), ((PW - 1) >> 4) & 63, 11])
 GREY, BLACK, WHITE = 64, 7, 10        # palette 62: 0xff808080, 0xff000000, 0xfffefefe
@@ -250,11 +251,12 @@ def hint_key():
 
 def hint_layout(word):
     """the hint over a bar as hbar.s's hint_rows puts it together, row by row: a clear part (entry 0) of `left` px,
-    the word part, the key part, a clear part of `right` px; the word and key centred over x 40..399 (the bar's three
-    fields before menu-order widened them: clear of the wheel's right-hand dial labels).
+    the word part, the key part, a clear part of `right` px; left-aligned with the row pages' titles (screen x 181)
+    and ending before HINT_R, clear of the wheel's right-hand dial labels.
     -> (left, word part, key part, right)"""
     wp, k = guide_word(word), hint_key()
-    left = 40 + (HINT_R - 40 - wp.shape[1] - KEYW) // 2
+    left = HINT_X
+    assert left + wp.shape[1] + KEYW <= HINT_R
     right = PW - left - wp.shape[1] - KEYW
     assert left > 0 and right > 0
     return left, wp, k, right
