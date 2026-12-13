@@ -38,4 +38,21 @@ describe('Halation Radius', () => {
     expect(wide).toBeGreaterThan(medium);
     expect(medium).toBeGreaterThan(tight);
   });
+  it('black and white (Channel Swap 6..10): the glow is grey, as the firmware (hl_c0)', () => {
+    const w = 1296, h = 972, src = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) } as ImageData;
+    for (let i = 0; i < w * h; i++) { src.data.set([20, 30, 60, 255], i * 4); }
+    for (let y = 480; y < 492; y++) for (let x = 642; x < 654; x++) src.data.set([255, 240, 200, 255], (y * w + x) * 4);
+    const at = (swap: number | undefined) => {
+      const out = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) } as ImageData;
+      renderLook(src, out, { ...blankLook('colour', 'x'), lens_correction: true, halation: 5, ...(swap ? { swap } : {}) }, { advice: true, camera: 'om3' });
+      const q = (486 * w + 654 + 12) * 4;
+      return [out.data[q], out.data[q + 1], out.data[q + 2]];
+    };
+    const [r0, , b0] = at(undefined);
+    expect(r0 - b0).toBeGreaterThan(5);                  // in colour: a red glow
+    for (const sw of [6, 9]) {
+      const [r, g, b] = at(sw);
+      expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(1);
+    }
+  });
 });

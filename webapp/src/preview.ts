@@ -1,5 +1,5 @@
 import { bendSplit } from './split';
-import { mixIsFlat, mixMatrix, withSwap } from './curves';
+import { isBwSwap, mixIsFlat, mixMatrix, withSwap } from './curves';
 // Approximate look preview on 8-bit sRGB images (Canvas 2D, CPU). A rough port of the repo's desktop sim
 // (sim/pipeline.py ColorEngine + grain, sim/film.py WB / tone levels / mono, sim/library_preview.py bloom), applied to
 // already-rendered JPEGs instead of raw files, so it is an approximation of an approximation: good for direction
@@ -273,7 +273,7 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
       }
     }
   }
-  const hal = om3 && look.halation ? om3Halation(img, w, h, look.halation, look.halation_radius ?? 0) : null;
+  const hal = om3 && look.halation ? om3Halation(img, w, h, look.halation, look.halation_radius ?? 0, isBwSwap(look.swap)) : null;   // black and white: a grey glow
   if (!opt.quiet) lastHalation = hal;   // OM-3 v0.28: after the Soft Focus blend, as the camera
   // 6. OM-3 Shading and Border (the camera's passes on the finished photo); grain (E-P7: Olympus xorshift32 luma grain)
   if (om3 && look.vignette) om3Shading(img, w, h, look.vignette);
@@ -337,7 +337,7 @@ const HL = { T: 200, K: 900, BLUR: 3, BLUR2: 10, MIX: 128, GMAX: [0, 43, 78, 113
  *  and spread each cell's glow outward, keeping the peak (it falls to 10 % at 32 / 64 / 128 px); D is the fall per
  *  cell (/256), GAIN Medium's edge glow matched to Bloom's. Bloom (0) is v0.40's pass, as before. */
 const HR = { D: [0, 81, 144, 192], GAIN: 66 };
-function om3Halation(img: Float32Array, w: number, h: number, level: number, radius = 0): 'off' | 'none' | 'done' {
+function om3Halation(img: Float32Array, w: number, h: number, level: number, radius = 0, grey = false): 'off' | 'none' | 'done' {
   const sc = FULL_WIDTH / w, Wc = FULL_WIDTH, Hc = Math.round(h * sc);
   const GW = Math.ceil(Wc / 64), GH = Math.max(1, Math.ceil(Hc / 64));
   const E = new Float64Array(GW * GH), Bs = new Float64Array(GW * GH), N = new Float64Array(GW * GH);
@@ -446,7 +446,7 @@ function om3Halation(img: Float32Array, w: number, h: number, level: number, rad
     let Y = 0.299 * r + 0.587 * gg + 0.114 * b, Cb = -0.168736 * r - 0.331264 * gg + 0.5 * b, Cr = 0.5 * r - 0.418688 * gg - 0.081312 * b;
     const c = (g * lerp(Wt, cx, cy)) / 256;
     Y += ((255 - Y) * g * HL.KY) / 65536;
-    Cb = Math.max(-128, Math.min(127, Cb + (c * HL.KCB) / 256)); Cr = Math.max(-128, Math.min(127, Cr + (c * HL.KCR) / 256));
+    if (!grey) { Cb = Math.max(-128, Math.min(127, Cb + (c * HL.KCB) / 256)); Cr = Math.max(-128, Math.min(127, Cr + (c * HL.KCR) / 256)); }   // black and white: no colour (firmware hl_c0)
     img[q] = clamp01((Y + 1.402 * Cr) / 255); img[q + 1] = clamp01((Y - 0.344136 * Cb - 0.714136 * Cr) / 255); img[q + 2] = clamp01((Y + 1.772 * Cb) / 255);
   }
   return 'done';

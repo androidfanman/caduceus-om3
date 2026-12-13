@@ -813,8 +813,8 @@ FIXTURES = {
     'CURVES_GRAIN_V1': lambda looks, names: (lambda b: b[:4] + b'\x01' + b[5:])(FIXTURES['CURVES_GRAIN'](looks, names)),
     # Channel Swap: CURVES_GRAIN with FILM 2's Channel Swap (entry byte 19) R-G; BAD one out of range (6)
     'CURVES_SWAP': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([1]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
-    'CURVES_SWAP_BAD': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([8]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),   # B&W: 6, 7 valid now
-    'CURVES_SWAP_BW': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([7]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
+    'CURVES_SWAP_BAD': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([11]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),   # black and white: 6..10 valid now
+    'CURVES_SWAP_BW': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([9]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
     'BUNDLES_HUE': lambda looks, names: fwbuild.make_file({0: {'hue': [3] + [0] * 11, 'light': [0] * 12}}),
     'EDITS_EMPTY': lambda looks, names: edits_file(),
     # #86: set B, every film another (the 20 records in reverse order, names "B ..."); set ONE, only films 19 and 20
@@ -2780,16 +2780,18 @@ TESTS = {
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN'},
              expect=[*ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('G-B')]),
     ],
-    # Black and white: B&W (6) and B&W Red (7) after BRG on the row, kept over a power cycle
+    # Black and white: B&W (6) .. B&W Green (10) after BRG on the row, kept over a power cycle (the filter in the
+    # curves slot's +1, kept by cv_load), back to Off
     'channel-swap-bw-row-kept': [
         Boot(f's1 wait wait {OPEN_SWAP}' + ' right wait' * 6 + ' menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W')]),
         Boot('wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W')]),
-        Boot(f'wait wait s1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait poweroff',
-             expect=[SWAP_LINE('B&W Red')]),
-        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' left wait' * 7 + ' menu wait wait s1 wait wait poweroff',
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' right wait' * 4 + ' menu wait wait s1 wait wait poweroff',
+             expect=[SWAP_LINE('B&W Green')]),
+        Boot('wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W Green')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' left wait' * 10 + ' menu wait wait s1 wait wait poweroff',
              expect=[SWAP_LINE('Off')]),
     ],
-    # Black and white: a CURVES.BIN v2 entry's byte 19 = 7 gives its film B&W Red (6, 7 were out of range before)
+    # Black and white: a CURVES.BIN v2 entry's byte 19 = 9 gives its film B&W Red (6..10 were out of range before)
     'channel-swap-bw-follows-the-film': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_SWAP_BW'},
              expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('B&W Red')]),
@@ -4832,13 +4834,14 @@ def run_fnlel(emu, build, out, card0):
 
 # Black and white (feature/color-processing): sw_bw, called directly on a matrix of ours (3 x 3 s16, 256 = 1.0) as mx_go
 # leaves it after the mix: every row becomes w x ours (w = sw_bww's weights for 6 B&W / 7 B&W Red, (x + 128) >> 8),
-# so the camera's output has R = G = B; each row still sums to about 256, and d2 / d3 / a2 / a3 come back. The look of a
-# photo is camera-only (om-emu has no photo pipeline).
+# so the camera's output has R = G = B; each row still sums to about 256, and d2 / d3 / a2 / a3 come back. d0 = the
+# filter 0..4 (none, Yellow, Orange, Red, Green). The look of a photo is camera-only (om-emu has no photo pipeline).
 SWBW = 'channel-swap-bw-makes-every-row-the-same'
-SWBW_W = {6: (54, 183, 19), 7: (192, 64, 0)}
+SWBW_W = [(54, 183, 19), (77, 179, 0), (128, 128, 0), (192, 64, 0), (26, 218, 12)]   # filters 0 none .. 4 Green
 SWBW_MIX = [[256 - 8 * 3 - 8 * 5, 8 * 3, 8 * 5], [8 * -2, 256 + 8 * 2 - 8 * 4, 8 * 4], [8 * 1, 8 * -6, 256 + 8 * 5]]
-SWBW_CASES = [('bw-flat', 6, [[256, 0, 0], [0, 256, 0], [0, 0, 256]]), ('bw-red-flat', 7, [[256, 0, 0], [0, 256, 0], [0, 0, 256]]),
-              ('bw-after-a-mix', 6, SWBW_MIX), ('bw-red-after-a-mix', 7, SWBW_MIX)]
+SWBW_FLAT = [[256, 0, 0], [0, 256, 0], [0, 0, 256]]
+SWBW_CASES = [*((f'filter-{f}-flat', f, SWBW_FLAT) for f in range(5)), ('none-after-a-mix', 0, SWBW_MIX),
+              ('red-after-a-mix', 3, SWBW_MIX)]
 
 
 def run_swbw(emu, build, out, card0):
@@ -4873,10 +4876,49 @@ def run_swbw(emu, build, out, card0):
     return SWBW, errors
 
 
+# Black and white: Halation glows grey. COLOR 1 set to B&W Red on the row, then rz_effx (the code block's RZ_EFF) on
+# COLOR 1's slot gives radius 0 | 4 (bit 10 of hl_sel's strength word) and 0 after the row is back to Off; hl_sel with
+# that bit points hl_cp at hl_c0 (all zero: no Cb / Cr added), without it at hl_cb (strength 0: hl_run returns at once).
+HLBW = 'channel-swap-bw-halation-grey'
+
+
+def run_hlbw(emu, build, out, card0):
+    sym = elf_symbols(build / 'p.elf')
+    if 'hl_c0' not in sym:
+        return HLBW, ['no grey halation (hl_c0) in this build']
+    call = lambda fn, mask, imm: [['B', 'dd'], ['B+1', f'={fn:#x}-B'], ['B+5', f'{mask:02x}{imm:02x}']]
+    rz = lambda n: {'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 20000, 'mem': call(sym['rz_effx'], 0xe0, 16),
+                    'regs': {'a0': 'P+32'}}
+    sel = lambda n, d0: {'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 2000, 'mem': call(sym['hl_sel'], 0xf0, 124),
+                         'regs': {'d0': str(d0), 'a0': 'B+0x100'}, 'read': [[f"{sym['hl_cp']:#x}", 4]]}
+    d = out / HLBW
+    d.mkdir(parents=True, exist_ok=True)
+    (d / 'bw').mkdir(exist_ok=True)
+    res = run_ncall(emu, build, d / 'bw', card0, f's1 wait wait {OPEN_SWAP}' + ' right wait' * 9 + ' menu wait wait s1 wait wait ncall',
+                    [rz('rz-bw-red'), sel('sel-grey', 0x400), sel('sel-colour', 0)])
+    if isinstance(res, str):
+        return HLBW, [res]
+    errors = []
+    got = lambda r: int(r['regs']['d0'], 16)
+    if got(res['rz-bw-red']) != 4:
+        errors.append(f"rz_effx on COLOR 1 at B&W Red: {got(res['rz-bw-red'])}, not 4 (radius 0 | black and white)")
+    for n, want in (('sel-grey', 'hl_c0'), ('sel-colour', 'hl_cb')):
+        cp = int.from_bytes(bytes.fromhex(res[n]['mem'][0]), 'little')
+        if cp != sym[want]:
+            errors.append(f'{n}: hl_cp {cp:#x}, not {want} {sym[want]:#x}')
+    (d / 'off').mkdir(exist_ok=True)
+    res = run_ncall(emu, build, d / 'off', card0, 's1 wait wait ncall', [rz('rz-off')])
+    if isinstance(res, str):
+        return HLBW, errors + [res]
+    if got(res['rz-off']) != 0:
+        errors.append(f"rz_effx on COLOR 1 with the row Off: {got(res['rz-off'])}, not 0")
+    return HLBW, errors
+
+
 # Tests that call our code directly through run_ncall: name -> runner(emu, build, out, card0).
 DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw}
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, HLBW: run_hlbw}
 
 
 def main():

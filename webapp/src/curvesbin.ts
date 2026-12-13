@@ -4,7 +4,7 @@
 // CRC-32 equals the entry's check; firmware before v0.30 never reads it.
 // v2 (card grain, firmware v0.41-b6): the same with each entry's byte 18 = the film's G, its Film Grain strength, Grain
 // Size and Halation Radius as the camera keeps them; older firmware refuses v2, so it is written only for fw 41.
-// v2 byte 19 (Channel Swap, firmware v0.41): the film's Channel Swap 1..5 (0 = Off; 6 B&W, 7 B&W Red need firmware with black and white). Firmware up to v0.41-beta9 refuses
+// v2 byte 19 (Channel Swap, firmware v0.41): the film's Channel Swap 1..5 (0 = Off; 6..10 black and white need firmware with it). Firmware up to v0.41-beta9 refuses
 // a file with it set, so it is nonzero only for a film that has a swap.
 import { crc32 } from './format';
 import { profilesBin, grainStrength, setGrainStrength, GRAIN_FROM_LEVEL, OM3, type Bank } from './om3';

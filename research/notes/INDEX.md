@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (67), buttons-dials (25), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (54), grain (29), halation (18), looklab (14), menus (46), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (51), tooling (7), video (2)
+Areas: borders (20), bugs (67), buttons-dials (25), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (54), grain (29), halation (19), looklab (14), menus (46), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (52), tooling (7), video (2)
 
 - 2026-12-13 emulator tone-colour [Black and white films: B&W and B&W Red on the Channel Swap row (emulator; camera test pending)](2026-12-13-black-and-white-on-the-channel-swap-row.md)
+- 2026-12-13 emulator tone-colour,halation [Black and white test 2: the camera's Monochrome filters on the Channel Swap row, and a grey Halation (emulator)](2026-12-13-black-and-white-filters-and-grey-halation.md)
 - 2026-12-13 camera-tested tone-colour [Black and white test 1 on the camera: the photos are black and white (camera-tested)](2026-12-13-black-and-white-camera-result-1.md)
 - 2026-12-12 camera-tested start-up,code-space [SD-card sl2: the released v0.41 put into memory from the card (load only / full), emulator 7 pass](2026-12-12-sd-card-v0-41-from-the-card-sl2.md)
 - 2026-12-12 camera-tested buttons-dials,custom-modes [#144 lv1 on the camera, log 1: start-up and the P group (camera-tested; custom modes not in the log)](2026-12-12-144-lv1-camera-log-1.md)

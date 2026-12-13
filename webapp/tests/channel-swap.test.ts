@@ -27,15 +27,15 @@ describe('Channel Swap', () => {
     expect(applyCurvesBin(back, readCurvesBin(curvesBin(lb, bank, true))).matched).toBe(3);
     expect([back[0][0]!.swap, back[0][1]!.swap, back[0][2]!.swap]).toEqual([1, 5, undefined]);
   });
-  it('refuses what the camera refuses: a swap above 7, a swap in a v1 file', () => {
+  it('refuses what the camera refuses: a swap above 10, a swap in a v1 file', () => {
     const v2 = curvesBin(lb, bank, true);
-    const big = recrc(v2.slice()); big[32 + 19] = 8; recrc(big);
+    const big = recrc(v2.slice()); big[32 + 19] = 11; recrc(big);
     expect(() => readCurvesBin(big)).toThrow(/Channel Swap/);
     const asV1 = v2.slice(); asV1[4] = 1;
     expect(() => readCurvesBin(asV1)).toThrow(/unused bytes/);
   });
-  it('the looks file keeps 1..7 only', () => {
-    expect([0, 1, 5, 7, 8, 2.5, '1'].map(parseSwap)).toEqual([undefined, 1, 5, 7, undefined, undefined, undefined]);
+  it('the looks file keeps 1..10 only', () => {
+    expect([0, 1, 5, 10, 11, 2.5, '1'].map(parseSwap)).toEqual([undefined, 1, 5, 10, undefined, undefined, undefined]);
   });
   it('preview: output channel i is the camera\'s channel p[i], before the mix; greys stay grey', () => {
     for (let s = 1; s <= 5; s++) {
@@ -48,8 +48,8 @@ describe('Channel Swap', () => {
     const mix = [[0.9, 0.1, 0], [0, 1, 0], [0, 0, 1]];
     expect(withSwap(mix, 1)).toEqual([[0.1, 0.9, 0], [1, 0, 0], [0, 0, 1]]);   // Mix x P: the swap first
   });
-  it('B&W (6, 7): every output channel the same grey, from w x Mix; v2 keeps it at byte 19', () => {
-    for (const sw of [6, 7]) {
+  it('black and white (6..10): every output channel the same grey, from w x Mix; v2 keeps it at byte 19', () => {
+    for (const sw of [6, 7, 8, 9, 10]) {
       const w = SWAP_BW[sw];
       expect(w.reduce((x, y) => x + y)).toBe(256);
       const m = withSwap(null, sw)!;
@@ -60,9 +60,9 @@ describe('Channel Swap', () => {
       expect(mb[0][0]).toBeCloseTo((w[0] * mx[0][0] + w[1] * mx[1][0] + w[2] * mx[2][0]) / 256);   // the mix first
       expect(mb[1]).toEqual(mb[0]);
     }
-    const bw = bankOf(look((l) => { l.swap = 6; }, 0), look((l) => { l.swap = 7; }, 1));
+    const bw = bankOf(look((l) => { l.swap = 6; }, 0), look((l) => { l.swap = 10; }, 1));
     const v2 = curvesBin(profilesBin(bw, 28), bw, true);
-    expect([0, 1].map((j) => v2[32 + 20 * j + 19])).toEqual([6, 7]);
-    expect([...readCurvesBin(v2).values()].map((e) => e.swap).slice(0, 2)).toEqual([6, 7]);
+    expect([0, 1].map((j) => v2[32 + 20 * j + 19])).toEqual([6, 10]);
+    expect([...readCurvesBin(v2).values()].map((e) => e.swap).slice(0, 2)).toEqual([6, 10]);
   });
 });
