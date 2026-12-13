@@ -2393,7 +2393,7 @@ function comparePicker(): HTMLElement {
   });
   document.addEventListener('mousedown', (e) => { if (!pop.hidden && !pop.contains(e.target as Node) && e.target !== cmpBtn) close(); }, true);
   cmpSee = h('button', { type: 'button', class: 'link', hidden: true, title: 'Both films\' settings side by side, under the photos',
-    onclick: () => { cmpOpen(true); cmpTable.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }, 'Show settings');
+    onclick: () => { if (!cmpShown) cmpOpen(true); cmpTable.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Show settings');
   return h('div', { class: 'cmp-row', title: 'Show another film on the left of the line, the film you are editing on the right. Drag the line to compare. Before shows the photo without a film.' },
     h('span', {}, 'Compare'), cmpBtn, pop, cmpSee);
 }
@@ -2412,7 +2412,7 @@ const cmpTable = h('section', { class: 'cmp-table', hidden: true, 'aria-label': 
 function drawCmpTable() {
   const a = cmpChoice ? cmpLook(cmpChoice) : null, b = libShow ? libShow.look : cur();
   cmpTable.hidden = !a || !b || !cmpShown;
-  if (cmpSee) cmpSee.hidden = !a || !b || cmpShown;
+  if (cmpSee) { cmpSee.hidden = !a || !b; cmpSee.textContent = cmpShown ? 'Settings ↓' : 'Show settings'; }
   // owner 2026-12-13 ("Scroll down to settings"): the photo keeps its size and the middle pane scrolls down to them
   const pane = document.getElementById('preview');
   if (pane) { pane.classList.toggle('cmp-on', !cmpTable.hidden); if (cmpTable.hidden) pane.scrollTop = 0; }
@@ -2436,7 +2436,7 @@ function drawCmpTable() {
       h('h3', {}, 'Settings side by side'),
       h('span', { class: 'help' }, diff ? `${diff} setting${diff === 1 ? '' : 's'} differ` : 'The same settings'),
       h('label', { class: 'cmp-only' }, only, ' Only what differs'),
-      h('button', { type: 'button', class: 'link', title: 'Hide the settings (Show settings, next to Compare, brings them back)', onclick: () => cmpOpen(false) }, 'Hide')),
+      h('button', { type: 'button', class: 'link', title: 'Hide the settings (Show settings, next to Compare, brings them back)', onclick: () => { cmpOpen(false); cmpBtn?.scrollIntoView({ block: 'nearest' }); } }, 'Hide')),
     shown.length
       ? h('table', {},
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Setting'),
