@@ -28,13 +28,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
 
-W, H = 400, 64
-BG = 72                               # the bar's ground: palette 0x11282828, almost clear (the camera shows the live
-                                      # view through it, h2 photo)
-SWW, TW, SLW = 40, 50, 70             # swatch, text, slider widths; 40 + 3 * (50 + 70) = 400
+W, H = 676, 64                        # menu-order: across the camera's slider band (was 400)
+BG = 0                                # the bar's ground: clear, over the camera's slider band (menu-order; was palette
+                                      # 72, 0x11282828, almost clear)
+SWW, TW, SLW = 40, 56, 156            # swatch, text, slider widths; 40 + 3 * (56 + 156) = 676
 SW_Y0, SW_Y1 = 13, 50                 # the swatch box's rows: outline 13 / 50, white 14 / 49, colour 15..48 (34 x 34)
 SL_Y0, SL_Y1 = 14, 49                 # the slider's outline rows; its gradient rows 15..48 (as the swatch's colour)
-GX0, GW = 2, 64                       # the gradient's first column in the slider part and its width
+GX0, GW = 2, 150                      # the gradient's first column in the slider part and its width
 CAP = 20                              # the value's cap height (rows 22..41)
 MID2 = H - 1                          # twice the middle row line (31.5): every part is symmetric about it
 HUE = [60, 35, 15, 355, 320, 280, 235, 205, 180, 155, 120, 85]   # docs/PHOTO_TO_LOOK.md, slices 0..11
@@ -49,6 +49,7 @@ PH = H + PAD + BOT                    # the INFO hint (hint_rows), the camera's 
 PW = 680                              # the picture's width (feature/menu-order): the Halation and Film Grain pages' two
                                       # bars take it whole; this bar keeps its 400 px at the left, clear (entry 0) after
 HINT = 'H/S/L'                        # the hint: INFO steps the page H -> S -> L (sp_inf, hb_next)
+HINT_R = 400                          # the hint's centring span's right end (see hint_layout)
 KEYW = 66                             # the guide's INFO key part (rgbpics.info_key: the key and its rim)
 GHDR = bytes([(PH - 1) & 255, ((PH - 1) >> 8 & 3) | (((PW - 1) & 15) << 4), ((PW - 1) >> 4) & 63, 11])
 GREY, BLACK, WHITE = 64, 7, 10        # palette 62: 0xff808080, 0xff000000, 0xfffefefe
@@ -248,10 +249,11 @@ def hint_key():
 
 def hint_layout(word):
     """the hint over a bar as hbar.s's hint_rows puts it together, row by row: a clear part (entry 0) of `left` px,
-    the word part, the key part, a clear part of `right` px; the word and key centred over the three fields (x 40..399).
+    the word part, the key part, a clear part of `right` px; the word and key centred over x 40..399 (the bar's three
+    fields before menu-order widened them: clear of the wheel's right-hand dial labels).
     -> (left, word part, key part, right)"""
     wp, k = guide_word(word), hint_key()
-    left = 40 + (W - 40 - wp.shape[1] - KEYW) // 2
+    left = 40 + (HINT_R - 40 - wp.shape[1] - KEYW) // 2
     right = PW - left - wp.shape[1] - KEYW
     assert left > 0 and right > 0
     return left, wp, k, right
