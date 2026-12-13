@@ -107,3 +107,13 @@ walk) with 0x610aef37 — the same pattern as om-emu run dn9.
   direct functions open their own screen, not through OK's route. Swapping that post for 0x9715 / 4 would leave the
   camera application in the CA_REQ_DISP state with Picture Mode on screen: not tried (key routing unknown, om-emu
   cannot show it).
+
+## Camera test 5 (2026-12-13, 0cf10d1): ▼ and ▶ camera-tested; ▲ / ◀ pickers blank on the SD card build
+
+- ▼ and ▶ set to Picture Mode open it in one press (owner: "the down and right arrow work now!"; log presses 5,
+  opened 5; last check ▶: event 0x1000016, arrow pad 2, setting 53, value 3991).
+- ▲ / ◀: their Button Function pickers open blank on the camera (blank title, one empty cell, no choices). om-emu
+  shows the same with the v0.41 SD card build made before Picture Mode, and normal pickers with the flashed build:
+  an SD card build problem, not this feature. Likely (analysis): the validator records of 1957 / 572, renamed to
+  50 / 52 by build.py's arrow pass, are hashed by sid at start-up (0x60405865 -> RAM 0x62a84970) before the SD loader
+  puts the renamed records in, so lookups of 50 / 52 miss. Not fixed here.
