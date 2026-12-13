@@ -117,3 +117,18 @@ walk) with 0x610aef37 — the same pattern as om-emu run dn9.
   an SD card build problem, not this feature. Likely (analysis): the validator records of 1957 / 572, renamed to
   50 / 52 by build.py's arrow pass, are hashed by sid at start-up (0x60405865 -> RAM 0x62a84970) before the SD loader
   puts the renamed records in, so lookups of 50 / 52 miss. Not fixed here.
+
+## The SD build's blank ▲ / ◀ pickers: cause and fix (2026-12-13)
+
+- Cause (code reading, then om-emu): the camera files its 1712 setting records (validator `0x6061912c`) by
+  sid & 127 at start-up (`0x60405865`: buckets `0x62a84970`, nodes `0x62a84b70`), before the SD loader puts the
+  card's records in. v0.41 renames three records: 1957 -> ▲ 50, 572 -> ◀ 52, 1967 -> 571 (the Creative Dial's CRT
+  row). From the card they stay filed under 1957 / 572 / 1967, so lookups of 50 / 52 / 571 miss: blank pickers.
+  om-emu showed it with the v0.41.1 SD build itself (before this branch).
+- Fix: `firmware/sdcard/v41.s` kf_refile (at K_FAST + 0x80, run in the lock right after the words): every node whose
+  record's sid is in another bucket goes to the front of its own bucket; pointers bounds-checked, at most 4096 steps.
+  SDLOAD.TXT: "hooks in (locked N us; settings re-filed 3)". Only CORE.BIN changes; the flashed loader and
+  CADUCEUS.BIN do not.
+- Test `renamed-settings-are-found` (`tools/test/sdcard41_test.py`, dumps the hash): FAIL on the build before the fix
+  (sids 50 / 52 / 571 filed under 37 / 60 / 47, not found), pass after; the SD suite 10 pass, 0 FAIL. om-emu: ▲'s
+  and ◀'s pickers open with their choices. Camera: test 6.
