@@ -112,6 +112,8 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
  mov d0,d2
  cmp DS_CODE,d2
  beq 1f
+ cmp PM_CODE,d2                   /* #137 Picture Mode on a button (pmbtn.s): runs from the state machine */
+ beq 2f                           /* (pm_look), so here action 0, nothing else */
  mov d3,d0                        /* not ours: the stock instructions */
  call DS_FULL,[d2,d3],8
  jmp DS_VB                        /* 0x61083059: cmp 1,d0 */
@@ -119,6 +121,9 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
  mov (16,sp),d0                   /* the dispatcher's caller (its `ret [d2,d3],16`) */
  call ds_press,[d2,d3,a2,a3],24
  clr d2                           /* action 0: nothing else */
+ jmp DS_VE
+2:
+ clr d2
  jmp DS_VE                        /* 0x6108306b: mov d2,d0; ret [d2,d3],16 */
 
 /* ds_press: `call ds_press,[d2,d3,a2,a3],24`, d0 = the dispatcher's caller. A press from the key handler (one per
@@ -394,7 +399,7 @@ ds_str:                            /* jmp from editor.s st_stk (the string gette
  beq 1f
  cmp DS_ST0 + 1,d0
  beq 2f
- jmp pk_str
+ jmp pm_str                       /* #137: Picture Mode on a button's strings (pmbtn.s), then pk_str */
 1:
  mov ds_t_name,a0
  ret [d2],8
@@ -406,7 +411,7 @@ ds_ic:                             /* jmp from editor.s ar_ic (d0 the id, d1 its
                                    * cr_ic as before; a0 <- &descriptor word, retf as ar_ic */
  cmp DS_IC,d1
  beq 1f
- jmp cr_ic
+ jmp pm_ic                        /* #137: Picture Mode on a button's picture (pmbtn.s), then cr_ic */
 1:
  mov ds_icp,a0
  retf [],0
@@ -473,6 +478,6 @@ ds_icd:                            /* the picture's descriptor (build.py: 6H 3I 
  .short 14, 0, 0, 8, 0, 0
  .long 0, 0, 0
  .balign 8
-ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies */
- .space 12288
+ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies (#137: also Picture Mode's) */
+ .space 16384
 ds_bend:

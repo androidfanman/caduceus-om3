@@ -1,0 +1,56 @@
+---
+date: 2026-12-12
+status: emulator
+areas: [buttons-dials, menus]
+branch: feature/button-color-profiles
+issues: [137]
+---
+
+## #137 Picture Mode on a button: a Button Function choice that opens Picture Mode (emulator only, camera test pending)
+Issue #137 (beericee): a button (e.g. Fn) that opens the colour profiles, as the E-P7 could, instead of OK and the
+control panel. Built as a new Button Function choice, "Picture Mode" (code 3991), right after Dial Swap in every
+Button Function list. Code: `firmware/src/pmbtn.s` (its header has the design), `build.py` `dial_swap_menu` (now puts
+3990 and 3991 after Off), `dialswap.s` `ds_val` (3991 -> action 0). The issue's second part (Fn lever / power switch)
+is left out: crombach and the owner's brief (power-switch changes are too risky).
+
+What was found (static + om-emu, base = main ceb743e):
+- **No stock action opens a screen from a button.** The function table (`0x612f20a8`, 80 records; name id = action + 1
+  in `0x612f17e0`) has no Picture Mode entry. Poking a stock code's action on Delete: MENU (85), LV_CTRL (87), 88 and
+  COLOR_CREATOR (57) do nothing; TONE_CONTROL (56) opens SS_REC/ID_ST_SETVAL (not useful).
+- **OK's own path, state machine side.** Every assignable button's press reaches the camera application's state
+  machine as one event, `0x1000032` (release `0x1000033`): seen for |o| (raw `0x100003e`), +/- (`0x1000036`) and AEL
+  (`0x1000042`). The button's own event is at the machine's +4 (+188 the state, +0 the event looked up; the walk's
+  frame holds the machine at (40,sp)). Delete is looked up as itself (`0x1000026` / `0x1000027`, #37), with +4 = 0.
+  In stills / movie live view (0x5100 / 0x5300; also 0x5400) the press runs `0x610a2407` (Delete: our `dl_lv`).
+  OK's press `0x100001a` runs `0x6109faf7` in all three, which ends with next state 0x5911; there OK's release
+  `{0x100001b, 1, 1, 0x6109fbec}` opens the control panel. The release handler checks the released key against the
+  pressed one (`0x610842ca` on +0: key of the event vs `0x6036e7d8`, with `0x6036e7dc` = 2), so the shared
+  `0x1000033` failed it (|o| reached 0x5911 and stopped there) until +0 got the button's own release.
+- **The panel's request.** After the release handler returns (before the next walk; om-emu order: walk, handler,
+  post), the camera application posts the GUI's "open screen" `0x9715` with 0 at `0x6119a06b` (Film Rolls' note of
+  2026-11-25 has the handler `0x6124cf5d`: 4 or 14 = Picture Mode). Changing 0 to 4 there opens Picture Mode, with the
+  camera application in its menu as for the panel (Film Rolls did this for OK at a roll's end, camera-tested
+  2026-11-25).
+- **Design.** `pm_look` sits before `dl_look` on `.hook_dl` (the walk's end `0x610ba015`): a found press with the
+  button-function handler, in 0x5100 / 0x5300, of a button whose setting is 3991 (the dispatcher's own steps:
+  `0x610830c9` then `0x610833b3`) runs OK's press handler instead and notes its release; that release, in 0x5911, runs
+  OK's release handler (the walk's writes for that entry, +0 = the button's release) and sets `pm_req`; `pm_post`
+  (new hook `.hook_pmp` at `0x6119a06b`, stock `dd 58 a8 f5 ff f0 2c`) turns the next 0x9715 / 0 into 4. `pm_req` is
+  cleared by any later walk, so a refused OK never leaves it set. Anything else goes on to `dl_look` as before.
+  Recording (0x5400), menus and playback: nothing changes. Film Rolls' card-file hook at the same site (`fb_tpost`)
+  now finds changed bytes and is not installed (Film Rolls is out of the releases since beta5).
+- Space: `.ext16` 67840 -> 72704 B (section 4's gap, GX5-proven to 0x60ad8000); `ds_buf` 12288 -> 16384 B for the
+  longer list copies.
+
+om-emu results (build of this branch): Delete or |o| set to Picture Mode -> one press opens
+SS_MENU_LV/ID_ST_DIRECT_PICTUREMODE_ART, the same frame pixel for pixel as OK, OK; right steps COLOR 1 -> COLOR 2 there;
+MENU goes to the menu and a half-press back to shooting, as from the panel; OK afterwards opens the panel as stock. The
+picker shows "Picture Mode" after Dial Swap with its help line; the row reads "Picture Mode". Debug log line:
+"Picture Mode button: presses N, opened M, panel turned to Picture Mode K".
+
+Tests: `picture-mode-button-opens-picture-mode`, `-assignable-button` (|o|), `-keys-reach-picture-mode`,
+`-ok-still-opens-the-panel`, `-not-assigned`.
+
+Not covered by om-emu: Fn, L-Fn and the front buttons (not wired for the E147 in om-emu; they take the same shared
+event as |o|), movie mode, the EVF, timing on a camera. A Multi Function entry (the issue's "even better") is not
+built: Multi Function has its own list and screens, a bigger job.

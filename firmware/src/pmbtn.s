@@ -1,0 +1,254 @@
+/* ---- Picture Mode on a button (#137, feature/button-color-profiles, 2026-12-12). A Button Function choice,
+ * "Picture Mode" (code PM_CODE), that opens Picture Mode (COLOR 1-4 and the films) straight from the shooting screen,
+ * as OK and then OK on the control panel's Picture Mode cell do. Issue #137 (beericee): "Fn button pulls up color
+ * profiles, instead of having to use the control panel" (the E-P7 had it).
+ *
+ * CHANGES STOCK BEHAVIOUR only for a button set to Picture Mode: its press and release do what OK's do on the
+ * shooting screen, and the control panel that OK opens comes up on Picture Mode instead. Nothing changes for a camera
+ * with no button set to it, and OK itself is left as it is.
+ *
+ * - The press (research/notes/2026-12-12-picture-mode-on-a-button.md). Every assignable button's press reaches the
+ *   camera application's state machine as one event, 0x1000032 (its release 0x1000033), with the button's own event
+ *   at the machine's +4 (Delete is looked up as itself, 0x1000026 / 0x1000027, editor.s #37; +4 is 0 then). In
+ *   stills / movie live view (states 0x5100 / 0x5300) that press runs 0x610a2407 (Delete: our dl_lv), which asks the
+ *   button dispatcher for the function and runs it. pm_look, at the state block walk's end (.hook_dl, before editor.s
+ *   dl_look), sees such a press of a button set to PM_CODE and runs OK's press handler 0x6109faf7 instead: the camera
+ *   goes to OK's "pressed" state 0x5911. The button's release in that state runs OK's release handler 0x6109fbec (the
+ *   entry {0x100001b, 1, 1}), as a real OK release would. That handler checks the released key against the pressed
+ *   one (0x610842ca on the machine's +0), so +0 becomes the button's own release instead of the shared 0x1000033. The
+ *   camera then opens the control panel as for OK (SS_MENU_LV), so every key there works as for the panel.
+ * - Picture Mode, not the panel: after that release (pm_req) the camera application's post of the GUI's "open screen"
+ *   event 0x9715 with 0 (the panel) gets 4 (Picture Mode, ID_ST_DIRECT_PICTUREMODE_ART): pm_post, at the post's call
+ *   0x6119a06b. Film Rolls did the same at the same place for OK at a roll's end (camera-tested 2026-11-25, test 22;
+ *   frblock.s fb_tpost, a card-file hook that now finds this hook's bytes and leaves it alone). The post comes right
+ *   after the release handler, before the next walk (om-emu), so pm_req lives only from that release to the next walk.
+ * - Anywhere else (menus, playback, recording state 0x5400, a button not set to it) nothing changes. If OK's press
+ *   handler refuses (the camera is busy), the camera stays where it was and the release is left as it is.
+ * - The dispatcher answers PM_CODE itself with action 0 (dialswap.s ds_val), so its other callers (the key handler's
+ *   checks) see a button with nothing to run.
+ * - The menu: build.py dial_swap_menu puts PM_CODE right after Dial Swap in every Button Function list, with our name
+ *   and help line (pm_str) and the row's value picture (pm_ic).
+ * - The debug log: "Picture Mode button: presses N, opened M, panel turned to Picture Mode K". */
+ .set PM_CODE, 3991               /* our function code (no stock table holds it; Dial Swap is 3990) */
+ .set PM_ST0, 0x7d04              /* our strings: the name, the help line (after minss.s 0x7d02 / 0x7d03) */
+ .set PM_IC, 0x7d03               /* the row's value picture "Picture Mode" (after minss.s 0x7d02) */
+ .set PM_KEY, 0x1000032           /* an assignable button's press as the state machine looks it up (+1 the release) */
+ .set PM_DEL, 0x1000026           /* Delete's press (editor.s DL_PRESS; +1 the release) */
+ .set PM_LV, 0x5100               /* stills live view */
+ .set PM_MV, 0x5300               /* movie live view */
+ .set PM_OKST, 0x5911             /* the state OK's press handler leaves the camera in until the release */
+ .set PM_EV, 0x9715               /* the GUI's "open screen" event: 0 the control panel, 4 Picture Mode */
+                                  /* PM_VALF, PM_OKP, PM_OKR, pm_gb, pm_gr: editor.ld */
+
+.section .hook_pmp,"ax"
+ jmp pm_post                       /* stock 0x6119a06b: call 0x610f48c3,[d2,d3,a2,a3],44 (7 bytes) */
+ .byte 0xcb, 0xcb
+
+.section .ext16,"ax"
+/* pm_look <- .hook_dl (editor.s; the state block walk's end 0x610ba015), in the walk's frame: (40,sp) the state
+ * machine (+4 the button's own event, +188 the state), d0 the event looked up, a3 = 1 found (a2 its handler), d1 / a1
+ * as the walk left them. Then on to dl_look with them (a2 / a3 changed for our button). Uses d2, a0 (dl_look's own). */
+pm_look:
+ clr d2
+ mov d2,(pm_req)                /* the release's post is done by any later walk */
+ cmp PM_KEY,d0
+ beq 1f
+ cmp PM_DEL,d0
+ beq 1f
+ cmp PM_KEY + 1,d0
+ beq 5f
+ cmp PM_DEL + 1,d0
+ beq 5f
+ jmp dl_look
+1:                                 /* a press: found, the button-function handler, live view, our button? */
+ cmp 0,a3
+ beq 9f
+ cmp dl_fn,a2
+ beq 2f
+ cmp dl_lv,a2
+ bne 9f
+2:
+ mov (40,sp),a0
+ mov (188,a0),d2
+ cmp PM_LV,d2
+ beq 3f
+ cmp PM_MV,d2
+ bne 9f
+3:
+ add -16,sp                       /* (0) call slot, (4) d0, (8) d1, (12) a1 */
+ mov d0,(4,sp)
+ mov d1,(8,sp)
+ mov a1,(12,sp)
+ cmp PM_DEL,d0                    /* Delete: its own event; the others: the machine's +4 */
+ beq 4f
+ mov (4,a0),d0
+4:
+ call pm_is,[d2,d3,a2,a3],24
+ mov d0,d2
+ mov (12,sp),a1
+ mov (8,sp),d1
+ mov (4,sp),d0
+ add 16,sp
+ cmp 0,d2
+ beq 9f
+ mov d0,d2
+ cmp PM_DEL,d0
+ beq 4f
+ mov (40,sp),a0
+ mov (4,a0),d2
+4:
+ inc d2
+ mov d2,(pm_wait)                 /* its release, to come */
+ mov (pm_np),d2
+ inc d2
+ mov d2,(pm_np)
+ mov PM_OKP,a2                    /* OK's press handler */
+ jmp dl_look
+5:                                 /* a release: of the button we turned into OK, in OK's pressed state? */
+ mov (pm_wait),d2
+ cmp 0,d2
+ beq 9f
+ mov d0,a0                        /* Delete: its own event; the others: the machine's +4 */
+ cmp PM_DEL + 1,d0
+ beq 4f
+ mov (40,sp),a0
+ mov (4,a0),a0
+4:
+ cmp d2,a0
+ bne 9f
+ clr d2
+ mov d2,(pm_wait)
+ mov (40,sp),a0
+ mov (188,a0),d2
+ cmp PM_OKST,d2
+ bne 9f                           /* OK's press handler did not take it: the release as it is */
+ mov (4,a0),d2                    /* OK's release handler checks the released key against the one pressed
+                                   * (0x610842ca on the machine's +0): the button's own release, not the shared one */
+ cmp 0,d2
+ beq 8f
+ mov d2,(a0)
+8:
+ mov 1,d2                         /* as the walk does for OK's release entry {0x100001b, 1, 1, 0x6109fbec} */
+ mov d2,(32,a0)
+ mov (204,a0),a3
+ cmp 1,a3
+ bne 6f
+ mov d2,(200,a0)
+ bra 7f
+6:
+ mov d2,(192,a0)
+7:
+ mov 1,a3
+ mov PM_OKR,a2                    /* OK's release handler */
+ mov d2,(pm_req)
+ mov (pm_nr),d2
+ inc d2
+ mov d2,(pm_nr)
+9:
+ jmp dl_look
+
+/* pm_is: `call pm_is,[d2,d3,a2,a3],24`, d0 = a button's own event -> d0 1 when its Button Function is PM_CODE (the
+ * dispatcher's own two steps: the key table walk -> the setting, then its value) */
+pm_is:
+ call DS_K1F,[d2,d3,a2,a3],20     /* 0x610830c9: the button's setting (stills or movie), 3200 none */
+ cmp 3200,d0
+ beq 8f
+ call PM_VALF,[d2],8              /* 0x610833b3: its value (editor.s ar_get: Delete's too) */
+ cmp PM_CODE,d0
+ bne 8f
+ mov 1,d0
+ bra 9f
+8:
+ clr d0
+9:
+ ret [d2,d3,a2,a3],24
+
+/* pm_post <- .hook_pmp in the camera application's table post: d0 the GUI event, d1 its parameter, a0 = a1 = 0
+ * (only these two free). After our button's release (pm_req): the panel's request 0x9715 / 0 asks for Picture Mode. */
+pm_post:
+ mov (pm_req),a0
+ cmp 0,a0
+ beq 9f
+ cmp PM_EV,d0
+ bne 9f
+ cmp 0,d1
+ bne 9f
+ mov 4,d1
+ mov 0,a0
+ mov a0,(pm_req)
+ mov (pm_nf),a0
+ inc a0
+ mov a0,(pm_nf)
+9:
+ mov 0,a0
+ call pm_gb,[d2,d3,a2,a3],44
+ jmp pm_gr
+
+pm_str:                            /* jmp from minss.s ls_str's chain (dialswap.s ds_str; its frame, ret [d2],8; d0 the
+                                   * id): our two strings, else on to peakmenu.s pk_str */
+ cmp PM_ST0,d0
+ beq 1f
+ cmp PM_ST0 + 1,d0
+ beq 2f
+ jmp pk_str
+1:
+ mov pm_t_name,a0
+ ret [d2],8
+2:
+ mov pm_t_help,a0
+ ret [d2],8
+
+pm_ic:                             /* jmp from dialswap.s ds_ic (d0 the id, d1 its exthu): our row picture, else crop.s
+                                   * cr_ic; a0 <- &descriptor word, retf as ar_ic */
+ cmp PM_IC,d1
+ beq 1f
+ jmp cr_ic
+1:
+ mov pm_icp,a0
+ retf [],0
+
+/* pm_log: `call pm_log,[d2,d3,a2,a3],24` from the debug log's summary (uses d0, d1, a0, a1, MDR) */
+pm_log:
+ LGS pm_t1
+ mov (pm_np),d0
+ LGD
+ LGS pm_t2
+ mov (pm_nr),d0
+ LGD
+ LGS pm_t3
+ mov (pm_nf),d0
+ LGD
+ ret [d2,d3,a2,a3],24
+
+ .balign 4
+pm_wait:
+ .long 0                          /* the release event of the button turned into OK, 0 none */
+pm_np:
+ .long 0                          /* presses turned into OK's */
+pm_nr:
+ .long 0                          /* releases turned into OK's (the panel opened) */
+pm_nf:
+ .long 0                          /* panel requests turned to Picture Mode */
+pm_req:
+ .long 0                          /* 1 from our release to the next walk: the panel's request asks for Picture Mode */
+pm_t1:
+ .asciz "\r\nPicture Mode button: presses "
+pm_t2:
+ .asciz ", opened "
+pm_t3:
+ .asciz ", panel turned to Picture Mode "
+ .balign 2
+pm_t_name:                         /* "Picture Mode" (UTF-16) */
+ .short 80, 105, 99, 116, 117, 114, 101, 32, 77, 111, 100, 101, 0
+pm_t_help:                         /* "Opens Picture Mode (COLOR 1-4 / and the films) from the shooting screen." (UTF-16;
+                                   * CR LF between the lines, as the camera's help lines) */
+ .short 79, 112, 101, 110, 115, 32, 80, 105, 99, 116, 117, 114, 101, 32, 77, 111, 100, 101, 32, 102
+ .short 114, 111, 109, 32, 116, 104, 101, 13, 10, 115, 104, 111, 111, 116, 105, 110, 103, 32, 115, 99
+ .short 114, 101, 101, 110, 32, 40, 67, 79, 76, 79, 82, 32, 49, 45, 52, 44, 32, 102, 105, 108, 109, 115
+ .short 41, 46, 0
+ .balign 4
+pm_icp:
+ .long pm_icd                     /* pm_ic's answer: the descriptor's address */
+pm_icd:                            /* the picture's descriptor (build.py dial_swap_menu: 6H 3I as ds_icd) */
+ .short 14, 0, 0, 8, 0, 0
+ .long 0, 0, 0
