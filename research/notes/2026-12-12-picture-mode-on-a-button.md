@@ -94,3 +94,16 @@ walk) with 0x610aef37 — the same pattern as om-emu run dn9.
   (setting 15264), so 0x1000002 may be the arrow pad as a whole, its direction carried elsewhere.
 - Next, on the camera: log the dispatcher's questions about a button set to Picture Mode (caller, event) to see
   whether an arrow's press is asked before the state walk, as Dial Swap on ▲ shows the key handler asks.
+
+## Camera test 4 (2026-12-13, 1961920) and the pm5 attempt (emulator only, not committed)
+
+- Camera log: AF-ON presses 1, opened 1. ▼ (3991) not caught. Arrow pad (sid 158) = 2 on the camera. The key handler's
+  dispatcher lookups (callers 0x61084dc4 / 0x61084e5b) hold only AF-ON's (event 0x1000032, setting 1964, code 3991):
+  the key handler never asks the dispatcher about ▼.
+- pm5 (not committed): ▼'s own setting (sid 51) read through the getter 0x61085dbb, and its press 0x1000002 (state
+  0x5100, handler 0x610b9197) given OK's press handler. om-emu (sid 158 stuck at 1, so 51 reads 85; a variant forcing
+  the check): OK's press handler 0x6109faf7 refuses the arrow's press (presses counted, state never 0x5911), and the
+  camera application posts GUI event 0x971e / 2 for the arrow (SS_COMMON/ID_ST_CA_REQ_DISP opens) — the arrows'
+  direct functions open their own screen, not through OK's route. Swapping that post for 0x9715 / 4 would leave the
+  camera application in the CA_REQ_DISP state with Picture Mode on screen: not tried (key routing unknown, om-emu
+  cannot show it).
