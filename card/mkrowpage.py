@@ -36,7 +36,7 @@ TITLE_BASE, NAME_BASE = 34, 27      # the title's baseline 12 rows over the came
 X0 = 24                               # the label part's margin (the block centred under the screen's middle)
 SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
-NOTE = 'not in live view'
+NOTE = 'not shown live'
 NOTE_R = 4                            # the note's right margin: its outline flush with the box's right edge
 GROUND = 0                            # clear: the bars lie on the camera's own slider band (rgbcurves.inc, the frame's
                                       # picture on the row pages)
