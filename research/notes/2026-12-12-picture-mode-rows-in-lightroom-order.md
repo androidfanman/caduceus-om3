@@ -311,3 +311,17 @@ After steps 2 and 3, 16 rows:
   shows under every page of the wheel screen: the row pages, the colour wheel and Split toning bars (their own dark
   box over it). In the viewfinder the 900-px picture is clipped to the 800-px box. Curves and Color Mix (the H&S
   screen) unchanged. Names and values 22 px with their outline (the label part 212 + 40 px); worst stream 16,348 B.
+- Corrections (build out-mo-c4, emulator only): the Vignette page is now Corrections, Vignette Correction (rear dial,
+  slot +52) with Noise Filter (front dial, Off / Low / Std / High, slot +51), on the VF_IT row in Noise Filter's old
+  place; Shading (5399) is the camera's own row again, after it. Noise Filter is read as the Noise Filter row read it
+  (pg_nr: sl_slot + SL_VAL; the camera's own Noise Filter when the look keeps it) and written by SetValue(NRB + k)
+  from the front dial's own event (pg_nset, sl_set's class 3 path). Dead end: the stock getter sget (0x603f0111)
+  knows only the camera's ids; but the om-emu fault on the row (pc 0x60070c9a, at the cursor's step onto it) was a
+  0 px part: "Noise Filter" needed the name column 222 px, which left the words rows' filler part (LW - NW - DW)
+  0 px wide. LW / SW 270 / 400 (filler 8); mkrowpage now asserts the filler > 0. Worst stream 16,372 B. Left cell: our
+  icon (mkicons corr_icon: a grey frame, its left half vignetted and specked, its right half clean), ids IC_V0 / IC_V1.
+- Camera-drawn text (analysis, for later): every object of the wheel screen (958..967, records 0x61451ed0..0x61452190,
+  0x58 bytes each) is a picture object (type 0x8003, its states {0xffff, 7, 7, picture id}): the "Sat" / "Tint"
+  labels are pictures 0x1075.. too. The layout's text objects are type 0x8010 (194 of them, 0x61400000..0x614a0000):
+  their records hold no string; the menu code sets the text at run time. Camera text over our pages would need a
+  0x8010 object added to the wheel screen's layout (static, as the band's DATA) and the call that sets its text.
