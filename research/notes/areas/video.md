@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-11-16
+through: 2026-12-12
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -16,6 +16,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - Colour Mix was already `mx_photo`-gated. Grain and halation are stills only (analysis, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - A movie started with a button mapped to recording while the switch is at photo (mode code 0, switch 2) also looked stock (camera-tested, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - A video clip can still show dark corners from the film's own camera settings, which are left to video (camera-tested, [#72](../2026-11-16-72-scrolling-the-films-in-the-picture-mode.md)).
+- The switch (UI_IN `0x1909`, levels 1 photo / 2 video / 3 S&Q) is read by one mode reader, `0x604504ce`, which puts code 10 in place of the dial's mode when the switch is at video or S&Q; setting 2188 `MODE_ACTION_DIAL` = 0 / 1 / 2 and 44 `MODE_MOVIE` follow (emulator, [switch remap](../2026-12-12-photo-video-sq-switch-remap-research.md)).
 - Mode code 10 means video and S&Q in om-emu. On the camera B reads code 0 and the switch gives photo, so B keeps its looks (analysis, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 
 ## Code and addresses
@@ -38,6 +39,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - The Glow gate has no om-emu test, because the live view request path is camera-only ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 
 ## Open
+- Remapping the switch: a video or S&Q position as photo (two bytes each) or as a custom mode (one small hook) works on stock firmware with RAM pokes in om-emu; nothing built, not camera-tested ([switch remap](../2026-12-12-photo-video-sq-switch-remap-research.md)).
 - Why a movie started from the photo position gets no look is not known. The camera may change the mode code while recording, or the frames may not reach `st_run` / `s_lv6` as a COLOR job. That is a guess, and no recording flag is needed for now ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - B reads code 0 on the camera and 62 in om-emu, so om-emu would count B as video in `mx_photo` (analysis, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 
@@ -45,3 +47,4 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - `2026-11-15` #53 found: films put back at an early half-press in video freeze live view. VF1 and VF2 fix it, tested on a contributor's camera ([video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - `2026-11-16` #68: split toning, curves and Glow no longer reach video or S&Q. Camera-tested on `feature/dial-label-per-page` ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - `2026-11-17` v0.30.4 test 5 camera check: the movie clip shows no split toning, curve or Glow, the S&Q clip is stock ([#72](../2026-11-16-72-scrolling-the-films-in-the-picture-mode.md)).
+- `2026-12-12` Switch remap research: how the camera reads the photo / video / S&Q switch, and remap trials with RAM pokes in om-emu ([switch remap](../2026-12-12-photo-video-sq-switch-remap-research.md)).
