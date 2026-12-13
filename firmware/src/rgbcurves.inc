@@ -1282,6 +1282,17 @@ cv_rsi:
  .endm
 
 cv_ic:
+ mov (cv_on),d1                   /* camera test 4 (owner: "clicking info shows the right things, but the start text */
+ cmp 0,d1                         /* is still cut off"): on our curve pages, at every lookup, the guide object known */
+ beq 0f                           /* from before grown at once, or looked for in this caller's frame (cv_gear), so */
+ mov mdr,d1                       /* the page's first draw has it too. MDR kept and put back. */
+ mov d1,(cv_gmd)
+ mov sp,a0
+ mov a0,(cv_gsp)
+ call cv_gear,[d2,d3,a2,a3],24
+ mov (cv_gmd),d1
+ mov d1,mdr
+0:
  mov d0,d1
  exthu d1
  cmp CVI0,d1
@@ -1351,62 +1362,16 @@ cv_ic:
 12:
  mov d0,d1
  exthu d1
- cmp CV_GFID,d1                   /* the guide's frame, drawn just before its picture: the picture's object (cv_fnd) */
- bne 122f                         /* TITLE_H rows taller on the curve pages, for "Curves" over the guide */
- mov mdr,d1                       /* (rgbpics.titled); stock elsewhere */
- cmp HS_HDRAW,d1
- bne 123f
- mov (16,sp),a0
- add -8,sp
- mov (cv_gid),d1
- call cv_fnd,[d2,d3,a2,a3],20
- add 8,sp
- mov HS_HDRAW,d1                  /* the call overwrote MDR, the lookup's return */
+ cmp CV_GFID,d1                   /* the guide's frame, drawn just before its picture: the picture's object TITLE_H */
+ bne 122f                         /* rows taller on the curve pages, for "Curves" over the guide (rgbpics.titled); */
+ mov mdr,d1                       /* stock elsewhere. camera test 2 (owner, 2026-12-13): on the camera the title and */
+ mov d1,(cv_gmd)                  /* guide were cut to the stock 50 rows (not grown); cv_gfd also looks for the object */
+ mov (16,sp),a0                   /* near the frame's (not only CV_PRNX above) and counts for the debug log (cv_glog). */
+ mov a0,(cv_gfo)                  /* A call overwrites MDR, which the lookup returns by: kept in cv_gmd, put back. */
+ call cv_gfd,[d2,d3,a2,a3],24
+ mov (cv_gmd),d1
  mov d1,mdr
- mov a0,(cv_gob)
- cmp 0,a0
- beq 123f
- mov (cv_on),d1                   /* Tone, RGB and Mix (1..3) */
- cmp 0,d1
- bne 124f
- movhu (10,a0),d1                 /* elsewhere: back to stock only from our grown box (the wheel / Split toning pages */
- cmp CV_GD1Y,d1                  /* grow it for their hint: build.py) */
- bne 123f
- mov CV_GD0,d1
- bra 125f
-124:
- mov CV_GD1,d1
-125:
- movhu d1,(10,a0)
- lsr 16,d1
- movhu d1,(14,a0)
 123:
- movhu (hb_item),d1               /* menu-order, the row pages (rowpages.s), both lookups: the frame (its box the */
- cmp HL_IT,d1                     /* band's, build.py 0x61451e40) draws the camera's slider band, its own slider */
- beq 1231f                        /* screen's ground (PG_BNDE viewfinder, PG_BNDR rear); clear on the wheel and */
- cmp GS_IT,d1                     /* Split toning rows (their bars over it, its edge out under them) */
- beq 1231f
- cmp VF_IT,d1
- beq 1231f
- cmp GL_IT,d1
- beq 1231f
- cmp 5397,d1
- beq 1232f
- cmp ST_IT,d1
- bne 1233f
-1232:
- mov cv_ent + 4 * CVI_N,a0
- retf [],0
-1231:
- mov (cv_gob),a0                  /* the guide's object (this draw's first lookup): its x says which screen */
- cmp 0,a0
- beq 1233f
- movhu (8,a0),d1
- mov PG_BNDR,d0
- cmp PG_GXE,d1
- bne 1233f
- mov PG_BNDE,d0
-1233:
  mov d0,d1
  exthu d1
 122:
@@ -1431,14 +1396,7 @@ cv_ic:
  cmp HS_HDRAW,d1
  bne 141f
  mov (16,sp),a0
- add -8,sp
- mov CV_OBID,d1
- call cv_fnd,[d2,d3,a2,a3],20
- add 8,sp
- mov HS_HDRAW,d1
- mov d1,mdr
- cmp 0,a0
- beq 141f
+ add CV_PRNX,a0
  cv_grow 141f
 141:
  mov d0,d1
@@ -1493,18 +1451,13 @@ cv_ic:
  cmp 16248,d1
  bne 8f
 6:
- mov (cv_gob),a0                  /* the titled guide only in the grown box: in the stock one (50 rows) the camera */
- cmp 0,a0                         /* would centre its middle rows, cutting the title and the guide (camera, PR 152) */
- beq 63f
- mov (a0),d1
- cmp CV_OBVT,d1
- bne 63f
- movhu (6,a0),d1
- cmp CV_GDID,d1
- bne 63f
- movhu (14,a0),d1
- cmp CV_GDH1,d1
- bne 63f
+ mov mdr,d1                       /* camera test 3 (2026-12-13): on the camera the guide frame (CV_GFID) is never */
+ mov d1,(cv_gmd)                  /* looked up here, so its picture's object was never grown: here, at the guide */
+ mov sp,a0                        /* picture's own lookup, cv_gpd looks for that object in the caller's frame and */
+ mov a0,(cv_gsp)                  /* grows it (MDR kept and put back: the lookup returns by it) */
+ call cv_gpd,[d2,d3,a2,a3],24
+ mov (cv_gmd),d1
+ mov d1,mdr
  mov (cv_on),d1                   /* the guide names the page that is on: "Tone [INFO]" */
  cmp 3,d1
  bne 61f
@@ -1522,18 +1475,6 @@ cv_ic:
  movbu (cv_c),d1                  /* the Mix page: "Red / Green / Blue [INFO]" under "Color Mix" (entries 21..23) */
  asl2 d1
  mov cv_ent + 4 * CV_MGUIDE,a0
- add d1,a0
- retf [],0
-63:
- mov (cv_on),d1                   /* untitled: "Tone [INFO]" (entry 5), "Red / Green / Blue [INFO]" (1..3) */
- cmp 3,d1
- bne 64f
- mov cv_ent + 4 * CV_UTONE,a0
- retf [],0
-64:
- movbu (cv_c),d1
- asl2 d1
- mov cv_ent + 4 * CV_URGB,a0
  add d1,a0
 7:
  retf [],0
@@ -1557,12 +1498,496 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
  mov d1,(8,a0)
  mov CV_BOXW0,d1
  mov d1,(12,a0)
+ mov mdr,d1                       /* camera test 4 (owner: "color mix looks fine now, but curves is still cut off at */
+ mov d1,(cv_gmd)                  /* first"): the guide object put back to stock only here, on the camera's own H&S */
+ mov sp,a0                        /* (test 5: cv_gbk also looks in this frame when the object is not known yet) */
+ mov a0,(cv_gsp)
+ call cv_gbk,[d2,d3,a2,a3],24     /* page (it was at every lookup off our pages, so the Tone page's first draw, */
+ mov (cv_gmd),d1                  /* before cv_on says ours, had it at stock). MDR kept and put back. */
+ mov d1,mdr
 9:
  jmp ar_ic
 
 /* cv_box (from cv_ic: our curve picture's lookup; d0 the id; d1, a0 free): at the object's own draw (return HS_HDRAW,
  * the object at (16,sp); om-emu: object 3991 at x 544, y 150, 300 x 300, its box clipping the picture, which is
  * centred in it) the box CV_PM wider each side, so the end points are drawn whole over the graph's edge. */
+/* cv_gfd: `call cv_gfd,[d2,d3,a2,a3],24` from cv_ic at the guide frame's lookup (CV_GFID), (cv_gmd) = its MDR,
+ * (cv_gfo) = (16,sp) there (the frame's object when MDR is HS_HDRAW). The guide picture's object (class CV_OBVT, id
+ * CV_GDID, x 360 or 310, w 180) at CV_PRNX past the frame's (om-emu) or, if not, the nearest within +-4 KB: grown for
+ * the title on the curve pages (cv_on 1..3), back to stock elsewhere from our grown box, as before. Only reads near
+ * the frame's object; writes only a matched object's y / h. Counts for cv_glog. Uses d1, a0 (keeps d0, a1). */
+cv_gfd:
+ mov (cv_gn),d2
+ inc d2
+ mov d2,(cv_gn)
+ mov (cv_gmd),d2
+ cmp HS_HDRAW,d2
+ beq 1f
+ mov d2,(cv_gmx)                  /* another caller: its return, for the log; (16,sp) means nothing there */
+ mov (cv_gnx),d2
+ inc d2
+ mov d2,(cv_gnx)
+ bra 9f
+1:
+ mov (cv_gfo),a2
+ mov a2,a3
+ add CV_PRNX,a3
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 5f
+ mov (CV_PRNX,a2),d2              /* not at CV_PRNX: what is there, for the log */
+ mov d2,(cv_gw)
+ movhu (CV_PRNX + 6,a2),d2
+ mov d2,(cv_gi)
+ mov 4,d3                         /* the nearest match: +4, -4, +8, -8, ... up to 4 KB each way */
+2:
+ mov a2,a3
+ add d3,a3
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 5f
+ mov a2,a3
+ sub d3,a3
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 5f
+ add 4,d3
+ cmp 0x1000,d3
+ bls 2b
+ mov (cv_gnf),d2
+ inc d2
+ mov d2,(cv_gnf)
+ bra 9f
+5:
+ mov a3,d2                        /* found: its offset from the frame's object */
+ sub a2,d2
+ mov d2,(cv_gof)
+ mov (cv_gnfd),d2
+ inc d2
+ mov d2,(cv_gnfd)
+ mov (cv_on),d2                   /* Tone, RGB and Mix (1..3) */
+ cmp 0,d2
+ bne 6f
+ movhu (10,a3),d2                 /* elsewhere: back to stock only from our grown box (the wheel / Split toning pages */
+ cmp CV_GD1Y,d2                   /* grow it for their hint: build.py) */
+ bne 9f
+ mov CV_GD0,d2
+ mov (cv_gns),d1
+ inc d1
+ mov d1,(cv_gns)
+ bra 7f
+6:
+ mov CV_GD1,d2
+ mov (cv_gng),d1
+ inc d1
+ mov d1,(cv_gng)
+7:
+ movhu d2,(10,a3)
+ lsr 16,d2
+ movhu d2,(14,a3)
+9:
+ ret [d2,d3,a2,a3],24
+
+/* cv_gpd: `call cv_gpd,[d2,d3,a2,a3],24` from cv_ic at the guide picture's lookup (16247 / 16248 on our curve pages),
+ * (cv_gsp) = sp there. The guide picture's object (cv_gok) is looked for in the caller's frame: each word at
+ * (4..64, sp) that could be a RAM address, the object there or CV_PRNX either side of it. Found: kept (cv_gobj) and
+ * grown for the title (once grown it stays so for the page's later draws). Counts and, when not found, the frame's
+ * words for the debug log. Only reads (aligned, 0x60000000..0x63ffffff); writes only a matched object's y / h.
+ * Uses d1, a0 (keeps d0, a1). */
+cv_gpd:
+ mov (cv_pn),d2
+ inc d2
+ mov d2,(cv_pn)
+ mov (cv_gmd),d2
+ mov d2,(cv_pmx)
+ mov (cv_gsp),a2
+ mov 4,d3
+1:
+ mov a2,a0
+ add d3,a0
+ mov (a0),a3
+ call cv_gck,[d2],8
+ cmp 0,d1
+ bne 5f
+ add 4,d3
+ cmp 64,d3
+ bls 1b
+ mov (cv_pnf),d2                  /* not found: the frame's words 4..64 for the log */
+ inc d2
+ mov d2,(cv_pnf)
+ mov 4,d3
+2:
+ mov a2,a0
+ add d3,a0
+ mov (a0),d2
+ mov cv_pfw - 4,a0
+ add d3,a0
+ mov d2,(a0)
+ add 4,d3
+ cmp 64,d3
+ bls 2b
+ bra 9f
+5:
+ mov a3,(cv_gobj)
+ mov d3,(cv_psl)
+ mov a3,d2
+ mov d2,(cv_pob)
+ mov (cv_pnfd),d2
+ inc d2
+ mov d2,(cv_pnfd)
+ movhu (10,a3),d2
+ cmp CV_GD1Y,d2
+ beq 9f                           /* grown already */
+ mov CV_GD1,d2
+ movhu d2,(10,a3)
+ lsr 16,d2
+ movhu d2,(14,a3)
+ mov (cv_png),d2
+ inc d2
+ mov d2,(cv_png)
+9:
+ ret [d2,d3,a2,a3],24
+
+/* cv_gear: `call cv_gear,[d2,d3,a2,a3],24` from cv_ic's start on our curve pages (cv_on 1..3), (cv_gsp) = sp there.
+ * The guide object known (cv_gobj) and still one (cv_gok): grown if not yet; else the caller's frame words looked at
+ * as cv_gpd does, and a match kept and grown. Counts for the log. Uses d1, a0 (keeps d0, a1). */
+cv_gear:
+ mov (cv_gobj),a3
+ cmp 0,a3
+ beq 2f
+ call cv_gok,[],0
+ cmp 0,d1
+ beq 2f
+ movhu (10,a3),d2
+ cmp CV_GD1Y,d2
+ beq 9f
+ mov (cv_peg),d2                  /* the known object grown early */
+ inc d2
+ mov d2,(cv_peg)
+ bra 6f
+2:
+ mov (cv_gsp),a2
+ mov 4,d3
+3:
+ mov a2,a0
+ add d3,a0
+ mov (a0),a3
+ call cv_gck,[d2],8
+ cmp 0,d1
+ bne 5f
+ add 4,d3
+ cmp 64,d3
+ bls 3b
+ bra 9f
+5:
+ mov a3,(cv_gobj)
+ mov a3,d2
+ mov d2,(cv_pob)
+ mov (cv_pes),d2                  /* found early in a frame */
+ inc d2
+ mov d2,(cv_pes)
+ movhu (10,a3),d2
+ cmp CV_GD1Y,d2
+ beq 9f
+6:
+ mov CV_GD1,d2
+ movhu d2,(10,a3)
+ lsr 16,d2
+ movhu d2,(14,a3)
+9:
+ ret [d2,d3,a2,a3],24
+
+/* cv_gck: `call cv_gck,[d2],8`, a3 = a word from the frame: d1 = 1 and a3 = the guide picture's object if a3 is it, or
+ * it lies CV_PRNX after or before a3; else d1 = 0. Reads only aligned addresses 0x60000000..0x63ffffff. Uses d1, a3. */
+cv_gck:
+ mov a3,d1
+ and 3,d1
+ bne 8f
+ mov a3,d1
+ cmp 0x60000000,d1
+ bcs 8f
+ cmp 0x63fff000,d1
+ bcc 8f
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 7f
+ add CV_PRNX,a3
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 7f
+ add -0x340,a3                    /* -2 x CV_PRNX (0x1a0, defined below) */
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 7f
+8:
+ clr d1
+7:
+ ret [d2],8
+
+/* cv_gbk: `call cv_gbk,[d2,d3,a2,a3],24` from cv_ic8 at the camera's own H&S page's curve draw: the guide object cv_gpd
+ * grew, if it still is one and still grown, back to stock (50 rows at y 528). Uses d1, a0 (keeps d0, a1). */
+cv_gbk:
+ mov (cv_gobj),a3
+ cmp 0,a3
+ beq 2f
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 4f
+2:
+ mov (cv_gsp),a2                  /* test 5 (the widget grown from Picture Mode's opening, build.py): not known yet: */
+ mov 4,d3                         /* this frame's words, as cv_gpd */
+3:
+ mov a2,a0
+ add d3,a0
+ mov (a0),a3
+ call cv_gck,[d2],8
+ cmp 0,d1
+ bne 5f
+ add 4,d3
+ cmp 64,d3
+ bls 3b
+ bra 9f
+5:
+ mov a3,(cv_gobj)
+4:
+ movhu (10,a3),d2
+ cmp CV_GD1Y,d2
+ bne 9f
+ mov CV_GD0,d2
+ movhu d2,(10,a3)
+ lsr 16,d2
+ movhu d2,(14,a3)
+ mov (cv_pns),d2
+ inc d2
+ mov d2,(cv_pns)
+9:
+ ret [d2,d3,a2,a3],24
+
+/* cv_gok: `call cv_gok,[],0`, a3 = a candidate: d1 = 1 if it is the guide picture's object (class, id, x 360 / 310,
+ * w 180), else 0. Uses d1 only. */
+cv_gok:
+ mov (a3),d1
+ cmp CV_OBVT,d1
+ bne 8f
+ movhu (6,a3),d1
+ cmp CV_GDID,d1
+ bne 8f
+ movhu (12,a3),d1
+ cmp 180,d1
+ bne 8f
+ movhu (8,a3),d1
+ cmp 360,d1
+ beq 7f
+ cmp 310,d1
+ bne 8f
+7:
+ mov 1,d1
+ retf [],0
+8:
+ clr d1
+ retf [],0
+
+/* cv_glog: `call cv_glog,[d2,d3,a2,a3],24` from the debug log's summary (uses d0, d1, a0, a1, MDR) */
+cv_glog:
+ mov cv_gt1,a0
+ call lg_s,[],0
+ mov (cv_gn),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt2,a0
+ call lg_s,[],0
+ mov (cv_gnx),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt3,a0
+ call lg_s,[],0
+ mov (cv_gmx),d0
+ call lg_h,[],0
+ mov cv_gt4,a0
+ call lg_s,[],0
+ mov (cv_gnfd),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt5,a0
+ call lg_s,[],0
+ mov (cv_gof),d0
+ call lg_h,[],0
+ mov cv_gt6,a0
+ call lg_s,[],0
+ mov (cv_gng),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt7,a0
+ call lg_s,[],0
+ mov (cv_gns),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt8,a0
+ call lg_s,[],0
+ mov (cv_gnf),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt9,a0
+ call lg_s,[],0
+ mov (cv_gw),d0
+ call lg_h,[],0
+ mov cv_gt10,a0
+ call lg_s,[],0
+ mov (cv_gi),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt11,a0
+ call lg_s,[],0
+ mov cv_pt1,a0                    /* camera test 3: at the guide picture's own lookup (cv_gpd, cv_gbk) */
+ call lg_s,[],0
+ mov (cv_pn),d0
+ call lg_d,[d2,d3],12
+ mov cv_pt2,a0
+ call lg_s,[],0
+ mov (cv_pmx),d0
+ call lg_h,[],0
+ mov cv_pt3,a0
+ call lg_s,[],0
+ mov (cv_pnfd),d0
+ call lg_d,[d2,d3],12
+ mov cv_pt4,a0
+ call lg_s,[],0
+ mov (cv_psl),d0
+ call lg_d,[d2,d3],12
+ mov cv_pt5,a0
+ call lg_s,[],0
+ mov (cv_pob),d0
+ call lg_h,[],0
+ mov cv_pt6,a0
+ call lg_s,[],0
+ mov (cv_png),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt7,a0
+ call lg_s,[],0
+ mov (cv_pns),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt8,a0
+ call lg_s,[],0
+ mov (cv_pnf),d0
+ call lg_d,[d2,d3],12
+ mov cv_pt9,a0                    /* camera test 4: the early grows (cv_gear) */
+ call lg_s,[],0
+ mov (cv_peg),d0
+ call lg_d,[d2,d3],12
+ mov cv_pt10,a0
+ call lg_s,[],0
+ mov (cv_pes),d0
+ call lg_d,[d2,d3],12
+ mov (cv_pnf),d0
+ cmp 0,d0
+ beq 3f
+ mov cv_pt7,a0                    /* not found: the caller's frame words 4..64 */
+ call lg_s,[],0
+ mov 0,d2
+2:
+ mov cv_pfw,a0
+ add d2,a0
+ mov (a0),d0
+ call lg_h,[],0
+ mov cv_pt8,a0
+ call lg_s,[],0
+ add 4,d2
+ cmp 64,d2
+ bcs 2b
+3:
+ ret [d2,d3,a2,a3],24
+
+ .balign 4
+cv_gmd:
+ .long 0                          /* the guide frame lookup's MDR (put back after cv_gfd) */
+cv_gfo:
+ .long 0                          /* (16,sp) at that lookup */
+cv_gn:
+ .long 0                          /* guide frame lookups */
+cv_gnx:
+ .long 0                          /* of them from another caller than the header draw */
+cv_gmx:
+ .long 0                          /* that caller's return, the last */
+cv_gnfd:
+ .long 0                          /* guide picture objects found */
+cv_gof:
+ .long 0                          /* the last one's offset from the frame's object */
+cv_gng:
+ .long 0                          /* grown for the title */
+cv_gns:
+ .long 0                          /* put back to stock */
+cv_gnf:
+ .long 0                          /* not found */
+cv_gw:
+ .long 0                          /* the word at CV_PRNX past the frame's object when not found */
+cv_gi:
+ .long 0                          /* the u16 at CV_PRNX + 6 there */
+cv_gt1:
+ .asciz "\r\nCurves title: guide frame lookups "
+cv_gt2:
+ .asciz ", from another caller "
+cv_gt3:
+ .asciz " (last "
+cv_gt4:
+ .asciz "), guide object found "
+cv_gt5:
+ .asciz " (offset "
+cv_gt6:
+ .asciz "), grown "
+cv_gt7:
+ .asciz ", put back "
+cv_gt8:
+ .asciz ", not found "
+cv_gt9:
+ .asciz " (word there "
+cv_gt10:
+ .asciz ", id "
+cv_gt11:
+ .asciz ")"
+cv_pt1:
+ .asciz "\r\nCurves title at the guide's own lookup: lookups "
+cv_pt2:
+ .asciz " (last return "
+cv_pt3:
+ .asciz "), object found "
+cv_pt4:
+ .asciz " (frame word "
+cv_pt5:
+ .asciz ", at "
+cv_pt6:
+ .asciz "), grown "
+cv_pt7:
+ .asciz "; frame words:"
+cv_pt8:
+ .asciz " "
+cv_pt9:
+ .asciz "; before the guide: the known object grown "
+cv_pt10:
+ .asciz ", found in a frame "
+ .balign 4
+cv_gsp:
+ .long 0                          /* sp at the guide picture's lookup */
+cv_gid:
+ .long 0                          /* the picture id, kept over cv_gbk */
+cv_gobj:
+ .long 0                          /* the guide picture's object cv_gpd found last */
+cv_pn:
+ .long 0                          /* guide picture lookups on our curve pages */
+cv_pmx:
+ .long 0                          /* their return (MDR), the last */
+cv_pnfd:
+ .long 0                          /* the object found */
+cv_psl:
+ .long 0                          /* in the frame word at (this, sp) */
+cv_pob:
+ .long 0                          /* its address */
+cv_png:
+ .long 0                          /* grown by cv_gpd */
+cv_pns:
+ .long 0                          /* put back by cv_gbk */
+cv_pnf:
+ .long 0                          /* not found */
+cv_peg:
+ .long 0                          /* the known guide object grown at another lookup (cv_gear) */
+cv_pes:
+ .long 0                          /* the guide object found in another lookup's frame (cv_gear) */
+cv_pfw:
+ .space 64                        /* the caller's frame words (4..64, sp) at the last lookup without it */
+ .balign 4
+
  .set CV_OBVT, 0x6135993c         /* a picture object's class (its first word) */
  .set CV_OBID, 3991               /* the H&S page's curve object (u16 at +6) */
  .set CV_BOX0, 150 << 16 | 544    /* its x, y (+8, +10) and w, h (+12, +14) as stock, and ours */
@@ -1577,58 +2002,11 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
 
  .set CV_WHEEL, 24                /* the Mix page's wheel */
  .set CV_MGUIDE, 21               /* the Mix page's guides, R / G / B, with its title */
- .set CV_URGB, 1                  /* cv_ent: the guides without a title, R / G / B, and Tone */
- .set CV_UTONE, 5
  .set CV_GFID, 10172              /* the H&S page's guide frame picture (om-emu), its object 966 */
- .set PG_BNDE, 10956               /* the camera's slider band: viewfinder 800 x 90, rear 900 x 90 (om-emu, at y 510) */
- .set PG_BNDR, 10957
- .set PG_GXE, 116                 /* the guide's x in the viewfinder (build.py, 0x61451e50) */
  .set CV_GDID, 967                /* the guide picture's object: x 360, y 528, 180 x 50 as stock */
  .set CV_GD0, 50 << 16 | 528      /* its y (+10) and h (+14): stock, and with the title (rgbpics.py TITLE_H 70) */
  .set CV_GD1Y, 528 - 70
- .set CV_GDH1, 50 + 70
- .set CV_GD1, CV_GDH1 << 16 | CV_GD1Y
-/* cv_fnd: `call cv_fnd,[d2,d3,a2,a3],20`, a0 = a picture object of the page, d1 = an id -> a0 = the picture object
- * with that id and a0's parent (+20), the nearest within CV_FWIN bytes either side, or 0. om-emu has it CV_PRNX
- * after a0, but each object's own small blocks go where the heap has room, so the gap is not fixed (camera, PR 152:
- * the guide's box left stock). Keeps d0. Uses d1, a1. */
- .set CV_FWIN, 0x4000
- .macro cv_is fail
- mov (a3),d1
- cmp CV_OBVT,d1
- bne \fail
- movhu (6,a3),d1
- cmp a1,d1
- bne \fail
- mov (20,a3),d1
- cmp d2,d1
- bne \fail
- .endm
-cv_fnd:
- mov d1,a1
- mov (20,a0),d2
- mov a0,a2
- mov 4,d3
-1:
- mov a2,a3
- add d3,a3
- cv_is 2f
- bra 8f
-2:
- mov a2,a3
- sub d3,a3
- cv_is 3f
- bra 8f
-3:
- add 4,d3
- cmp CV_FWIN,d3
- bls 1b
- mov 0,a0
- ret [d2,d3,a2,a3],20
-8:
- mov a3,a0
- ret [d2,d3,a2,a3],20
-
+ .set CV_GD1, (50 + 70) << 16 | CV_GD1Y
 cv_box:
  mov mdr,d1
  cmp HS_HDRAW,d1
@@ -2394,10 +2772,6 @@ cv_on:
  .long 0
 cv_sgn:                           /* test 7: 1 between RGB's right sign lookup and its second (drawn) lookup */
  .long 0
-cv_gob:                           /* the guide picture's object cv_fnd found at the frame's draw, or 0 */
- .long 0
-cv_gid:                           /* the guide picture's object id cv_fnd looks for (a test sets one no object has) */
- .long CV_GDID
 cv_gen:
  .long 0
 cv_dgen:

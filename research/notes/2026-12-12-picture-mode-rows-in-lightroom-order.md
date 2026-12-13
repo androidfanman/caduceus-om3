@@ -304,3 +304,10 @@ After steps 2 and 3, 16 rows:
   lookups only pick the picture: the band on the row pages, clear on the wheel and Split toning rows (in the band's
   box the 180-px frame's bottom edge showed under their bars), stock elsewhere. Curves and Color Mix pages pixel-identical.
   The Vignette row's left cell: the camera's Shading icon (16244) for both values.
+- Band, take 3 (out-mo-z2, after merging camera tests 2 to 5): the camera never looks the wheel screen's frame
+  picture up through cv_ic (camera test 3, "guide frame lookups 0"), so take 2's lookup swap would draw nothing there.
+  Now the frame's picture is the band in its layout (build.py: the three state entries at 0x61451d60 / 70 / 80,
+  10172 / 10173 / 10172 -> 10957; only the frame's record 0x6145213c points at that table), in the band's box. It
+  shows under every page of the wheel screen: the row pages, the colour wheel and Split toning bars (their own dark
+  box over it). In the viewfinder the 900-px picture is clipped to the 800-px box. Curves and Color Mix (the H&S
+  screen) unchanged. Names and values 22 px with their outline (the label part 212 + 40 px); worst stream 16,348 B.

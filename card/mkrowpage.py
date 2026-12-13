@@ -27,8 +27,8 @@ from mkhbar import SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 
 TH, BH = 52, 34                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
 LW, SW = 262, 408                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
-NW, DW = 208, 44                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
-TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 22, 21   # letter heights (camera tests 1, 2: 21 / 13 / 16 too small; the title
+NW, DW = 212, 40                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
+TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 22, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
 TITLE_BASE, NAME_BASE = 34, 27      # the title's baseline 12 rows over the camera's band (y 510, row 46 of the page at

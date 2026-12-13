@@ -428,10 +428,6 @@ CURVES_TITLE = HS_ROW + f'expect:ink:390,470,510,490 {HS_TO_RGB} expect:ink:390,
 # white pixel of each word where the other two words have none)
 GUIDE_RGB = 'expect:pxy:447,535,240,255 info wait expect:pxy:512,535,240,255 info wait expect:pxy:407,537,240,255'
 CURVES_GUIDE_COLOUR = HS_ROW + f'{HS_TO_RGB} {GUIDE_RGB} poweroff'
-# PR 152 (camera: "only a thin strip of each line shows"): when the guide's box stays stock (50 rows; here the object
-# search made to fail), the guide is drawn whole without its title, not the titled picture's middle rows.
-CURVES_GUIDE_STOCK_BOX = (f'poke:{{cv_gid}}=00000000 {HS_ROW} expect:noink:390,470,510,490 {HS_TO_RGB} '
-                          f'expect:noink:390,470,510,490 {GUIDE_RGB} poweroff')
 CURVES_GRID = (HS_ROW + f'expect:pxy:619,250,95,110 {HS_TO_RGB} expect:pxy:619,250,95,110 expect:pxy:694,300,95,110 '
                'expect:pxy:544,449,240,255 poweroff')
 
@@ -1054,13 +1050,11 @@ VIGNETTE_PAGE = (f's1 wait wait {OPEN_SHADING} {PAGE_V(2, 1, 5)} expect:noink:{V
                  f'main+1 wait expect:p:84=00 expect:noink:{VF_STAR} sub+1 wait expect:val:912=-1 '
                  f'{PAGE_V(2, 1, 4)} expect:ink:{VF_STAR} sub-1 wait expect:val:912=0 '
                  f'{PAGE_V(2, 1, 5)} poweroff')
-# menu-order: the row pages on the camera's slider band (900 x 90 at y 510): its ground (Y 29) left of our page, also
-# with Picture Mode opened straight onto a row page (out-mo-y5 drew it there in the frame's old box); on the colour
-# wheel row no band and no frame edge under the bar
+# menu-order: the wheel screen's frame draws the camera's slider band (900 x 90 at y 510, from its layout): its ground
+# (Y 29) left of our page, also with Picture Mode opened straight onto a row page, and under the colour wheel's bar
 BAND_AT = 'expect:pxy:50,590,25,35'
-BAND_GONE = 'expect:pxy:50,590,0,20 expect:pxy:450,578,0,20 expect:pxy:370,578,0,20'   # the frame's edge was at y 578, x 362..538
 ROW_BAND = (f's1 wait wait {OPEN_SHADING} {BAND_AT} {PM_MOVE("Vignette Correction", "Glow")} {BAND_AT} '
-            f'{PM_MOVE("Glow", "Color wheel")} {BAND_GONE} poweroff')
+            f'{PM_MOVE("Glow", "Color wheel")} {BAND_AT} poweroff')
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
 GLOW_PAGE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} {PAGE_V(3, 5, 0)} main+1 wait {PAGE_V(3, 6, 0)} '
              f'main-1 wait main-1 wait {PAGE_V(3, 4, 0)} expect:p:81=01 poweroff')
@@ -3045,8 +3039,19 @@ TESTS = {
     'curve-pages-titled-curves': [
         Boot(CURVES_TITLE),
     ],
-    'curve-pages-guide-whole-in-a-stock-box': [
-        Boot(CURVES_GUIDE_STOCK_BOX),
+    # camera test 2 of #152 (owner, 2026-12-13): on the camera the Curves title was cut to the guide's stock 50 rows.
+    # cv_gfd finds the guide picture's object near its frame's (om-emu: at 0x1a0) and grows it; its debug log line.
+    # camera test 3 (2026-12-13): the camera never looks the guide frame up (frame lookups 0), so the guide picture's
+    # own lookup (16247 / 16248) finds the object in the caller's frame (cv_gpd; om-emu: frame word 48).
+    'curves-title-guide-found-at-its-own-lookup': [
+        Boot(HS_ROW + 'info wait wait s1 wait wait',
+             expect=[r"^Curves title at the guide's own lookup: lookups [1-9]\d* \(last return [0-9A-Fa-f]{8}\), "
+                     r'object found [1-9]\d* \(frame word \d+, at 6[0-3][0-9A-Fa-f]{6}\), grown \d+, put back \d+, not found 0']),
+    ],
+    'curves-title-guide-object-found-and-grown': [
+        Boot(HS_ROW + 'wait s1 wait wait',
+             expect=[r'^Curves title: guide frame lookups [1-9]\d*, from another caller \d+ \(last [0-9A-Fa-f]{8}\), '
+                     r'guide object found [1-9]\d* \(offset 000001[Aa]0\), grown [1-9]\d*, put back \d+, not found 0 ']),
     ],
     'curve-pages-share-the-grid-and-grey-points': [
         Boot(CURVES_GRID),

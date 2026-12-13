@@ -170,13 +170,21 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # bar, the bar's bottom edge where it was, as w2 / w3's taller picture (the frame stays 400 x 64, as then;
         # camera-shown in w2). v0.41-a3: the hint at the camera's guide size, 50 rows (mkhbar.PAD): 400 x 114 at y 464.
         # The camera's own 175 x 50 guides, centred, sit 25 px higher than in v0.41-alpha.
-        # feature/menu-order: the frame the camera's slider band's box (viewfinder 800 x 90, rear 900 x 90 at y 510): the
-        # row pages draw the band in it (rgbcurves.inc), the wheel and Split toning rows nothing.
+        # feature/menu-order: the frame the camera's slider band (its own slider screen's ground, picture 10957, 900 x 90)
+        # in the band's box (viewfinder 800 x 90, rear 900 x 90 at y 510), under the row pages, the wheel and Split
+        # toning bars. The camera reads the frame's picture from its layout only (no lookup through cv_ic: camera test 3).
         0x61451e40: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 0, 510, 800, 90, 0, 510, 900, 90)),
+        **{0x61451d60 + 16 * i: (struct.pack('<H', stock), struct.pack('<H', 10957)) for i, stock in enumerate((10172, 10173, 10172))},
         # feature/menu-order: 680 px wide (viewfinder x 116..796 of its 800, rear 157..837), for the Halation and Film
         # Grain pages; the two bars keep their 400 px at the left (mkhbar.PW: clear after them). 120 rows: mkhbar.BOT clear
         # ones under the bars, for those pages' padding (the camera centres the picture in the widget).
         0x61451e50: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 464, 680, 120, 157, 464, 680, 120)),
+        # camera test 5 of #152 (owner, 2026-12-13: the Curves title "cut at first", whole after another row and back):
+        # the H&S screen's guide picture widget (object 967; its frame 966 at 0x6146692c stays) is copied from here
+        # when Picture Mode opens, so its first draw had the stock 50 rows. 120 rows at y 458 (rgbcurves.inc CV_GD1):
+        # the title and its guide (rgbpics.titled) fit from the first draw. On the camera's own H&S page (a COLOR
+        # without a film) cv_gbk puts the live object back to 50 rows at y 528 at its curve's draw.
+        0x6146693c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 310, 458, 180, 120, 360, 458, 180, 120)),
         # #114 fix114-2 (owner, 2026-11-27: "skip them in art bracketing"): the ART BKT Setting list without COLOR 1-4.
         # Table 0x60380070 = the list's 48 picture-mode codes (Pop Art I 0x19c .. Underwater 0x361); its two list
         # records {0xb6 / 0xb7, table, count} at 0x6163faec / 0x6163faf8 are its only users. The four COLOR codes
