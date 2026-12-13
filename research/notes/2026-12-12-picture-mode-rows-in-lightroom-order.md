@@ -261,3 +261,30 @@ After steps 2 and 3, 16 rows:
     blanks, keeping the numbering: .ext11 49,072 B (-5.2 KB); Mix, Tone, Red, Green shots pixel-identical. 10..12 (the
     header's middle "R" / "G" / "B") are still drawn: blanking them lost the header's letter.
   - LookLab's Mix panel draws the same tinted thirds.
+
+## PR 152 camera test (2026-12-13), feedback and fixes (emulator only)
+
+- **Curves / Color Mix title cut off on one camera (SD card build):** only rows 35..85 of the 120-row titled guide
+  showed, a little lower than in om-emu. That is the titled picture centred in the guide object's stock 50-row box: the
+  growth at the frame's draw had missed the guide object. It looked for it at a fixed 0x1a0 past the frame's object;
+  om-emu's dump shows each object followed by small blocks of its own (0x2c, 0xc, then 0x12c for the frame, 0x8c for
+  the guide), so the gap depends on where the heap had room. Now `cv_fnd` finds the object by class, id and parent
+  (+20) nearest the frame within 16 KB either side (the curve object's box too), and a guide whose box is not the grown
+  one gets the guide without its title (rgbpics entries 1..3, 5), never the cut picture. Test
+  `curve-pages-guide-whole-in-a-stock-box` (the search made to fail through `cv_gid`); the same failure on the PR
+  build (e90b3d9b, the id compare poked) draws the camera's strip and fails the test.
+- **Note:** "not in live view", letter height 21 (was 17), right-aligned with the box.
+- **Vignette and Glow / Clarity as row pages:** the Shading row is out of pm_list; the Vignette row (VF_IT) opens a page
+  of Shading (front dial, the camera's setting 912 + k: read with `sget`, written with SetValue from the dial's own
+  event, never inside the rear dial's tn_set write) and Correction (rear dial, slot +52, Off / On words drawn as the
+  camera's own Off / On row: white, the selected on its olive 0xff6e8501, palette 62 entry 109). Glow / Clarity (GL_IT)
+  is a page of one slider (rear dial, slot +49, shown + Glow), "Clarity: not in live view" under its - end: Glow shows
+  in live view (s_lv's flag, combiner 12), Clarity does not (combiner 12 takes no gain over 1024).
+- **Page layout:** each slider step sits at the centre of its own cell, the - and + in parts before and after the
+  cells, so the knob of an 11-step slider stays in its cell (cells cut per knob position made the tables 27 KB too
+  big). The line runs from - to + as on the camera's own slider.
+- **Space:** the pages' tables and pool (~39 KB) moved to .ext16 (section 4's gap, GX5): .ext11 had no room for them.
+  Worst page stream 15,564 B of HB_BUF's 16,384.
+- **Why the box costs so much:** OSD type 11 runs are at most 16 pixels, so a 680-pixel row is at least 43 tokens
+  (~69 B) even all one colour, clear included: ~8.3 KB for the 120 empty rows. A bigger box or bigger letters need a
+  picture type with longer runs (not looked at yet).

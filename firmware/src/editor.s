@@ -2634,11 +2634,11 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
                                    * Tone Curve (the H&S row; INFO reaches the RGB curves), colour (the colour wheel, Split
                                    * toning, Color Mix, Channel Swap), WB Compensation (after the colour rows: the tone and
                                    * colour rows, most often changed, come first), Contrast (just above
-                                   * Sharpness), Detail (Sharpness, Noise Filter), Lens (Vignette Correction), Effects (Shading, Glow /
-                                   * Clarity, Halation, Film Grain: each one page of two values, rowpages.s), Border. Five rows a
+                                   * Sharpness), Detail (Sharpness, Noise Filter), Lens (Vignette: Correction and Shading on one
+                                   * page), Effects (Glow / Clarity, Halation, Film Grain), each a page of ours (rowpages.s), Border. Five rows a
                                    * page. No Tone Balance row (p4): it is the Split toning row's Balance step. AB_IT =
                                    * the WB grid (no G-M row). tools/test/emu_test.py PM_ROWS lists the same order. */
- .long 111, 5398, 5397, ST_IT, MX_IT, SW_IT, AB_IT, 8, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, GS_IT, FR_IT
+ .long 111, 5398, 5397, ST_IT, MX_IT, SW_IT, AB_IT, 8, 7, NR_IT, VF_IT, GL_IT, HL_IT, GS_IT, FR_IT
 .set PM_N, (. - pm_list) / 4
 
 /* Picture Mode rows of COLOR 1-4 that are Extras settings of the selected look (slot k = P + 32 + 64k):
@@ -8520,12 +8520,15 @@ gd_sel:
  * and Light equal), so a film's '*' marks what was changed on it. Anything else: ed_isdef as before. Locals (4) id,
  * (8) record offset. */
 fl_isdef:
- mov d0,d1                        /* menu-order: Halation with its Radius, Film Grain with its Size (rowpages.s) */
- exthu d1
+ mov d0,d1                        /* menu-order: Halation with its Radius, Film Grain with its Size, Vignette */
+ exthu d1                         /* Correction with Shading (rowpages.s) */
  add -HLB,d1
  cmp 4,d1
  bcs 1f
  add HLB - GSB,d1
+ cmp 4,d1
+ bcs 1f
+ add GSB - VFB,d1
  cmp 4,d1
  bcc fl_isdef0
 1:

@@ -27,30 +27,62 @@ from mkhbar import SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 
 TH, BH = 44, 38                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
 LW, SW = 262, 408                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
-NW, DW = 200, 20                      # the label's name part (margin, sign, name) and value part (one digit)
-TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 21, 21   # letter heights (camera tests 1, 2: 21 / 13 / 16 too small; the title
+NW, DW = 208, 44                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
+TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 22, 21   # letter heights (camera tests 1, 2: 21 / 13 / 16 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
+LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
 TITLE_BASE, NAME_BASE = 35, 28      # the title 7 rows clear of the bars' ground ("some space between them")
-PADW = PW - LW - SW
 X0 = 24                               # the label part's margin (the block centred under the screen's middle)
 SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
-SECOND = ('Radius', 'Size')           # page 0 Halation, 1 Film Grain
-TITLES = ('Halation', 'Film Grain')
 NOTE = 'not in live view'
 NOTE_R = 4                            # the note's right margin: its outline flush with the box's right edge
 GROUND = 52                           # palette 62: 0x99282828, the camera's slider bar ground (om-emu: luma 29
                                       # over black, as the Contrast bar's)
 GREY_TXT = 11                         # palette 62: 0xffaaaaaa
 LINE_Y = 19                           # the slider's line (2 rows from here up), dots and knob centred on it
-END = 40                              # the first and last step's column in the scale (the - and + outside them)
+EDGE = 17                             # the scale's - and + parts, each side of the steps' cells
 KNOB, STEP_R, DEF_R = 10, 2.5, 3      # radii: the knob, a step's dot, the dot above the value as built
 DEF_Y = LINE_Y - 15                   # the value-as-built dot's centre row
-DEFAULT = {6: 0, 3: 1}                # the value as built, by steps: Strength 0, Radius / Size Medium
 LIME = 0xffd4ec00                     # the knob (the camera's slider knob colour, matched by eye)
+OLIVE = 0xff6e8501                    # the selected word's box (the camera's own Off / On row, om-emu: 110, 133, 1)
 LINE = 11                             # palette 62: 0xffaaaaaa
-NPAL = 1
-assert TH + 2 * BH == PH and PADW > 0 and LINE_Y + KNOB + 2 <= BH and DEF_Y - DEF_R >= 0
+NPAL = 2                              # entries 108 (knob), 109 (selected word's box), the same on every page
+WORD_PAD, WORD_ROWS = 24, (2, 36)     # the selected word's box: columns past the word each side, rows
+# the value parts: 0..5, -5..+5, blank
+DIGITS = [str(v) for v in range(6)] + [('\u00b10' if v == 0 else f'{v:+d}') for v in range(-5, 6)] + ['']
+DG_S, DG_BLANK = 6, len(DIGITS) - 1
+# a bar: (name, front dial?, kind, steps (slider: count; words: the words), the value as built (slider step), the value
+# part's first entry in DIGITS (None: blank), which value it shows (0 the rear dial's, 1 the front dial's)).
+# kind 'legend': one full-width picture under the bar above (its ends named).
+PAGES = (
+    ('Halation', NOTE, (('Strength', False, 'slider', 6, 0, 0, 0), ('Radius', True, 'slider', 3, 1, 1, 1))),
+    ('Film Grain', NOTE, (('Strength', False, 'slider', 6, 0, 0, 0), ('Size', True, 'slider', 3, 1, 1, 1))),
+    # Shading on the front dial: its camera setting is written by SetValue from the dial's own event (as ed_l / ed_r),
+    # never inside the rear dial's write (tn_set, itself inside a SetValue)
+    ('Vignette', None, (('Shading', True, 'slider', 11, 5, DG_S, 1), ('Correction', False, 'words', ('Off', 'On'), None, None, 0))),
+    ('Glow / Clarity', '* ' + NOTE, (('Amount', False, 'slider', 11, 5, DG_S, 0),
+                                      ('legend', None, 'legend', ('Clarity *', 'Glow'), None, None, None))),
+)
+NP = len(PAGES)
+assert TH + 2 * BH == PH and LINE_Y + KNOB + 2 <= BH and DEF_Y - DEF_R >= 0
+
+
+def sets():
+    """the distinct cell sets: (kind, steps, the value as built) in first-use order"""
+    out = []
+    for _, _, bars in PAGES:
+        for b in bars:
+            if b[2] != 'legend' and (b[2], b[3], b[4]) not in out: out.append((b[2], b[3], b[4]))
+    return out
+
+
+def names():
+    out = []
+    for _, _, bars in PAGES:
+        for b in bars:
+            if b[2] != 'legend' and (b[0], b[1]) not in out: out.append((b[0], b[1]))
+    return out
 
 
 def edge(fillm, soft=None):
@@ -65,8 +97,8 @@ def edge(fillm, soft=None):
 
 
 def pal(p):
-    """page p's colours (ARGB) of entries 108..: the knob's lime, the same on both pages"""
-    return [LIME]
+    """page p's colours (ARGB) of entries 108..: the knob's lime, the selected word's olive (every page the same)"""
+    return [LIME, OLIVE]
 
 
 def text(word, cap, bold=False):
@@ -128,10 +160,11 @@ def name_part(name, front):
 
 
 def digit_part(v):
-    """DW x BH: the value, one digit"""
+    """DW x BH: the value ("" blank)"""
     out = np.full((BH, DW), GROUND, dtype=np.uint8)
-    a, _ = text(str(v), NAME_CAP)
-    put_text(out, str(v), NAME_CAP, (DW - a.shape[1]) // 2, NAME_BASE)
+    if v:
+        a, _ = text(v, NAME_CAP)
+        put_text(out, v, NAME_CAP, (DW - a.shape[1]) // 2, NAME_BASE)
     return out
 
 
@@ -143,18 +176,21 @@ def disc(shape, cx, cy, r):
     return np.array(im.resize((shape[1], shape[0]), Image.LANCZOS)) > 127
 
 
-def scale(n, knob):
-    """the whole n-step slider (SW x BH), the knob on step knob (None: no knob)"""
+def scale(n, knob, dflt):
+    """the whole n-step slider (SW x BH): - , n cells of cw with a step at each one's centre (so the knob stays in its
+    own cell), + ; the knob on step knob (None: no knob), the as-built dot over step dflt"""
+    cw = (SW - 2 * EDGE) // n
     out = np.full((BH, SW), GROUND, dtype=np.uint8)
-    xs = [END + (SW - 2 * END) * i / (n - 1) for i in range(n)]
-    out[LINE_Y - 1:LINE_Y + 1, round(xs[0]):round(xs[-1]) + 1] = LINE
+    xs = [EDGE + cw * i + cw / 2 - 0.5 for i in range(n)]
+    out[LINE_Y - 1:LINE_Y + 1, 20:EDGE + n * cw - 3] = LINE           # from - to +, as the camera's own slider
     for x in xs:
         out[disc(out.shape, x, LINE_Y - 0.5, STEP_R)] = LINE
     sym = np.zeros(out.shape, dtype=bool)
-    sym[LINE_Y - 1:LINE_Y + 1, 4:18] = True                   # -
-    sym[LINE_Y - 1:LINE_Y + 1, SW - 18:SW - 4] = True         # +
-    sym[LINE_Y - 7:LINE_Y + 7, SW - 12:SW - 10] = True
-    d = disc(out.shape, xs[DEFAULT[n]], DEF_Y, DEF_R)
+    e2 = EDGE + n * cw                                         # the + part's first column
+    sym[LINE_Y - 1:LINE_Y + 1, 1:15] = True                    # -
+    sym[LINE_Y - 1:LINE_Y + 1, e2 + 2:e2 + 16] = True          # +
+    sym[LINE_Y - 7:LINE_Y + 7, e2 + 8:e2 + 10] = True
+    d = disc(out.shape, xs[dflt], DEF_Y, DEF_R)
     e = edge(sym | d)
     out[e != 0] = e[e != 0]
     if knob is not None:
@@ -163,65 +199,159 @@ def scale(n, knob):
     return out
 
 
-def cell_part(n, k, caret):
-    """step k's part of an n-step slider (SW / n wide), with the knob on it or not"""
-    cw = SW // n
-    return scale(n, k if caret else None)[:, k * cw:(k + 1) * cw]
+def plain(out, word, cap, x, base_row, colour=10):
+    """word in one colour, no outline (the camera's Off / On row), its soft edge grey -> its ink's width"""
+    if not word:
+        return 0
+    a, base = text(word, cap)
+    ink = np.nonzero((a > 40).any(axis=0))[0]
+    a = a[:, ink[0]:ink[-1] + 1]
+    y0 = base_row - base
+    h, w = a.shape
+    reg = out[max(0, y0):y0 + h, x:x + w]
+    sub = a[max(0, -y0):max(0, -y0) + reg.shape[0], :reg.shape[1]]
+    reg[sub > 128] = colour
+    if colour == 10: reg[(sub > 60) & (sub <= 128)] = 11
+    return w
+
+
+def word_part(word, sel, cw):
+    """cw x BH: an Off / On cell, the word centred, on the camera's olive box when selected"""
+    out = np.full((BH, cw), GROUND, dtype=np.uint8)
+    a, _ = text(word, NAME_CAP)
+    ink = np.nonzero((a > 40).any(axis=0))[0]
+    w = ink[-1] - ink[0] + 1
+    x = (cw - w) // 2
+    if sel:
+        out[WORD_ROWS[0]:WORD_ROWS[1], x - WORD_PAD:x + w + WORD_PAD] = SLOT0 + 1
+    plain(out, word, NAME_CAP, x, NAME_BASE)
+    return out
+
+
+def cell_w(kind, steps):
+    if kind == 'slider':
+        return steps, (SW - 2 * EDGE) // steps
+    return len(steps), SW // len(steps)
+
+
+def cell_part(st, k, sel):
+    """set st's cell k, selected (the knob, or the word's box) or not"""
+    kind, steps, dflt = st
+    n, cw = cell_w(kind, steps)
+    if kind == 'words':
+        return word_part(steps[k], sel, cw)
+    return scale(n, k if sel else None, dflt)[:, EDGE + k * cw:EDGE + (k + 1) * cw]
+
+
+def lead_part(st):
+    """the filler after the value, then the slider's - part"""
+    g = np.full((BH, LW - NW - DW), GROUND, dtype=np.uint8)
+    if st[0] != 'slider':
+        return g
+    return np.concatenate([g, scale(st[1], None, st[2])[:, :EDGE]], axis=1)
+
+
+def trail_part(st):
+    """the slider's + part, then the ground to the picture's width"""
+    n, cw = cell_w(st[0], st[1])
+    x = (EDGE if st[0] == 'slider' else 0) + n * cw
+    tail = scale(st[1], None, st[2])[:, x:] if st[0] == 'slider' else np.full((BH, SW - x), GROUND, dtype=np.uint8)
+    return np.concatenate([tail, np.full((BH, PW - LW - SW), GROUND, dtype=np.uint8)], axis=1)
+
+
+def legend_part(words):
+    """PW x BH: the slider's ends named under them (grey), the left word from the first step, the right to the last"""
+    out = np.full((BH, PW), GROUND, dtype=np.uint8)
+    base = 22
+    plain(out, words[0], LEGEND_CAP, LW + EDGE + 4, base, GREY_TXT)
+    if words[1]:
+        a, _ = text(words[1], LEGEND_CAP)
+        ink = np.nonzero((a > 40).any(axis=0))[0]
+        plain(out, words[1], LEGEND_CAP, LW + SW - EDGE - 4 - (ink[-1] - ink[0] + 1), base, GREY_TXT)
+    return out
 
 
 def title_part(p):
     out = np.zeros((TH, PW), dtype=np.uint8)                   # clear: the title and note over the live view, as the camera's
-    w = put_text(out, TITLES[p], TITLE_CAP, X0, TITLE_BASE)     # regular weight, as the camera's titles; left-aligned
-    a, _ = text(NOTE, NOTE_CAP)
-    ink = np.nonzero((a > 40).any(axis=0))[0]
-    x = PW - NOTE_R - ink[-1] - 1                               # right-aligned with the box
-    assert x + ink[0] >= X0 + w + 12, 'the note runs into the title'
-    put_text(out, NOTE, NOTE_CAP, x, TITLE_BASE, grey=True)
+    title, note, _ = PAGES[p]
+    w = put_text(out, title, TITLE_CAP, X0, TITLE_BASE)         # regular weight, as the camera's titles; left-aligned
+    if note:
+        a, _ = text(note, NOTE_CAP)
+        ink = np.nonzero((a > 40).any(axis=0))[0]
+        x = PW - NOTE_R - ink[-1] - 1                           # right-aligned with the box
+        assert x + ink[0] >= X0 + w + 12, 'the note runs into the title'
+        put_text(out, note, NOTE_CAP, x, TITLE_BASE, grey=True)
     return out
-
-
-NAMES = ('Strength',) + SECOND        # name parts: 0 Strength (rear dial), 1 Radius, 2 Size (front dial)
 
 
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
-def rows(p, s, b, P=None):
-    """page p (0 Halation, 1 Film Grain), strength s (0..5), second value b (1..3) -> the picture's rows as parts"""
+def bar_desc(b):
+    """bar b -> (name part, steps, cell set, cell width, value part base or None, value index)"""
+    name, front, kind, steps, dflt, dg, vi = b
+    st = (kind, steps, dflt)
+    n, cw = cell_w(kind, steps)
+    return names().index((name, front)), n, sets().index(st), cw, dg, vi
+
+
+def rows(p, v0, v1, P=None):
+    """page p, the rear dial's value step v0 and the front dial's v1 -> the picture's rows as parts"""
     P = P or pieces()
-    s, b = clamp(s, 0, 5), clamp(b, 1, 3)
     out = [[P['title'][p][y]] for y in range(TH)]
-    for nm, v, n, i in ((0, s, 6, s), (1 + p, b, 3, b - 1)):
-        parts = [P['name'][nm], P['digit'][v], P['fill']] + [P['cell'][n][k][int(k == i)] for k in range(n)]
-        out += [[q[y] for q in parts] + [np.full(PADW, GROUND, dtype=np.uint8)] for y in range(BH)]
+    for b in PAGES[p][2]:
+        if b[2] == 'legend':
+            out += [[P['legend'][p][y]] for y in range(BH)]
+            continue
+        nm, n, si, cw, dg, vi = bar_desc(b)
+        i = clamp((v0, v1)[vi], 0, n - 1)
+        d = DG_BLANK if dg is None else dg + i
+        parts = ([P['name'][nm], P['digit'][d], P['lead'][si]] + [P['cell'][si][k][int(k == i)] for k in range(n)] +
+                 [P['trail'][si]])
+        out += [[q[y] for q in parts] for y in range(BH)]
     return out
 
 
 def pieces():
-    return dict(title=[title_part(p) for p in (0, 1)], name=[name_part(n, k > 0) for k, n in enumerate(NAMES)],
-                digit=[digit_part(v) for v in range(6)], fill=np.full((BH, LW - NW - DW), GROUND, dtype=np.uint8),
-                cell={n: [[cell_part(n, k, c) for c in (0, 1)] for k in range(n)] for n in (6, 3)})
+    return dict(title=[title_part(p) for p in range(NP)], name=[name_part(n, f) for n, f in names()],
+                digit=[digit_part(v) for v in DIGITS], lead=[lead_part(st) for st in sets()],
+                trail=[trail_part(st) for st in sets()],
+                cell=[[[cell_part(st, k, c) for c in (0, 1)] for k in range(cell_w(st[0], st[1])[0])] for st in sets()],
+                legend={p: legend_part(PAGES[p][2][1][3]) for p in range(NP) if PAGES[p][2][1][2] == 'legend'})
 
 
-def render(p, s, b, P=None):
-    a = np.array([np.concatenate(r) for r in rows(p, s, b, P)], dtype=np.uint8)
+def render(p, v0, v1, P=None):
+    a = np.array([np.concatenate(r) for r in rows(p, v0, v1, P)], dtype=np.uint8)
     assert a.shape == (PH, PW)
     return a
 
 
-def stream(p, s, b, P=None):
+def stream(p, v0, v1, P=None):
     toks = []
-    for r in rows(p, s, b, P):
+    for r in rows(p, v0, v1, P):
         for part in r: toks += row_tokens(part)
     return pack(toks)
 
 
+def states():
+    """every (page, v0, v1) the camera can show"""
+    for p, (_, _, bars) in enumerate(PAGES):
+        n = [1, 1]
+        for b in bars:
+            if b[2] != 'legend': n[b[6]] = cell_w(b[2], b[3])[0]
+        for v0 in range(n[0]):
+            for v1 in range(n[1]):
+                yield p, v0, v1
+
+
 def inc(P=None):
-    """rowpage.inc for rowpages.s (.ext11): pg_pool / pg_cmap (9-bit tokens, as mkbars), pg_t (2 x TH title rows),
-    then per bar row y (BH): pg_nm (3 name parts x BH), pg_dg (6 digit parts x BH), pg_fl (the filler, BH), pg_c6 (6 cells
-    x 2 (caret) x BH), pg_c3 (3 cells x 2 x BH); pg_pal (entries 108..116, Halation's then Film Grain's), PG_WORST
-    (the longest stream)."""
+    """rowpage.inc for rowpages.s (.ext11): pg_pool / pg_cmap (9-bit tokens, as mkbars); token tables pg_t (NP x TH
+    title rows), pg_nm (names x BH), pg_dg (DIGITS x BH), pg_cs (the cell sets, each cell x 2 (selected) x BH),
+    pg_lt (each set's lead and trail parts, BH rows each), pg_lg (the legend pages' BH rows); pg_bd: per page, per bar,
+    16 halfwords: name, steps (0 legend: its pg_lg offset first), cell set offset in pg_cs, cell width, value part
+    base (0xffff blank), lead offset in pg_lt, lead width, trail offset, trail width, value index (0 rear, 1 front);
+    pg_pal (NPAL entries a page), PG_WORST (the longest stream)."""
     P = P or pieces()
     toks, at = [], {}
 
@@ -230,15 +360,32 @@ def inc(P=None):
         if t not in at:
             at[t] = len(toks); toks.extend(t)
         return at[t]
-    pad = tid(np.full(PADW, GROUND, dtype=np.uint8))
-    t = [tid(P['title'][p][y]) for p in (0, 1) for y in range(TH)]
-    nm = [tid(P['name'][k][y]) for k in range(3) for y in range(BH)]
-    dg = [tid(P['digit'][v][y]) for v in range(6) for y in range(BH)]
-    fl = [tid(P['fill'][y]) for y in range(BH)]
-    c6 = [tid(P['cell'][6][k][c][y]) for k in range(6) for c in (0, 1) for y in range(BH)]
-    c3 = [tid(P['cell'][3][k][c][y]) for k in range(3) for c in (0, 1) for y in range(BH)]
+    t = [tid(P['title'][p][y]) for p in range(NP) for y in range(TH)]
+    nm = [tid(part[y]) for part in P['name'] for y in range(BH)]
+    dg = [tid(part[y]) for part in P['digit'] for y in range(BH)]
+    cs, soff = [], []
+    for cells in P['cell']:
+        soff.append(len(cs))
+        cs += [tid(cells[k][c][y]) for k in range(len(cells)) for c in (0, 1) for y in range(BH)]
+    lt, ld, tr = [], [], []
+    for si in range(len(sets())):
+        ld.append(len(lt)); lt += [tid(P['lead'][si][y]) for y in range(BH)]
+        tr.append(len(lt)); lt += [tid(P['trail'][si][y]) for y in range(BH)]
+    lg, loff = [], {}
+    for p, part in P['legend'].items():
+        loff[p] = len(lg)
+        lg += [tid(part[y]) for y in range(BH)]
+    bd = []
+    for p, (_, _, bars) in enumerate(PAGES):
+        for b in bars:
+            if b[2] == 'legend':
+                bd += [loff[p]] + [0] * 15
+                continue
+            nmi, n, si, cw, d, vi = bar_desc(b)
+            bd += [nmi, n, soff[si], cw, 0xffff if d is None else d, ld[si], P['lead'][si].shape[1], tr[si],
+                   P['trail'][si].shape[1], vi] + [0] * 6
     cols = sorted({x >> 4 for x in toks})
-    assert len(cols) <= 32 and len(toks) < 65536
+    assert len(cols) <= 32 and len(toks) < 65536 and len(cs) < 65535
     code = {c: i for i, c in enumerate(cols)}
     bits = nb = 0; pool = bytearray()
     for x in toks:
@@ -247,22 +394,22 @@ def inc(P=None):
             pool.append(bits & 255); bits >>= 8; nb -= 8
     if nb: pool.append(bits & 255)
     pool += b'\0\0'
-    worst = max(len(stream(p, a, b, P)) for p in (0, 1) for a in range(6) for b in (1, 2, 3))
+    worst = max(len(stream(*st, P)) for st in states())
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
     bw = lambda xs: ''.join(' .byte ' + ','.join(str(x) for x in xs[i:i + 32]) + '\n' for i in range(0, len(xs), 32))
     return (f'.set PG_WORST, {worst}\n.set PG_TH, {TH}\n.set PG_BH, {BH}\n.set PG_LW, {LW}\n.set PG_SW, {SW}\n'
-            f'.set PG_PADW, {PADW}\n.set PG_PADT, {pad}\n.set PG_NPAL, {NPAL}\n.set PG_NW, {NW}\n.set PG_DW, {DW}\n'
-            f'.set PG_FW, {LW - NW - DW}\n.set PG_C6W, {SW // 6}\n.set PG_C3W, {SW // 3}\n'
-            '.balign 4\npg_pal:\n' + ''.join(f' .long {x:#010x}\n' for x in pal(0) + pal(1)) +
-            '.balign 2\npg_t:\n' + hw(t) + 'pg_nm:\n' + hw(nm) + 'pg_dg:\n' + hw(dg) + 'pg_fl:\n' + hw(fl) +
-            'pg_c6:\n' + hw(c6) + 'pg_c3:\n' + hw(c3) +
+            f'.set PG_NPAL, {NPAL}\n.set PG_NW, {NW}\n.set PG_DW, {DW}\n'
+            f'.set PG_NP, {NP}\n.set PG_DGB, {DG_BLANK}\n'
+            '.balign 4\npg_pal:\n' + ''.join(f' .long {x:#010x}\n' for p in range(NP) for x in pal(p)) +
+            '.balign 2\npg_bd:\n' + hw(bd) + 'pg_t:\n' + hw(t) + 'pg_nm:\n' + hw(nm) + 'pg_dg:\n' + hw(dg) +
+            'pg_cs:\n' + hw(cs) + 'pg_lt:\n' + hw(lt) + 'pg_lg:\n' + hw(lg or [0]) +
             'pg_cmap:\n' + bw(cols) + 'pg_pool:\n' + bw(list(pool)) + '.balign 4\n')
 
 
-def preview(states, path, scale=2, ground=(30, 30, 30)):
+def preview(shown, path, scale=2, ground=(30, 30, 30)):
     P = pieces()
-    sheet = Image.new('RGB', (PW * scale, (PH + 6) * scale * len(states)), (60, 60, 60))
-    for k, st in enumerate(states):
+    sheet = Image.new('RGB', (PW * scale, (PH + 6) * scale * len(shown)), (60, 60, 60))
+    for k, st in enumerate(shown):
         b = render(*st, P=P)
         show = {**SHOW, GROUND: ground, 0: ground, 9: tuple(round(x * 0.47) for x in ground),
                 **{SLOT0 + i: ((c >> 16) & 255, (c >> 8) & 255, c & 255) for i, c in enumerate(pal(st[0]))}}
@@ -277,4 +424,4 @@ if __name__ == '__main__':
     s = inc()
     open(a.out, 'w').write(s)
     if a.preview:
-        preview([(0, 3, 2), (1, 0, 1), (1, 5, 3)], a.preview)
+        preview([(0, 3, 1), (1, 0, 0), (2, 1, 3), (2, 0, 10), (3, 2, 0)], a.preview)

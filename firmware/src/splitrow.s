@@ -133,6 +133,10 @@ sp_sync:
  cmp HL_IT,d2                     /* menu-order: the Halation and Film Grain rows: page 6 with st_bal (rowpages.s) */
  beq 5f
  cmp GS_IT,d2
+ beq 5f
+ cmp VF_IT,d2
+ beq 5f
+ cmp GL_IT,d2
  bne 6f
 5:
  cmp 6,d0
@@ -232,6 +236,10 @@ sp_all:
  cmp HL_IT,d0
  beq 4f
  cmp GS_IT,d0
+ beq 4f
+ cmp VF_IT,d0
+ beq 4f
+ cmp GL_IT,d0
  bne 5f
 4:
  jmp mo_set

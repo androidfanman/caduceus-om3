@@ -333,7 +333,7 @@ def build(defaults, testfile, out):
     assert int(bars.split('.set HB_WORST, ')[1].split()[0]) <= 16384  # hbar.s HB_BUF (the two bars share its buffers)
     assert int(bars.split('.set ST_WORST, ')[1].split()[0]) <= 16384
     (out / 'bars.inc').write_text(bars)
-    import mkrowpage                              # menu-order: the Halation and Film Grain pages (rowpages.s)
+    import mkrowpage                              # menu-order: the row pages (rowpages.s)
     page = mkrowpage.inc()
     assert int(page.split('.set PG_WORST, ')[1].split()[0]) <= 16384  # hbar.s HB_BUF (its buffers, as the bars')
     (out / 'rowpage.inc').write_text(page)
@@ -619,6 +619,8 @@ def build(defaults, testfile, out):
         tg = [t for k, t in (struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)) if k == 5394]
         assert len(tg) == 1, hex(base)
         for item, pre in ((NR_IT, 'nr'), (VF_IT, 'vf'), (AB_IT, 'wg'), (SW_IT, 'sw')):   # v0.25: AB_IT = the WB grid row (borders: FR_IT is a slider now)
+            if item == VF_IT and base not in MO_SLIDER:             # menu-order: the Vignette page's panel is the wheel's (below)
+                continue
             t = sy[pre + '_' + OWN[base]] if base in OWN else sy['lc_' + pre] if base == 0x6155124c else tg[0]
             sw_add(base, n, item, t)
         # slider rows, as item 7's case (key 1) except the bar object's id (f2c) and the left column
@@ -626,7 +628,7 @@ def build(defaults, testfile, out):
         assert len(t7) == 1, hex(base)
         for item, pre in ((GL_IT, 'gl'), (HL_IT, 'hl'), (FR_IT, 'fr'), (GS_IT, 'gs')):   # v0.28 + Halation; borders + Border (Frame's old row)
             t = sy[pre + '_f'] if base == 0x61536f2c else t7[0]     # left column: item 7's slider cell
-            if item in (HL_IT, GS_IT) and base not in MO_SLIDER:    # menu-order: their panel is the wheel's (below)
+            if item in (HL_IT, GS_IT, GL_IT) and base not in MO_SLIDER:   # menu-order: their panel is the wheel's (below)
                 continue
             sw_add(base, n, item, t)
     # colour mix: the Mix row = the H&S row (item 5398, key 5392) in every switch that has it, except the column update's
@@ -674,10 +676,10 @@ def build(defaults, testfile, out):
             struct.pack_into('<I', m, o(base) + 8 * wi + 4, sy['sp_whl'])
             wt = sy['sp_case']
         sw_add(base, n, ST_IT, wt)
-        # menu-order: Halation and Film Grain open the wheel's panel as Split toning (rowpages.s); their left cells
-        # and '*' stay the slider's (MO_SLIDER, above)
+        # menu-order: Halation, Film Grain, Vignette and Glow / Clarity open the wheel's panel as Split toning
+        # (rowpages.s); their left cells and '*' stay their own (MO_SLIDER, above)
         if base not in MO_SLIDER:
-            for item, case in ((HL_IT, 'mo_case_h'), (GS_IT, 'mo_case_g')):
+            for item, case in ((HL_IT, 'mo_case_h'), (GS_IT, 'mo_case_g'), (VF_IT, 'mo_case_v'), (GL_IT, 'mo_case_l')):
                 sw_add(base, n, item, sy[case] if base == 0x615510cc else wt)
     # rgb-curves test 2 (owner: "the line isn't blue"): the Picture Mode curve layer's palette (record 0x614a63e0 ->
     # 0x614a5fe0, read when Picture Mode opens; a 32-colour OSD plane) has no blue. Its fillers 27..31 are 0x01010101;

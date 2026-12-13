@@ -47,6 +47,10 @@ st_bv:
  cmp HL_IT,d3
  beq 2f
  cmp GS_IT,d3
+ beq 2f
+ cmp VF_IT,d3
+ beq 2f
+ cmp GL_IT,d3
  bne 3f
 2:
  jmp mo_bv
@@ -206,6 +210,10 @@ st_rd:
  cmp HL_IT,d0
  beq 1f
  cmp GS_IT,d0
+ beq 1f
+ cmp VF_IT,d0
+ beq 1f
+ cmp GL_IT,d0
  bne 2f
 1:
  jmp pg_rd
