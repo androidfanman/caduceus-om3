@@ -55,10 +55,8 @@ mx_go:
  call sw_any,[d2],8               /* no mix and no swap on any COLOR: no getter call (swap-row: was mx_any) */
  cmp 0,d0
  beq 80f
- mov 63153,d0                     /* effective COLOR profile number (as st_run) */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
+ mov (96 + MXF,sp),a0             /* e1: the request R */
+ call dv_col,[d2,d3],12           /* effective COLOR profile number (rawedit.s; as st_run) */
  add -1,d0
  cmp 4,d0
  bcc 80f

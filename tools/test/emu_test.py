@@ -4815,10 +4815,87 @@ def run_fnlel(emu, build, out, card0):
     return FNLEL, errors
 
 
+# In-camera editor e1 (2026-12-13): RAW Data Edit names its own picture mode, which the camera hands to the development
+# in the capture block CP (+37689 picture mode, +37719 its COLOR number). dv_note (from the code block's xb_cap) keeps
+# CP's COLOR when it is not the camera's; the film code then asks dv_col with the request R: a still development
+# (R+14 0x1000) gets the photo's COLOR, live view (another R+14) and stills on the camera's own COLOR the camera's. Shown
+# with hl_pp (as HL: the H/L look on COLOR 2 only, the test camera on COLOR 1), dv_cp (ex_fill's read of CP) and dv_hp
+# (the half-press clears it). A real edit stays camera-only: om-emu's playback shows no photo.
+RAWEDIT = 'raw-edit-film-code-follows-the-photos-color'
+
+
+def run_rawedit(emu, build, out, card0):
+    """dv_note on a fake CP, then hl_pp at hl_pp_cb with a fake still / live-view request: the H/L look on COLOR 2 is
+    applied only for a still of a photo on COLOR 2 while the camera is on COLOR 1; dv_cp and dv_hp."""
+    d = out / RAWEDIT
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    span = HL_REC_STEP * 12
+    look = bytes(v & 255 for v in HL_LOOK)
+    cp = 'B+0x2000'
+    def stub(fn, regs, imm):
+        return [['B', 'dd'], ['B+1', f'={fn:#x}-B'], ['B+5', f'{regs:02x}{imm:02x}']]
+    def cpmem(pm, k):
+        return [[f'{cp}+37689', f'{pm:02x}'], [f'{cp}+37719', f'{k:02x}']]
+    def note(name, pm, k):
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 200000,
+                'mem': stub(sym['dv_note'], 0xf0, 20) + cpmem(pm, k), 'regs': {'a0': cp},
+                'read': [[f"{sym['dv_k']:#x}", 1]]}
+    def hl(name, r14):
+        mem = [['B+0x200', '00' * 0x100], ['B+0x20c', '=B+0x1000'], [f'B+0x1000+{HL_REC}', f'{HL_FILL:02x}' * span],
+               ['B+0x300', '00' * 32], ['B+0x30e', struct.pack('<H', r14).hex()]]
+        for k in range(4):
+            mem += [[f'P+{32 + 64 * k}', (look if k == 1 else bytes(24)).hex()],
+                    [f'P+{32 + 64 * k + 31}', '02' if k == 1 else '00']]
+        return {'name': name, 'pc': f'{sym["hl_pp_cb"]:#x}', 'stop': [hex(sym['color_resume'])], 'max': 200000,
+                'mem': mem, 'regs': {'a2': 'B+0x200', 'd3': 'B+0x300'}, 'read': [[f'B+0x1000+{HL_REC}', span]]}
+    def cpcall(name, pm, k):
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 20000,
+                'mem': stub(sym['dv_cp'], 0, 0) + cpmem(pm, k), 'regs': {'a0': cp}}
+    spec = [call_spec('mode', sym['getter'], 12, 63153),
+            note('note-color-2', 11, 2), hl('still-of-color-2', 0x1000), hl('live-view', 0x0030),
+            note('note-color-1', 11, 1), hl('still-of-color-1', 0x1000),
+            note('note-not-color', 12, 2), hl('still-not-color', 0x1000),
+            cpcall('cp-color-3', 11, 3), cpcall('cp-mono', 12, 3), cpcall('cp-color-5', 11, 5),
+            note('note-again', 11, 2),
+            {'name': 'half-press', 'pc': 'B', 'stop': ['B+7'], 'max': 2000, 'mem': stub(sym['dv_hp'], 0, 0),
+             'read': [[f"{sym['dv_k']:#x}", 1]]}]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return RAWEDIT, [res]
+    if int(res['mode']['regs']['d0'], 16) & 255 != 1:
+        return RAWEDIT, [f"the camera is not on COLOR 1 (getter 63153: {res['mode']['regs']['d0']}, out.json)"]
+    errors = []
+    for name, want in (('note-color-2', 2), ('note-color-1', 0), ('note-not-color', 0), ('note-again', 2),
+                       ('half-press', 0)):
+        got = int(res[name]['mem'][0], 16)
+        if got != want:
+            errors.append(f'{name}: dv_k is {got}, want {want} (out.json)')
+    looked = bytearray([HL_FILL] * span)
+    for r, w in enumerate(HL_PERM):
+        struct.pack_into('<H', looked, HL_REC_STEP * r, HL_HUE[HL_LOOK[w] + 7] & 0xffff)
+        struct.pack_into('<H', looked, HL_REC_STEP * r + 4, HL_LIGHT[HL_LOOK[12 + w] + 7] & 0xffff)
+    for name, applied in (('still-of-color-2', True), ('live-view', False), ('still-of-color-1', False),
+                          ('still-not-color', False)):
+        if res[name]['regs']['pc'] != f"{sym['color_resume']:x}":
+            errors.append(f'{name}: hl_pp did not reach color_resume (out.json)')
+            continue
+        got = bytes.fromhex(res[name]['mem'][0])
+        want = bytes(looked) if applied else bytes([HL_FILL] * span)
+        if got != want:
+            errors.append(f"{name}: COLOR 2's look {'not ' if applied else ''}applied, want "
+                          f"{'it' if applied else 'the camera COLOR 1 (no look)'} (out.json)")
+    for name, want in (('cp-color-3', 3), ('cp-mono', 0), ('cp-color-5', 0)):
+        got = int(res[name]['regs']['d0'], 16)
+        if got != want:
+            errors.append(f'{name}: dv_cp gives {got}, want {want} (out.json)')
+    return RAWEDIT, errors
+
+
 # Tests that call our code directly through run_ncall: name -> runner(emu, build, out, card0).
 DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel}
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, RAWEDIT: run_rawedit}
 
 
 def main():

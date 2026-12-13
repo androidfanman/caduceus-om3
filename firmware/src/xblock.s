@@ -67,12 +67,23 @@ xb_szo:
 xb_nrel:
  .long 0                          /* relocation count (written by the build) */
 
-/* xb_slot: `call xb_slot,[d2,d3],12` -> a1 = slot entry S of the effective COLOR1..4 profile, or 0. Uses d0, d1, a0. */
+/* RTR bit: e1, the debug log's grain-path marks for the last still (rawedit.s re_mk: re_tr |= bit). Uses d0. */
+ .macro RTR bit
+ mov \bit,d0
+ call RE_MK,[],0
+ .endm
+
+/* xb_slot: `call xb_slot,[d2,d3],12` -> a1 = slot entry S of the effective COLOR1..4 profile, or 0. Uses d0, d1, a0.
+ * xb_slotc (e1, still-only paths): the same for the still being made: a RAW Data Edit's own COLOR (rawedit.s dv_cst). */
+xb_slotc:
+ call DV_CST,[d2,d3],12
+ bra 1f
 xb_slot:
  mov 63153,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
+1:
  extbu d0
  add -1,d0
  cmp 4,d0
@@ -126,6 +137,8 @@ xb_cap:
  .if XB_LOG
  call xb_mark,[d2,d3,a2,a3],20    /* fg1 log: a new slot for this capture */
  .endif
+ mov a3,a0                        /* e1: the still's own COLOR (a RAW Data Edit's), the log's fields (rawedit.s) */
+ call DV_NOTE,[d2,d3,a2,a3],20
  clr d0
  movbu d0,(xb_ownf)
  clr d0
@@ -147,13 +160,15 @@ xb_cap:
  mov (-4,a2),d0
  cmp 0x000b0000,d0                /* key bytes 0, 0, halfword 11: COLOR */
  bne 7f
- call xb_slot,[d2,d3],12
+ call xb_slotc,[d2,d3],12
  cmp 0,a1
  beq 7f
+ RTR 1                            /* e1: the grain path's marks (debug log) */
  movbu (53,a1),d0                 /* #91: Grain on this COLOR -> its photo takes our grain texture (xb_wl): the editor's
                                      fd_dec gives it the Detail processing where the camera chose Drive Priority's */
  cmp 0,d0
  beq 33f
+ RTR 2
  mov 1,d0
  movbu d0,(FD_G)
 33:
@@ -370,7 +385,13 @@ xb_wt:
  mov mdr,d1
  add -8,sp
  mov d1,(4,sp)
+ cmp c11_ret,d1                   /* e1: combiner 11 (stills): the still's own COLOR; 12 (live view): the camera's */
+ bne 2f
+ call xb_slotc,[d2,d3],12
+ bra 3f
+2:
  call xb_slot,[d2,d3],12
+3:
  mov 600,d0
  cmp 0,a1
  beq 8f
@@ -640,7 +661,7 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  extb d0
  .endif
  mov d0,(24,sp)
- call xb_slot,[d2,d3],12
+ call xb_slotc,[d2,d3],12         /* e1: the still's own COLOR */
  cmp 0,a1
  beq 90f
  .if XB_HL
@@ -1000,6 +1021,7 @@ xb_su:
  mov (5352,a1),d0
  cmp 11,d0
  bne 1f
+ RTR 16
  mov a0,(xb_S)
  clr d0
  movbu d0,(xb_tx)
@@ -1026,12 +1048,13 @@ xb_tex:
  movbu d0,(xb_tx)
  bra 9f
 2:
- call xb_slot,[d2,d3],12
+ call xb_slotc,[d2,d3],12         /* e1: the still's own COLOR */
  cmp 0,a1
  beq 9f
  movbu (53,a1),d0                 /* Grain 1..3 */
  cmp 0,d0
  beq 9f
+ RTR 32
  movbu (49,a1),d1                 /* rc2c: Glow / Clarity AND Frame with Grain: the camera wrote no picture (owner,
                                      PB081509..511): no texture there -> the CPU grain (slower), as v0.22 */
  cmp 0,d1
@@ -1050,6 +1073,7 @@ xb_tex:
  mov a2,a3
  add 4,a3                         /* the still's parameters */
  movhu (40,a3),d3
+ movhu d3,(RE_PT)                 /* e1: the still's type, for the debug log */
  mov d3,d0
  and 0xf0,d0
  cmp 16,d0
@@ -1071,6 +1095,7 @@ xb_tex:
  cmp 1,d1
  beq 9f
 1:
+ RTR 64
  movhu d3,(4,sp)
  movbu (44,a3),d0
  movbu d0,(6,sp)
@@ -1094,6 +1119,7 @@ xb_tex:
  beq 9f
  mov (10276,a2),a1
  mov a0,(8324,a1)
+ RTR 128
  mov 1,d0
  movbu d0,(xb_tx)
 9:
@@ -1192,10 +1218,12 @@ xb_wl:                            /* a0 = S (ft8b: the builder's (4,sp)) */
  cmp 0,a2
  beq 9f
  mov (5352,a2),d0
+ movbu d0,(RE_JK)                 /* e1: the job's key, for the debug log */
  cmp 11,d0
  bne 9f
+ RTR 4
  movbu d2,(xb_sw)                 /* rj1: only a COLOR job resets it (see xb_su) */
- call xb_slot,[d2,d3],12
+ call xb_slotc,[d2,d3],12         /* e1: the still's own COLOR */
  cmp 0,a1
  beq 9f
  movbu (53,a1),d0
@@ -1206,6 +1234,7 @@ xb_wl:                            /* a0 = S (ft8b: the builder's (4,sp)) */
  cmp 1,d0
  beq 9f
 8:
+ RTR 8
  mov a3,a0                        /* ft8b: the list is built before the set-up: make the texture now */
  call xb_tex,[d2,d3,a2,a3],32
  mov (8324,a2),d0

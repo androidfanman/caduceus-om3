@@ -236,10 +236,8 @@ hl_pp_cb:                         /* tools/test/emu_test.py enters here */
  cmp 0,d0
 8:
  beq hl_out
- mov 63153,d0                     /* effective COLOR profile number (as capture population) */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
+ mov d3,a0                        /* e1: the request R (0x60518615's d3): a still of an edit takes its own COLOR */
+ call dv_col,[d2,d3],12           /* effective COLOR profile number (rawedit.s; as capture population) */
  extbu d0
  add -1,d0
  cmp 4,d0
@@ -1561,10 +1559,8 @@ t2:
  bne t2
  cmp 0,d1
  beq t9                           /* no getter call */
- mov 63153,d0                     /* effective COLOR profile number */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12           /* keeps a2/a3 */
+ mov a1,a0                        /* e1: the request R */
+ call dv_col,[d2,d3],12           /* effective COLOR profile number (rawedit.s); keeps a2/a3 */
  add -1,d0
  cmp 4,d0
  bcc t9
@@ -11183,10 +11179,9 @@ st_run:
  beq s9
 13:
  mov a2,(52,sp)                   /* P (the Kh B slot is written later) */
- mov 63153,d0                     /* effective COLOR profile number */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12           /* keeps a2/a3 */
+ mov (12,sp),a0                   /* e1: C, then its request R */
+ mov (4,a0),a0
+ call dv_col,[d2,d3],12           /* effective COLOR profile number (rawedit.s); keeps a2/a3 */
  mov (52,sp),a2
  add -1,d0
  cmp 4,d0
@@ -12117,6 +12112,7 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  movbu d0,(hl_hp + 0x40000000)
  clr d0                           /* L1: the first shutter event releases the hooks held since the early load */
  movbu d0,(el_hold)
+ call dv_hp,[],0                  /* e1: no RAW Data Edit's COLOR past a shutter event (rawedit.s) */
  call lg_pre,[d2,d3,a2,a3],36
  call ed_trig,[d2,d3,a2,a3],36
  call ub_try,[d2,d3,a2,a3],36     /* films in camera memory: a block write held back by the camera's own save */
@@ -13617,6 +13613,7 @@ lg_sum:
  mov (tg_nf),d0
  LGD
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
+ call re_log,[d2,d3],12           /* e1: the in-camera editor's line (rawedit.s) */
  call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s) */
  call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
  call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
@@ -17014,6 +17011,10 @@ ex_fill:
  mov 1,d0
  movbu d0,(ex_sok)
 1:
+ mov (ex_blk),a0                  /* e1: the block's own picture mode / COLOR (CP+37689 / +37719: a RAW Data Edit names */
+ call dv_cp,[],0                  /* its own), else the settings as before */
+ cmp 0,d0
+ bne 13f
  mov 38017,d0                     /* the picture mode, as the capture side reads it (wb_get): 6 -> 40209; */
  clr d1                           /* 11 = COLOR, its number 63153 (1..4) */
  mov 0,a0
@@ -17033,6 +17034,7 @@ ex_fill:
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
+13:
  extbu d0
  add -1,d0
  cmp 4,d0
@@ -25067,3 +25069,4 @@ bb_l:
  .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */
 .include "swaprow.s"              /* Channel Swap: the Channel Swap row (ext16) */
 .include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */
+.include "rawedit.s"              /* e1: RAW Data Edit's own COLOR for our film code, its debug-log line (ext11) */
