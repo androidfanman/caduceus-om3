@@ -70,3 +70,24 @@ cases set it; a remap build must give them the same mapping.
 - Whether anything outside the main CPU (the sub-CPU) acts on the switch: nothing found, not provable here.
 - A camera trial without flashing: over USB, the two RAM bytes of option 1 (power-off undoes them). Only with the
   owner's OK.
+
+**2026-12-13: could the two positions be new custom modes C6 / C7? Where C1..C5 live (analysis)**
+The owner asked to start on "video and S&Q as custom slot 6 and 7". What a custom mode is inside the camera:
+- Assign > Set (facade entry 18, `0x60b8764c`) -> `0x60bb50b5(d0 = 0..4)`: `0x60bb64c4` turns 0..4 into the mode
+  code (53..56, 63), then photo `0x603f07aa` / movie `0x603f0d50`. The table at `0x6035f530` (8-byte rows {u16 code,
+  u8 kind (0 photo, 1 movie), u8 bank, ...}, ends at code 0) maps mode code + kind to a **bank**: P/A/S/M/B bank 0,
+  photo C1..C5 banks 1..5, **movie C1..C5 banks 6..10**, video / S&Q (code 10) none.
+- The bank copy (`0x603fe05d` -> `0x603fe0fc` -> `0x60405a22`) walks the photo list (1507 setting ids, table
+  `0x605ff36c`) or the movie list (1143 ids, `0x605fff32`), chosen by byte 7 of the bank's record, and stores each
+  value with `0x6041980b(id, bank)`: item `bank * 2256 + id` of store 0x8b64 (4-byte items; pointer at `0x62a90f40`).
+  `0x60405c12` accepts banks 1..10 only.
+- Bank records: 10 B each at `0x606216ec` (bank 0..10: {u16 bank, u16 3000 + bank, u16 Save Settings id (1880..1883,
+  2176 for C5, 2177..2181 movie), u8, u8 kind, u16}). The table is followed at once by other data (`000CALIB`).
+- So **there are no spare banks**: a real C6 / C7 means a bigger store (two more 2256-item banks, ~18 KB in RAM and in
+  the saved settings image M, whose free tail our own records already use), a moved and longer bank table, a longer
+  mode table, and every five-entry list in the menus (Assign, Recall, Save Settings, names, the mode icon). Not
+  attempted; high risk (the camera's saved settings).
+- **The movie banks 6..10 already exist and are saved.** With the switch's video / S&Q positions taken for photos,
+  movie custom modes could no longer be reached, so banks 6 and 7 could in principle serve as photo C6 / C7 (their
+  record's kind byte says which list is copied). Untried: whether the photo list fits the movie banks' saved part,
+  and how C6 / C7 would be assigned (no menu lists them).
