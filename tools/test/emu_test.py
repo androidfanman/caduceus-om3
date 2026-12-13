@@ -428,6 +428,10 @@ CURVES_TITLE = HS_ROW + f'expect:ink:390,470,510,490 {HS_TO_RGB} expect:ink:390,
 # white pixel of each word where the other two words have none)
 GUIDE_RGB = 'expect:pxy:447,535,240,255 info wait expect:pxy:512,535,240,255 info wait expect:pxy:407,537,240,255'
 CURVES_GUIDE_COLOUR = HS_ROW + f'{HS_TO_RGB} {GUIDE_RGB} poweroff'
+# PR 152 (camera: "only a thin strip of each line shows"): when the guide's box stays stock (50 rows; here the object
+# search made to fail), the guide is drawn whole without its title, not the titled picture's middle rows.
+CURVES_GUIDE_STOCK_BOX = (f'poke:{{cv_gid}}=00000000 {HS_ROW} expect:noink:390,470,510,490 {HS_TO_RGB} '
+                          f'expect:noink:390,470,510,490 {GUIDE_RGB} poweroff')
 CURVES_GRID = (HS_ROW + f'expect:pxy:619,250,95,110 {HS_TO_RGB} expect:pxy:619,250,95,110 expect:pxy:694,300,95,110 '
                'expect:pxy:544,449,240,255 poweroff')
 
@@ -3009,6 +3013,9 @@ TESTS = {
     ],
     'curve-pages-titled-curves': [
         Boot(CURVES_TITLE),
+    ],
+    'curve-pages-guide-whole-in-a-stock-box': [
+        Boot(CURVES_GUIDE_STOCK_BOX),
     ],
     'curve-pages-share-the-grid-and-grey-points': [
         Boot(CURVES_GRID),

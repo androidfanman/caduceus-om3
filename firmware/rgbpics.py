@@ -224,11 +224,13 @@ def rgb_graph():
 def pictures():
     """(name, palette index array) in the order of the firmware's cv_pic table. Colour menu (test 7, spec section 4):
     entries 7..12 are the header's white "Sat", "Hue", "Level" and the middle slot's "R", "G", "B" (v0.30). Entries
-    1..3, 5 and 6 (the old "R" / "G" / "B" labels, "Color [INFO]" guide and RGB row cell) are retired.
+    1..3 and 5 are the guides without a title (Red, Green, Blue, Tone), for a guide box the camera left stock
+    (rgbcurves.inc cv_fnd). Entry 6 is retired.
     """
     gone = ('retired', np.zeros((2, 2), dtype=np.uint8))   # menu-order: an entry nothing asks for, kept for the numbering
     return [('blank', np.zeros((2, 2), dtype=np.uint8)),
-            gone, gone, gone, ('Pt', label([('Pt', WHITE)])), gone, gone] + \
+            ('guide Red', guide5('Red')), ('guide Green', guide5('Green')), ('guide Blue', guide5('Blue')),
+            ('Pt', label([('Pt', WHITE)])), ('guide Tone', guide5('Tone')), gone] + \
            [('Sat', small_label('Sat', WHITE)), ('Hue', small_label('Hue', WHITE)),
             ('Level', small_label('Level', WHITE, cap=14, maxw=30))] + \
            [(n + ' mid', name_label(n, c)) for n, c in (('R', RED), ('G', GREEN), ('B', BLUE))] + \

@@ -1351,19 +1351,21 @@ cv_ic:
 12:
  mov d0,d1
  exthu d1
- cmp CV_GFID,d1                   /* the guide's frame, drawn just before its picture: the picture's object (CV_PRNX */
- bne 122f                         /* above, class and id checked) TITLE_H rows taller on the curve pages, for "Curves" */
- mov mdr,d1                       /* over the guide (rgbpics.titled); stock elsewhere */
+ cmp CV_GFID,d1                   /* the guide's frame, drawn just before its picture: the picture's object (cv_fnd) */
+ bne 122f                         /* TITLE_H rows taller on the curve pages, for "Curves" over the guide */
+ mov mdr,d1                       /* (rgbpics.titled); stock elsewhere */
  cmp HS_HDRAW,d1
  bne 123f
  mov (16,sp),a0
- add CV_PRNX,a0
- mov (a0),d1
- cmp CV_OBVT,d1
- bne 123f
- movhu (6,a0),d1
- cmp CV_GDID,d1
- bne 123f
+ add -8,sp
+ mov (cv_gid),d1
+ call cv_fnd,[d2,d3,a2,a3],20
+ add 8,sp
+ mov HS_HDRAW,d1                  /* the call overwrote MDR, the lookup's return */
+ mov d1,mdr
+ mov a0,(cv_gob)
+ cmp 0,a0
+ beq 123f
  mov (cv_on),d1                   /* Tone, RGB and Mix (1..3) */
  cmp 0,d1
  bne 124f
@@ -1403,7 +1405,14 @@ cv_ic:
  cmp HS_HDRAW,d1
  bne 141f
  mov (16,sp),a0
- add CV_PRNX,a0
+ add -8,sp
+ mov CV_OBID,d1
+ call cv_fnd,[d2,d3,a2,a3],20
+ add 8,sp
+ mov HS_HDRAW,d1
+ mov d1,mdr
+ cmp 0,a0
+ beq 141f
  cv_grow 141f
 141:
  mov d0,d1
@@ -1458,6 +1467,18 @@ cv_ic:
  cmp 16248,d1
  bne 8f
 6:
+ mov (cv_gob),a0                  /* the titled guide only in the grown box: in the stock one (50 rows) the camera */
+ cmp 0,a0                         /* would centre its middle rows, cutting the title and the guide (camera, PR 152) */
+ beq 63f
+ mov (a0),d1
+ cmp CV_OBVT,d1
+ bne 63f
+ movhu (6,a0),d1
+ cmp CV_GDID,d1
+ bne 63f
+ movhu (14,a0),d1
+ cmp CV_GDH1,d1
+ bne 63f
  mov (cv_on),d1                   /* the guide names the page that is on: "Tone [INFO]" */
  cmp 3,d1
  bne 61f
@@ -1475,6 +1496,18 @@ cv_ic:
  movbu (cv_c),d1                  /* the Mix page: "Red / Green / Blue [INFO]" under "Color Mix" (entries 21..23) */
  asl2 d1
  mov cv_ent + 4 * CV_MGUIDE,a0
+ add d1,a0
+ retf [],0
+63:
+ mov (cv_on),d1                   /* untitled: "Tone [INFO]" (entry 5), "Red / Green / Blue [INFO]" (1..3) */
+ cmp 3,d1
+ bne 64f
+ mov cv_ent + 4 * CV_UTONE,a0
+ retf [],0
+64:
+ movbu (cv_c),d1
+ asl2 d1
+ mov cv_ent + 4 * CV_URGB,a0
  add d1,a0
 7:
  retf [],0
@@ -1518,11 +1551,55 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
 
  .set CV_WHEEL, 24                /* the Mix page's wheel */
  .set CV_MGUIDE, 21               /* the Mix page's guides, R / G / B, with its title */
+ .set CV_URGB, 1                  /* cv_ent: the guides without a title, R / G / B, and Tone */
+ .set CV_UTONE, 5
  .set CV_GFID, 10172              /* the H&S page's guide frame picture (om-emu), its object 966 */
  .set CV_GDID, 967                /* the guide picture's object: x 360, y 528, 180 x 50 as stock */
  .set CV_GD0, 50 << 16 | 528      /* its y (+10) and h (+14): stock, and with the title (rgbpics.py TITLE_H 70) */
  .set CV_GD1Y, 528 - 70
- .set CV_GD1, (50 + 70) << 16 | CV_GD1Y
+ .set CV_GDH1, 50 + 70
+ .set CV_GD1, CV_GDH1 << 16 | CV_GD1Y
+/* cv_fnd: `call cv_fnd,[d2,d3,a2,a3],20`, a0 = a picture object of the page, d1 = an id -> a0 = the picture object
+ * with that id and a0's parent (+20), the nearest within CV_FWIN bytes either side, or 0. om-emu has it CV_PRNX
+ * after a0, but each object's own small blocks go where the heap has room, so the gap is not fixed (camera, PR 152:
+ * the guide's box left stock). Keeps d0. Uses d1, a1. */
+ .set CV_FWIN, 0x4000
+ .macro cv_is fail
+ mov (a3),d1
+ cmp CV_OBVT,d1
+ bne \fail
+ movhu (6,a3),d1
+ cmp a1,d1
+ bne \fail
+ mov (20,a3),d1
+ cmp d2,d1
+ bne \fail
+ .endm
+cv_fnd:
+ mov d1,a1
+ mov (20,a0),d2
+ mov a0,a2
+ mov 4,d3
+1:
+ mov a2,a3
+ add d3,a3
+ cv_is 2f
+ bra 8f
+2:
+ mov a2,a3
+ sub d3,a3
+ cv_is 3f
+ bra 8f
+3:
+ add 4,d3
+ cmp CV_FWIN,d3
+ bls 1b
+ mov 0,a0
+ ret [d2,d3,a2,a3],20
+8:
+ mov a3,a0
+ ret [d2,d3,a2,a3],20
+
 cv_box:
  mov mdr,d1
  cmp HS_HDRAW,d1
@@ -2288,6 +2365,10 @@ cv_on:
  .long 0
 cv_sgn:                           /* test 7: 1 between RGB's right sign lookup and its second (drawn) lookup */
  .long 0
+cv_gob:                           /* the guide picture's object cv_fnd found at the frame's draw, or 0 */
+ .long 0
+cv_gid:                           /* the guide picture's object id cv_fnd looks for (a test sets one no object has) */
+ .long CV_GDID
 cv_gen:
  .long 0
 cv_dgen:

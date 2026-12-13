@@ -28,7 +28,7 @@ from mkhbar import SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 TH, BH = 44, 38                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
 LW, SW = 262, 408                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
 NW, DW = 200, 20                      # the label's name part (margin, sign, name) and value part (one digit)
-TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 17, 21   # letter heights (camera test 1: 21 / 13 / 16 were too small; the title
+TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 21, 21   # letter heights (camera tests 1, 2: 21 / 13 / 16 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 TITLE_BASE, NAME_BASE = 35, 28      # the title 7 rows clear of the bars' ground ("some space between them")
 PADW = PW - LW - SW
@@ -37,7 +37,8 @@ SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
 SECOND = ('Radius', 'Size')           # page 0 Halation, 1 Film Grain
 TITLES = ('Halation', 'Film Grain')
-NOTE = 'not shown in live view'
+NOTE = 'not in live view'
+NOTE_R = 4                            # the note's right margin: its outline flush with the box's right edge
 GROUND = 52                           # palette 62: 0x99282828, the camera's slider bar ground (om-emu: luma 29
                                       # over black, as the Contrast bar's)
 GREY_TXT = 11                         # palette 62: 0xffaaaaaa
@@ -171,7 +172,11 @@ def cell_part(n, k, caret):
 def title_part(p):
     out = np.zeros((TH, PW), dtype=np.uint8)                   # clear: the title and note over the live view, as the camera's
     w = put_text(out, TITLES[p], TITLE_CAP, X0, TITLE_BASE)     # regular weight, as the camera's titles; left-aligned
-    put_text(out, NOTE, NOTE_CAP, X0 + w + 18, TITLE_BASE, grey=True)
+    a, _ = text(NOTE, NOTE_CAP)
+    ink = np.nonzero((a > 40).any(axis=0))[0]
+    x = PW - NOTE_R - ink[-1] - 1                               # right-aligned with the box
+    assert x + ink[0] >= X0 + w + 12, 'the note runs into the title'
+    put_text(out, NOTE, NOTE_CAP, x, TITLE_BASE, grey=True)
     return out
 
 
