@@ -1629,6 +1629,8 @@ cv_glog:
  call lg_s,[],0
  mov (cv_gi),d0
  call lg_d,[d2,d3],12
+ mov cv_gt11,a0
+ call lg_s,[],0
  ret [d2,d3,a2,a3],24
 
  .balign 4
@@ -1676,6 +1678,8 @@ cv_gt9:
  .asciz " (word there "
 cv_gt10:
  .asciz ", id "
+cv_gt11:
+ .asciz ")"
  .balign 4
 
  .set CV_OBVT, 0x6135993c         /* a picture object's class (its first word) */

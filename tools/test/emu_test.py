@@ -3010,6 +3010,13 @@ TESTS = {
     'curve-pages-titled-curves': [
         Boot(CURVES_TITLE),
     ],
+    # camera test 2 of #152 (owner, 2026-12-13): on the camera the Curves title was cut to the guide's stock 50 rows.
+    # cv_gfd finds the guide picture's object near its frame's (om-emu: at 0x1a0) and grows it; its debug log line.
+    'curves-title-guide-object-found-and-grown': [
+        Boot(HS_ROW + 'wait s1 wait wait',
+             expect=[r'^Curves title: guide frame lookups [1-9]\d*, from another caller \d+ \(last [0-9A-Fa-f]{8}\), '
+                     r'guide object found [1-9]\d* \(offset 000001[Aa]0\), grown [1-9]\d*, put back \d+, not found 0 ']),
+    ],
     'curve-pages-share-the-grid-and-grey-points': [
         Boot(CURVES_GRID),
     ],
