@@ -1335,7 +1335,7 @@ DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait rig
 # button (om-emu 'lvkey', stills sid 1292, the third row) the same. |o| goes through the shared assignable-button event.
 PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right right ok wait menu wait menu wait'
 PM_LVKEY = 'menu left left left left left ok ok down down ok wait right right ok wait menu wait menu wait'
-PM_LINE = lambda p, o, f: rf'^Picture Mode button: presses {p}, opened {o}, panel turned to Picture Mode {f}$'
+PM_LINE = lambda p, o, f: rf'^Picture Mode button: presses {p}, opened {o}, panel turned to Picture Mode {f}, checked \d+$'
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 # Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box
 # set to ISO-A Lowest S/S (up four times from the stock Exposure Comp.: F-number, Off, ISO-A Upper Limit, ours), back

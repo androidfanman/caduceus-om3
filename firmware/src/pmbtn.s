@@ -50,6 +50,36 @@
  * machine (+4 the button's own event, +188 the state), d0 the event looked up, a3 = 1 found (a2 its handler), d1 / a1
  * as the walk left them. Then on to dl_look with them (a2 / a3 changed for our button). Uses d2, a0 (dl_look's own). */
 pm_look:
+ mov d0,d2                        /* pm2: a button event (0x1000026..0x100006f) into the log's key record */
+ add -0x1000026,d2
+ cmp 0x4a,d2
+ bcc 0f
+ add -8,sp
+ mov d3,(0,sp)
+ mov a1,(4,sp)
+ mov (pm_ri),d3
+ mov d3,d2
+ inc d2
+ and 7,d2
+ mov d2,(pm_ri)
+ mov d3,d2                        /* entry d3: 20 B {event, machine +4, state, found, handler} */
+ asl2 d2
+ add d3,d2
+ asl2 d2
+ mov pm_ring,a0
+ add d2,a0
+ mov d0,(a0)
+ mov a3,(12,a0)
+ mov a2,(16,a0)
+ mov (48,sp),a1                   /* the state machine ((40,sp) before the 8 B above) */
+ mov (4,a1),d2
+ mov d2,(4,a0)
+ mov (188,a1),d2
+ mov d2,(8,a0)
+ mov (4,sp),a1
+ mov (0,sp),d3
+ add 8,sp
+0:
  clr d2
  mov d2,(pm_req)                /* the release's post is done by any later walk */
  cmp PM_KEY,d0
@@ -82,8 +112,14 @@ pm_look:
  mov a1,(12,sp)
  cmp PM_DEL,d0                    /* Delete: its own event; the others: the machine's +4 */
  beq 4f
- mov (4,a0),d0
+ mov (4,a0),d2
+ cmp 0,d2                         /* pm2: +4 empty (AF-ON's own press is 0x1000032): the event itself */
+ beq 4f
+ mov d2,d0
 4:
+ mov (pm_ni),d2
+ inc d2
+ mov d2,(pm_ni)
  call pm_is,[d2,d3,a2,a3],24
  mov d0,d2
  mov (12,sp),a1
@@ -97,6 +133,9 @@ pm_look:
  beq 4f
  mov (40,sp),a0
  mov (4,a0),d2
+ cmp 0,d2
+ bne 4f
+ mov d0,d2
 4:
  inc d2
  mov d2,(pm_wait)                 /* its release, to come */
@@ -114,6 +153,9 @@ pm_look:
  beq 4f
  mov (40,sp),a0
  mov (4,a0),a0
+ cmp 0,a0
+ bne 4f
+ mov d0,a0
 4:
  cmp d2,a0
  bne 9f
@@ -223,6 +265,39 @@ pm_log:
  LGS pm_t3
  mov (pm_nf),d0
  LGD
+ LGS pm_t4                        /* pm2: presses that reached the button check, then the key record */
+ mov (pm_ni),d0
+ LGD
+ LGS pm_t5
+ mov (pm_ri),d2                   /* oldest first */
+ mov 8,d3
+1:
+ mov d2,d0
+ asl2 d0
+ add d2,d0
+ asl2 d0
+ mov pm_ring,a2
+ add d0,a2
+ mov (a2),d0
+ cmp 0,d0
+ beq 3f
+ LGS pm_t6
+ mov 0,a3
+2:
+ mov a2,d0
+ add a3,d0
+ mov d0,a0
+ mov (a0),d0
+ LGD
+ LGS pm_t7
+ add 4,a3
+ cmp 20,a3
+ bcs 2b
+3:
+ inc d2
+ and 7,d2
+ add -1,d3
+ bne 1b
  ret [d2,d3,a2,a3],24
 
  .balign 4
@@ -236,12 +311,26 @@ pm_nf:
  .long 0                          /* panel requests turned to Picture Mode */
 pm_req:
  .long 0                          /* 1 from our release to the next walk: the panel's request asks for Picture Mode */
+pm_ni:
+ .long 0                          /* pm2: presses that reached pm_is */
+pm_ri:
+ .long 0                          /* pm2: the key record's next entry */
+pm_ring:
+ .space 160                       /* pm2: the last 8 button events at the walk's end, 20 B each */
 pm_t1:
  .asciz "\r\nPicture Mode button: presses "
 pm_t2:
  .asciz ", opened "
 pm_t3:
  .asciz ", panel turned to Picture Mode "
+pm_t4:
+ .asciz ", checked "
+pm_t5:
+ .asciz "\r\nPicture Mode button keys (event, +4, state, found, handler; oldest first):"
+pm_t6:
+ .asciz "\r\n  "
+pm_t7:
+ .asciz " "
  .balign 2
 pm_t_name:                         /* "Picture Mode" (UTF-16) */
  .short 80, 105, 99, 116, 117, 114, 101, 32, 77, 111, 100, 101, 0
