@@ -1378,13 +1378,6 @@ cv_ic:
  mov (cv_on),a0
  cmp 0,a0
  bne 121f
- mov d1,(cv_gid)                  /* camera test 3: the camera's own pages: a guide object we grew back to stock */
- mov mdr,d1
- mov d1,(cv_gmd)
- call cv_gbk,[d2,d3,a2,a3],24
- mov (cv_gmd),d1
- mov d1,mdr
- mov (cv_gid),d1
  jmp cv_ic8
 121:
  cmp 10912,d1                     /* mix test 6, a backstop: the middle look's full dial pictures (10912 / 10913, */
@@ -1505,6 +1498,11 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
  mov d1,(8,a0)
  mov CV_BOXW0,d1
  mov d1,(12,a0)
+ mov mdr,d1                       /* camera test 4 (owner: "color mix looks fine now, but curves is still cut off at */
+ mov d1,(cv_gmd)                  /* first"): the guide object put back to stock only here, on the camera's own H&S */
+ call cv_gbk,[d2,d3,a2,a3],24     /* page (it was at every lookup off our pages, so the Tone page's first draw, */
+ mov (cv_gmd),d1                  /* before cv_on says ours, had it at stock). MDR kept and put back. */
+ mov d1,mdr
 9:
  jmp ar_ic
 
@@ -1724,7 +1722,7 @@ cv_gck:
 7:
  ret [d2],8
 
-/* cv_gbk: `call cv_gbk,[d2,d3,a2,a3],24` from cv_ic on the camera's own pages (cv_on 0): the guide object cv_gpd
+/* cv_gbk: `call cv_gbk,[d2,d3,a2,a3],24` from cv_ic8 at the camera's own H&S page's curve draw: the guide object cv_gpd
  * grew, if it still is one and still grown, back to stock (50 rows at y 528). Uses d1, a0 (keeps d0, a1). */
 cv_gbk:
  mov (cv_gobj),a3
