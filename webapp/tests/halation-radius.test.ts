@@ -55,4 +55,17 @@ describe('Halation Radius', () => {
       expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(1);
     }
   });
+  it('black and white: Film Grain is grey too (the firmware\'s grey tile)', () => {
+    const w = 400, h = 300, src = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) } as ImageData;
+    for (let i = 0; i < w * h; i++) src.data.set([120, 130, 140, 255], i * 4);
+    const out = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) } as ImageData;
+    renderLook(src, out, { ...blankLook('colour', 'x'), lens_correction: true, film_grain: 3, swap: 7 }, { advice: true, camera: 'om3' });
+    let maxd = 0, spread = 0;
+    for (let i = 0; i < w * h; i++) {
+      const [r, g, b] = [out.data[i * 4], out.data[i * 4 + 1], out.data[i * 4 + 2]];
+      maxd = Math.max(maxd, Math.max(r, g, b) - Math.min(r, g, b)); spread = Math.max(spread, Math.abs(g - out.data[1]));
+    }
+    expect(spread).toBeGreaterThan(3);                     // there is grain
+    expect(maxd).toBeLessThanOrEqual(1);                   // and no colour in it
+  });
 });

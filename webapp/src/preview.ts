@@ -249,7 +249,7 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
   if (om3 && (look.split || look.rgb)) bendSplit(img, n, look.split, OM3_CAL.split, look.tone_balance ?? 0, look.rgb);   // OM-3 v0.26 split toning (the camera bends its gamma curves); v0.28 Tone Balance; RGB curves
   // OM-3: Sharp and Film Grain are part of the camera's development, before Glow (Soft Focus), Halation, Shading, Border
   if (om3) om3Sharp(img, w, h, look.advice.sharpness ?? 0);
-  if (om3 && look.film_grain) om3Grain(img, w, h, look.grain_strength ?? GRAIN_STRENGTH[Math.min(3, look.film_grain)], look.grain_size ?? 2);
+  if (om3 && look.film_grain) om3Grain(img, w, h, look.grain_strength ?? GRAIN_STRENGTH[Math.min(3, look.film_grain)], look.grain_size ?? 2, isBwSwap(look.swap));   // black and white: grey grain
   // 5. bloom / halation (Soft Focus blend of a 160-px-wide blurred copy) or clarity (large-radius local contrast)
   const e = look.effect;                     // OM-3 v0.20: glow (no colour) and clarity too
   if (e && e.strength >= 1) {
@@ -589,9 +589,10 @@ function grainTile(size: number): Float32Array[] {
   grainTiles.set(size, t);
   return t;
 }
-function om3Grain(img: Float32Array, w: number, h: number, strength: number, size: number) {
+function om3Grain(img: Float32Array, w: number, h: number, strength: number, size: number, grey = false) {
   if (!strength) return;
-  const gy = GRAIN_GAIN[Math.min(5, strength)] / 1024, gc = 0.86 * 0.4375 * gy, tiles = grainTile(Math.max(1, Math.min(3, size)));
+  // black and white (grey): the firmware's grey tile (tg_own + 8), no Cb / Cr
+  const gy = GRAIN_GAIN[Math.min(5, strength)] / 1024, gc = grey ? 0 : 0.86 * 0.4375 * gy, tiles = grainTile(Math.max(1, Math.min(3, size)));
   const sc = Math.max(1, FULL_WIDTH / Math.max(w, h));   // camera pixels per preview pixel
   // per plane: the mean of the tile over each preview pixel's footprint (rows summed, then a running sum along the row)
   const field = (t: Float32Array, TW: number, TH: number, k: number, ky = k) => {

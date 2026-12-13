@@ -435,3 +435,15 @@ lg_sww:
  .balign 4
 hl_c0:
  .space 512
+
+/* tg_g4bw: black and white films' grain tile parameters (editor.s tg_fill with tg_own + 8, from xb_tex): */
+ .balign 4
+tg_g4bw:
+ /* tg_g4p's three rows with Cb / Cr K 0, add (128 << 16) + 32768,
+  * so every Cb / Cr byte is 128 and the grain adds no colour; Y as above (the random rings are drawn the same) */
+ .long 14189, 1369399, 0, 8421376, 1, 2, 0, 0, 0, 0
+ .long 0, 8421376, 1
+ .long 1290, -933379, 0, 8421376, 3, 2, 4, 2, tg_wh2, tg_wj2
+ .long 0, 8421376, 1
+ .long 709, -2606944, 0, 8421376, 4, 4, 6, 3, tg_wh3, tg_wj3
+ .long 0, 8421376, 6

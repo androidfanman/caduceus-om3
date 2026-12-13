@@ -3912,6 +3912,47 @@ def run_graintile(emu, build, out, card0):
     return GRAINTILE, errors
 
 
+# Black and white: tg_fill with tg_own = Medium + 8 (xb_tex's size for a black and white COLOR) makes the grey tile:
+# every Cb / Cr byte 128, the Y bytes those of the model's colour tile (the random rings are drawn the same).
+GRAINBW = 'grain-tile-bw-has-no-colour'
+
+
+def run_grainbw(emu, build, out, card0):
+    import numpy as np
+    spec_ = importlib.util.spec_from_file_location('tile_model', REPO / 'research/grain/tile_model.py')
+    tm = importlib.util.module_from_spec(spec_)
+    spec_.loader.exec_module(tm)
+    d = out / GRAINBW
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    bus = 0xb0100000
+    spec = [{'name': 'medium-bw', 'pc': 'B', 'stop': ['B+7'], 'max': 100000000,
+             'mem': [['B', 'dd'], ['B+1', f"={sym['tg_fill']:#x}-B"], ['B+5', 'f028'],    # call tg_fill,[..],40
+                     [f"{sym['FLUSH']:#x}", 'dfc010'], [f"{sym['tg_own']:#x}", f'{2 | 8:02x}'],
+                     [f"{sym['tg_bad']:#x}", '00']],
+             'regs': {'d0': hex(bus)}, 'read': [[hex(bus), 1536 * 3072], [f"{sym['tg_sb']:#x}", 23]]}]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec, timeout=GRAINTILE_TIMEOUT_S)
+    if isinstance(res, str):
+        return GRAINBW, [res]
+    r = res['medium-bw']
+    if r['steps'] >= spec[0]['max']:
+        return GRAINBW, ['tg_fill did not return (out.json)']
+    tile = np.frombuffer(bytes.fromhex(r['mem'][0]), np.uint8).reshape(1536, 3072)
+    meta = bytes.fromhex(r['mem'][1])
+    sb, bad, w = struct.unpack_from('<I', meta)[0], meta[21], meta[22]
+    errors = []
+    if bad:
+        errors.append(f'the tile failed (tg_bad {bad})')
+    if w != 2:
+        errors.append(f'tg_w {w}, not 2 (Medium)')
+    if not (tile[:, 1::2] == 128).all():
+        errors.append(f'{int((tile[:, 1::2] != 128).sum())} Cb / Cr bytes are not 128')
+    want = tm.g6_tile(2, sb)
+    if not np.array_equal(tile[:, 0::2], want[:, 0::2]):
+        errors.append(f'{int((tile[:, 0::2] != want[:, 0::2]).sum())} Y bytes differ from the colour tile\'s')
+    return GRAINBW, errors
+
+
 def run_dial(emu, build, out, card0):
     """The RGB page open: one rear-dial event carrying several clicks (a fast turn on the camera) moves the selected
     value by all of them, clamped to -7..+7. om-emu's dial tokens send one click an event, so the test calls cv_ev."""
@@ -4918,7 +4959,7 @@ def run_hlbw(emu, build, out, card0):
 # Tests that call our code directly through run_ncall: name -> runner(emu, build, out, card0).
 DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, HLBW: run_hlbw}
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, HLBW: run_hlbw, GRAINBW: run_grainbw}
 
 
 def main():

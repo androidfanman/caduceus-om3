@@ -9366,7 +9366,8 @@ fd_lo:                            /* #91: the last photo's Low ISO Processing as
  * joins crossfaded: fewer repeats than g3's full-width strips. Otherwise P = 768 (the whole tile that way, rows by
  * tg_put). tg_bad = 1 when anything fails (the code block then gives the texture no weight: no grain rather than a
  * wrong one). Time (ms) -> tg_ms, count tg_n, the fast way tg_nf.
- * Locals: (0) call slot, (4) bus, (8) work (malloc), (16) start, (20) failed. The rest in the work buffer (GW_X). */
+ * Locals: (0) call slot, (4) bus, (8) work (malloc), (12) the parameter table (tg_g4p / tg_g4bw), (16) start, (20)
+ * failed. The rest in the work buffer (GW_X). */
  .set TG_ROWB, 3072
  .set TG_HALF, 768 * TG_ROWB
  .set TG_BAND, 128
@@ -9426,7 +9427,9 @@ tg_fill:
  mov 0x9e3779b9,d1
  mul d1,d0
  mov d0,(tg_sb)
- movbu (tg_own),d0                /* the size: 1 Fine, 2 Medium, 3 Coarse (more: 3) */
+ movbu (tg_own),d0                /* the size: 1 Fine, 2 Medium, 3 Coarse (more: 3); + 8 black and white */
+ mov d0,d1
+ and 7,d0
  cmp 4,d0
  bcs 1f
  mov 3,d0
@@ -9437,6 +9440,12 @@ tg_fill:
 1:
  movbu d0,(tg_w)
  mov d0,d2
+ mov tg_g4p,d0                    /* black and white: tg_g4bw's rows (swaprow.s), no Cb / Cr noise (all 128) */
+ btst 8,d1
+ beq 1f
+ mov tg_g4bw,d0
+1:
+ mov d0,(12,sp)
  mov TG_WORK,d0
  call malloc,[],4
  cmp 0,a0
@@ -9460,7 +9469,8 @@ tg_fill:
  add -1,d0
  mov G4_PAR,d1
  mul d1,d0
- add tg_g4p,d0
+ mov (12,sp),d1                   /* tg_g4p, or tg_g4bw for black and white */
+ add d1,d0
  mov d0,(CX_PAR,a3)
  mov (4,sp),d0                    /* the fast way when the whole tile is in one 128 MB window segment */
  mov 768,d1
@@ -10814,7 +10824,7 @@ tg_ms:                            /* the last tile's time in ms (g1b; g1 logged 
  .long 0
 tg_nf:                            /* g3: tiles made the fast way (band + strips) */
  .long 0
-tg_own:                           /* set by the code block's xb_tex around TXGET: our tile's size 1..5, 0 = stock */
+tg_own:                           /* set by the code block's xb_tex around TXGET: our tile's size 1..5 (+ 8: black and white, grey), 0 = stock */
  .byte 0
 tg_bad:                           /* 1: the last tile was not written (the code block gives the texture no weight) */
  .byte 0
