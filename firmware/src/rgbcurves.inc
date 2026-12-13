@@ -1282,6 +1282,17 @@ cv_rsi:
  .endm
 
 cv_ic:
+ mov (cv_on),d1                   /* camera test 4 (owner: "clicking info shows the right things, but the start text */
+ cmp 0,d1                         /* is still cut off"): on our curve pages, at every lookup, the guide object known */
+ beq 0f                           /* from before grown at once, or looked for in this caller's frame (cv_gear), so */
+ mov mdr,d1                       /* the page's first draw has it too. MDR kept and put back. */
+ mov d1,(cv_gmd)
+ mov sp,a0
+ mov a0,(cv_gsp)
+ call cv_gear,[d2,d3,a2,a3],24
+ mov (cv_gmd),d1
+ mov d1,mdr
+0:
  mov d0,d1
  exthu d1
  cmp CVI0,d1
@@ -1637,6 +1648,55 @@ cv_gpd:
 9:
  ret [d2,d3,a2,a3],24
 
+/* cv_gear: `call cv_gear,[d2,d3,a2,a3],24` from cv_ic's start on our curve pages (cv_on 1..3), (cv_gsp) = sp there.
+ * The guide object known (cv_gobj) and still one (cv_gok): grown if not yet; else the caller's frame words looked at
+ * as cv_gpd does, and a match kept and grown. Counts for the log. Uses d1, a0 (keeps d0, a1). */
+cv_gear:
+ mov (cv_gobj),a3
+ cmp 0,a3
+ beq 2f
+ call cv_gok,[],0
+ cmp 0,d1
+ beq 2f
+ movhu (10,a3),d2
+ cmp CV_GD1Y,d2
+ beq 9f
+ mov (cv_peg),d2                  /* the known object grown early */
+ inc d2
+ mov d2,(cv_peg)
+ bra 6f
+2:
+ mov (cv_gsp),a2
+ mov 4,d3
+3:
+ mov a2,a0
+ add d3,a0
+ mov (a0),a3
+ call cv_gck,[d2],8
+ cmp 0,d1
+ bne 5f
+ add 4,d3
+ cmp 64,d3
+ bls 3b
+ bra 9f
+5:
+ mov a3,(cv_gobj)
+ mov a3,d2
+ mov d2,(cv_pob)
+ mov (cv_pes),d2                  /* found early in a frame */
+ inc d2
+ mov d2,(cv_pes)
+ movhu (10,a3),d2
+ cmp CV_GD1Y,d2
+ beq 9f
+6:
+ mov CV_GD1,d2
+ movhu d2,(10,a3)
+ lsr 16,d2
+ movhu d2,(14,a3)
+9:
+ ret [d2,d3,a2,a3],24
+
 /* cv_gck: `call cv_gck,[d2],8`, a3 = a word from the frame: d1 = 1 and a3 = the guide picture's object if a3 is it, or
  * it lies CV_PRNX after or before a3; else d1 = 0. Reads only aligned addresses 0x60000000..0x63ffffff. Uses d1, a3. */
 cv_gck:
@@ -1786,6 +1846,14 @@ cv_glog:
  call lg_s,[],0
  mov (cv_pnf),d0
  call lg_d,[d2,d3],12
+ mov cv_pt9,a0                    /* camera test 4: the early grows (cv_gear) */
+ call lg_s,[],0
+ mov (cv_peg),d0
+ call lg_d,[d2,d3],12
+ mov cv_pt10,a0
+ call lg_s,[],0
+ mov (cv_pes),d0
+ call lg_d,[d2,d3],12
  mov (cv_pnf),d0
  cmp 0,d0
  beq 3f
@@ -1868,6 +1936,10 @@ cv_pt7:
  .asciz "; frame words:"
 cv_pt8:
  .asciz " "
+cv_pt9:
+ .asciz "; before the guide: the known object grown "
+cv_pt10:
+ .asciz ", found in a frame "
  .balign 4
 cv_gsp:
  .long 0                          /* sp at the guide picture's lookup */
@@ -1891,6 +1963,10 @@ cv_pns:
  .long 0                          /* put back by cv_gbk */
 cv_pnf:
  .long 0                          /* not found */
+cv_peg:
+ .long 0                          /* the known guide object grown at another lookup (cv_gear) */
+cv_pes:
+ .long 0                          /* the guide object found in another lookup's frame (cv_gear) */
 cv_pfw:
  .space 64                        /* the caller's frame words (4..64, sp) at the last lookup without it */
  .balign 4
