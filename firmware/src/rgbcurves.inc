@@ -50,7 +50,7 @@ cv_any:
 
 /* cv_prm: `call cv_prm,[d2,d3,a2,a3],64`, a0 = a channel's 6 values (s8; its points are values 0, 2, 3, 4, 5), a1 =
  * its 16-word block: Y[5] (offset x CV_STEP), A[4] (+24), B[4] (+44): each segment's Hermite tangent terms h m_i,
- * h m_i+1 (>> 12). Tangents: the harmonic mean of the two slopes (0 when they differ in sign or one is 0), the end
+ * h m_i+1 (>> 12). Tangents: Catmull-Rom, the mean of the two slopes (until menu-order their harmonic mean), the end
  * ones the end slopes. Locals (4..19) the slopes dQ[4] (Q12), (24..43) the tangents m[5]. Uses d0, d1, a0, a1, MDR. */
 cv_prm:
  mov a0,a2
@@ -109,24 +109,8 @@ cv_prm:
 5:
  mov (a2),d0                      /* a = dQ[i - 1] */
  mov (4,a2),d1                    /* b = dQ[i] */
- mov d0,d2
- xor d1,d2
- cmp 0,d2
- blt 6f                           /* signs differ */
- cmp 0,d0
- beq 6f
- cmp 0,d1
- beq 6f
- mov d0,d2
- add d1,d2
- mul d1,d0
- add d0,d0
- ext d0
- div d2,d0                        /* m[i] = 2 a b / (a + b) */
- bra 7f
-6:
- clr d0
-7:
+ add d1,d0
+ asr 1,d0                         /* menu-order: m[i] = (a + b) >> 1, Catmull-Rom (the knots are evenly spaced) */
  mov d0,(24,a2)                   /* m[i] at (24 + 4 i, sp) */
  add 4,a2
  add -1,d3
@@ -815,10 +799,9 @@ cv_v0:
  .balign 4
 
 /* ------------------------------------------------------------------ the RGB page (mockup B, owner 2026-11-15)
- * Row RG_IT under the Highlight & Shadow row. It is the camera's H&S row in all of the column's switches (so the
- * camera shows its curve page and runs its dials), except: its left cell is ours ("RGB", lc_rg), and its update case
- * (cv_case) marks our page on (cv_on; H&S's own case, cv_hs, and every other row, cv_pu, mark it off; any GUI state
- * change too, cv_gx). While it is on, the page's reads of COLOR k's H&S settings (976 + 3k Hi, 977 Mid, 978 Sh) and
+ * The H&S row's Red / Green / Blue pages (menu-order: INFO from its Tone page; the separate RGB row is retired).
+ * The H&S row's case (cv_hs -> b5_hs) and INFO (cv_inf) mark our page on (cv_on); every other row (cv_pu) marks it
+ * off, any GUI state change too (cv_gx). While it is on, the page's reads of COLOR k's H&S settings (976 + 3k Hi, 977 Mid, 978 Sh) and
  * of its INFO setting 2191 are ours, and their writes leave the camera's values as they are (cv_sv):
  *   Sh (the rear dial, the left header slot) = the offset -7..+7 of the selected point of the selected colour
  *   Hi (the front dial, the right header slot) = the selected point 1..5
@@ -850,13 +833,13 @@ cv_v0:
 .set HS_RPLUS, 0x614666b8        /* both 13 x 30) */
  .set CVI0, 0x7f60                /* our picture ids (cv_ent order, rgbpics.py; 0x7f60.. is free) */
  .set CVI_N, 14                   /* + colour mix: "Sat" R / G / B, "Hue" R / G / B, the "Mix" cell */
- .set CVI_CELL, CVI0 + 6
  .set CVI_MXC, CVI0 + 13
  .set CV_WRK, 0xa0fdd000          /* the drawing's work area (uncached). #124: scratch RAM above section 6's loaded end,
                                    * after dg_b0 (not loaded: all of it is written before it is read; build.py checks the place) */
  .set CW_LO, 0                    /* u16 lo[3][300], hi[3][300]: each curve's rows at each column */
  .set CW_HI, 1800
- .set CW_ROW, 3600                /* one row of palette indices */
+ .set CW_ROW, 3612                /* one row of palette indices: the graph's 300 (x 0 here) */
+ .set CW_RP, CW_ROW - CV_PM       /* ... inside the picture's row, CV_PM clear each side (CV_PW) */
  .set CW_ST, 4096                 /* the stream */
  .set CW_END, 0x6000              /* ... up to here (2b: was 0x8000; the largest seen in om-emu is ~13 KB) */
  .set CW_SU, 0x6000               /* 2b: the curves record packed for the films save (ub_wr), and for the custom */
@@ -869,38 +852,10 @@ cv_v0:
  .error "CV_STS (editor.s) is not CV_WRK + CW_SS"
  .endif
 
-/* cv_case: the column's update switch for RG_IT (as H&S's case 0x611d04e5; d0 free there) */
-cv_case:
- mov 1,d0
- mov d0,(cv_on)
- mov (cv_gen),d0
- inc d0
- mov d0,(cv_gen)
- jmp HS_CASE
-cv_hs:                            /* ... and for the H&S row itself: its page (five-point curve, curve5.inc) */
+cv_hs:                            /* the column's update switch for the H&S row (as its case 0x611d04e5): its page (five-point curve, curve5.inc) */
  jmp b5_hs
 
 /* cv_pu, cv_gx: in curve5.inc (five-point curve) */
-
-/* lc_rg: the column's left-cell switch for RG_IT (as lc_bw, then lch_back's pick with our one-option list) */
-lc_rg:
- mov (20,sp),a3
- mov 1,d0
- add d1,a3
- movbu d0,(a3)
- inc4 a3
- mov rg_l1,a1
- mov 1,d1
- mov a3,(4,sp)
- mov (36,sp),a0
- clr d0
- call LC_PICK,[d2,d3,a2,a3],24
- jmp LC_DONE
- .balign 4
-rg_l1:
- .long 0
- .short 3, CVI_CELL
- .long 0x6154b480
 
 /* cv_val: `call cv_val,[d2,d3],12`, d1 = id - 976 (0..11) -> d0 = our value for it; cv_k = k. Uses d0, d1, a0. */
 cv_val:
@@ -913,7 +868,7 @@ cv_val:
  bra 1b
 2:
  mov d2,(cv_k)
- mov (cv_on),d0                   /* colour mix: the Mix page's values; five-point curve: Blk / Wht (b5_val) */
+ mov (cv_on),d0                   /* colour mix: the Mix page's values; the Tone page (b5_val) */
  cmp 1,d0
  beq 21f
  jmp b5_val
@@ -1022,10 +977,10 @@ cv_dflt:
  call cv_val,[d2,d3],12
  cmp HS_DMD,a2                    /* Mid's default: 1 when COLOR k has a point set, so the page counts as changed */
  bne 3f                           /* (its Reset guide) */
- mov (cv_on),d0                   /* five-point curve: on Blk / Wht, either of them set */
+ mov (cv_on),d0                   /* the Tone page: any of its five changed (t5_chg) */
  cmp 3,d0
  bne 40f
- call b5_chg,[d2,d3,a2],20
+ call t5_chg,[d2,d3,a2],20
  bra 42f
 40:
  mov (cv_k),d0
@@ -1067,6 +1022,9 @@ cv_sv:
  mov (cv_on),d2
  cmp 0,d2
  beq 9f
+ movbu (b5_own),d2                /* menu-order: the Tone page's own Sh / Mid / Hi writes (t5_set) */
+ cmp 0,d2
+ bne 9f
  cmp 2191,d0
  beq 8f
  mov d0,d2
@@ -1089,6 +1047,13 @@ cv_sv:
  mov a3,d0
  mov d3,d1
 7:
+ mov (cv_on),d2                   /* menu-order: on the Tone page the reset's own writes (the film's Sh / Mid / Hi, */
+ cmp 3,d2                         /* b5_df) go through */
+ bne 71f
+ movbu (cv_rst),d2
+ cmp 0,d2
+ bne 9f
+71:
  mov CV_RFID,d0                   /* the refresh: the panel's mode 2191 with its own value (~20k instructions; the H&S */
 8:                                /* id's write re-checks 37 more settings, ~355k). The page redraws the same. */
  mov d0,d2
@@ -1126,7 +1091,7 @@ cv_ev:
  mov (cv_on),d2
  cmp 0,d2
  bne 1f
- jmp b5_ev0                       /* five-point curve: at INFO, is this a film? -> cv_ev90 */
+ jmp cv_ev90
 1:
  cmp 0x900c,d0                    /* OK pressed / released: the reset counts only while it is held */
  bne 2f
@@ -1158,7 +1123,7 @@ cv_ev:
  ble 31f
  mov CV_CLK,d3
 31:
- mov (cv_on),d2                   /* colour mix: the Mix page's dials; five-point curve: Blk / Wht (b5_ev) */
+ mov (cv_on),d2                   /* colour mix: the Mix page's dials; the Tone page (b5_ev) */
  cmp 1,d2
  beq 311f
  jmp b5_ev
@@ -1216,6 +1181,9 @@ cv_ev:
 cv_ev5:
  cmp 0x9014,d0                    /* INFO: the next colour */
  bne 6f
+ movbu (b5_pg),d2                 /* menu-order: on the H&S row cv_inf steps the colour */
+ cmp 1,d2
+ beq 80f
  movbu (cv_c),d2
  inc d2
  cmp 3,d2
@@ -1251,20 +1219,6 @@ cv_ev90:
  movm (sp),[d2,d3,a2,a3]
  jmp pm_ev
 
-/* cv_star: the column's "row changed?" switch (0x611d1a03, its sw13 table) for RG_IT, in that function's frame
- * ((12,sp) = setting 903, the COLOR 1..4): d2 = 1 when COLOR k's curves are flat, else 0 -> STAR_END, which returns
- * 1 / 2. It drives the row's '*' and, on our page, the "Reset [OK hold]" guide. Uses d0, d1, d2, a0. */
-cv_star:
- mov 1,d2
- mov (12,sp),d0
- add -1,d0
- cmp 4,d0
- bcc 9f
- clr d1                           /* v0.30 test 9: the curves against the film's built-in (flat without CURVES.BIN) */
- call ck_star,[d3,a2,a3],16
-9:
- jmp STAR_END
-
 /* cv_dty: `call cv_dty,[d2,d3,a2,a3],20`: P dirty (saved at the next half-press / on leaving Picture Mode), the
  * curves drawn again. Uses d0. */
 cv_dty:
@@ -1278,8 +1232,8 @@ cv_dty:
  ret [d2,d3,a2,a3],20
 
 /* cv_inf <- .hook_inf (0x611c29c2 in the column's row event function, d2 = the current item): INFO goes to the row's
- * panel for 5397 / 5398 (stock) and RG_IT. cv_rsi <- .hook_rsi (0x611c296f): the held-OK reset the same for 5052 /
- * 5396 / 5397 / 5398 (stock) and RG_IT; 111 its own; else nothing. */
+ * panel for 5397 / 5398 (stock) and MX_IT. cv_rsi <- .hook_rsi (0x611c296f): the held-OK reset the same for 5052 /
+ * 5396 / 5397 / 5398 (stock) and MX_IT; 111 its own; else nothing. */
 /* cv_inf: in curve5.inc (five-point curve) */
 cv_rsi:
  exthu d2
@@ -1292,8 +1246,6 @@ cv_rsi:
  cmp ST_IT,d2                     /* the Split toning row */
  beq 1f
  cmp 5398,d2
- beq 1f
- cmp RG_IT,d2
  beq 1f
  cmp MX_IT,d2
  beq 1f
@@ -1314,6 +1266,21 @@ cv_rsi:
 .section .ext15,"ax"                /* five-point curve: cv_ic and cv_pic moved out of the full .ext12 */
 /* cv_ic <- .hook_ic (the picture lookup, d0 id -> a0 its slot, `retf`): our pictures CVI0.., and while the page is
  * on the curve page's swaps (above); else ar_ic. Uses d1, a0 (cv_pic keeps the rest). */
+/* cv_grow OUT: a0 = an object; the curve object (class, id checked) gets our box (cv_box), else to OUT. Uses d1.
+ * Inline: a call would overwrite MDR, which the lookup returns by. */
+ .macro cv_grow out
+ mov (a0),d1
+ cmp CV_OBVT,d1
+ bne \out
+ movhu (6,a0),d1
+ cmp CV_OBID,d1
+ bne \out
+ mov CV_BOX1,d1
+ mov d1,(8,a0)
+ mov CV_BOXW1,d1
+ mov d1,(12,a0)
+ .endm
+
 cv_ic:
  mov d0,d1
  exthu d1
@@ -1330,13 +1297,11 @@ cv_ic:
  mov mdr,d1                       /* mix test 5 (owner: "turn the center dial and number black"): on our pages the */
  cmp HS_HDRAW,d1                  /* H&S header's middle (its dial symbol, name, number) clear. The header's draw */
  bne 18f                          /* (return HS_HDRAW) passes in a0 the layout record of the spot: the middle's are */
- jmp b5_lk                        /* five-point curve test 3: the header's five slots first (-> cv_ic_hd, or its picture) */
-cv_ic_hd:
  mov (cv_on),d1                   /* HS_MID0.. (om-emu, in both of the panel's looks); the left and right values' */
  cmp 0,d1                         /* records lie below and above, so their pictures, which the middle shares, stay */
  beq 12f
- cmp 1,d1                         /* colour menu (test 7, spec section 4): on RGB the right value's sign records */
- bne 15f                          /* ("±", "+") get a clear picture (14 x 30; the glyphs are 13 x 30), so it reads */
+ cmp 2,d1                         /* colour menu (test 7, spec section 4): on RGB the right value's sign records */
+ beq 15f                          /* ("±", "+") get a clear picture (14 x 30; the glyphs are 13 x 30), so it reads */
  cmp HS_RPM,a0                    /* "Pt 2". Each header lookup is followed at once by a second one for the same id */
  beq 17f                          /* (return HS_DRAW2, om-emu) whose picture is the one drawn: cv_sgn marks it */
  cmp HS_RPLUS,a0
@@ -1349,22 +1314,14 @@ cv_ic_hd:
 18:
  cmp HS_DRAW2,d1
  bne 12f
- mov (b5_nx),d1                   /* five-point curve test 3: the picture b5_lk chose at the first lookup */
- cmp 0,d1
- beq 181f
- mov d1,a0
- clr d1
- mov d1,(b5_nx)
- retf [],0
-181:
  mov (cv_sgn),d1
  cmp 0,d1
  beq 12f
  mov 0,d1
  mov d1,(cv_sgn)
  mov (cv_on),d1
- cmp 1,d1
- bne 12f
+ cmp 2,d1                         /* RGB and Tone */
+ beq 12f
  mov cv_ent + 4 * (CVI_N + 1),a0
  retf [],0
 15:
@@ -1379,7 +1336,7 @@ cv_ic_hd:
  mov cv_ent + 4 * CVI_N,a0        /* a clear picture the size of the slot (a small one left old pixels, om-emu) */
  retf [],0
 16:
- mov (cv_on),d1                   /* five-point curve: nothing in the middle on Blk / Wht */
+ mov (cv_on),d1                   /* the Tone page: nothing in the middle */
  cmp 3,d1
  bne 160f
  mov cv_ent + 4 * CVI_N,a0
@@ -1394,10 +1351,41 @@ cv_ic_hd:
 12:
  mov d0,d1
  exthu d1
+ cmp CV_GFID,d1                   /* the guide's frame, drawn just before its picture: the picture's object (CV_PRNX */
+ bne 122f                         /* above, class and id checked) TITLE_H rows taller on the curve pages, for "Curves" */
+ mov mdr,d1                       /* over the guide (rgbpics.titled); stock elsewhere */
+ cmp HS_HDRAW,d1
+ bne 123f
+ mov (16,sp),a0
+ add CV_PRNX,a0
+ mov (a0),d1
+ cmp CV_OBVT,d1
+ bne 123f
+ movhu (6,a0),d1
+ cmp CV_GDID,d1
+ bne 123f
+ mov (cv_on),d1                   /* Tone, RGB and Mix (1..3) */
+ cmp 0,d1
+ bne 124f
+ movhu (10,a0),d1                 /* elsewhere: back to stock only from our grown box (the wheel / Split toning pages */
+ cmp CV_GD1Y,d1                  /* grow it for their hint: build.py) */
+ bne 123f
+ mov CV_GD0,d1
+ bra 125f
+124:
+ mov CV_GD1,d1
+125:
+ movhu d1,(10,a0)
+ lsr 16,d1
+ movhu d1,(14,a0)
+123:
+ mov d0,d1
+ exthu d1
+122:
  mov (cv_on),a0
  cmp 0,a0
  bne 121f
- jmp b5_c0                        /* five-point curve test 5: a film's own H&S pages (-> a slot, or cv_ic8) */
+ jmp cv_ic8
 121:
  cmp 10912,d1                     /* mix test 6, a backstop: the middle look's full dial pictures (10912 / 10913, */
  beq 13f                          /* 10919) cleared on our pages, by any lookup */
@@ -1409,13 +1397,35 @@ cv_ic_hd:
  mov cv_ent + 4 * CVI_N,a0
  retf [],0
 14:
+ cmp CV_PRID,d1                   /* the picture drawn just before our curve object: that object's box grown here, */
+ bne 140f                         /* before the page takes the curve's clip from it (cv_box) */
+ mov mdr,d1
+ cmp HS_HDRAW,d1
+ bne 141f
+ mov (16,sp),a0
+ add CV_PRNX,a0
+ cv_grow 141f
+141:
+ mov d0,d1
+ exthu d1
+ mov (cv_on),a0                   /* the curve pages: our graph (rgbpics.py rgb_graph), the camera's grey one's place, */
+ cmp 2,a0                         /* tinted for the page (cv_tset); the Mix page its wheel (rgbpics.mix_wheel; the */
+ bne 142f                         /* spokes and dots over it: mx_line) */
+ mov cv_ent + 4 * CV_WHEEL,a0
+ retf [],0
+142:
+ cmp 0,a0
+ beq 140f
+ mov cv_ent + 4 * CV_GRAPH,a0
+ retf [],0
+140:
  mov cv_ent,a0                    /* entry 0: clear */
  cmp 4147,d1
  bcs 3f
  cmp 4177,d1
  bcs 7f                           /* the halves */
  cmp 4207,d1
- bcs cv_pic                       /* the middle curves: ours */
+ bcs cv_box                       /* the middle curves: ours */
 3:
  cmp 4331,d1                      /* test 7: "Mid" (any other lookup) -> the colour's name, as above */
  beq 16b
@@ -1424,10 +1434,6 @@ cv_ic_hd:
  mov (cv_on),a0                   /* test 7 (spec section 4): "Sh" -> "Level" on RGB, "Sat" on Mix */
  cmp 2,a0
  beq 31f
- cmp 3,a0                         /* five-point curve: "Blk" */
- bne 30f
- mov cv_ent + 4 * 16,a0
- retf [],0
 30:
  mov cv_ent + 4 * 9,a0
  retf [],0
@@ -1440,10 +1446,6 @@ cv_ic_hd:
  mov (cv_on),a0
  cmp 2,a0
  beq 41f
- cmp 3,a0                         /* five-point curve: "Wht" */
- bne 40f
- mov cv_ent + 4 * 17,a0
- retf [],0
 40:
  mov cv_ent + 16,a0               /* "Hi" -> "Pt" */
  retf [],0
@@ -1456,40 +1458,78 @@ cv_ic_hd:
  cmp 16248,d1
  bne 8f
 6:
- mov (cv_on),d1                   /* five-point curve test 9: the guide names the page that is on: "B/W [INFO]" */
+ mov (cv_on),d1                   /* the guide names the page that is on: "Tone [INFO]" */
  cmp 3,d1
  bne 61f
- mov cv_ent + 4 * 19,a0
+ mov cv_ent + 4 * CV_TGUIDE,a0
  retf [],0
 61:
- add 20,a0                        /* the guide */
+ cmp 1,d1                         /* the RGB pages: "Red / Green / Blue [INFO]" under "Curves" (rgbpics.py */
+ bne 62f                          /* entries 18..20) */
+ movbu (cv_c),d1
+ asl2 d1
+ mov cv_ent + 4 * CV_RGUIDE,a0
+ add d1,a0
+ retf [],0
+62:
+ movbu (cv_c),d1                  /* the Mix page: "Red / Green / Blue [INFO]" under "Color Mix" (entries 21..23) */
+ asl2 d1
+ mov cv_ent + 4 * CV_MGUIDE,a0
+ add d1,a0
 7:
  retf [],0
 8:
-cv_ic8:
- mov d0,d1                        /* five-point curve test 9 (owner: the guide names "Page I am on"; the camera's */
- exthu d1                         /* names the next page): a film's own two pages. Mid (b5_mid): the camera's own */
- cmp 16247,d1                     /* "Mid [INFO]", its Sh / Hi page's picture 16247, in place of 16248 "Hi/Sh"; */
- beq 82f                          /* Sh / Hi (on the row, a film): our "Sh/Hi [INFO]" */
- cmp 16248,d1
- bne 81f
-82:
- movbu (b5_mid),d1
- cmp 0,d1
- beq 83f
- mov 16247,d0
- bra 81f
-83:
- movbu (b5_row),d1
- cmp 0,d1
- beq 81f
- mov (b5_fk),d1
- cmp 0,d1
- blt 81f
- mov cv_ent + 4 * 18,a0
- retf [],0
-81:
+cv_ic8:                           /* the camera's own H&S page (not a film): its curve object's box as stock (cv_box) */
+ cmp 4177,d1
+ bcs 9f
+ cmp 4207,d1
+ bcc 9f
+ mov mdr,d1
+ cmp HS_HDRAW,d1
+ bne 9f
+ mov (16,sp),a0
+ mov (a0),d1
+ cmp CV_OBVT,d1
+ bne 9f
+ movhu (6,a0),d1
+ cmp CV_OBID,d1
+ bne 9f
+ mov CV_BOX0,d1
+ mov d1,(8,a0)
+ mov CV_BOXW0,d1
+ mov d1,(12,a0)
+9:
  jmp ar_ic
+
+/* cv_box (from cv_ic: our curve picture's lookup; d0 the id; d1, a0 free): at the object's own draw (return HS_HDRAW,
+ * the object at (16,sp); om-emu: object 3991 at x 544, y 150, 300 x 300, its box clipping the picture, which is
+ * centred in it) the box CV_PM wider each side, so the end points are drawn whole over the graph's edge. */
+ .set CV_OBVT, 0x6135993c         /* a picture object's class (its first word) */
+ .set CV_OBID, 3991               /* the H&S page's curve object (u16 at +6) */
+ .set CV_BOX0, 150 << 16 | 544    /* its x, y (+8, +10) and w, h (+12, +14) as stock, and ours */
+ .set CV_BOXW0, 300 << 16 | 300
+ .set CV_BOX1, (150 - CV_PM) << 16 | (544 - CV_PM)
+ .set CV_BOXW1, CV_PW << 16 | CV_PW
+ .set CV_PRID, 4145               /* the picture drawn just before it (om-emu), its object CV_PRNX bytes below ours */
+ .set CV_PRNX, 0x1a0
+ .set CV_TGUIDE, 16               /* cv_ent: the Tone page's guide with its title */
+ .set CV_GRAPH, 17                /* cv_ent: the curve pages' graph, its tints the page's (cv_tset; rgbpics.py) */
+ .set CV_RGUIDE, 18               /* the RGB pages' guides, R / G / B, with their title */
+
+ .set CV_WHEEL, 24                /* the Mix page's wheel */
+ .set CV_MGUIDE, 21               /* the Mix page's guides, R / G / B, with its title */
+ .set CV_GFID, 10172              /* the H&S page's guide frame picture (om-emu), its object 966 */
+ .set CV_GDID, 967                /* the guide picture's object: x 360, y 528, 180 x 50 as stock */
+ .set CV_GD0, 50 << 16 | 528      /* its y (+10) and h (+14): stock, and with the title (rgbpics.py TITLE_H 70) */
+ .set CV_GD1Y, 528 - 70
+ .set CV_GD1, (50 + 70) << 16 | CV_GD1Y
+cv_box:
+ mov mdr,d1
+ cmp HS_HDRAW,d1
+ bne cv_pic
+ mov (16,sp),a0
+ cv_grow cv_pic
+ bra cv_pic
 
 /* cv_pic: (from cv_ic) our curves' picture, drawn again when anything changed (cv_gen) -> a0 = its slot */
 cv_pic:
@@ -1502,8 +1542,9 @@ cv_pic:
  cmp d1,d0
  beq 1f
  mov d0,(cv_dgen)
- call b5_cd,[d2,d3,a2,a3],20      /* five-point curve test 5: cv_draw, on the camera's two pages too */
+ call b5_cd,[d2,d3,a2,a3],20      /* cv_draw (the Tone page: its selected point big first) */
 1:
+ call cv_tset,[d2,d3,a2,a3],20
  mov (4,sp),d2
  mov d2,mdr
  add 8,sp
@@ -1511,16 +1552,66 @@ cv_pic:
  mov cv_slot,a0
  retf [],0
 
+/* cv_tset: `call cv_tset,[d2,d3,a2,a3],20`: the graph's two tints (curve layer palette entries CV_TINT0, + 1, and
+ * their copies 128 on) the page's (cv_tint, rgbpics.tint_argb: the RGB pages' colour, the Tone page's grey), in the
+ * table and on the screen (GPISetPalette, as hb_spal), when they changed. Uses d0, d1, a0, a1. */
+ .set CV_TINT0, 32
+ .set CV_PALT, 0x614a5fe0 + 4 * CV_TINT0
+cv_tset:
+ mov (cv_on),d0
+ cmp 3,d0                         /* the Tone page: tints 3 */
+ beq 1f
+ cmp 1,d0
+ bne 9f
+ movbu (cv_c),d0
+ cmp 3,d0
+ bcc 9f
+1:
+ mov (cv_tk),d1
+ cmp d1,d0
+ beq 9f
+ mov d0,(cv_tk)
+ asl 3,d0
+ mov cv_tint,a0
+ add d0,a0
+ mov (a0),d1
+ mov d1,(CV_PALT)
+ mov d1,(CV_PALT + 512)
+ mov (4,a0),d1
+ mov d1,(CV_PALT + 4)
+ mov d1,(CV_PALT + 516)
+ mov CV_TINT0,d0
+ mov 2,d1
+ mov cv_lobj,a0
+ mov CV_PALT,a1
+ calls gpi_setpal
+9:
+ ret [d2,d3,a2,a3],20
+ .balign 4
+cv_tk:                            /* the tints set, 0..3 (build.py sets red's) */
+ .long 0
+cv_lobj:                          /* the curve layer as GPISetPalette reads it: (72) -> the layer number (hb_lobj's) */
+ .space 72
+ .long cv_lnum
+cv_lnum:
+ .short CV_LAYER
+ .balign 4
+ .set CV_LAYER, 2
+
 .section .ext12,"ax"
 /* cv_draw: `call cv_draw,[d2,d3,a2,a3],128`: COLOR cv_k's three curves as a 300 x 300 OSD type-11 picture (the curve
  * layer's palette: white 14, black 2, grey 20, cv_col) at
- * CV_WRK + CW_ST, cv_desc's size and payload. Each column's span of each curve (lo / hi: this and the last column's
- * rows, 3 px for the selected colour) and each row's range of such columns (CW_XR), then row by row: the diagonal, the other two, the selected one, its 5 points
- * (the selected one white, bigger: radius 8, else 5), runs packed five 12-bit tokens a 64-bit word. Locals: (4) k, (8) c, (12) p,
+ * CV_WRK + CW_ST, cv_desc's size and payload. Each column's span of the selected curve (lo / hi: this and the last
+ * column's rows, 3 px) and each row's range of such columns (CW_XR), then row by row: the diagonal, the selected curve (white), its 5 points
+ * (the selected one white, bigger: radius CV_RS, else CV_R), runs packed five 12-bit tokens a 64-bit word. Locals: (4) k, (8) c, (12) p,
  * (16) y / x, (20) write pointer, (24) / (28) the word being packed, (32) tokens in it, (36) channel, (40) last row,
  * (44) live[k], (48..59) points' rows (u16), (60) colour, (64) the row's x, (68) run start, (72) half width,
- * (76) flat, (80) r, (84) dy, (88) point i. */
- .set CV_PX0, 0
+ * (76) flat, (80) r, (84) dy, (88) point i, (92) r^2, (96) (r - 2)^2, (100) the fill, (104) / (108) the end points'
+ * columns. The RGB pages' tinted graph is a picture of its own (rgb_graph, cv_ic). */
+ .set CV_PM, 12                   /* the picture's margin round the graph: the end points drawn whole (cv_box) */
+ .set CV_R, 6                     /* a point's radius, the selected one's (menu-order: 5 / 8 were hard to see) */
+ .set CV_RS, 9
+ .set CV_PW, 300 + 2 * CV_PM
 cv_draw:
  mov (cv_on),d0                   /* colour mix: the Mix page's picture (mx_pre, mx_line) */
  cmp 2,d0
@@ -1530,7 +1621,7 @@ cv_draw:
  mov d0,(8,sp)
  jmp cvd_st
 cvd_rgb:
- mov (cv_on),d0                   /* five-point curve: the Blk / Wht page's made-up record (b5_dr -> cvd_go) */
+ mov (cv_on),d0                   /* the Tone page's made-up record (b5_dr -> cvd_go) */
  cmp 3,d0
  bne 2f
  jmp b5_dr
@@ -1548,9 +1639,8 @@ cvd_rgb:
  movbu (cv_p),d0
  mov d0,(12,sp)
 cvd_go:
- clr d0                           /* 1. the spans, channel by channel */
+ mov (8,sp),d0                    /* 1. the spans, the selected colour's only (the only curve drawn) */
  mov d0,(36,sp)
-10:
  mov (36,sp),d0
  mov d0,d1
  add d1,d1
@@ -1584,6 +1674,10 @@ cvd_go:
  mov 1,d0
 14:
  mov d0,(72,sp)
+ clr d0
+ mov d0,(108,sp)                  /* columns at 0 from the left */
+ mov 300,d0
+ mov d0,(104,sp)                  /* the first of the columns at 4095 to the right end (300: none) */
  clr d0
  mov d0,(16,sp)                   /* x */
  mov -1,d0
@@ -1626,6 +1720,34 @@ cvd_go:
  ble 162f
  mov 4095,d2
 162:
+ mov (cv_on),d1                   /* the tone pages: the film's Blacks / Whites, as the camera applies them */
+ cmp 3,d1
+ bne 164f
+ mov d2,d0
+ call b5_map,[d2,d3],20
+ mov d0,d2
+164:
+ mov (16,sp),d3                   /* the ends clipped to black / white: where the curve leaves them */
+ cmp 0,d2
+ bne 165f
+ mov (108,sp),d1
+ cmp d3,d1
+ bne 167f
+ inc d1
+ mov d1,(108,sp)
+ bra 167f
+165:
+ cmp 4095,d2
+ beq 166f
+ mov 300,d1
+ mov d1,(104,sp)
+ bra 167f
+166:
+ mov (104,sp),d1
+ cmp 300,d1
+ bcs 167f
+ mov d3,(104,sp)
+167:
  mov 4787,d1
  mul d1,d2
  lsr 16,d2
@@ -1691,11 +1813,18 @@ cvd_go:
  mov d0,(16,sp)
  cmp 300,d0
  bcs 15b
- mov (36,sp),d0
- inc d0
- mov d0,(36,sp)
- cmp 3,d0
- bcs 10b
+ mov (108,sp),d0                  /* the end points' columns: black at the last column at 0, white at the first */
+ add -1,d0                        /* at 4095 (cv_px 0 / 299 when the curve does not reach them) */
+ bge 19f
+ clr d0
+19:
+ mov d0,(cv_px)
+ mov (104,sp),d0
+ cmp 300,d0
+ bcs 191f
+ mov 299,d0
+191:
+ mov d0,(cv_px + 16)
  clr d2                           /* 2. the selected colour's points: rows (u16 at (48 + 2 i)) */
 20:
  mov (8,sp),d0
@@ -1732,6 +1861,11 @@ cvd_go:
  ble 22f
  mov 4095,d0
 22:
+ mov (cv_on),d1                   /* the tone pages: as the curve */
+ cmp 3,d1
+ bne 23f
+ call b5_map,[d2,d3],20
+23:
  mov 4787,d1
  mul d1,d0
  lsr 16,d0
@@ -1747,13 +1881,14 @@ cvd_go:
  bcs 20b
 cvd_st:
  mov CV_WRK + CW_ST,a0            /* 3. the stream: its header, then row by row */
- mov 0x0b12b12b,d0                /* 300 x 300, type 11 */
+ mov 0x0b000000 | (CV_PW - 1) << 12 | (CV_PW - 1),d0   /* CV_PW x CV_PW, type 11 */
  mov d0,(a0)
  add 4,a0
  mov a0,(cv_wp)
  clr d0
  mov d0,(cv_wn)
- mov d0,(16,sp)                   /* y */
+ mov -CV_PM,d0
+ mov d0,(16,sp)                   /* y: the graph's rows 0..299 and the margin's */
 30:
  mov (cv_wp),d0                   /* room for one more row (300 tokens at worst) */
  cmp CV_WRK + CW_END - 520,d0
@@ -1762,16 +1897,20 @@ cvd_st:
  mov d0,(cv_desc + 12)            /* too big: nothing shown */
  jmp 99f
 31:
- mov CV_WRK + CW_ROW,a0           /* the row clear, three words a turn */
- clr d0
- mov 25,d1
-32:
- mov d0,(a0)
- mov d0,(4,a0)
- mov d0,(8,a0)
- add 12,a0
- add -1,d1
- bne 32b
+ mov (16,sp),d0                   /* a margin row: clear, then the end points only */
+ cmp 300,d0
+ bcs 312f
+ mov CV_WRK + CW_RP,a0
+ call cv_clr,[],0
+ mov (cv_on),d0
+ cmp 2,d0
+ bne 313f
+ jmp cvd_enc
+313:
+ jmp 371f
+312:
+ mov CV_WRK + CW_RP,a0
+ call cv_clr,[],0
  mov (cv_on),d0                   /* colour mix: its row instead */
  cmp 2,d0
  bne cvd_crv
@@ -1787,39 +1926,13 @@ cvd_crv:
  movbu d1,(d0,a0)
  clr d3                           /* the curves: the other two, then the selected one */
 33:
- mov (cv_on),d0                   /* five-point curve: one curve only */
- cmp 3,d0
- bne 331f
- cmp 2,d3
+ cmp 2,d3                         /* one curve only (menu-order: the RGB page's other two hidden too) */
  beq 331f
  jmp cvd_37
 331:
- mov (8,sp),d2
- add 1,d2
- add d3,d2
- cmp 3,d2
- bcs 34f
- add -3,d2
-34:
- cmp 2,d3
- bne 341f
- mov (8,sp),d2
-341:
- mov d2,d0                        /* its colour: bright if selected */
- asl 1,d0
- cmp 2,d3
- bne 342f
- inc d0
-342:
- mov cv_col,a0
- movbu (d0,a0),d0
- mov d0,(60,sp)
- mov (cv_on),d0                   /* five-point curve: white */
- cmp 3,d0
- bne 343f
+ mov (8,sp),d2                    /* the selected colour's, white */
  mov 14,d0
  mov d0,(60,sp)
-343:
  mov 600,d0
  mul d2,d0
  mov d0,d1
@@ -1875,28 +1988,24 @@ cvd_37:
  mov (16,sp),d1
  sub d0,d1
  mov d1,(84,sp)                   /* dy */
- mov 5,d0                         /* r: 5, the selected point 8; its fill white, else the colour */
- mov (8,sp),d1
- asl 1,d1
- inc d1
- mov cv_col,a0
- movbu (d1,a0),d1
+ mov CV_R,d0                      /* r: CV_R, its fill grey; the selected point CV_RS, white (as the Tone page) */
+ mov 20,d1
  mov (12,sp),d3
  cmp d3,d2
  bne 41f
- mov 8,d0
+ mov CV_RS,d0
  mov 14,d1
 41:
  mov (cv_on),d3                   /* five-point curve: the two ends big and white, the three between small, grey */
  cmp 3,d3
  bne 411f
- mov 5,d0
+ mov CV_R,d0
  mov 20,d1
- movbu (b5_mk),d3                 /* test 5: the page's own points big (bit = point; b5_c0, b5_cd) */
+ movbu (b5_mk),d3                 /* the Tone page's selected point big (bit = point; b5_cd) */
  lsr d2,d3
  btst 1,d3
  beq 411f
- mov 8,d0
+ mov CV_RS,d0
  mov 14,d1
 411:
  mov d1,(100,sp)
@@ -1928,9 +2037,9 @@ cvd_37:
 43:
  mov (64,sp),d2
  add d3,d2
- cmp 0,d2
+ cmp -CV_PM,d2
  blt 48f
- cmp 299,d2
+ cmp 299 + CV_PM,d2
  bgt 48f
  mov d3,d0
  mul d3,d0
@@ -1962,7 +2071,7 @@ cvd_37:
  cmp 5,d0
  bcs 40b
 cvd_enc:
- mov CV_WRK + CW_ROW,a2           /* the row's runs (<= 16, never past its end) as tokens */
+ mov CV_WRK + CW_RP,a2            /* the picture's row's runs (<= 16, never past its end) as tokens */
  clr d3
 50:
  mov a2,a0
@@ -1970,11 +2079,28 @@ cvd_enc:
  movbu (a0),d0
  cmp 0,d0
  beq 55f
+ mov d3,d1                        /* 16 of one colour: one token, unrolled */
+ add 16,d1
+ cmp CV_PW,d1
+ bgt 500f
+ .irp k, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+ movbu (\k,a0),d2
+ cmp d0,d2
+ bne 500f
+ .endr
+ mov d1,d3
+ asl 4,d0
+ or 15,d0
+ call cv_tok,[d2,d3],12
+ cmp CV_PW,d3
+ bcs 50b
+ bra 59f
+500:
  mov d3,d1                        /* a1: the run's end at most */
  add 16,d1
- cmp 300,d1
+ cmp CV_PW,d1
  ble 501f
- mov 300,d1
+ mov CV_PW,d1
 501:
  mov a2,a1
  add d1,a1
@@ -1996,12 +2122,12 @@ cvd_enc:
  add -1,d1
  or d1,d0
  call cv_tok,[d2,d3],12
- cmp 300,d3
+ cmp CV_PW,d3
  bcs 50b
  bra 59f
 55:                               /* colour 0: up to the next pixel of another colour (a0) or the row's end, word by */
  mov a2,a1                        /* word where aligned, then the same 16-pixel runs as above */
- add 300,a1
+ add CV_PW,a1
 56:
  inc a0
  cmp a1,a0
@@ -2048,14 +2174,14 @@ cvd_enc:
  add -1,d0
  call cv_tok,[d2,d3],12
 583:
- cmp 300,d3
+ cmp CV_PW,d3
  bcs 50b
 59:
  mov (16,sp),d0                   /* next row */
  inc d0
  mov d0,(16,sp)
- cmp 300,d0
- bcc 60f
+ cmp 300 + CV_PM,d0
+ bge 60f
  jmp 30b
 60:
  mov (cv_wn),d0                   /* the last word, then the descriptor */
@@ -2076,6 +2202,21 @@ cvd_enc:
  mov d0,(cv_desc + 16)
 99:
  ret [d2,d3,a2,a3],128
+
+/* cv_clr: `call cv_clr,[],0`, a0 = the picture's row (cv_draw): CV_PW bytes and a little more 0, three
+ * words a turn. Uses d0, d1, a0. */
+ .set CV_CLRN, (CV_PW + 11) / 12
+cv_clr:
+ clr d0
+ mov CV_CLRN,d1
+1:
+ mov d0,(a0)
+ mov d0,(4,a0)
+ mov d0,(8,a0)
+ add 12,a0
+ add -1,d1
+ bne 1b
+ retf [],0
 
 /* cv_tok: `call cv_tok,[d2,d3],12`, d0 = a 12-bit token: packed five a 64-bit word (cv_wl / cv_wh, cv_wn of them),
  * the full word stored at cv_wp. Uses d0, d1, a0. */
@@ -2163,8 +2304,8 @@ cv_wn:
  .long 0
 cv_slot:
  .long cv_desc
-cv_desc:                          /* format 14, 300 x 300, as the camera's curve pictures; size and payload from cv_draw */
- .short 14, 300, 300, 8, 0, 0
+cv_desc:                          /* format 14, CV_PW square (the camera's curve pictures are 300; cv_box); size and payload from cv_draw */
+ .short 14, CV_PW, CV_PW, 8, 0, 0
  .long 0, 0, 0, 0
 cv_c:
  .byte 0
