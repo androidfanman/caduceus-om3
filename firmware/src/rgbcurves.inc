@@ -1500,6 +1500,8 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
  mov d1,(12,a0)
  mov mdr,d1                       /* camera test 4 (owner: "color mix looks fine now, but curves is still cut off at */
  mov d1,(cv_gmd)                  /* first"): the guide object put back to stock only here, on the camera's own H&S */
+ mov sp,a0                        /* (test 5: cv_gbk also looks in this frame when the object is not known yet) */
+ mov a0,(cv_gsp)
  call cv_gbk,[d2,d3,a2,a3],24     /* page (it was at every lookup off our pages, so the Tone page's first draw, */
  mov (cv_gmd),d1                  /* before cv_on says ours, had it at stock). MDR kept and put back. */
  mov d1,mdr
@@ -1727,10 +1729,27 @@ cv_gck:
 cv_gbk:
  mov (cv_gobj),a3
  cmp 0,a3
- beq 9f
+ beq 2f
  call cv_gok,[],0
  cmp 0,d1
- beq 9f
+ bne 4f
+2:
+ mov (cv_gsp),a2                  /* test 5 (the widget grown from Picture Mode's opening, build.py): not known yet: */
+ mov 4,d3                         /* this frame's words, as cv_gpd */
+3:
+ mov a2,a0
+ add d3,a0
+ mov (a0),a3
+ call cv_gck,[d2],8
+ cmp 0,d1
+ bne 5f
+ add 4,d3
+ cmp 64,d3
+ bls 3b
+ bra 9f
+5:
+ mov a3,(cv_gobj)
+4:
  movhu (10,a3),d2
  cmp CV_GD1Y,d2
  bne 9f
