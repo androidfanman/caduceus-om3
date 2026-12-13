@@ -3012,6 +3012,13 @@ TESTS = {
     ],
     # camera test 2 of #152 (owner, 2026-12-13): on the camera the Curves title was cut to the guide's stock 50 rows.
     # cv_gfd finds the guide picture's object near its frame's (om-emu: at 0x1a0) and grows it; its debug log line.
+    # camera test 3 (2026-12-13): the camera never looks the guide frame up (frame lookups 0), so the guide picture's
+    # own lookup (16247 / 16248) finds the object in the caller's frame (cv_gpd; om-emu: frame word 48).
+    'curves-title-guide-found-at-its-own-lookup': [
+        Boot(HS_ROW + 'info wait wait s1 wait wait',
+             expect=[r"^Curves title at the guide's own lookup: lookups [1-9]\d* \(last return [0-9A-Fa-f]{8}\), "
+                     r'object found [1-9]\d* \(frame word \d+, at 6[0-3][0-9A-Fa-f]{6}\), grown \d+, put back \d+, not found 0']),
+    ],
     'curves-title-guide-object-found-and-grown': [
         Boot(HS_ROW + 'wait s1 wait wait',
              expect=[r'^Curves title: guide frame lookups [1-9]\d*, from another caller \d+ \(last [0-9A-Fa-f]{8}\), '

@@ -1367,6 +1367,13 @@ cv_ic:
  mov (cv_on),a0
  cmp 0,a0
  bne 121f
+ mov d1,(cv_gid)                  /* camera test 3: the camera's own pages: a guide object we grew back to stock */
+ mov mdr,d1
+ mov d1,(cv_gmd)
+ call cv_gbk,[d2,d3,a2,a3],24
+ mov (cv_gmd),d1
+ mov d1,mdr
+ mov (cv_gid),d1
  jmp cv_ic8
 121:
  cmp 10912,d1                     /* mix test 6, a backstop: the middle look's full dial pictures (10912 / 10913, */
@@ -1440,6 +1447,13 @@ cv_ic:
  cmp 16248,d1
  bne 8f
 6:
+ mov mdr,d1                       /* camera test 3 (2026-12-13): on the camera the guide frame (CV_GFID) is never */
+ mov d1,(cv_gmd)                  /* looked up here, so its picture's object was never grown: here, at the guide */
+ mov sp,a0                        /* picture's own lookup, cv_gpd looks for that object in the caller's frame and */
+ mov a0,(cv_gsp)                  /* grows it (MDR kept and put back: the lookup returns by it) */
+ call cv_gpd,[d2,d3,a2,a3],24
+ mov (cv_gmd),d1
+ mov d1,mdr
  mov (cv_on),d1                   /* the guide names the page that is on: "Tone [INFO]" */
  cmp 3,d1
  bne 61f
@@ -1563,6 +1577,115 @@ cv_gfd:
 9:
  ret [d2,d3,a2,a3],24
 
+/* cv_gpd: `call cv_gpd,[d2,d3,a2,a3],24` from cv_ic at the guide picture's lookup (16247 / 16248 on our curve pages),
+ * (cv_gsp) = sp there. The guide picture's object (cv_gok) is looked for in the caller's frame: each word at
+ * (4..64, sp) that could be a RAM address, the object there or CV_PRNX either side of it. Found: kept (cv_gobj) and
+ * grown for the title (once grown it stays so for the page's later draws). Counts and, when not found, the frame's
+ * words for the debug log. Only reads (aligned, 0x60000000..0x63ffffff); writes only a matched object's y / h.
+ * Uses d1, a0 (keeps d0, a1). */
+cv_gpd:
+ mov (cv_pn),d2
+ inc d2
+ mov d2,(cv_pn)
+ mov (cv_gmd),d2
+ mov d2,(cv_pmx)
+ mov (cv_gsp),a2
+ mov 4,d3
+1:
+ mov a2,a0
+ add d3,a0
+ mov (a0),a3
+ call cv_gck,[d2],8
+ cmp 0,d1
+ bne 5f
+ add 4,d3
+ cmp 64,d3
+ bls 1b
+ mov (cv_pnf),d2                  /* not found: the frame's words 4..64 for the log */
+ inc d2
+ mov d2,(cv_pnf)
+ mov 4,d3
+2:
+ mov a2,a0
+ add d3,a0
+ mov (a0),d2
+ mov cv_pfw - 4,a0
+ add d3,a0
+ mov d2,(a0)
+ add 4,d3
+ cmp 64,d3
+ bls 2b
+ bra 9f
+5:
+ mov a3,(cv_gobj)
+ mov d3,(cv_psl)
+ mov a3,d2
+ mov d2,(cv_pob)
+ mov (cv_pnfd),d2
+ inc d2
+ mov d2,(cv_pnfd)
+ movhu (10,a3),d2
+ cmp CV_GD1Y,d2
+ beq 9f                           /* grown already */
+ mov CV_GD1,d2
+ movhu d2,(10,a3)
+ lsr 16,d2
+ movhu d2,(14,a3)
+ mov (cv_png),d2
+ inc d2
+ mov d2,(cv_png)
+9:
+ ret [d2,d3,a2,a3],24
+
+/* cv_gck: `call cv_gck,[d2],8`, a3 = a word from the frame: d1 = 1 and a3 = the guide picture's object if a3 is it, or
+ * it lies CV_PRNX after or before a3; else d1 = 0. Reads only aligned addresses 0x60000000..0x63ffffff. Uses d1, a3. */
+cv_gck:
+ mov a3,d1
+ and 3,d1
+ bne 8f
+ mov a3,d1
+ cmp 0x60000000,d1
+ bcs 8f
+ cmp 0x63fff000,d1
+ bcc 8f
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 7f
+ add CV_PRNX,a3
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 7f
+ add -0x340,a3                    /* -2 x CV_PRNX (0x1a0, defined below) */
+ call cv_gok,[],0
+ cmp 0,d1
+ bne 7f
+8:
+ clr d1
+7:
+ ret [d2],8
+
+/* cv_gbk: `call cv_gbk,[d2,d3,a2,a3],24` from cv_ic on the camera's own pages (cv_on 0): the guide object cv_gpd
+ * grew, if it still is one and still grown, back to stock (50 rows at y 528). Uses d1, a0 (keeps d0, a1). */
+cv_gbk:
+ mov (cv_gobj),a3
+ cmp 0,a3
+ beq 9f
+ call cv_gok,[],0
+ cmp 0,d1
+ beq 9f
+ movhu (10,a3),d2
+ cmp CV_GD1Y,d2
+ bne 9f
+ mov CV_GD0,d2
+ movhu d2,(10,a3)
+ lsr 16,d2
+ movhu d2,(14,a3)
+ mov (cv_pns),d2
+ inc d2
+ mov d2,(cv_pns)
+9:
+ ret [d2,d3,a2,a3],24
+
 /* cv_gok: `call cv_gok,[],0`, a3 = a candidate: d1 = 1 if it is the guide picture's object (class, id, x 360 / 310,
  * w 180), else 0. Uses d1 only. */
 cv_gok:
@@ -1631,6 +1754,55 @@ cv_glog:
  call lg_d,[d2,d3],12
  mov cv_gt11,a0
  call lg_s,[],0
+ mov cv_pt1,a0                    /* camera test 3: at the guide picture's own lookup (cv_gpd, cv_gbk) */
+ call lg_s,[],0
+ mov (cv_pn),d0
+ call lg_d,[d2,d3],12
+ mov cv_pt2,a0
+ call lg_s,[],0
+ mov (cv_pmx),d0
+ call lg_h,[],0
+ mov cv_pt3,a0
+ call lg_s,[],0
+ mov (cv_pnfd),d0
+ call lg_d,[d2,d3],12
+ mov cv_pt4,a0
+ call lg_s,[],0
+ mov (cv_psl),d0
+ call lg_d,[d2,d3],12
+ mov cv_pt5,a0
+ call lg_s,[],0
+ mov (cv_pob),d0
+ call lg_h,[],0
+ mov cv_pt6,a0
+ call lg_s,[],0
+ mov (cv_png),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt7,a0
+ call lg_s,[],0
+ mov (cv_pns),d0
+ call lg_d,[d2,d3],12
+ mov cv_gt8,a0
+ call lg_s,[],0
+ mov (cv_pnf),d0
+ call lg_d,[d2,d3],12
+ mov (cv_pnf),d0
+ cmp 0,d0
+ beq 3f
+ mov cv_pt7,a0                    /* not found: the caller's frame words 4..64 */
+ call lg_s,[],0
+ mov 0,d2
+2:
+ mov cv_pfw,a0
+ add d2,a0
+ mov (a0),d0
+ call lg_h,[],0
+ mov cv_pt8,a0
+ call lg_s,[],0
+ add 4,d2
+ cmp 64,d2
+ bcs 2b
+3:
  ret [d2,d3,a2,a3],24
 
  .balign 4
@@ -1680,6 +1852,47 @@ cv_gt10:
  .asciz ", id "
 cv_gt11:
  .asciz ")"
+cv_pt1:
+ .asciz "\r\nCurves title at the guide's own lookup: lookups "
+cv_pt2:
+ .asciz " (last return "
+cv_pt3:
+ .asciz "), object found "
+cv_pt4:
+ .asciz " (frame word "
+cv_pt5:
+ .asciz ", at "
+cv_pt6:
+ .asciz "), grown "
+cv_pt7:
+ .asciz "; frame words:"
+cv_pt8:
+ .asciz " "
+ .balign 4
+cv_gsp:
+ .long 0                          /* sp at the guide picture's lookup */
+cv_gid:
+ .long 0                          /* the picture id, kept over cv_gbk */
+cv_gobj:
+ .long 0                          /* the guide picture's object cv_gpd found last */
+cv_pn:
+ .long 0                          /* guide picture lookups on our curve pages */
+cv_pmx:
+ .long 0                          /* their return (MDR), the last */
+cv_pnfd:
+ .long 0                          /* the object found */
+cv_psl:
+ .long 0                          /* in the frame word at (this, sp) */
+cv_pob:
+ .long 0                          /* its address */
+cv_png:
+ .long 0                          /* grown by cv_gpd */
+cv_pns:
+ .long 0                          /* put back by cv_gbk */
+cv_pnf:
+ .long 0                          /* not found */
+cv_pfw:
+ .space 64                        /* the caller's frame words (4..64, sp) at the last lookup without it */
  .balign 4
 
  .set CV_OBVT, 0x6135993c         /* a picture object's class (its first word) */
