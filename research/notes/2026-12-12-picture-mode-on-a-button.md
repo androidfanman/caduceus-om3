@@ -81,3 +81,16 @@ AF-ON set to Picture Mode: the owner pressed it twice, the log reads "presses 2,
 2" and Picture Mode opened (owner: "Yes, it opened"). The camera's key record for ▼ (also set to Picture Mode, not
 caught): press 0x1000002 in state 0x5100, found, handler 0x610b9197; release 0x1000003 in state 0x5101, found (second
 walk) with 0x610aef37 — the same pattern as om-emu run dn9.
+
+## Arrows (pm4 attempt, 2026-12-13, emulator only, not committed)
+
+- The arrows are not in the key table the dispatcher's lookup 0x610830c9 walks: for the arrow pad's event 0x1000002 it
+  answers 3200 (no setting), so pm_is cannot ask it. The arrows' settings are sids ▲ 50, ◀ 52, ▶ 53, ▼ 51.
+- om-emu sends 0x1000002 / 0x1000003 for every arrow token (up, down, left, right), and its arrow-pad mode (sid 158,
+  0 Off / 1 [·:·] / 2 Direct Function) read 1 through the getter 0x61085dbb whichever choice the menu took, so
+  om-emu cannot show an arrow's own route (as the 2026-11-09 arrow note says: om-emu stills keys are not faithful).
+  The dispatcher (dialswap.s ds_val) was not asked about ▼ from the key handler before the walk in om-emu.
+- 0x1000002 / 03 in state 0x5101: handler 0x610aef37 sets UI code 4 / 5, and on the release calls 0x610a6323
+  (setting 15264), so 0x1000002 may be the arrow pad as a whole, its direction carried elsewhere.
+- Next, on the camera: log the dispatcher's questions about a button set to Picture Mode (caller, event) to see
+  whether an arrow's press is asked before the state walk, as Dial Swap on ▲ shows the key handler asks.
