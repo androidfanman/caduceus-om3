@@ -38,14 +38,11 @@
  .set PM_MV, 0x5300               /* movie live view */
  .set PM_OKST, 0x5911             /* the state OK's press handler leaves the camera in until the release */
  .set PM_EV, 0x9715               /* the GUI's "open screen" event: 0 the control panel, 4 Picture Mode */
- .set PM_AR0, 0x1000000           /* pm4: the arrow keys' presses (key table 0x612f3100 keys 1..4, phase 0; +1 the
-                                   * release; +4 the event itself). Camera log (test 3) and om-emu: ▼'s press 0x1000002
-                                   * in stills live view 0x5100 runs PM_ARP; its release (state 0x5101) then runs the
-                                   * arrow's function (0x610aef37). We take the press as for the other buttons. */
- .set PM_AR2, 0x1000002
- .set PM_AR4, 0x1000004
- .set PM_ARA, 0x100000a
- .set PM_ARP, 0x610b9197          /* pm4: the arrows' press handler in state 0x5100 */
+ .set PM_UP, 0x100000a            /* pm5: the arrows' presses (key table 0x612f3100 keys 4..7, phase 0; +1 the
+                                   * release; +4 empty): ▲ 0x100000a, ▼ 0x100000e, ◀ 0x1000012, ▶ 0x1000016
+                                   * (research/notes/2026-11-09-arrow-keys-and-button-function.md). The dispatcher's
+                                   * key table has them (▲ 50, ▼ 51, ◀ 52, ▶ 53), so pm_is asks it as for the others.
+                                   * (pm4 took 0x1000000..0a for the arrows: 0x1000002 is the half-press.) */
  .set PM_PAD, 158                 /* pm4: the arrow-pad mode setting (2 = Direct Function; editor.s ar_get) */
                                   /* PM_VALF, PM_OKP, PM_OKR, pm_gc: editor.ld */
 
@@ -93,60 +90,37 @@ pm_look:
 0:
  clr d2
  mov d2,(pm_req)
- mov d0,d2                        /* pm4: pm_kd lives from the dispatcher's question to the arrow pad's press: the
-                                   * shared button's or Delete's press / release, or an arrow release, ends it */
- add -PM_AR0,d2
- cmp 0x10,d2
- bcc 0f
- btst 1,d2
- bne 2f
- bra 1f
-0:
- mov d0,d2
- and -2,d2
- cmp PM_KEY,d2
- beq 2f
- cmp PM_DEL,d2
- bne 1f
-2:
- clr d2
- mov d2,(pm_kd)
-1:
- clr d2                /* the release's post is done by any later walk */
+                /* the release's post is done by any later walk */
  cmp PM_KEY,d0
  beq 1f
  cmp PM_DEL,d0
- beq 1f
- cmp PM_AR0,d0                    /* pm4: the arrows */
- beq 1f
- cmp PM_AR2,d0
- beq 1f
- cmp PM_AR4,d0
- beq 1f
- cmp PM_ARA,d0
  beq 1f
  cmp PM_KEY + 1,d0
  beq 5f
  cmp PM_DEL + 1,d0
  beq 5f
- cmp PM_AR0 + 1,d0
- beq 5f
- cmp PM_AR2 + 1,d0
- beq 5f
- cmp PM_AR4 + 1,d0
- beq 5f
- cmp PM_ARA + 1,d0
- beq 5f
+ mov d0,d2                        /* pm5: the arrows: PM_UP + 0 / 4 / 8 / 12 a press, + 1 / 5 / 9 / 13 a release */
+ add -PM_UP,d2
+ cmp 16,d2
+ bcc 0f
+ btst 2,d2
+ bne 0f
+ btst 1,d2
+ bne 5f
+ bra 6f
+0:
  jmp dl_look
 1:                                 /* a press: found, the button-function handler, live view, our button? */
  cmp 0,a3
  beq 9f
  cmp dl_fn,a2
  beq 2f
- cmp PM_ARP,a2                    /* pm4: an arrow's press */
- beq 2f
  cmp dl_lv,a2
  bne 9f
+ bra 2f
+6:                                 /* pm5: an arrow's press: found, whatever handler its state gives it */
+ cmp 0,a3
+ beq 9f
 2:
  mov (40,sp),a0
  mov (188,a0),d2
@@ -247,21 +221,19 @@ pm_is:
  mov d1,(pm_lk + 4)
  mov d1,(pm_lk + 8)
  mov d1,(pm_lk + 12)
- cmp PM_AR0 + 0x10,d0             /* pm4: an arrow only with the arrow pad on Direct Function */
+ mov d0,d1                        /* pm4 / pm5: an arrow only with the arrow pad on Direct Function */
+ add -PM_UP,d1
+ cmp 16,d1
  bcc 1f
+ btst 3,d1
+ bne 1f
  mov d0,d3
  mov PM_PAD,d0
  call ar_getv,[d2,a2],24
  mov d0,(pm_lk + 4)               /* pm4: the log's last check: the arrow-pad mode */
  cmp 2,d0
  bne 8f
- mov (pm_kd),d0                   /* pm4: the arrows are not in the key table the dispatcher's lookup walks: ours when
-                                   * the key handler just asked the dispatcher about a button set to Picture Mode
-                                   * (dialswap.s ds_val) */
- mov d0,(pm_lk + 12)
- clr d1
- mov d1,(pm_kd)
- bra 9f
+ mov d3,d0
 1:
  call DS_K1F,[d2,d3,a2,a3],20     /* 0x610830c9: the button's setting (stills or movie), 3200 none */
  mov d0,(pm_lk + 8)               /* pm4: the setting */
@@ -435,8 +407,6 @@ pm_qp:
  .long 0                          /* pm4: its newest entry (ds_val fills the code) */
 pm_q:
  .space 128                       /* pm4: the key handler's last 8 dispatcher lookups {event, setting, code, caller} */
-pm_kd:
- .long 0                          /* pm4: 1 = the key handler just asked the dispatcher about a button set to it */
 pm_lk:
  .long 0, 0, 0, 0                 /* pm4: the last check {event, arrow-pad mode, setting, value} */
 pm_ring:

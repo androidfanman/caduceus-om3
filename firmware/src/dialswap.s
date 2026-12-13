@@ -155,13 +155,6 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
  clr d2                           /* action 0: nothing else */
  jmp DS_VE
 2:
- mov (16,sp),d0                   /* pm4: asked by the key handler (a real press or release of a button set to it):
-                                   * pmbtn.s pm_look takes the arrow pad's next press as ours (pm_kd) */
- cmp DS_KCALL,d0
- bne 3f
- mov 1,d0
- mov d0,(pm_kd)
-3:
  clr d2
  jmp DS_VE                        /* 0x6108306b: mov d2,d0; ret [d2,d3],16 */
 

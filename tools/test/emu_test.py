@@ -1574,6 +1574,11 @@ TESTS = {
         Boot(f's1 wait wait {PM_DELETE} s1 wait wait delete wait s1 wait wait ok wait {PANEL} s1 wait wait poweroff',
              expect=[PM_LINE(1, 1, 1)]),
     ],
+    'picture-mode-button-arrow-not-assigned-left-alone': [   # pm5: ▼ as stock (not set to it): nothing of ours. An
+        # arrow set to it needs the arrow pad on Direct Function, which om-emu's menu does not store (sid 158 reads
+        # 1): an arrow that opens Picture Mode is camera-only
+        Boot('s1 wait wait s1 wait wait down wait wait s1 wait wait poweroff', expect=[PM_LINE(0, 0, 0)]),
+    ],
     'picture-mode-button-not-assigned': [           # behaviour left alone: no button set to it, OK opens the panel
         Boot(f's1 wait wait delete wait {SHOOTING} ok wait {PANEL} s1 wait wait poweroff', expect=[PM_LINE(0, 0, 0)]),
     ],
