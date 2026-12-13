@@ -1335,6 +1335,10 @@ DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait rig
 # button (om-emu 'lvkey', stills sid 1292, the third row) the same. |o| goes through the shared assignable-button event.
 PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right right ok wait menu wait menu wait'
 PM_LVKEY = 'menu left left left left left ok ok down down ok wait right right ok wait menu wait menu wait'
+# The arrow pad (its row, the sixth) on Direct Function, then |o| (row 3, three up) set to Picture Mode: the owner's
+# set-up (pm3: Up on Dial Swap needs it)
+PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
+            'wait right right ok wait menu wait menu wait')
 PM_LINE = lambda p, o, f: rf'^Picture Mode button: presses {p}, opened {o}, panel turned to Picture Mode {f}, checked \d+$'
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 # Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box
@@ -1556,6 +1560,10 @@ TESTS = {
     ],
     'picture-mode-button-assignable-button': [      # |o|: the shared custom-button press / release (0x1000032 / 33)
         Boot(f's1 wait wait {PM_LVKEY} s1 wait wait lvkey wait {PICTURE_MODE} s1 wait wait poweroff',
+             expect=[PM_LINE(1, 1, 1)]),
+    ],
+    'picture-mode-button-with-the-arrow-pad-on-direct-function': [   # |o| with ✥ = Direct Function (pm3)
+        Boot(f's1 wait wait {PM_PADLV} s1 wait wait lvkey wait {PICTURE_MODE} s1 wait wait poweroff',
              expect=[PM_LINE(1, 1, 1)]),
     ],
     'picture-mode-button-keys-reach-picture-mode': [   # as from the panel (om-emu: the same frame): one step right

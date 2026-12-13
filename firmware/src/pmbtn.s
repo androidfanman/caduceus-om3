@@ -50,9 +50,11 @@
  * machine (+4 the button's own event, +188 the state), d0 the event looked up, a3 = 1 found (a2 its handler), d1 / a1
  * as the walk left them. Then on to dl_look with them (a2 / a3 changed for our button). Uses d2, a0 (dl_look's own). */
 pm_look:
- mov d0,d2                        /* pm2: a button event (0x1000026..0x100006f) into the log's key record */
- add -0x1000026,d2
- cmp 0x4a,d2
+ mov d0,d2                        /* pm3: a key event (0x1000000..0x10000ff: the arrows too) into the log's key
+                                   * record (pm3: Picture Mode on an arrow is not caught yet; the arrows' presses and
+                                   * releases take other states and handlers, see the note) */
+ add -0x1000000,d2
+ cmp 0x100,d2
  bcc 0f
  add -8,sp
  mov d3,(0,sp)

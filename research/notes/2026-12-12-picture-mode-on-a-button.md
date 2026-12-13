@@ -56,3 +56,21 @@ Tests: `picture-mode-button-opens-picture-mode`, `-assignable-button` (|o|), `-k
 Not covered by om-emu: Fn, L-Fn and the front buttons (not wired for the E147 in om-emu; they take the same shared
 event as |o|), movie mode, the EVF, timing on a camera. A Multi Function entry (the issue's "even better") is not
 built: Multi Function has its own list and screens, a bigger job.
+
+## Camera tests 1 and 2 (2026-12-13), pm2 / pm3
+
+Camera test 1 (e0be0ba, SD card build): the owner set ▼ (the Down arrow) to Picture Mode; "it doesnt work". Its log:
+"presses 0". Camera test 2 (918f680, pm2: the log's key record) logged no button event of the shared family at all,
+and BUTTONS AND DIALS read ▼ as code 69 (camera-tested: the picked value did not stay Picture Mode; om-emu stores
+3991 for ▼ when Picture Mode is picked, so how ▼ came to 69 is open).
+
+om-emu, pm3 work: the arrows are not the shared custom-button path. With ✥ on Direct Function, ▼'s press is
+0x1000002 (key table keys 1..4: 0x1000000 / 02 / 04 / 0a, phase 0; +4 the event itself), and across three runs it
+met three different states / handlers (0x5101 found 0x610aef37 at the release; 0x5800 handler 0; 0x5100 handler
+0x610b9197, which opens SS_COMMON/ID_ST_CA_REQ_DISP for a function with action 0). So Picture Mode on an arrow is not
+caught (pm3 leaves it out). |o| with ✥ on Direct Function (the owner's set-up: ▲ on Dial Swap needs it) still opens
+Picture Mode in one press (state 0x5100, test `picture-mode-button-with-the-arrow-pad-on-direct-function`).
+
+pm2 / pm3 also: the log's key record ("Picture Mode button keys": the last 8 key events 0x1000000..0x10000ff at the
+walk's end, {event, machine +4, state, found, handler}) and "checked N" (presses that reached the button check); a
+press whose +4 is empty uses the event itself (0x1000032 is also AF-ON's own press).
