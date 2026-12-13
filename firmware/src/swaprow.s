@@ -1,13 +1,15 @@
 /* Channel Swap (2026-12-09): a row on COLOR 1-4 that swaps the colour channels, for infrared-film looks.
- * A choice row after Border: Off / R-G / G-B / R-B / GBR / BRG, per COLOR and so per film. The colour mix hook
+ * A choice row after Border: Off / R-G / G-B / R-B / GBR / BRG / B&W / B&W Red, per COLOR and so per film. The colour mix hook
  * (colourmix.inc mx_go, photos only, as the mix) takes the camera's colours with two channels swapped (or the three
  * turned round) before our mix: ours = Mix x P, P[i][p[i]] = 1, so output channel i is the input channel p[i].
  *   1 R-G p = 1,0,2   2 G-B p = 0,2,1   3 R-B p = 2,1,0   4 GBR p = 1,2,0   5 BRG p = 2,0,1
+ * Black and white (2026-12-13): 6 B&W, 7 B&W Red: every row of ours = w x (Mix), w the weights of sw_bww (sum 256), so
+ * the camera's output has R = G = B; the mix, made first, works as a colour filter on the greys (sw_bw).
  * Storage: the curves record's flags byte (cv_ram live[k] +24) bits 3..5 (unused before; bit 7 = the flags are set),
  * so the swap goes wherever COLOR k's curves and mix go (EDITS records, the per-mode sets, the record in M). Written
  * through ck_fl so the other flags stay as they were. Firmware without this row ignores bits 3..5.
  * Ids: SW_IT 5374 (the Film Rolls row's old id; that row is not in this build), bars SWB + k (class 18), strings
- * ST_SWT .. ST_SWS + 5. Code in .ext16 (section 4's GX5-proven gap). Debug log: NOW's "Channel Swap on COLOR 1-4". */
+ * ST_SWT .. ST_SWS + 7. Code in .ext16 (section 4's GX5-proven gap). Debug log: NOW's "Channel Swap on COLOR 1-4". */
  .section .ext16,"ax"
  .balign 4
 sw_tab:                           /* picture mode -> the row's bar id (as rz_tab) */
@@ -22,6 +24,8 @@ sw_l0:                            /* the title with its value */
  OPT 3, 4, ST_SW0 + 3
  OPT 4, 4, ST_SW0 + 4
  OPT 5, 4, ST_SW0 + 5
+ OPT 6, 4, ST_SW0 + 6
+ OPT 7, 4, ST_SW0 + 7
 sw_l1:                            /* the left column: the words (type 4) */
  OPT 0, 4, ST_SWS
  OPT 1, 4, ST_SWS + 1
@@ -29,6 +33,8 @@ sw_l1:                            /* the left column: the words (type 4) */
  OPT 3, 4, ST_SWS + 3
  OPT 4, 4, ST_SWS + 4
  OPT 5, 4, ST_SWS + 5
+ OPT 6, 4, ST_SWS + 6
+ OPT 7, 4, ST_SWS + 7
 sw_l2:                            /* the strip: the same words */
  OPT 0, 4, ST_SWS
  OPT 1, 4, ST_SWS + 1
@@ -36,11 +42,16 @@ sw_l2:                            /* the strip: the same words */
  OPT 3, 4, ST_SWS + 3
  OPT 4, 4, ST_SWS + 4
  OPT 5, 4, ST_SWS + 5
+ OPT 6, 4, ST_SWS + 6
+ OPT 7, 4, ST_SWS + 7
 sw_strs:
- .long swt_str, sw0_str, sw1_str, sw2_str, sw3_str, sw4_str, sw5_str, sws0_str, sws1_str, sws2_str, sws3_str
- .long sws4_str, sws5_str
+ .long swt_str, sw0_str, sw1_str, sw2_str, sw3_str, sw4_str, sw5_str, sw6_str, sw7_str, sws0_str, sws1_str
+ .long sws2_str, sws3_str, sws4_str, sws5_str, sws6_str, sws7_str
 sw_perms:                         /* p for swap 1..5 */
  .byte 1, 0, 2, 0, 2, 1, 2, 1, 0, 1, 2, 0, 2, 0, 1
+sw_bww:                           /* B&W weights w (R, G, B; sum 256) for 6 B&W (Rec. 709 luminance), 7 B&W Red (a red
+                                     filter: skies darker, skin lighter) */
+ .byte 54, 183, 19, 192, 64, 0
  .balign 2
 swt_str:                          /* "Channel Swap" */
  .short 67, 104, 97, 110, 110, 101, 108, 32, 83, 119, 97, 112, 0
@@ -56,6 +67,10 @@ sw4_str:                          /* "Channel Swap: GBR" */
  .short 67, 104, 97, 110, 110, 101, 108, 32, 83, 119, 97, 112, 58, 32, 71, 66, 82, 0
 sw5_str:                          /* "Channel Swap: BRG" */
  .short 67, 104, 97, 110, 110, 101, 108, 32, 83, 119, 97, 112, 58, 32, 66, 82, 71, 0
+sw6_str:                          /* "Channel Swap: B&W" */
+ .short 67, 104, 97, 110, 110, 101, 108, 32, 83, 119, 97, 112, 58, 32, 66, 38, 87, 0
+sw7_str:                          /* "Channel Swap: B&W Red" */
+ .short 67, 104, 97, 110, 110, 101, 108, 32, 83, 119, 97, 112, 58, 32, 66, 38, 87, 32, 82, 101, 100, 0
 sws0_str:                         /* "Off" */
  .short 79, 102, 102, 0
 sws1_str:                         /* "R-G" */
@@ -68,9 +83,13 @@ sws4_str:                         /* "GBR" */
  .short 71, 66, 82, 0
 sws5_str:                         /* "BRG" */
  .short 66, 82, 71, 0
+sws6_str:                         /* "B&W" */
+ .short 66, 38, 87, 0
+sws7_str:                         /* "BW-R" (the strip's cell is too narrow for "B&W Red"; the title line says it) */
+ .short 66, 87, 45, 82, 0
  .balign 2
 
-/* sw_str <- jmp from st_get (its frame: ret [d2],8), d0 = ST_SWT .. ST_SWS + 5 -> a0 the UTF-16 string. */
+/* sw_str <- jmp from st_get (its frame: ret [d2],8), d0 = ST_SWT .. ST_SWS + 7 -> a0 the UTF-16 string. */
 sw_str:
  mov d0,d2
  add -ST_SWT,d2
@@ -106,7 +125,7 @@ sw_fa:
 9:
  ret [d2,d3,a2],16
 
-/* sw_eff: `call sw_eff,[d2,d3,a2],16`, a0 = COLOR k's slot -> d0 its swap 0..5 (0 also with no settings block).
+/* sw_eff: `call sw_eff,[d2,d3,a2],16`, a0 = COLOR k's slot -> d0 its swap 0..7 (0 also with no settings block).
  * Uses d0, d1, a0, a1 (keeps a3). */
 sw_eff:
  mov a0,a1
@@ -119,8 +138,7 @@ sw_eff:
 9:
  ret [d2,d3,a2],16
 
-/* sw_of: `call sw_of,[],0`, d1 = a flags byte -> d0 its swap 0..5 (0 when the flags are not set or out of range).
- * Uses d0. */
+/* sw_of: `call sw_of,[],0`, d1 = a flags byte -> d0 its swap 0..7 (0 when the flags are not set). Uses d0. */
 sw_of:
  clr d0
  btst 0x80,d1
@@ -128,9 +146,6 @@ sw_of:
  mov d1,d0
  lsr 3,d0
  and 7,d0
- cmp 6,d0
- bcs 9f
- clr d0
 9:
  ret [],0
 
@@ -140,7 +155,7 @@ sw_row:
  mov d0,(4,sp)
  mov a0,(8,sp)
  mov a1,(12,sp)
- cmp 6,d1
+ cmp 8,d1
  bcc 8f
  mov d1,d3
  mov d2,a1
@@ -212,6 +227,59 @@ sw_any:
  add -1,d1
  bne 1b
  ret [d2],8
+
+/* sw_bw: `call sw_bw,[d2,d3,a2,a3],32` (mx_go, ours built), a0 = ours (3 x 3 s16, row-major), d0 = 6 B&W / 7 B&W
+ * Red -> each row of ours = w x ours (w = sw_bww's three weights, sum 256, so each row still sums to 256): every
+ * output channel the same grey. Locals (4..9) the row. Uses d0, d1, a0, a1, MDR. */
+sw_bw:
+ mov a0,a2
+ mov sw_bww - 18,a3
+ mov d0,d1
+ add d0,d0
+ add d1,d0
+ add d0,a3                        /* w */
+ clr d2                           /* j */
+1:
+ mov a2,a0
+ add d2,a0
+ add d2,a0                        /* ours[0][j] */
+ movhu (a0),d0
+ exth d0
+ movbu (a3),d1
+ mul d1,d0
+ mov d0,d3
+ movhu (6,a0),d0
+ exth d0
+ movbu (1,a3),d1
+ mul d1,d0
+ add d0,d3
+ movhu (12,a0),d0
+ exth d0
+ movbu (2,a3),d1
+ mul d1,d0
+ add d0,d3
+ add 128,d3
+ asr 8,d3
+ mov sp,a0
+ add d2,a0
+ add d2,a0
+ movhu d3,(4,a0)
+ inc d2
+ cmp 3,d2
+ bcs 1b
+ mov a2,a0
+ mov 3,d1
+2:
+ movhu (4,sp),d0
+ movhu d0,(a0)
+ movhu (6,sp),d0
+ movhu d0,(2,a0)
+ movhu (8,sp),d0
+ movhu d0,(4,a0)
+ add 6,a0
+ add -1,d1
+ bne 2b
+ ret [d2,d3,a2,a3],32
 
 /* sw_perm: `call sw_perm,[d2,d3,a2,a3],56` (mx_go, ours built), a0 = ours (3 x 3 s16, row-major), d0 = swap 1..5 ->
  * ours = ours x P: column j moves to column p[j]. Locals (4..21) a copy. Uses d0, d1, a0, a1, MDR. */
@@ -285,5 +353,5 @@ lg_swn:
 lg_sw0:
  .asciz "\r\nChannel Swap on COLOR 1-4: "
 lg_sww:
- .ascii "Off\000R-G\000G-B\000R-B\000GBR\000BRG\000"
+ .ascii "Off\000R-G\000G-B\000R-B\000GBR\000BRG\000B&W\000B&W Red\000"
  .balign 4

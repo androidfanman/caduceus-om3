@@ -2682,11 +2682,11 @@ pm_list:                          /* item ids, in the order the owner reads them
 .set GSB, 0x7e90                  /* g2: their bar ids + k (row 9: the films' FLB rows end at 0x7e83) */
 .set SZB, 0x7e98
 .set RZ_IT, 5376                  /* Halation Radius: the choice row (class 17: 0 Bloom, 1 Tight, 2 Medium, 3 Wide; hrrow.s) */
-.set SW_IT, 5374                  /* Channel Swap: the Channel Swap row (class 18: 0 Off .. 5 BRG; swaprow.s) */
+.set SW_IT, 5374                  /* Channel Swap: the Channel Swap row (class 18: 0 Off .. 5 BRG, 6 B&W, 7 B&W Red; swaprow.s) */
 .set SWB, 0x7ee8                  /* its bar ids + k (after TBB + 0..3) */
 .set ST_SWT, 0x7f80               /* its strings: "Channel Swap", ST_SW0 + s "Channel Swap: Off" .., ST_SWS + s "Off" .. */
 .set ST_SW0, 0x7f81
-.set ST_SWS, 0x7f87
+.set ST_SWS, 0x7f89               /* B&W: was 0x7f87 (ST_SW0 + 0..7 now) */
 .set ST_IT, 5375                  /* the Split toning row: the wheel row (5397) again, on its Shadows / Highlights pages (splitrow.s) */
 .set IC_SP, 0x7f7d                 /* its cell picture (mkicons PICTURES[23], ic_ent 23) */
 .set RZB, 0x7ed8                  /* its bar ids + k (row 13, after Halation's HLB + 0..3; fl_isdef sends them to rz_def) */
@@ -2833,7 +2833,7 @@ it_tab:                           /* the stock 17 item entries (filled by build.
  .long RG_IT, 0, 0, 0, 0x6154bd18, 0x1b, 0, 0, 0, 0             /* rgb-curves: as H&S's entry (item 5398) */
  .long MX_IT, 0, 0, 0, 0x6154bd18, 0x1b, 0, 0, 0, 0             /* colour mix: the same */
  .long RZ_IT, rz_title, rz_l0, 4, 0, rz_l1, 4, 0, rz_l2, 4    /* Halation Radius: a choice row as Grain Size (hrrow.s) */
- .long SW_IT, sw_title, sw_l0, 6, 0, sw_l1, 6, 0, sw_l2, 6    /* Channel Swap: a choice row as Halation Radius */
+ .long SW_IT, sw_title, sw_l0, 8, 0, sw_l1, 8, 0, sw_l2, 8    /* Channel Swap: a choice row as Halation Radius */
  .long ST_IT, 0, 0, 0, 0, 0, 0, sp_cell, 0, 0                  /* Split toning: as the wheel row's entry (item 5397), its own cell picture */
 .section .ext11,"ax"
 bk_title:
@@ -3031,7 +3031,7 @@ gr_lc:
 st_get:
  cmp ST_SWT,d0                    /* Channel Swap: its strings (swaprow.s sw_str) */
  bcs 47f
- cmp ST_SWS + 6,d0
+ cmp ST_SWS + 8,d0
  bcc 47f
  jmp sw_str
 47:
@@ -3448,7 +3448,7 @@ sl_slot:
 
 /* sl_val: d1 class, a0 slot -> d0 the row's value (Sharp -5..+2, Grain 0..3, NR -2..+1, VigFix -1..0). */
  .macro SL_VAL
- cmp 18,d1                        /* Channel Swap: Channel Swap 0..5 */
+ cmp 18,d1                        /* Channel Swap: Channel Swap 0..7 */
  bne 78f
  call sw_eff,[d2,d3,a2],16        /* keeps a3 */
  bra 99f
@@ -3800,7 +3800,7 @@ sl_cnt:
  mov 4,d0                         /* 17 Halation Radius Bloom / Tight / Medium / Wide */
  cmp 17,a3
  beq 6f
- mov 6,d0                         /* Channel Swap: 18 Channel Swap Off .. BRG */
+ mov 8,d0                         /* Channel Swap: 18 Channel Swap Off .. BRG, B&W, B&W Red */
  cmp 18,a3
  beq 6f
  mov 11,d0                        /* v0.28: 13 Tone Balance -5..+5 */
@@ -3853,7 +3853,7 @@ sl_cnt:
  mov 4,d1                         /* 17 Halation Radius 0, 4 */
  cmp 17,a3
  beq 99f
- mov 6,d1                         /* Channel Swap: 18 Channel Swap 0, 6 */
+ mov 8,d1                         /* Channel Swap: 18 Channel Swap 0, 8 (B&W, B&W Red) */
  cmp 18,a3
  beq 99f
  mov -5,d0                        /* v0.28: 13 Tone Balance -5, 11 */

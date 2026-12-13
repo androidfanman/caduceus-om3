@@ -152,6 +152,11 @@ mx_go:
  beq 5f
  mov sp,a0
  add 4,a0
+ cmp 6,d0                         /* B&W (6, 7): every row of ours = w x ours, so R = G = B (sw_bw) */
+ bcs 6f
+ call sw_bw,[d2,d3,a2,a3],32
+ bra 5f
+6:
  call sw_perm,[d2,d3,a2,a3],56
 5:
  mov sp,a0                        /* the free work matrix of the function: F + 8, or F + 28 when the matrix so far */

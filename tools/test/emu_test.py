@@ -813,7 +813,8 @@ FIXTURES = {
     'CURVES_GRAIN_V1': lambda looks, names: (lambda b: b[:4] + b'\x01' + b[5:])(FIXTURES['CURVES_GRAIN'](looks, names)),
     # Channel Swap: CURVES_GRAIN with FILM 2's Channel Swap (entry byte 19) R-G; BAD one out of range (6)
     'CURVES_SWAP': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([1]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
-    'CURVES_SWAP_BAD': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([6]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
+    'CURVES_SWAP_BAD': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([8]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),   # B&W: 6, 7 valid now
+    'CURVES_SWAP_BW': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([7]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
     'BUNDLES_HUE': lambda looks, names: fwbuild.make_file({0: {'hue': [3] + [0] * 11, 'light': [0] * 12}}),
     'EDITS_EMPTY': lambda looks, names: edits_file(),
     # #86: set B, every film another (the 20 records in reverse order, names "B ..."); set ONE, only films 19 and 20
@@ -2778,6 +2779,20 @@ TESTS = {
              expect=[*ck_line('yes', 'the same', 20, 15, 1), SWAP_LINE('G-B')]),
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN'},
              expect=[*ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('G-B')]),
+    ],
+    # Black and white: B&W (6) and B&W Red (7) after BRG on the row, kept over a power cycle
+    'channel-swap-bw-row-kept': [
+        Boot(f's1 wait wait {OPEN_SWAP}' + ' right wait' * 6 + ' menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W')]),
+        Boot('wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait poweroff',
+             expect=[SWAP_LINE('B&W Red')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' left wait' * 7 + ' menu wait wait s1 wait wait poweroff',
+             expect=[SWAP_LINE('Off')]),
+    ],
+    # Black and white: a CURVES.BIN v2 entry's byte 19 = 7 gives its film B&W Red (6, 7 were out of range before)
+    'channel-swap-bw-follows-the-film': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_SWAP_BW'},
+             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('B&W Red')]),
     ],
     'channel-swap-out-of-range-not-valid': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff',
@@ -4815,10 +4830,53 @@ def run_fnlel(emu, build, out, card0):
     return FNLEL, errors
 
 
+# Black and white (feature/color-processing): sw_bw, called directly on a matrix of ours (3 x 3 s16, 256 = 1.0) as mx_go
+# leaves it after the mix: every row becomes w x ours (w = sw_bww's weights for 6 B&W / 7 B&W Red, (x + 128) >> 8),
+# so the camera's output has R = G = B; each row still sums to about 256, and d2 / d3 / a2 / a3 come back. The look of a
+# photo is camera-only (om-emu has no photo pipeline).
+SWBW = 'channel-swap-bw-makes-every-row-the-same'
+SWBW_W = {6: (54, 183, 19), 7: (192, 64, 0)}
+SWBW_MIX = [[256 - 8 * 3 - 8 * 5, 8 * 3, 8 * 5], [8 * -2, 256 + 8 * 2 - 8 * 4, 8 * 4], [8 * 1, 8 * -6, 256 + 8 * 5]]
+SWBW_CASES = [('bw-flat', 6, [[256, 0, 0], [0, 256, 0], [0, 0, 256]]), ('bw-red-flat', 7, [[256, 0, 0], [0, 256, 0], [0, 0, 256]]),
+              ('bw-after-a-mix', 6, SWBW_MIX), ('bw-red-after-a-mix', 7, SWBW_MIX)]
+
+
+def run_swbw(emu, build, out, card0):
+    sym = elf_symbols(build / 'p.elf')
+    if 'sw_bw' not in sym:
+        return SWBW, ['no black and white (sw_bw) in this build']
+    keep = {'d2': '0x11111111', 'd3': '0x22222222', 'a2': '0x33333333', 'a3': '0x44444444'}
+    stub = [['B', 'dd'], ['B+1', f"={sym['sw_bw']:#x}-B"], ['B+5', 'f020']]      # call sw_bw,[d2,d3,a2,a3],32
+    m16 = lambda m: b''.join(struct.pack('<h', x) for r in m for x in r).hex()
+    spec = [{'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 5000, 'mem': stub + [['B+0x100', m16(m)]],
+             'regs': {'d0': str(sw), 'a0': 'B+0x100', **keep}, 'read': [['B+0x100', 18]]} for n, sw, m in SWBW_CASES]
+    d = out / SWBW
+    d.mkdir(parents=True, exist_ok=True)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return SWBW, [res]
+    errors = []
+    for n, sw, m in SWBW_CASES:
+        r = res[n]
+        if r['steps'] >= 5000:
+            errors.append(f'{n}: sw_bw did not return (out.json)')
+            continue
+        w = SWBW_W[sw]
+        row = [(sum(w[i] * m[i][j] for i in range(3)) + 128) >> 8 for j in range(3)]
+        got = list(struct.unpack('<9h', bytes.fromhex(r['mem'][0])))
+        if got != row * 3:
+            errors.append(f'{n}: the matrix became {got}, not {row} in every row')
+        if abs(sum(row) - 256) > 2:
+            errors.append(f'{n}: a row sums to {sum(row)}, not about 256 (greys would change brightness)')
+        if any(r['regs'][k] != v[2:] for k, v in keep.items()):
+            errors.append(f"{n}: d2 / d3 / a2 / a3 not kept ({r['regs']})")
+    return SWBW, errors
+
+
 # Tests that call our code directly through run_ncall: name -> runner(emu, build, out, card0).
 DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel}
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw}
 
 
 def main():

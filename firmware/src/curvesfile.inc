@@ -95,10 +95,10 @@ ck_valid:
  inc d2
  cmp 18,d2
  bcs 4b
- movbu (19,a3),d0                 /* Channel Swap: the film's Channel Swap 0..5 (v2 only; 0 in v1) */
+ movbu (19,a3),d0                 /* Channel Swap: the film's Channel Swap 0..7 (v2 only; 0 in v1; 6, 7 B&W) */
  cmp 0,d0
  beq 6f
- cmp 6,d0
+ cmp 8,d0
  bcc 8f
  movbu (4,a2),d1
  cmp 1,d1
