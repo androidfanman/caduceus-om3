@@ -40,7 +40,6 @@ NOTE = 'not shown live'
 NOTE_R = 4                            # the note's right margin: its outline flush with the box's right edge
 GROUND = 0                            # clear: the bars lie on the camera's own slider band (rgbcurves.inc, the frame's
                                       # picture on the row pages)
-GREY_TXT = 11                         # palette 62: 0xffaaaaaa
 LINE_Y = 19                           # the slider's line (2 rows from here up), dots and knob centred on it
 EDGE = 17                             # the scale's - and + parts, each side of the steps' cells
 KNOB, STEP_R, DEF_R = 10, 2.5, 3      # radii: the knob, a step's dot, the dot above the value as built
@@ -263,14 +262,14 @@ def trail_part(st):
 
 
 def legend_part(words):
-    """PW x BH: the slider's ends named under them (grey), the left word from the first step, the right to the last"""
+    """PW x BH: the slider's ends named under them (white), the left word from the first step, the right to the last"""
     out = np.full((BH, PW), GROUND, dtype=np.uint8)
     base = 22
-    plain(out, words[0], LEGEND_CAP, LW + EDGE + 4, base, GREY_TXT)
+    plain(out, words[0], LEGEND_CAP, LW + EDGE + 4, base)
     if words[1]:
         a, _ = text(words[1], LEGEND_CAP)
         ink = np.nonzero((a > 40).any(axis=0))[0]
-        plain(out, words[1], LEGEND_CAP, LW + SW - EDGE - 4 - (ink[-1] - ink[0] + 1), base, GREY_TXT)
+        plain(out, words[1], LEGEND_CAP, LW + SW - EDGE - 4 - (ink[-1] - ink[0] + 1), base)
     return out
 
 
