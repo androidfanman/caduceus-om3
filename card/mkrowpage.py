@@ -37,8 +37,8 @@ SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
 NOTE = 'not in live view'
 NOTE_R = 4                            # the note's right margin: its outline flush with the box's right edge
-GROUND = 52                           # palette 62: 0x99282828, the camera's slider bar ground (om-emu: luma 29
-                                      # over black, as the Contrast bar's)
+GROUND = 0                            # clear: the bars lie on the camera's own slider band (rgbcurves.inc, the frame's
+                                      # picture on the row pages)
 GREY_TXT = 11                         # palette 62: 0xffaaaaaa
 LINE_Y = 19                           # the slider's line (2 rows from here up), dots and knob centred on it
 EDGE = 17                             # the scale's - and + parts, each side of the steps' cells

@@ -1052,6 +1052,12 @@ VIGNETTE_PAGE = (f's1 wait wait {OPEN_SHADING} {PAGE_V(2, 1, 5)} expect:noink:{V
                  f'main+1 wait expect:p:84=00 expect:noink:{VF_STAR} sub+1 wait expect:val:912=-1 '
                  f'{PAGE_V(2, 1, 4)} expect:ink:{VF_STAR} sub-1 wait expect:val:912=0 '
                  f'{PAGE_V(2, 1, 5)} poweroff')
+# menu-order: the row pages on the camera's slider band (900 x 90 at y 510): its ground (Y 29) left of our page,
+# gone again on the colour wheel row
+BAND_AT = 'expect:pxy:50,590,25,35'
+BAND_GONE = 'expect:pxy:50,590,0,20'
+ROW_BAND = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {BAND_AT} {PM_MOVE("Halation", "Glow")} {BAND_AT} '
+            f'{PM_MOVE("Glow", "Color wheel")} {BAND_GONE} poweroff')
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
 GLOW_PAGE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} {PAGE_V(3, 5, 0)} main+1 wait {PAGE_V(3, 6, 0)} '
              f'main-1 wait main-1 wait {PAGE_V(3, 4, 0)} expect:p:81=01 poweroff')
@@ -1923,6 +1929,7 @@ TESTS = {
     'glow-dial-steps-as-contrast': [Boot(GLOW_DIAL)],
     'vignette-page-correction-and-shading': [Boot(VIGNETTE_PAGE)],
     'glow-page-one-slider': [Boot(GLOW_PAGE)],
+    'row-pages-on-the-camera-slider-band': [Boot(ROW_BAND)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],
