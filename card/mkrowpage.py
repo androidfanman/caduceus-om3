@@ -27,10 +27,11 @@ from mkhbar import SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 
 TH, BH = 44, 38                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
 LW, SW = 262, 408                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
-NW, DW = 200, 20                      # the label's name part (margin, sign, name) and value part (one digit)
-TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 17, 21   # letter heights (camera test 1: 21 / 13 / 16 were too small; the title
+NW, DW = 222, 24                      # the label's name part (margin, sign, name) and value part (one digit)
+TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 21, 26   # letter heights (camera test 1: 21 / 13 / 16 were too small; test 2 (owner,
+                                             # 2026-12-13): 17 / 21 still small to read; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
-TITLE_BASE, NAME_BASE = 35, 28      # the title 7 rows clear of the bars' ground ("some space between them")
+TITLE_BASE, NAME_BASE = 35, 31      # the title 7 rows clear of the bars' ground ("some space between them")
 PADW = PW - LW - SW
 X0 = 24                               # the label part's margin (the block centred under the screen's middle)
 SIGN = (X0, X0 + 34)                      # the dial sign's columns
@@ -79,8 +80,10 @@ def text(word, cap, bold=False):
     return a, base
 
 
-def put_text(out, word, cap, x, base_row, bold=False, grey=False):
-    """word with its baseline on base_row from column x, the camera's outline style -> its width"""
+def put_text(out, word, cap, x, base_row, bold=False, grey=False, outline=True):
+    """word with its baseline on base_row from column x, the camera's outline style -> its width. outline=False: the
+    white fill and its soft edge only (the names and values on the bars' dark ground: the outline's runs would not let
+    the bigger letters fit HB_BUF; camera test 2)"""
     a, base = text(word, cap, bold)
     m = np.zeros(out.shape, dtype=bool); s = np.zeros(out.shape, dtype=bool)
     y0 = base_row - base
@@ -88,7 +91,10 @@ def put_text(out, word, cap, x, base_row, bold=False, grey=False):
     ys, xs = slice(max(0, y0), min(out.shape[0], y0 + h)), slice(x, x + w)
     sub = a[ys.start - y0:ys.stop - y0]
     m[ys, xs] = sub > 128; s[ys, xs] = (sub > 40) & (sub <= 128)
-    e = edge(m, s & ~m)
+    if outline:
+        e = edge(m, s & ~m)
+    else:
+        e = np.zeros(out.shape, dtype=np.uint8); e[s & ~m] = 11; e[m] = 10
     if grey:
         e[e == 10] = GREY_TXT
     out[e != 0] = e[e != 0]
@@ -121,7 +127,7 @@ def name_part(name, front):
     """NW x BH: the dial's sign and the name"""
     out = np.full((BH, NW), GROUND, dtype=np.uint8)
     sign(out, front)
-    w = put_text(out, name, NAME_CAP, NAME_X, NAME_BASE)
+    w = put_text(out, name, NAME_CAP, NAME_X, NAME_BASE, outline=False)
     assert NAME_X + w + 6 <= NW, name
     return out
 
@@ -130,7 +136,7 @@ def digit_part(v):
     """DW x BH: the value, one digit"""
     out = np.full((BH, DW), GROUND, dtype=np.uint8)
     a, _ = text(str(v), NAME_CAP)
-    put_text(out, str(v), NAME_CAP, (DW - a.shape[1]) // 2, NAME_BASE)
+    put_text(out, str(v), NAME_CAP, (DW - a.shape[1]) // 2, NAME_BASE, outline=False)
     return out
 
 
