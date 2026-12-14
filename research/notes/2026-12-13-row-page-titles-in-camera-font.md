@@ -47,3 +47,10 @@ issues: [159]
     14812 (HB_BUF 16384; a 900-wide page with the bars padded would not fit: hence 790 and the band's sides drawn).
   - rt_band: tile 160 x 16 of GROUND, over (0..x-1, 510..599), (x+790..899 / 799, 510..599), (x..x+789, 584..599).
   - Tests `row-pages-band-edge-to-edge`, `bar-hints-drawn-by-the-camera` (both caught on 20c6325).
+- **Camera (owner, camera-titles-2 photo):** band and rows edge to edge good; "the top of the titles get slightly cut
+  off" (the camera clips DrawText at the gc clip, the object's top y 464; om-emu does not clip text there), and the
+  note should "match camera theme more". **camera-titles-3 (b2ed292, emulator only):** rt_text lifts the clip's top 24
+  rows for the draw and puts it back, so the titles use the camera's own title box (y 446..507, rows -18..43 of the
+  page; Curves -12..49 of its object at 458); the note drawn the same way, right-aligned at the page's x 785 (pictures
+  leave it clear, mkrowpage CAMERA_NOTE); Glow / Clarity's note "* not live" (the long one ran into the title at the
+  camera's size). Test `row-page-title-and-note-at-the-camera-place` (caught on 81a9f3b).
