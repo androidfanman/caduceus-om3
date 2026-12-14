@@ -1075,6 +1075,14 @@ CORRECTIONS_COLOR_2 = (f's1 wait wait pokep:{NR_SLOT_COLOR2}=03 wait ok wait ok 
 BAND_AT = 'expect:pxy:50,590,25,35'
 ROW_BAND = (f's1 wait wait {OPEN_CORRECTIONS} {BAND_AT} {PM_MOVE("Corrections", "Glow")} {BAND_AT} '
             f'{PM_MOVE("Glow", "Color wheel")} {BAND_AT} poweroff')
+# row-page band (owner's camera, 2026-12-13): the camera does not draw its band (the frame's picture 10957) under the
+# row pages, so each page paints the band's grey itself from the band's top row down. The frame's three state entries
+# go back to stock (10172 / 10173 / 10172) first, as the camera shows it; then a blank point in the page's band rows
+# (right of the sliders' +, x 830, y 580) must still have the band's luma.
+NO_CAMERA_BAND = 'poke:61451d60=bc27 poke:61451d70=bd27 poke:61451d80=bc27'
+OWN_BAND_AT = 'expect:pxy:830,580,25,35'
+OWN_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {OWN_BAND_AT} {PM_MOVE("Corrections", "Glow")} {OWN_BAND_AT} '
+            f'{PM_MOVE("Glow", "Halation")} {OWN_BAND_AT} {PM_MOVE("Halation", "Film Grain")} {OWN_BAND_AT} poweroff')
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
 GLOW_PAGE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} {PAGE_V(3, 5, 0)} main+1 wait {PAGE_V(3, 6, 0)} '
              f'main-1 wait main-1 wait {PAGE_V(3, 4, 0)} expect:p:81=01 poweroff')
@@ -1948,6 +1956,7 @@ TESTS = {
     'corrections-page-reads-its-colour': [Boot(CORRECTIONS_COLOR_2)],
     'glow-page-one-slider': [Boot(GLOW_PAGE)],
     'row-pages-on-the-camera-slider-band': [Boot(ROW_BAND)],
+    'row-pages-paint-their-own-band': [Boot(OWN_BAND)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],

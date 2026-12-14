@@ -27,7 +27,7 @@ from mkhbar import SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 
 TH, BH = 52, 34                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
 LW, SW = 270, 386                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
-NW, DW = 222, 40                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
+NW, DW = 223, 40                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
 TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 24, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
@@ -38,8 +38,11 @@ SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
 NOTE = 'not shown live'
 NOTE_R = 4                            # the note's right margin: its outline flush with the box's right edge
-GROUND = 0                            # clear: the bars lie on the camera's own slider band (rgbcurves.inc, the frame's
-                                      # picture on the row pages)
+GROUND = 52                           # palette 62: 0x99282828, the camera's slider band grey (as the first camera tests
+                                      # of #152). The camera does not draw its own band (10957, the frame's picture in the
+                                      # wheel screen's layout) under the row pages, only om-emu does (owner's camera,
+                                      # 2026-12-13): the page paints it from the band's top row down
+BAND_TOP = 46                         # the page's row at the camera's band top (y 510; the page at y 464)
 LINE_Y = 19                           # the slider's line (2 rows from here up), dots and knob centred on it
 EDGE = 17                             # the scale's - and + parts, each side of the steps' cells
 KNOB, STEP_R, DEF_R = 10, 2.5, 3      # radii: the knob, a step's dot, the dot above the value as built
@@ -66,7 +69,7 @@ PAGES = (
                                       ('legend', None, 'legend', ('Clarity *', 'Glow'), None, None, None))),
 )
 NP = len(PAGES)
-assert TH + 2 * BH == PH and LINE_Y + KNOB + 2 <= BH and DEF_Y - DEF_R >= 0
+assert TH + 2 * BH == PH and TITLE_BASE < BAND_TOP <= TH and LINE_Y + KNOB + 2 <= BH and DEF_Y - DEF_R >= 0
 
 
 def sets():
@@ -116,7 +119,8 @@ def text(word, cap, bold=False):
 def put_text(out, word, cap, x, base_row, bold=False, flat=False):
     """word with its baseline on base_row from column x, the camera's outline style -> its width"""
     a, base = text(word, cap, bold)
-    m = np.zeros(out.shape, dtype=bool); s = np.zeros(out.shape, dtype=bool)
+    a = np.pad(a, ((0, 0), (0, 1))); a = np.maximum(a, np.pad(a, ((0, 0), (1, 0)))[:, :-1])   # every stem 1 px heavier, as
+    m = np.zeros(out.shape, dtype=bool); s = np.zeros(out.shape, dtype=bool)          # the camera's (rgbpics.guide5)
     y0 = base_row - base
     h, w = a.shape
     ys, xs = slice(max(0, y0), min(out.shape[0], y0 + h)), slice(x, x + w)
@@ -275,6 +279,7 @@ def legend_part(words):
 
 def title_part(p):
     out = np.zeros((TH, PW), dtype=np.uint8)                   # clear: the title and note over the live view, as the camera's
+    out[BAND_TOP:] = GROUND                                    # the band's top rows under the title's descenders
     title, note, _ = PAGES[p]
     w = put_text(out, title, TITLE_CAP, X0, TITLE_BASE)         # regular weight, as the camera's titles; left-aligned
     if note:
