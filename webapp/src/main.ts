@@ -949,15 +949,16 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     return true;
   };
   // the camera's page (firmware mx_pre / mx_line, rgbpics.py MX_ANG, mix_wheel): no box, each third tinted toward its colour, three grey lines from the centre to the
-  // outer ring splitting it in thirds between the colours (-30, 90, 210 deg), rings r 62, 90, 118 (Sat -7, 0, +7),
+  // outer ring splitting it in thirds between the colours (-30, 90, 210 deg), rings r 63, 98, 133 (Sat -7, 0, +7),
   // red at the top, green lower right, blue lower left (screen y down: -90, 30, 150 deg); each colour's dot at its start
-  // + 5 deg per Hue step (+ = clockwise, toward the next colour) and radius 90 + 4 per Sat step; start marks,
-  // spokes from the centre; the chosen dot r 13 in its bright colour on a white r 16, the others r 8, dim.
-  const S0 = 300, C = 150, R = 90, START = [-90, 30, 150];
+  // + 5 deg per Hue step (+ = clockwise, toward the next colour) and radius 98 + 5 per Sat step; start marks,
+  // white spokes from the centre; the chosen dot r 13 in its bright colour on a white r 16, the others r 8, dim.
+  // Lines in the curve graph's style: rings, splits and marks thin as its grid, spokes the curve's ink.
+  const S0 = 300, C = 150, R = 98, RS = 5, START = [-90, 30, 150];
   const BRIGHT: Record<Channel, string> = { r: '#ff6a2a', g: '#22e83a', b: '#4d7dff' }, DIM: Record<Channel, string> = { r: '#b3470f', g: '#1f8f2a', b: '#2e4f9f' };
   const svg = svgEl('svg', { viewBox: `0 0 ${S0} ${S0}`, width: 200, height: 200, class: 'mix-ring cam-screen', role: 'img', 'aria-label': 'Colour mix, as on the camera: each colour as a dot, turned by its hue, out or in by its saturation' });
   const at = (deg: number, r: number) => [C + r * Math.cos((deg * Math.PI) / 180), C + r * Math.sin((deg * Math.PI) / 180)];
-  const RINGS = [R - 7 * 4, R, R + 7 * 4];   // Sat -7, 0, +7 (firmware MX_RINGS); the splits end at the outer one
+  const RINGS = [R - 7 * RS, R, R + 7 * RS];   // Sat -7, 0, +7 (firmware MX_RINGS); the splits end at the outer one
   // each colour's third (its start +- 60 deg) out to the outer ring in its tint (firmware rgbpics.wheel_argb)
   const THIRD: Record<Channel, string> = { r: '#6b2a2a', g: '#2a6b2a', b: '#2e416b' }, R3 = RINGS[2] + 1.5;
   START.forEach((a, i) => {
@@ -966,13 +967,13 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
   });
   START.forEach((a) => {
     const [x2, y2] = at(a + 60, RINGS[2]);
-    svg.append(svgEl('line', { x1: C, y1: C, x2, y2, stroke: '#6a6a6a', 'stroke-width': 1.5 }));
+    svg.append(svgEl('line', { x1: C, y1: C, x2, y2, class: 'tc-grid' }));
   });
-  RINGS.forEach((r) => svg.append(svgEl('circle', { cx: C, cy: C, r, fill: 'none', stroke: '#8a8a8a', 'stroke-width': 3 })));
-  START.forEach((a) => { const [x1, y1] = at(a, R - 9), [x2, y2] = at(a, R + 9); svg.append(svgEl('line', { x1, y1, x2, y2, stroke: '#8a8a8a', 'stroke-width': 2 })); });
-  const spokes = CHANNELS.map((c) => svgEl('line', { x1: C, y1: C, stroke: BRIGHT[c], 'stroke-width': 1.5, 'stroke-opacity': 0.8 }));
+  RINGS.forEach((r) => svg.append(svgEl('circle', { cx: C, cy: C, r, fill: 'none', class: 'tc-grid' })));
+  START.forEach((a) => { const [x1, y1] = at(a, R - 9), [x2, y2] = at(a, R + 9); svg.append(svgEl('line', { x1, y1, x2, y2, class: 'tc-grid' })); });
+  const spokes = CHANNELS.map(() => svgEl('line', { x1: C, y1: C, class: 'mx-spoke' }));
   spokes.forEach((sp) => svg.append(sp));
-  svg.append(svgEl('circle', { cx: C, cy: C, r: 2.5, fill: '#8a8a8a' }));
+  svg.append(svgEl('circle', { cx: C, cy: C, r: 1.5, class: 'mx-centre' }));
   const dots = CHANNELS.map((c) => {
     const g = svgEl('g', { class: 'mx-dot' });
     const ring = svgEl('circle', { r: 16, fill: '#fff' }), pip = svgEl('circle', { r: 8, fill: DIM[c] });
@@ -986,9 +987,8 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
   const syncs: (() => void)[] = [];
   function draw() {
     CHANNELS.forEach((c, i) => {
-      const [x, y] = at(START[i] + 5 * get(c, 0), R + 4 * get(c, 1)), sel = c === ch();
+      const [x, y] = at(START[i] + 5 * get(c, 0), R + RS * get(c, 1)), sel = c === ch();
       spokes[i].setAttribute('x2', x.toFixed(1)); spokes[i].setAttribute('y2', y.toFixed(1));
-      spokes[i].setAttribute('stroke', sel ? BRIGHT[c] : DIM[c]);
       dots[i].g.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`);
       dots[i].ring.setAttribute('visibility', sel ? 'visible' : 'hidden');
       dots[i].pip.setAttribute('r', sel ? '13' : '8'); dots[i].pip.setAttribute('fill', sel ? BRIGHT[c] : DIM[c]);

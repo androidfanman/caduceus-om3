@@ -490,6 +490,9 @@ dialog.modal:has(.replace-grid) { width: min(780px, calc(100vw - 32px)); }
 
 /* Colour mix ring (the camera's Mix page; colours set in main.ts mixPanel, as the camera draws them) */
 .mix-ring .mx-dot { cursor: pointer; }
+.mix-ring .tc-grid { stroke: var(--cs-line); }
+.mix-ring .mx-spoke { stroke: var(--cs-ink); stroke-width: 2; }
+.mix-ring .mx-centre { fill: var(--cs-line); }
 
 /* The camera's Picture Mode row pictures (colour menu, test 7) */
 .pm-ic { vertical-align: -4px; margin-right: 6px; flex: none; color: var(--ink); }
