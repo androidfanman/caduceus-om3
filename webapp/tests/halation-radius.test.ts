@@ -37,6 +37,7 @@ describe('Halation Radius', () => {
     const tight = red(1), medium = red(2), wide = red(3);   // Medium is tuned to Bloom's edge glow (GAIN)
     expect(wide).toBeGreaterThan(medium);
     expect(medium).toBeGreaterThan(tight);
+    expect(red(0)).toBe(medium);                             // menu-order: Bloom (no radius) retired, runs as Medium
   });
   it('black and white (Channel Swap 6..10): the glow is grey, as the firmware (hl_c0)', () => {
     const w = 1296, h = 972, src = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) } as ImageData;
