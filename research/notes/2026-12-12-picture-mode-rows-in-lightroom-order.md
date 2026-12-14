@@ -325,3 +325,11 @@ After steps 2 and 3, 16 rows:
   labels are pictures 0x1075.. too. The layout's text objects are type 0x8010 (194 of them, 0x61400000..0x614a0000):
   their records hold no string; the menu code sets the text at run time. Camera text over our pages would need a
   0x8010 object added to the wheel screen's layout (static, as the band's DATA) and the call that sets its text.
+- Look round (c59c8d7, camera-tested 2026-12-13): the note ("not shown live") 24 px, the slider lines black (palette
+  62 entry 7) as the camera's own. A light grey note (its own palette entry 0xffcccccc, read back opaque at run time
+  in om-emu) still looked partly see-through in the viewfinder: all row-page text is now white (entry 10), the
+  Glow / Clarity end names too, each word's soft edge white as well to keep the runs long. The scale 386 px (11-step
+  cells 32 px) for the stream room: worst stream 16,292 B. The Mix wheel is as tall as the curve graph (rings 63, 98,
+  133: MXR 98, 5 px a step), its rings 1 px and its splits 1..2 px (the centre falls on a pixel corner) in the grid's
+  grey, its spokes white as the curve line; the dots keep their colours. The H/S/L and Split Tone INFO hints start
+  at screen x 181 with the row pages' titles (mkhbar HINT_X 22).
