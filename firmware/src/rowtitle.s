@@ -86,8 +86,10 @@ rt_cbox:                          /* the curve pages' title: the camera's title 
                                    * camera-titles-5 (owner: "if it has something to the left (curves map, color circle,
                                    * etc.) the title should be ... An example would be H/S/L"; asked: "Like H/S/L: left
                                    * side"): left-aligned at screen x 163 (rear), where "H/S/L" starts */
- .short -110, -12, 289, 49        /* camera-titles-7 (owner: "the title for curves and color mix should be centered with the
-                                   * info below"): centred over the object (x 163 / 113, build.py: the key) */
+ .short -116, -12, 283, 49        /* camera-titles-7 (owner: "the title for curves and color mix should be centered with the
+                                   * info below"): centred over the object (x 163 / 113, build.py: the key); camera-titles-8
+                                   * (owner: "move it to the left by just a few pixels. The C on both of those titles gets
+                                   * slightly cut off"): 6 px left */
 rt_s_curves:
  .short 'C', 'u', 'r', 'v', 'e', 's', 0
 rt_s_mix:
