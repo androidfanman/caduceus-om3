@@ -54,3 +54,27 @@ issues: [159]
   page; Curves -12..49 of its object at 458); the note drawn the same way, right-aligned at the page's x 785 (pictures
   leave it clear, mkrowpage CAMERA_NOTE); Glow / Clarity's note "* not live" (the long one ran into the title at the
   camera's size). Test `row-page-title-and-note-at-the-camera-place` (caught on 81a9f3b).
+- **Camera (owner, camera-titles-3, 5 photos):** titles whole, but bolder and bigger than the camera's own "Channel
+  Swap"; Glow's title cut on the left; the rows' text, the Corrections choices' places, the rows' spacing in the band,
+  the sliders (not as Contrast's) and Channel Swap's left-cell word not like the camera's.
+  - **Cause of the font (analysis, om-emu probe):** the camera's text object draw (0x610e1d3c..0x610e1dc9) sets the
+    object's font (movhu (128,obj); 1 for the slider titles, probe: GcSetFontById called with d0 = 1 from 0x610e1d47)
+    with GcSetFontById 0x610f459d (a0 gc, d0 id -> a0 the font before; `call ..,[a2],8`), then 0x610f4647 (a0 gc,
+    d0 2, `call ..,[],0`), DrawText, then 0x610f50d1 (a0 the font before, `call ..,[],4`) puts it back (the same at
+    0x610dac3b with (144,obj)). rt_text set none: om-emu's gc had font 1 current, the camera's another.
+  - **camera-titles-4 (e20d510, emulator only):** rt_text makes the same three calls around DrawText (editor.ld
+    RT_FONT / RT_FMODE / RT_FREST). The row text (names, values by pg_key, words, legend) drawn the same way from
+    mkrowpage `text_items` (16 B an item: string or 0 = the value, box, align, dial, base, steps; rt_items); the
+    pictures keep only the dial signs, sliders and selected boxes (a word's box the whole cell, 2 px in from each side,
+    rows 1..43, as Channel Swap's). The guide object 91 rows at y 509 (layout 0x61451e50: 5 / 55, 509, 790, 91);
+    mkhbar PAD 5 (the INFO key's other 45 rows drawn by the hook over the object, rt_keyd), BOT 22; row pages TH 1,
+    BH 45. Sliders as the camera's Contrast (om-emu: a 4-row black line, no step dots, a lime knob 36 px across in a
+    2 px black edge, a white - / + 40 px wide): radius 11 / 14 (two sliders / one), - and + 24 / 30 wide. Glow's
+    note back to "* not shown live", its title 80 px left of the middle (pg_tdx). Channel Swap's left cell drawn as
+    the camera's "(icon) ±0" cells (a 34 px icon, its word to the right at the camera's 23 px digit height): the
+    camera draws that column's cells without the picture-object end (0x610dabe4 never sees them; the "±0" are not
+    DrawText either, probe: 8 DrawText calls on that screen, all titles).
+  - In om-emu a picture drawn by the hook after rt_text on a row page came out missing (the band); rt_band now runs
+    first. Not understood; the hints' key top (drawn after the hint's text) shows.
+  - Tests `glow-note-says-not-shown-live`, `row-pages-rows-fill-the-band`, `channel-swap-cell-as-the-camera-cells`
+    (each caught on camera-titles-3's build b11). The font itself is camera-only (om-emu always had font 1 current).
