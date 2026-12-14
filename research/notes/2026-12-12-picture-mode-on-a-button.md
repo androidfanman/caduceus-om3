@@ -138,3 +138,9 @@ walk) with 0x610aef37 — the same pattern as om-emu run dn9.
 Owner: "it works!". ▲'s and ◀'s pickers open with their choices on the SD card build; both open Picture Mode
 (log: presses 2, opened 2, last check ◀ setting 52 = 3991; Up set to Picture Mode). SDLOAD.TXT: "settings re-filed 3",
 lock held 1713 us (480..834 us before the fix). ▲ ▼ ◀ ▶ and AF-ON are camera-tested.
+
+### Camera test 8: on main with #152 / #163 (87f9e87, SD card build): passed
+
+Owner: "It worked great". The branch with main merged in (#152 Picture Mode rows and pages, #163 row pages in the
+camera's look): ◀ set to Picture Mode opens it (log: presses 2, opened 2; last check ◀, setting 52 = 3991);
+SDLOAD.TXT "settings re-filed 3", the lock held 1782 µs. CORE.BIN unchanged from test 6 (b8d758b8…).
