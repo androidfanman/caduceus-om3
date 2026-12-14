@@ -58,6 +58,10 @@ rt_ctop:                          /* the clip's top, while rt_text / rt_pic draw
  .long 0
 rt_font:                          /* the gc's font before rt_text's */
  .long 0
+rt_cxy:                           /* the clip's x1, y1 (one word), while rt_text / rt_pic draw */
+ .long 0
+rt_mode:                          /* the gc's +52 (draw mode) before rt_text's 2 */
+ .long 0
 rt_page:                          /* the row page's pg_key, while its items are drawn */
  .long 0
 rt_rg:                            /* the band's three parts: x1, y1, x2, y2 each */
@@ -78,8 +82,11 @@ rt_styler:
  .byte 2, 1
  .short 0, 0, 0, 0
  .byte 7, 0
-rt_cbox:                          /* the curve pages' title: the camera's title box (y 446) over the object (x 360 / 310, y 458) */
- .short -115, -12, 294, 49
+rt_cbox:                          /* the curve pages' title: the camera's title box (y 446) over the object (x 360 / 310, y 458);
+                                   * camera-titles-5 (owner: "if it has something to the left (curves map, color circle,
+                                   * etc.) the title should be ... An example would be H/S/L"; asked: "Like H/S/L: left
+                                   * side"): left-aligned at screen x 163 (rear), where "H/S/L" starts */
+ .short -197, -12, 203, 49
 rt_s_curves:
  .short 'C', 'u', 'r', 'v', 'e', 's', 0
 rt_s_mix:
@@ -164,24 +171,23 @@ rt_draw:
  mov rt_style,d0
  mov rt_box,d1
  call rt_text,[d2,d3,a2,a3],20
- mov PG_CAMN,d0                   /* its note ("not shown live"), right-aligned at the page's right edge */
- cmp 0,d0
- beq 12f
- movbu (pg_key + 1),d0
- asl2 d0
- mov pg_nptr,a0
+ movbu (pg_key + 1),d0            /* its note ("not shown live"): a small picture at the page's right edge over the
+                                   * title line (camera-titles-5: the camera's font, its only one, was too big); d2 / d3
+                                   * (the object's place) are not needed after it */
+ mov 12,d1
+ mul d1,d0
+ mov pg_nq,a0
  add d0,a0
- mov (a0),a3
- cmp 0,a3
- beq 12f
- mov RT_NOTE_R,d0
- movhu d0,(rt_box + 4)
- add -500,d0
- movhu d0,(rt_box)
- mov rt_styler,d0
- mov rt_box,d1
- call rt_text,[d2,d3,a2,a3],20
-12:
+ mov (a0),a1
+ cmp 0,a1
+ beq 13f
+ movhu (8,a0),d2
+ movhu (10,a0),d3
+ movhu (6,a0),d1
+ exth d1
+ movhu (4,a0),d0
+ call rt_pic,[d2,d3,a2,a3],32
+13:
  call rt_items,[d2,d3,a2,a3],32
  bra 99f
 20:                               /* the H / S / L bar's hint */
@@ -237,7 +243,7 @@ rt_draw:
  bne 52f
  mov rt_s_mix,a3
 52:
- mov rt_style,d0
+ mov rt_sty,d0                    /* left-aligned */
  mov rt_cbox,d1
  call rt_text,[d2,d3,a2,a3],20
  bra 99f
@@ -258,10 +264,10 @@ rt_draw:
 rt_text:
  mov d0,d2
  mov d1,d3
- movhu (26,a2),d0
- mov d0,(rt_ctop)
- add -RT_LIFT,d0
- movhu d0,(26,a2)
+ call rt_lift,[],0
+ movhu (52,a2),d0                 /* the draw mode, put back after (camera-titles-5: left at 2, om-emu drew no picture
+                                   * after it on that gc) */
+ mov d0,(rt_mode)
  mov a2,a0
  mov RT_FONTID,d0
  call RT_FONT,[a2],8              /* -> a0 the font before */
@@ -285,19 +291,30 @@ rt_text:
  call RT_DT,[d2,d3,a2,a3],16
  mov (rt_font),a0
  call RT_FREST,[],4
- mov (rt_ctop),d0
- movhu d0,(26,a2)
+ mov (rt_mode),d0
+ movhu d0,(52,a2)
+ mov (rt_cxy),d0
+ mov d0,(24,a2)
  ret [d2,d3,a2,a3],20
+
+/* rt_lift: `call rt_lift,[],0`, a2 the gc: its clip's x1 to 0 and its y1 RT_LIFT rows up (what is drawn over and left of
+ * the object: the titles at y 446, the curve pages' title from x 163), the old x1, y1 kept in rt_cxy; d0 changed. */
+rt_lift:
+ mov (24,a2),d0
+ mov d0,(rt_cxy)
+ movhu (26,a2),d0
+ add -RT_LIFT,d0
+ movhu d0,(26,a2)
+ clr d0
+ movhu d0,(24,a2)
+ retf [],0
 
 /* rt_pic: `call rt_pic,[d2,d3,a2,a3],32`: a2 the gc, a1 -> -> a picture's descriptor, d0 / d1 its corner in the object,
  * d2 / d3 its width / height: the camera's picture draw, the clip's top lifted RT_LIFT rows for it, then put back. */
 rt_pic:
  mov d0,(rt_box)                  /* the corner, while the clip is lifted */
  mov d1,(rt_box + 4)
- movhu (26,a2),d0
- mov d0,(rt_ctop)
- add -RT_LIFT,d0
- movhu d0,(26,a2)
+ call rt_lift,[],0
  mov (rt_box),d0
  mov (rt_box + 4),d1
  mov d2,(4,sp)
@@ -306,8 +323,8 @@ rt_pic:
  mov d2,(12,sp)
  mov a2,a0
  call RT_PD,[d2,d3,a2,a3],40
- mov (rt_ctop),d0
- movhu d0,(26,a2)
+ mov (rt_cxy),d0
+ mov d0,(24,a2)
  ret [d2,d3,a2,a3],32
 
 /* rt_items: `call rt_items,[d2,d3,a2,a3],32`: a2 the gc; (rt_page) the row page's pg_key: its text items (mkrowpage.py

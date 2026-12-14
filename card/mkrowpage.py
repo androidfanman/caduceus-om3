@@ -32,8 +32,13 @@ TH, BH = 1, 45                        # one clear row (y 509), then each bar's r
 LW, SW = 305, PW - 309                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
                                       # (owner, 2026-12-13: "screen edge to screen edge like all the other color profile
                                       # adjustments": rear x 161..833, as the H / S / L bars' 160..830; was 181..813)
-NW, DW = 250, 50                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
-TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 24, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
+NW, DW = 40, 12                       # the label's name part (the dial sign) and a clear value part: the name and value are
+                                      # drawn by the camera over the lead (camera-titles-4); camera-titles-5: narrow, so
+                                      # Glow / Clarity's Contrast-wide slider starts right after them (BIG_X0)
+NAME_R, VAL_X = 249, (250, 299)       # the name's and the value's boxes (camera text)
+ROW_DY = (-3, -12)                    # camera-titles-5 (owner: "on corrections the word Vignette gets cut off at the bottom"):
+                                      # each bar's text this many rows higher (the camera's letters reach the screen's bottom)
+TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 21, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
 TITLE_BASE, NAME_BASE = 34, 27      # the title's baseline 12 rows over the camera's band (y 510, row 46 of the page at
@@ -67,6 +72,17 @@ EDGE = 56                             # the scale's - and + parts (the sign and 
 WORD_EDGE = 0                         # the words' cells from the - sign's left to the + sign's right (owner: "the two
                                       # options should be closer to the edge ... as the other sliders")
 KNOB = 11                             # (old name, kept for asserts below)
+# the big slider (Glow / Clarity), as the camera's Contrast on the screen (om-emu, rear): - x 56..93 y 553..556, the line
+# x 138..761 y 553..556, the knob 36 across centred y 555.5, the as-built dot y 525..530, + x 806..843 y 536..573; the page
+# at x 55, its rows from y 510 (row 0 of big() = y 510)
+BIG_X0, BIG_CW = NW + DW + 1, 62     # its cells (knob centres 83.5 + 62 i in the page: the line's 83..706)
+BIG_LINE = (43, 47, 83, 707)          # rows, columns of the line
+BIG_KY, BIG_KR, BIG_DY = 45.0, 16, 17.5   # the knob's centre row, its lime radius (+2 the edge), the dot's centre row
+SMALL_CAP = 17                        # the small words under the big slider; the notes over the pages: NOTE_CAP
+SMALL_BASE = 82                       # their baseline (row of big())
+BIG_VAL = (587, 667)                  # the big slider's value box on the title line (Contrast's "±0" centred at screen x 682)
+NOTE_H, NOTE_BASE = 30, 24            # the note picture's rows, its baseline row
+NOTE_Y = -43 - 2                      # its top row over the page (baseline at screen y ~490, as the title's 492)
 LINE_Y = 24
 LIME = 0xffd4ec00                     # the knob (the camera's slider knob colour, matched by eye)
 OLIVE = 0xff6e8501                    # the selected word's box (the camera's own Off / On row, om-emu: 110, 133, 1)
@@ -87,15 +103,18 @@ PAGES = (
     # rear dial's write (tn_set, itself inside a SetValue)
     ('Corrections', None, (('Noise Filter', True, 'words', ('Off', 'Low', 'Std', 'High'), None, None, 1),
                            ('Vignette', False, 'words', ('Off', 'On'), None, None, 0))),
-    ('Glow / Clarity', '* ' + NOTE, (('Amount', False, 'slider', 11, 5, DG_S, 0),
-                                      ('legend', None, 'legend', ('Clarity *', 'Glow'), None, None, None))),
+    # camera-titles-5 (owner: "all of the glow/clarity looks bad. It just doesnt seem to fit other in default camera
+    # sliders (like contrast)"; asked: "Like Contrast + end words"): one Contrast-sized slider over both bars (kinds
+    # 'bigt' / 'bigb', the top and bottom halves of big()), its value on the title line as Contrast's, its ends named
+    # under it in small letters with the note between them
+    ('Glow / Clarity', None, (('*bigt', False, 'bigt', 11, 5, DG_S, 0), ('*bigb', False, 'bigb', 11, 5, None, 0))),
 )
 NP = len(PAGES)
 assert TH + 2 * BH == PH and BAND_TOP <= TH and all(s['line_y'] + s['knob'] + 2 < BH for s in SLIDER.values())
 
 
 def sets():
-    """the distinct cell sets: (kind, steps, the value as built) in first-use order"""
+    """the distinct cell sets: (kind, steps, the value as built) in first-use order (big halves: their own sets)"""
     out = []
     for _, _, bars in PAGES:
         for b in bars:
@@ -178,9 +197,55 @@ def sign(out, front):
 
 
 def name_part(name, front):
-    """NW x BH: the dial's sign (the name is drawn by the camera, rowtitle.s, #159 camera-titles-4)"""
+    """NW x BH: the dial sign (the name is drawn by the camera, rowtitle.s, #159 camera-titles-4); the big slider's halves:
+    their slice of big()"""
+    if name in ('*bigt', '*bigb'):
+        return big(None)[half(name), :NW]
     out = np.full((BH, NW), GROUND, dtype=np.uint8)
     sign(out, front)
+    return out
+
+
+def half(kind):
+    return slice(0, BH) if kind.endswith('t') else slice(BH, 2 * BH)
+
+
+def big(knob, n=11, dflt=5):
+    """2 BH x PW: Glow / Clarity's slider, the camera's Contrast slider's look and size (BIG_*), the knob on step knob
+    (None: none); "Clarity *" under the line's left end, "Glow" under its right end, "* not shown live" between them"""
+    out = np.full((2 * BH, PW), GROUND, dtype=np.uint8)
+    r0, r1, c0, c1 = BIG_LINE
+    out[r0:r1, c0:c1] = LINE
+    xs = [BIG_X0 + BIG_CW * i + BIG_CW / 2 - 0.5 for i in range(n)]
+    sym = np.zeros(out.shape, dtype=bool)
+    sym[r0:r1, 1:39] = True                                    # -  (screen 56..93)
+    sym[r0:r1, 751:789] = True                                 # +  (806..843)
+    sym[int(BIG_KY) - 18:int(BIG_KY) + 20, 768:772] = True
+    d = disc(out.shape, xs[dflt], BIG_DY, 2.5)
+    e = edge(sym | d)
+    out[e != 0] = e[e != 0]
+    if knob is not None:
+        out[disc(out.shape, xs[knob], BIG_KY + 0.5, BIG_KR + 2)] = 7
+        out[disc(out.shape, xs[knob], BIG_KY + 0.5, BIG_KR)] = SLOT0
+    a, _ = text('Clarity *', SMALL_CAP)
+    put_text(out, 'Clarity *', SMALL_CAP, c0, SMALL_BASE)
+    a, _ = text('Glow', SMALL_CAP)
+    ink = np.nonzero((a > 40).any(axis=0))[0]
+    put_text(out, 'Glow', SMALL_CAP, c1 - 1 - ink[-1], SMALL_BASE)
+    note = '* ' + NOTE
+    a, _ = text(note, SMALL_CAP)
+    put_text(out, note, SMALL_CAP, (c0 + c1) // 2 - a.shape[1] // 2, SMALL_BASE)
+    return out
+
+
+def note_pic(note):
+    """a page's note ("not shown live") as a small picture over the title line, the camera's small-label size (its "Sat",
+    om-emu: 23 rows a capital), drawn by rowtitle.s (camera-titles-5, owner: "the not shown live ... is too big")"""
+    a, base = text(note, NOTE_CAP)
+    ink = np.nonzero((a > 40).any(axis=0))[0]
+    w = ink[-1] - ink[0] + 1 + 8
+    out = np.zeros((NOTE_H, w), dtype=np.uint8)
+    put_text(out, note, NOTE_CAP, 4 - ink[0], NOTE_BASE, flat=True)
     return out
 
 
@@ -251,6 +316,8 @@ def word_part(word, sel, cw):
 def cell_w(kind, steps):
     if kind == 'slider':
         return steps, (SW - 2 * EDGE) // steps
+    if kind in ('bigt', 'bigb'):
+        return steps, BIG_CW
     return len(steps), (SW - 2 * WORD_EDGE) // len(steps)
 
 
@@ -260,11 +327,15 @@ def cell_part(st, k, sel):
     n, cw = cell_w(kind, steps)
     if kind == 'words':
         return word_part(steps[k], sel, cw)
+    if kind in ('bigt', 'bigb'):
+        return big(k if sel else None, n, dflt)[half(kind), BIG_X0 + k * cw:BIG_X0 + (k + 1) * cw]
     return scale(n, k if sel else None, dflt)[:, EDGE + k * cw:EDGE + (k + 1) * cw]
 
 
 def lead_part(st):
     """the filler after the value, then the slider's - part"""
+    if st[0] in ('bigt', 'bigb'):
+        return big(None, st[1], st[2])[half(st[0]), NW + DW:BIG_X0]
     g = np.full((BH, LW - NW - DW), GROUND, dtype=np.uint8)
     if st[0] != 'slider':
         return g
@@ -274,6 +345,8 @@ def lead_part(st):
 def trail_part(st):
     """the slider's + part, then the ground to the picture's width"""
     n, cw = cell_w(st[0], st[1])
+    if st[0] in ('bigt', 'bigb'):
+        return big(None, st[1], st[2])[half(st[0]), BIG_X0 + n * cw:]
     x = (EDGE if st[0] == 'slider' else 0) + n * cw
     tail = scale(st[1], None, st[2])[:, x:] if st[0] == 'slider' else np.full((BH, SW - x), GROUND, dtype=np.uint8)
     return np.concatenate([tail, np.full((BH, PW - LW - SW), GROUND, dtype=np.uint8)], axis=1)
@@ -375,9 +448,24 @@ def pack_tile(a):
     return bytes(out)
 
 
-TITLE_DX = {3: -80}                   # a page's title moved off the screen's middle (rear px): Glow / Clarity's, clear of
+TITLE_DX = {}                          # a page's title moved off the screen's middle (rear px): Glow / Clarity's, clear of
                                       # its note "* not shown live" in the camera's font
 HINT_ROWS = (-52, 9)                  # the INFO hints' word box rows (its baseline at screen y 504, as before)
+
+
+def notes(bw):
+    """pg_nq: per page 12 bytes: .long -> its note picture's descriptor (0: none), .short x, y (its corner in the page
+    object: right-aligned at PW - 1 - NOTE_R, NOTE_Y), w, h; then the pictures"""
+    out, pics = '.balign 4\npg_nq:\n', ''
+    for p in range(NP):
+        if not PAGES[p][1]:
+            out += ' .long 0\n .short 0, 0, 0, 0\n'
+            continue
+        a = note_pic(PAGES[p][1]); h, w = a.shape; d = pack_tile(a)
+        out += ' .long pg_np%d\n .short %d, %d, %d, %d\n' % (p, PW - NOTE_R - w, NOTE_Y, w, h)
+        pics += ('.balign 4\npg_np%d:\n .long pg_nd%d\npg_nd%d:\n .short 14, %d, %d, 8, 0, 0\n .long %d, pg_ns%d + 0x40000000, 0\n'
+                 'pg_ns%d:\n' % (p, p, p, w, h, len(d), p, p) + bw(list(d)))
+    return out + pics
 
 
 def text_items(u16):
@@ -393,16 +481,20 @@ def text_items(u16):
     for p, (_, _, bars) in enumerate(PAGES):
         first.append(len(items))
         for k, b in enumerate(bars):
-            y1, y2 = TH + k * BH, TH + (k + 1) * BH - 1
+            y1, y2 = TH + k * BH + ROW_DY[k], TH + (k + 1) * BH - 1 + ROW_DY[k]
+            if b[2] in ('bigt', 'bigb'):                       # the big slider: its value on the title line, as Contrast's
+                if b[5] is not None:                           # (om-emu: x 666..698 on the screen, the page at x 55)
+                    items.append((0, BIG_VAL[0], TITLE_BOX[1], BIG_VAL[1], TITLE_BOX[3], 1, b[6], b[5], b[3]))
+                continue
             if b[2] == 'legend':
                 items.append((sid(b[3][0]), LW + EDGE, y1, LW + SW - 1, y2, 0, 0, 0, 0))
                 items.append((sid(b[3][1]), LW, y1, LW + SW - EDGE - 1, y2, 2, 0, 0, 0))
                 continue
             name, front, kind, steps, dflt, dg, vi = b
-            items.append((sid(name), NAME_X, y1, NW - 1, y2, 0, 0, 0, 0))
+            items.append((sid(name), NAME_X, y1, NAME_R, y2, 0, 0, 0, 0))
             n, cw = cell_w(kind, steps)
             if dg is not None:
-                items.append((0, NW, y1, NW + DW - 1, y2, 1, vi, dg, n))
+                items.append((0, VAL_X[0], y1, VAL_X[1], y2, 1, vi, dg, n))
             if kind == 'words':
                 for i, w in enumerate(steps):
                     x = LW + WORD_EDGE + i * cw
@@ -490,9 +582,7 @@ def inc(P=None):
              'rt_keys:\n' + bw(list(kt)))
     titles = band + text_items(u16) + ('.set PG_CAMT, %d\n.balign 4\npg_tbox:\n .short %s\npg_tptr:\n' % (int(CAMERA_TITLE), ','.join(map(str, TITLE_BOX))) +
               ''.join(' .long pg_tt%d\n' % p for p in range(NP)) +
-              '.set PG_CAMN, %d\n.set RT_NOTE_R, %d\npg_nptr:\n' % (int(CAMERA_NOTE), PW - 1 - NOTE_R) +
-              ''.join(' .long %s\n' % ('pg_nt%d' % p if PAGES[p][1] else '0') for p in range(NP)) + '.balign 2\n' +
-              ''.join('pg_nt%d:\n' % p + u16(PAGES[p][1]) for p in range(NP) if PAGES[p][1]) +
+              notes(bw) + '.balign 2\n' +
               ''.join('pg_tt%d:\n' % p + u16(PAGES[p][0]) for p in range(NP)))
     return (f'.set PG_WORST, {worst}\n.set PG_TH, {TH}\n.set PG_BH, {BH}\n.set PG_LW, {LW}\n.set PG_SW, {SW}\n'
             f'.set PG_NPAL, {NPAL}\n.set PG_NW, {NW}\n.set PG_DW, {DW}\n'

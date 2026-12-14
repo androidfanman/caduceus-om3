@@ -420,7 +420,7 @@ RGB_BLACK_DOT_SLIDES = (HS_ROW + f'{HS_TO_RGB} ' + 'main-1 wait ' * 7 + 'expect:
 
 # The curve pages' title (menu-order): "Curves" over the INFO guide, where the camera's own titles are (x 400..500,
 # rows 460..493), on the Tone page and on the RGB pages; the guide's frame and key stay in place (FIVE_POINT_GUIDE_KEY).
-CURVES_TITLE = HS_ROW + f'expect:ink:390,470,510,490 {HS_TO_RGB} expect:ink:390,470,510,490 poweroff'
+CURVES_TITLE = HS_ROW + f'expect:ink:165,470,270,490 {HS_TO_RGB} expect:ink:165,470,270,490 poweroff'   # #159 camera-titles-5: at the left
 # One grid on every curve page (menu-order): lines every 75 px (luma 102) on the Tone page as on the RGB pages (the
 # camera's graph had only the middle ones), and on the RGB pages the points not selected grey (102) as on the Tone
 # page, the selected one white.
@@ -713,7 +713,7 @@ MIX_RINGS = (f'{OPEN_MIX} expect:pxy:561,300,95,110 expect:pxy:596,300,95,110 ex
 MIX_WHEEL_TINT = (f'{OPEN_MIX} expect:pxy:694,185,22,32 expect:pxy:760,350,28,38 expect:pxy:590,300,23,33 '
                   'expect:pxy:554,160,5,15 poweroff')
 # menu-order ("Add a title label to the color mix page, like ... Channel Swap"): "Color Mix" over its guide
-MIX_TITLE = f'{OPEN_MIX} expect:ink:390,470,510,490 poweroff'
+MIX_TITLE = f'{OPEN_MIX} expect:ink:165,470,320,490 poweroff'   # #159 camera-titles-5: at the left
 # The Mix page's guide names its colour too, under "Color Mix"; INFO steps the colour there as well.
 MIX_GUIDE_COLOUR = f'{OPEN_MIX} {GUIDE_RGB} poweroff'
 PANEL_MODE = 2191
@@ -1093,7 +1093,22 @@ EDGE_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {EDGE_BAND_AT} {
 # #159 camera-titles-3 (owner's photo: "the top of the titles get slightly cut off"; "the not shown live, can we make
 # that match camera theme more?"): the title and the note in the camera's title box (letters from y 460, as Contrast's;
 # rowtitle.s lifts the clip's top for them; camera-titles-2 had both from y 466 / 474).
-CAM_PLACE_AT = 'expect:ink:380,460,520,463 expect:ink:600,460,845,463'
+CAM_PLACE_AT = 'expect:ink:380,460,520,463 expect:ink:655,470,835,486'
+# camera-titles-5 (owner: "the not shown live on glow/clarity, halation, and grain is too big. we should shrink that a
+# bit"; "if it has something to the left (curves map, color circle, etc.) the title should be ... like H/S/L"; "all of
+# the glow/clarity looks bad ... (like contrast)"; "on corrections the word Vignette gets cut off at the bottom"): the
+# note a small picture (its letters from y 467, the camera's title's from 460: none over y 464 at the note's place);
+# Curves' and Color Mix's titles from x 165 (none in the middle, where camera-titles-4 had them); Glow / Clarity's value
+# on the title line at Contrast's place (x 666..698) and its knob Contrast's size (lime 36 rows across, y 538..573 at 0);
+# Vignette's letters clear of the screen's bottom rows (y 596..599).
+SMALL_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:noink:600,455,845,464 expect:ink:655,470,835,486 '
+              f'{PM_MOVE("Halation", "Film Grain")} expect:noink:600,455,845,464 poweroff')
+CURVE_TITLE_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} expect:ink:165,465,270,490 '
+                    f'expect:noink:350,465,540,490 {PM_MOVE("Highlight & Shadow", "Color Mix")} expect:ink:165,465,320,490 '
+                    f'expect:noink:350,465,540,490 poweroff')
+GLOW_CONTRAST = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:676,465,700,490 expect:pxy:449,541,150,255 '
+                 f'expect:pxy:449,570,150,255 poweroff')
+VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,596,300,599 poweroff'   # (the 'g' with its outline)
 CAM_PLACE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_PLACE_AT} {PM_MOVE("Halation", "Film Grain")} '
              f'{CAM_PLACE_AT} poweroff')
 # #159: the H/S/L and Split Tone hints' words drawn by the camera, right-aligned to the INFO key (its place in the
@@ -1115,7 +1130,7 @@ CAM_TITLE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_TITLE_IN}
 # same format/size/text as the other things"): Glow's note "* not shown live" (from x ~559) beside its title (moved left,
 # to x ~252); the pages' two rows fill the band (y 510..599: Vignette's On box down to y 597, camera-titles-3's to 583);
 # Channel Swap's left cell laid out as the camera's "(icon) ±0" cells (its word right of the icon, x 55..92).
-GLOW_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:565,470,640,500 expect:ink:255,470,300,500 poweroff')
+GLOW_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:370,575,530,590 poweroff')   # camera-titles-5: under the slider
 ROWS_FILL = f's1 wait wait {OPEN_CORRECTIONS} expect:pxy:650,596,100,125 poweroff'
 SWAP_CELL = f's1 wait wait ok wait ok wait {PM_DOWN("Channel Swap")} expect:ink:80,100,92,120 poweroff'
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
@@ -1999,6 +2014,10 @@ TESTS = {
     'glow-note-says-not-shown-live': [Boot(GLOW_NOTE)],
     'row-pages-rows-fill-the-band': [Boot(ROWS_FILL)],
     'channel-swap-cell-as-the-camera-cells': [Boot(SWAP_CELL)],
+    'row-page-notes-small': [Boot(SMALL_NOTE)],
+    'curve-page-titles-at-the-left': [Boot(CURVE_TITLE_LEFT)],
+    'glow-page-as-contrast': [Boot(GLOW_CONTRAST)],
+    'corrections-vignette-clear-of-the-bottom': [Boot(VIGNETTE_CLEAR)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],
