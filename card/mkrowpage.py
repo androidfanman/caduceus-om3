@@ -82,14 +82,16 @@ KNOB = 11                             # (old name, kept for asserts below)
 # at x 55, its rows from y 510 (row 0 of big() = y 510)
 BIG_X0, BIG_CW = NW + DW + 1, 62     # its cells (knob centres 83.5 + 62 i in the page: the line's 83..706)
 BIG_LINE = (43, 47, 83, 707)          # rows, columns of the line
-BIG_KY, BIG_KR, BIG_DY = 45.0, 16, 17.5   # the knob's centre row, its lime radius (+2 the edge), the dot's centre row
+BIG_KY, BIG_KR, BIG_DY = 45.0, 18, 17.5   # the knob's centre row, its lime radius (+2 the edge), the dot's centre row;
+                                      # radius 18: 36 px of lime as the camera's knob (docs/DESIGN.md A5; was 16: C11)
 SMALL_CAP = 17                        # the small words under the big slider; the notes over the pages: NOTE_CAP
 SMALL_BASE = 82                       # their baseline (row of big())
 BIG_VAL = (587, 667)                  # the big slider's value box on the title line (Contrast's "±0" centred at screen x 682)
 NOTE_H, NOTE_BASE = 30, 24            # the note picture's rows, its baseline row
 NOTE_Y = -43 - 2                      # its top row over the page (baseline at screen y ~490, as the title's 492)
 LINE_Y = 24
-LIME = 0xffd4ec00                     # the knob (the camera's slider knob colour, matched by eye)
+LIME = 0xffd4ff00                     # the knob: the camera's slider knob, 212, 255, 0 (docs/DESIGN.md A0; was 0xffd4ec00, matched
+                                      # by eye: C10)
 OLIVE = 0xff6e8501                    # the selected word's box (the camera's own Off / On row, om-emu: 110, 133, 1)
 LINE = 7                              # palette 62: 0xff000000, black as the camera's own slider line
 NPAL = 2                              # entries 108 (knob), 109 (selected word's box), the same on every page

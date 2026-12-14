@@ -1111,6 +1111,11 @@ CURVE_TITLE_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow"
 GLOW_CONTRAST = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:676,465,700,490 expect:pxy:449,541,150,255 '
                  f'expect:pxy:449,570,150,255 poweroff')
 VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,598,300,599 poweroff'   # (the 'g' with its outline)
+# #159 camera-titles-10 (docs/DESIGN.md C10, C11; owner: "Yes, do both"): the knob in the camera's lime, 212, 255, 0
+# (luma ~213; the old 211, 235, 0 was ~201), on Halation and on Glow / Clarity; Glow / Clarity's knob 36 px of lime as
+# the camera's (x 431..466: lime at both ends, where the old 32 px knob had its black edge).
+KNOB_AS_CAMERA = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:445,534,208,218 {PM_MOVE("Halation", "Glow")} '
+                  f'expect:pxy:449,555,208,218 expect:pxy:431,555,208,218 expect:pxy:466,555,208,218 poweroff')
 # #159 camera-titles-6 (owner on camera-titles-5: "the rows are way to close on halation and grain, and they straight up
 # overlap in corrections"; "the tone info on curves and blue info etc on color mix also need to move to the left"; "wb
 # comp should move to the left as well"): Corrections' two rows of text with clear rows between them (y 545..550); the
@@ -2036,6 +2041,7 @@ TESTS = {
     'row-page-notes-small': [Boot(SMALL_NOTE)],
     'curve-page-titles-over-the-key': [Boot(CURVE_TITLE_LEFT)],
     'glow-page-as-contrast': [Boot(GLOW_CONTRAST)],
+    'slider-knob-as-the-cameras': [Boot(KNOB_AS_CAMERA)],
     'corrections-vignette-clear-of-the-bottom': [Boot(VIGNETTE_CLEAR)],
     'row-pages-text-centred-on-the-bars': [Boot(ROWS_ON_BARS)],
     'curve-page-keys-at-the-left': [Boot(KEYS_LEFT)],
