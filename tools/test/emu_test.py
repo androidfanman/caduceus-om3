@@ -378,7 +378,7 @@ FIVE_POINT_RESET_NO_FILM = (HS_ROW + NEXT_PT + f'expect:noink:{HS_RESET_BOX} mai
 # Test 8 (camera c7: "the text on all the Info icons looks different"): the row's own guide is drawn to the camera's
 # "Mid [INFO]" (rgbpics.py guide5): on "Tone [INFO]" the white key is 60 px wide as the camera's, x 454..513, so its
 # right edge falls between x 513 and 514 (c7: 62 px, white on both).
-FIVE_POINT_GUIDE_KEY = HS_ROW + 'expect:noink:511,545,513,560 expect:ink:513,545,514,560 poweroff'
+FIVE_POINT_GUIDE_KEY = HS_ROW + 'expect:noink:314,545,316,560 expect:ink:316,545,317,560 poweroff'   # #159 camera-titles-6: the guide 197 px left
 # Test 9 (the guide names the page that is on): "Tone" on the Tone page, LookLab's name for it, its edge at x TONE_X.
 # Back on the Tone page after the RGB pages, "Tone" again.
 TONE_X = 185   # #159 camera-titles-6: the guide 197 px left (was 382)
@@ -722,7 +722,7 @@ PANEL_STEP_WRITE = lambda dial: (f'{dial}+1 wait fhash:a mids:{{manager}} {dial}
 # v0.41-a6 (owner, a5 on the camera: "All the info icons look different. the text and icon need to all be the same";
 # option B): the Color Mix and RGB curves pages' "Color [INFO]" is drawn as the tone curve's "Sh/Hi [INFO]" (rgbpics.guide5):
 # its white key is 60 px, x 459..518 on screen as Sh/Hi's (a5's mkguides key was 62 px, white to x 520).
-COLOR_GUIDE_KEY = 'expect:noink:504,545,506,560 expect:ink:506,545,507,560'   # menu-order: "Red [INFO]", the key to x 506
+COLOR_GUIDE_KEY = 'expect:noink:307,545,309,560 expect:ink:309,545,310,560'   # menu-order: "Red [INFO]", the key to x 309 (#159 camera-titles-6: 197 px left)
 COLOR_GUIDE_STYLE = f'{OPEN_MIX} {COLOR_GUIDE_KEY} {PM_MOVE("Color Mix", "Highlight & Shadow")} {HS_TO_RGB} {COLOR_GUIDE_KEY} poweroff'
 MIX_STEP_WRITES_MODE = (f'{OPEN_MIX} {PANEL_STEP_WRITE("main")} {PANEL_STEP_WRITE("sub")} {PM_MOVE("Color Mix", "Highlight & Shadow")} {HS_TO_RGB} '
                         f'{PANEL_STEP_WRITE("main")} poweroff')
