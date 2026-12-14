@@ -24,20 +24,12 @@
 
 .section .ext16,"ax"
  .balign 4
-rt_d0:                            /* d0, d1 as they came (kept for the stock call) */
- .long 0
-rt_d1:
- .long 0
-rt_n:                             /* titles drawn, this power-on (the debug log) */
- .long 0
 rt_style:                         /* colour 13, 15, 15, centred both ways, no margins, edge 7: the slider titles' */
  .long 13, 15, 15
  .byte 1, 1
  .short 0, 0, 0, 0
  .byte 7, 0
-rt_draw:
- mov d0,(rt_d0)
- mov d1,(rt_d1)
+rt_draw:                          /* d0, d1 free: neither the stock call below nor the code after it reads them */
  mov PG_CAMT,d0
  cmp 0,d0
  beq 9f
@@ -75,12 +67,7 @@ rt_draw:
  mov pg_tbox,a1
  mov (28,sp),a0                   /* the gc */
  call RT_DT,[d2,d3,a2,a3],16
- mov (rt_n),d0
- inc d0
- mov d0,(rt_n)
 9:
- mov (rt_d0),d0
- mov (rt_d1),d1
  mov (36,sp),a0                   /* the stock instructions */
  mov a3,a1
  call RT_PE,[],4
