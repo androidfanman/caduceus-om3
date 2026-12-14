@@ -1,12 +1,12 @@
 ---
 date: 2026-12-13
-status: emulator
+status: camera-tested
 areas: [menus]
 branch: feature/row-pages-band
 issues: [159]
 ---
 
-## Row page titles drawn by the camera in its own font (#159, camera-titles-1; emulator only)
+## Row page titles drawn by the camera in its own font (#159, camera-titles-1: camera-tested; -2 emulator only)
 - **Why not a text object:** the wheel screen's objects are built by its class's constructor 0x61176e92 (vtable
   0x61452398) in a fixed loop, k = 1..11 (`cmp 12`), each from the pointer list at 0x60377954 + 4k into the screen's
   array at screen + 792 + 4k (12 slots). No slot is free, and every one of the 11 picture objects (labels at y 112 /
@@ -32,3 +32,18 @@ issues: [159]
   the Color wheel / Split toning pages after a row page; the viewfinder the same. Test
   `row-page-title-drawn-by-the-camera` (caught on the band build 9bad1e5). Not known (camera): the look, any flicker,
   the stack question behind H-STACK.
+- **Camera (owner, 2026-12-13, camera-titles-1, package fc063288):** "the titles work". Full suite 368 pass, 0 FAIL.
+- **camera-titles-2 (81a9f3b; emulator only):** owner: "update all the custom titles" (Curves, Color Mix, the H/S/L
+  and Split Tone hints) and the sliders "screen edge to screen edge like all the other color profile adjustments".
+  - The gc (0x62bb6cd8) at the hook, as shorts: +12 / +14 the origin (the object's x / y negated), +24..+30 the clip
+    (x1, y1, x2, y2 inclusive, screen). Every page redraw begins with a rect (0, 0, 900, 600, colour 255) over the
+    whole layer (draw log), so drawing outside the object does not linger. The camera's picture draw by descriptor:
+    0x610eaf3d (a0 gc, d0 / d1 x / y in object coordinates, a1 -> -> descriptor {14, w, h, 8, 0, 0, len, stream},
+    (4,sp) / (8,sp) w / h, (12,sp) 0), `call ..,[d2,d3,a2,a3],40`; by id 0x610eb153 (d0 id, the lookup 0x610f5611).
+  - The picture id at the hook: (12, (32,sp)->table + 16 (20,sp)->state) (0x610dab74). Our curve guides: 16247 / 16248
+    with cv_on 1..3; their object 180 x 120.
+  - The wheel screen's guide object 790 x 120 at x 55 rear / 5 viewfinder (0x61451e50; mkhbar PW 790, BARX 102 clear
+    before every bar row in hbar.s / stwheel.s so the bars stay at rear x 157). Worst streams HB 14252, ST 14484, PG
+    14812 (HB_BUF 16384; a 900-wide page with the bars padded would not fit: hence 790 and the band's sides drawn).
+  - rt_band: tile 160 x 16 of GROUND, over (0..x-1, 510..599), (x+790..899 / 799, 510..599), (x..x+789, 584..599).
+  - Tests `row-pages-band-edge-to-edge`, `bar-hints-drawn-by-the-camera` (both caught on 20c6325).
