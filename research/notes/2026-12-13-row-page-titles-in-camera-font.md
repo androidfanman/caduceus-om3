@@ -117,3 +117,6 @@ issues: [159]
   its bar, as camera-titles-4); Corrections' bars swapped (Vignette, rear dial, on top) so no lower bar has a
   descender. Tests `row-pages-text-centred-on-the-bars`, `choice-page-title-box-kept`, `curve-page-titles-over-the-key`
   (each caught on camera-titles-6's build b14).
+- **Camera (owner, camera-titles-7):** "it is almost perfect!"; the C of the Curves / Color Mix titles slightly cut
+  off at the left (the camera clips the title's left edge where om-emu does not). **camera-titles-8 (9ef6565,
+  emulator only):** rt_cbox (-116, -12, 283, 49): 6 px left.
