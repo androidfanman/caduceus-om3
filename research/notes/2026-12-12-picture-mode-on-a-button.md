@@ -1,12 +1,12 @@
 ---
 date: 2026-12-12
-status: emulator
+status: camera-tested
 areas: [buttons-dials, menus]
 branch: feature/button-color-profiles
 issues: [137]
 ---
 
-## #137 Picture Mode on a button: a Button Function choice that opens Picture Mode (emulator only, camera test pending)
+## #137 Picture Mode on a button: a Button Function choice that opens Picture Mode (camera-tested: AF-ON and the four arrows)
 Issue #137 (beericee): a button (e.g. Fn) that opens the colour profiles, as the E-P7 could, instead of OK and the
 control panel. Built as a new Button Function choice, "Picture Mode" (code 3991), right after Dial Swap in every
 Button Function list. Code: `firmware/src/pmbtn.s` (its header has the design), `build.py` `dial_swap_menu` (now puts
