@@ -1105,7 +1105,7 @@ SMALL_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:noink:
               f'{PM_MOVE("Halation", "Film Grain")} expect:noink:600,455,845,464 poweroff')
 # camera-titles-8 (owner: "move it to the left by just a few pixels. The C on both of those titles gets slightly cut
 # off"): 6 px left of centred: "Curves" from x 192 (camera-titles-7: 198)
-CURVE_TITLE_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} expect:ink:200,465,300,490 expect:ink:191,465,196,490 '
+CURVE_TITLE_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} expect:ink:200,465,300,490 expect:ink:191,465,194,490 '
                     f'expect:noink:120,465,155,490 expect:noink:350,465,540,490 {PM_MOVE("Highlight & Shadow", "Color Mix")} '
                     f'expect:ink:180,465,320,490 expect:noink:120,465,155,490 expect:noink:350,465,540,490 poweroff')
 GLOW_CONTRAST = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:676,465,700,490 expect:pxy:449,541,150,255 '
