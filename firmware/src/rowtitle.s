@@ -1,24 +1,30 @@
-/* ================================================================== our pages' titles in the camera's font (#159)
- * Owner (2026-12-13): "lets fix the titles now but lets see if we can do it via issue #159"; then (camera-titles-1,
- * "the titles work"): "Can we update all the custom titles? also the new sliders (halation, grain, noise) they should
- * go screen edge to screen edge like all the other color profile adjustments" (and the H/S/L, Split Tone hints too).
- * The camera draws its own slider titles ("Contrast", "Sharpness") as text: DrawText 0x610e7818 (a0 the GUI's gc, d0 a
- * 24-byte style, d1 a UTF-16 string, a1 a box {x1, y1, x2, y2}; entered `call ..,[d2,d3,a2,a3],16`, as DrawTextById
- * 0x610eaf25 does), colour 13, edge 7, centred in a box of 409 x 61 at (245, 446) (om-emu's draw log). The screens our
- * pictures are on have no text object of ours, so the text is drawn here: at the end of the camera's picture-object
- * draw (0x610dabe4, reached after every picture it draws; (28,sp) the gc, its origin the object's corner negated
- * (gc + 12), its clip the object's box on the screen (gc + 24: x1, y1, x2, y2); (68,sp), (70,sp) the object's width and
- * height less 1; (32,sp) / (20,sp) the object's picture table and state: the picture id at (12, table + 16 state)).
- * The wheel screen's guide (HB_W x HB_PH, GDESC holding our buffer hb_cur):
- *   - a row page (pg_key): its title (pg_tptr), centred on the screen's middle (rear 450 of 900, viewfinder 400 of 800,
- *     as the camera's titles), 6 rows under the camera's title box so its letters stay inside the object (redrawn with
- *     it); then the slider band (card/mkrowpage.py GROUND) out to the screen's edges and under the page to the screen's
- *     bottom (y 510..599, as the camera's own band; the camera does not draw the wheel screen's frame there, owner's
- *     camera 2026-12-13): the tile rt_bandd drawn by the camera's picture draw 0x610eaf3d (a0 gc, d0 / d1 x / y in the
- *     object, a1 -> -> the picture's descriptor, (4,sp) / (8,sp) w / h, (12,sp) 0) with the clip set to each part in
- *     turn, then put back;
+/* ================================================================== our pages' text in the camera's font (#159)
+ * Owner (2026-12-13): "lets fix the titles now but lets see if we can do it via issue #159"; camera-titles-1 ("the
+ * titles work"), -2 ("update all the custom titles", the slider pages "screen edge to screen edge"), -3 (titles cut at
+ * the top; the note "match camera theme"), -4 (owner's photos: our titles bolder and bigger than the camera's own
+ * "Channel Swap"; the rows' text "doesnt seem to match the rest of the camera's theme"; the Channel Swap words; the
+ * sliders as Contrast's; the rows even in the band).
+ * The camera draws its own titles as text: its text object (0x610e1d3c..) sets the object's font (+128; 1 for the
+ * slider titles) with GcSetFontById 0x610f459d (a0 gc, d0 id -> a0 the font before), then 0x610f4647 (a0 gc, d0 2),
+ * DrawText 0x610e7818 (a0 gc, d0 a 24-byte style, d1 a UTF-16 string, a1 a box {x1, y1, x2, y2}; entered `call
+ * ..,[d2,d3,a2,a3],16`), then 0x610f50d1 (a0 the font before) puts the font back. Style: colour 13, edge 7, centred.
+ * camera-titles-1..3 drew without setting the font: om-emu's gc had font 1 already, the camera's another (bigger,
+ * bolder), owner's photos. rt_text now does as the camera.
+ * The screens our pictures are on have no text object of ours, so the text is drawn here: at the end of the camera's
+ * picture-object draw (0x610dabe4, reached after every picture it draws; (28,sp) the gc, its origin the object's
+ * corner negated (gc + 12), its clip the object's box on the screen (gc + 24: x1, y1, x2, y2); (64,sp), (66,sp) the
+ * picture's corner in the object, (68,sp), (70,sp) the object's width and height less 1; (32,sp) / (20,sp) the
+ * object's picture table and state: the picture id at (12, table + 16 state)).
+ * The wheel screen's guide (HB_W x HB_PH at y 509: the band, GDESC holding our buffer hb_cur):
+ *   - a row page (pg_key): its title (pg_tptr) centred on the screen's middle (rear 450 of 900, viewfinder 400 of 800,
+ *     + pg_tdx) and its note right-aligned, both in the camera's title box (y 446..506) with the clip's top lifted;
+ *     its text items (card/mkrowpage.py text_items: the bars' names, values (by pg_key), words, legend); then the
+ *     band (card/mkrowpage.py GROUND) out to the screen's edges (the camera does not draw the wheel screen's frame
+ *     there, owner's camera 2026-12-13): the tile rt_bandd drawn by the camera's picture draw 0x610eaf3d (a0 gc, d0 /
+ *     d1 x / y in the object, a1 -> -> the picture's descriptor, (4,sp) / (8,sp) w / h, (12,sp) 0) with the clip set
+ *     to each part in turn, then put back;
  *   - the H / S / L bar (hb_key) and the Split toning bar (st_key): the INFO hint's word ("H/S/L", "Split Tone"),
- *     right-aligned to the INFO key (card/mkhbar.py hint_layout; the picture leaves the word's place clear).
+ *     right-aligned to the INFO key, and the key's top rows (rt_keyd; its last PAD rows are in the picture).
  * The H&S screen's guide (object 180 x 120) on our curve pages (cv_on 1..3, the picture 16247 / 16248): "Curves" (Tone,
  * RGB) or "Color Mix" (Mix), where rgbpics.titled had it (its title rows left clear).
  * Every page redraw starts with a whole-screen clear (om-emu's draw log), so nothing drawn here outlives its page.
@@ -26,10 +32,11 @@
  * the stack below is zeroed first, as om-emu's harness does. d2, d3, a2, a3 kept (static words: the GUI task only).
  * A `call f,[d2,d3,a2,a3],N` frame has N - 16 bytes free at (0,sp) (the registers above them).
  * Elsewhere (every other picture of every screen): a few compares and the stock instructions. */
-/* RT_DT, RT_PD, RT_PE, RT_BACK: editor.ld */
+/* RT_DT, RT_PD, RT_PE, RT_BACK, RT_FONT, RT_FMODE, RT_FREST: editor.ld */
 .set RT_SCRH, 600                  /* the screen's height (rear and viewfinder) */
-.set RT_LIFT, 24                   /* rows the clip's top is lifted for the text */
+.set RT_LIFT, 72                   /* rows the clip's top is lifted for what is drawn over the object (titles at 446) */
 .set RT_XSPLIT, 30                 /* the page object's x: the viewfinder's 5 below this, the rear's 55 above (build.py) */
+.set RT_FONTID, 1                  /* the camera's slider titles' font (their text object's +128) */
 
 .section .hook_rt,"ax"
  jmp rt_draw                       /* stock 0x610dabe4: mov (36,sp),a0; mov a3,a1; call 0x610e59ef,[],4 */
@@ -47,16 +54,26 @@ rt_clip:                          /* the gc's clip, while the band is drawn */
  .long 0, 0
 rt_box:
  .short 0, 0, 0, 0
-rt_ctop:                          /* the clip's top, while rt_text draws */
+rt_ctop:                          /* the clip's top, while rt_text / rt_pic draw */
+ .long 0
+rt_font:                          /* the gc's font before rt_text's */
+ .long 0
+rt_page:                          /* the row page's pg_key, while its items are drawn */
  .long 0
 rt_rg:                            /* the band's three parts: x1, y1, x2, y2 each */
  .short 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-rt_style:                         /* colour 13, 15, 15, centred both ways, no margins, edge 7: the slider titles' */
+rt_sty:                           /* colour 13, 15, 15, align (left, centred, right) / centred, no margins, edge 7: the
+                                   * slider titles' (24 B each) */
+ .long 13, 15, 15
+ .byte 0, 1
+ .short 0, 0, 0, 0
+ .byte 7, 0
+rt_style:
  .long 13, 15, 15
  .byte 1, 1
  .short 0, 0, 0, 0
  .byte 7, 0
-rt_styler:                        /* the same, right-aligned (the hints) */
+rt_styler:
  .long 13, 15, 15
  .byte 2, 1
  .short 0, 0, 0, 0
@@ -111,7 +128,10 @@ rt_draw:
  cmp -1,d0
  bne 30f
  bra 99f
-10:                               /* a row page: its title, then the band */
+10:                               /* a row page: the band first (after a text draw the camera's picture draw left it
+                                   * out, om-emu), then its title, note and text items */
+ mov d0,(rt_page)
+ call rt_band,[d2,d3,a2,a3],48
  movbu (pg_key + 1),d0
  cmp PG_NP,d0
  bcc 99f
@@ -125,6 +145,13 @@ rt_draw:
  mov 450,d0
 11:
  sub d2,d0
+ movbu (pg_key + 1),d1            /* + the page's shift */
+ add d1,d1
+ mov pg_tdx,a0
+ add d1,a0
+ movhu (a0),d1
+ exth d1
+ add d1,d0
  add -205,d0
  movhu d0,(rt_box)
  add 409,d0
@@ -155,26 +182,35 @@ rt_draw:
  mov rt_box,d1
  call rt_text,[d2,d3,a2,a3],20
 12:
- call rt_band,[d2,d3,a2,a3],48
+ call rt_items,[d2,d3,a2,a3],32
  bra 99f
 20:                               /* the H / S / L bar's hint */
  mov rt_s_hsl,a3
  mov RT_HSL_R,d0
+ mov RT_HSL_K,d1
  bra 31f
 30:                               /* the Split toning bar's hint */
  mov rt_s_st,a3
  mov RT_ST_R,d0
+ mov RT_ST_K,d1
 31:
+ mov d1,d2                        /* the key's x (d2 / d3 free here) */
  movhu d0,(rt_box + 4)
  add -400,d0
  movhu d0,(rt_box)
- mov -7,d0                        /* its baseline at the hint's row 40 (screen y 504) */
+ mov RT_HY1,d0                    /* its baseline at screen y 504, as before */
  movhu d0,(rt_box + 2)
- mov 54,d0
+ mov RT_HY2,d0
  movhu d0,(rt_box + 6)
  mov rt_styler,d0
  mov rt_box,d1
  call rt_text,[d2,d3,a2,a3],20
+ mov d2,d0                        /* the key's top rows, over the picture */
+ mov -RT_KH,d1
+ mov rt_keyp,a1
+ mov RT_KW,d2
+ mov RT_KH,d3
+ call rt_pic,[d2,d3,a2,a3],32
  bra 99f
 50:                               /* the H&S screen's guide on our curve pages */
  cmp 179,d0
@@ -204,6 +240,7 @@ rt_draw:
  mov rt_style,d0
  mov rt_cbox,d1
  call rt_text,[d2,d3,a2,a3],20
+ bra 99f
 99:
  mov (rt_sv),d2
  mov (rt_sv + 4),d3
@@ -214,10 +251,10 @@ rt_draw:
  call RT_PE,[],4
  jmp RT_BACK
 
-/* rt_text: `call rt_text,[d2,d3,a2,a3],20`: a2 the gc, a3 the string, d0 the style, d1 the box: DrawText, the stack
- * below zeroed first (H-STACK); the clip's top lifted RT_LIFT rows for it (the camera's title box starts 18 rows over
- * our page; owner's camera-titles-2 photo: the letters' tops cut at the object's top), then put back. What is drawn
- * over the object is drawn again the same at its next draw, and a page change clears the whole screen. */
+/* rt_text: `call rt_text,[d2,d3,a2,a3],20`: a2 the gc, a3 the string, d0 the style, d1 the box: as the camera's text
+ * object, the font RT_FONTID set (and draw mode 2), DrawText, the font put back; the stack below zeroed first
+ * (H-STACK); the clip's top lifted RT_LIFT rows for it (the camera's title box is over our objects), then put back.
+ * What is drawn over the object is drawn again the same at its next draw, and a page change clears the whole screen. */
 rt_text:
  mov d0,d2
  mov d1,d3
@@ -225,6 +262,13 @@ rt_text:
  mov d0,(rt_ctop)
  add -RT_LIFT,d0
  movhu d0,(26,a2)
+ mov a2,a0
+ mov RT_FONTID,d0
+ call RT_FONT,[a2],8              /* -> a0 the font before */
+ mov a0,(rt_font)
+ mov a2,a0
+ mov 2,d0
+ call RT_FMODE,[],0
  mov sp,a1
  mov a1,a0
  add -1024,a0
@@ -239,9 +283,94 @@ rt_text:
  mov a3,d1
  mov a2,a0
  call RT_DT,[d2,d3,a2,a3],16
+ mov (rt_font),a0
+ call RT_FREST,[],4
  mov (rt_ctop),d0
  movhu d0,(26,a2)
  ret [d2,d3,a2,a3],20
+
+/* rt_pic: `call rt_pic,[d2,d3,a2,a3],32`: a2 the gc, a1 -> -> a picture's descriptor, d0 / d1 its corner in the object,
+ * d2 / d3 its width / height: the camera's picture draw, the clip's top lifted RT_LIFT rows for it, then put back. */
+rt_pic:
+ mov d0,(rt_box)                  /* the corner, while the clip is lifted */
+ mov d1,(rt_box + 4)
+ movhu (26,a2),d0
+ mov d0,(rt_ctop)
+ add -RT_LIFT,d0
+ movhu d0,(26,a2)
+ mov (rt_box),d0
+ mov (rt_box + 4),d1
+ mov d2,(4,sp)
+ mov d3,(8,sp)
+ clr d2
+ mov d2,(12,sp)
+ mov a2,a0
+ call RT_PD,[d2,d3,a2,a3],40
+ mov (rt_ctop),d0
+ movhu d0,(26,a2)
+ ret [d2,d3,a2,a3],32
+
+/* rt_items: `call rt_items,[d2,d3,a2,a3],32`: a2 the gc; (rt_page) the row page's pg_key: its text items (mkrowpage.py
+ * text_items): each string (or the bar's value, DIGITS[dg + its step]) in its box, its alignment. Frame: (16) the
+ * item, (20) items left. */
+rt_items:
+ movbu (rt_page + 1),d0
+ mov pg_txn,a0
+ add d0,a0
+ movbu (a0),d1
+ mov d1,(20,sp)
+ asl2 d0
+ mov pg_txp,a0
+ add d0,a0
+ mov (a0),a0
+ mov a0,(16,sp)
+1:
+ mov (20,sp),d0
+ cmp 0,d0
+ beq 9f
+ mov (16,sp),a1
+ mov (a1),a3                      /* the string, or 0: the value */
+ cmp 0,a3
+ bne 3f
+ mov (rt_page),d0                 /* the value: its dial's step (pg_key: rear << 4 | front), at most steps - 1 */
+ movbu (13,a1),d1
+ cmp 0,d1
+ bne 2f
+ lsr 4,d0
+2:
+ and 15,d0
+ movbu (15,a1),d1
+ cmp d1,d0
+ bcs 21f
+ mov d1,d0
+ add -1,d0
+21:
+ movbu (14,a1),d1
+ add d1,d0
+ asl2 d0
+ mov pg_dgs,a0
+ add d0,a0
+ mov (a0),a3
+3:
+ mov (4,a1),d0                    /* the box */
+ mov d0,(rt_box)
+ mov (8,a1),d0
+ mov d0,(rt_box + 4)
+ movbu (12,a1),d0                 /* its alignment's style */
+ mov 24,d1
+ mul d1,d0
+ add rt_sty,d0
+ mov rt_box,d1
+ call rt_text,[d2,d3,a2,a3],20
+ mov (16,sp),d0
+ add 16,d0
+ mov d0,(16,sp)
+ mov (20,sp),d0
+ add -1,d0
+ mov d0,(20,sp)
+ bra 1b
+9:
+ ret [d2,d3,a2,a3],32
 
 /* rt_band: `call rt_band,[d2,d3,a2,a3],48`: a2 the gc, d2 / d3 the page object's x / y on the screen. The band (from
  * the page's row RT_BTOP to the screen's bottom) left of the page, right of it to the screen's edge, and under it:

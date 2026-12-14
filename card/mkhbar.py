@@ -40,8 +40,11 @@ MID2 = H - 1                          # twice the middle row line (31.5): every 
 HUE = [60, 35, 15, 355, 320, 280, 235, 205, 180, 155, 120, 85]   # docs/PHOTO_TO_LOOK.md, slices 0..11
 DEG = 5.5                             # degrees of hue a step; + turns toward the next slice (lower HSV hue)
 FIELD_OF_AXIS = {2: 0, 0: 1, 1: 2}    # the editor's page (P+AXIS: 2 Hue, 0 Saturation, 1 Luminance) -> its field
-PAD = 50                              # rows over the bar (w2 / w3 had 136 clear ones, w4..v0.41-alpha none, v0.41-a2 24):
-BOT = 6                               # menu-order: clear rows under the bar, for the Halation and Film Grain pages'
+KEY_H = 50                            # the INFO key's rows (rgbpics.info_key); the hint was PAD = 50 rows over the bar
+PAD = 5                               # #159 camera-titles-4: the picture starts at y 509 (the band's top less 1 row), so
+                                      # 5 rows over the bar; the key's other 45 rows drawn by rowtitle.s over the picture
+OLD_PAD = 50                          # rows over the bar (w2 / w3 had 136 clear ones, w4..v0.41-alpha none, v0.41-a2 24):
+BOT = 22                              # #159 camera-titles-4: to the screen's bottom (y 600); was 6. menu-order: clear rows under the bar, for the Halation and Film Grain pages'
                                       # padding (more do not fit HB_BUF there); the picture is centred in its
                                       # widget, so the bar stays where it was
 PH = H + PAD + BOT                    # the INFO hint (hint_rows), the camera's guide height (v0.41-a3); the Split toning
@@ -253,8 +256,16 @@ def hint_key():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'firmware'))
     import rgbpics
     k = rgbpics.info_key()
-    assert k.shape == (PAD, KEYW)
-    return k
+    assert k.shape == (KEY_H, KEYW)
+    return k[KEY_H - PAD:]
+
+
+def hint_key_top():
+    """(KEY_H - PAD) x KEYW: the key's rows over the picture, drawn by rowtitle.s (rt_keyd)"""
+    import os, sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'firmware'))
+    import rgbpics
+    return rgbpics.info_key()[:KEY_H - PAD]
 
 
 def hint_layout(word):

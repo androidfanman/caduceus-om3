@@ -490,7 +490,7 @@ _ST = mkstwheel.pieces()
 RECT_IS = lambda a, xv, xr, y, w, h: f'expect:mem:{a:x}={U16(xv)}{U16(y)}{U16(w)}{U16(h)}{U16(xr)}{U16(y)}{U16(w)}{U16(h)}'
 # menu-order: the frame's rectangle the camera's slider band's (viewfinder 800 x 90, rear 900 x 90 at y 510)
 GUIDE_PLACE = (f'expect:mem:61451e40={U16(0)}{U16(510)}{U16(800)}{U16(90)}{U16(0)}{U16(510)}{U16(900)}{U16(90)} '
-               f'{RECT_IS(0x61451e50, 116, 157, 464, mkhbar.PW, mkhbar.PH)}')   # v0.41-a3: + the hint's 50 rows
+               f'{RECT_IS(0x61451e50, 5, 55, 509, mkhbar.PW, mkhbar.PH)}')   # v0.41-a3: + the hint's 50 rows; #159: 790 wide at x 5 / 55, 91 rows at y 509
 STRIP_IS = lambda sc, ss, hc, hs, b, mode: (lambda s: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)}{U16(mkhbar.PH)} '
                                                        f'expect:mem:{GDESC + 12:x}={U32(len(s))} expect:mem:{GDESC:x}+10*={s.hex()}')(
     mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
@@ -617,14 +617,15 @@ SPLIT_BALANCE_NO_LABELS = (f'{OPEN_SPLIT} {LABEL_IS("Tint")} expect:ink:{COLOR_W
 # v0.41-a2 / a3: over the H / S / L bar its INFO hint ("H/S/L [INFO]" as the camera's guides, mkhbar.hint_rows; HBAR_IS
 # compares the whole picture), left-aligned with the row pages' titles, in the picture's 50 new rows (400 x 114 at y 464, GUIDE_PLACE). The rows left and
 # right of the hint stay clear (a5: the Split toning bar's hint, wider, is checked by its own test).
-HINT_BOX, HINT_LEFT, HINT_RIGHT = '176,468,330,512', '160,466,176,508', '380,466,555,508'   # beside it: over the band (y 510)
+HINT_BOX, HINT_LEFT, HINT_RIGHT = '176,468,330,512', '120,466,158,508', '380,466,555,508'   # beside it: over the band (y 510);
+# #159 camera-titles-4: the word in the camera's title font, right-aligned to the key, reaches x 163 ("H/S/L")
 WHEEL_INFO_HINT = (f'{OPEN_WHEEL} {GUIDE_PLACE} {HBAR_IS(0, 0, 0, 0, 0)} expect:ink:{HINT_BOX} expect:noink:{HINT_LEFT} '
                    f'expect:noink:{HINT_RIGHT} info wait expect:ink:{HINT_BOX} down wait up wait expect:ink:{HINT_BOX} poweroff')
 # v0.41-a4 / a5 (owner, a3 on the camera: "a title like the added to H/S/L wheel to the Split Tone"; then "it should
 # say split tone"): over the Split toning bar its own hint, "Split Tone [INFO]" (mkstwheel.HINT) in the same design and
 # place, on all three steps; STRIP_IS compares the whole picture (hint and bar) with mkstwheel.stream. The rows left
 # and right of it stay clear. Back on the colour wheel row, "H/S/L [INFO]" again.
-SPLIT_HINT_LEFT, SPLIT_HINT_RIGHT = HINT_LEFT, '400,466,555,508'   # clear of the band (y 510)
+SPLIT_HINT_LEFT, SPLIT_HINT_RIGHT = '120,466,140,508', '400,466,555,508'   # clear of the band (y 510); #159: "Split Tone" from x 143
 SPLIT_INFO_HINT = (f'{OPEN_SPLIT} {GUIDE_PLACE} {STRIP_IS(0, 0, 0, 0, 0, 0)} expect:ink:{HINT_BOX} '
                    f'expect:noink:{SPLIT_HINT_LEFT} expect:noink:{SPLIT_HINT_RIGHT} '
                    f'info wait {STRIP_IS(0, 0, 0, 0, 0, 2)} expect:ink:{HINT_BOX} info wait {STRIP_IS(0, 0, 0, 0, 0, 1)} '
@@ -1080,7 +1081,7 @@ ROW_BAND = (f's1 wait wait {OPEN_CORRECTIONS} {BAND_AT} {PM_MOVE("Corrections", 
 # go back to stock (10172 / 10173 / 10172) first, as the camera shows it; then a blank point in the page's band rows
 # (right of the sliders' +, x 830, y 580) must still have the band's luma.
 NO_CAMERA_BAND = 'poke:61451d60=bc27 poke:61451d70=bd27 poke:61451d80=bc27'
-OWN_BAND_AT = 'expect:pxy:830,580,25,35'
+OWN_BAND_AT = 'expect:pxy:300,512,25,35'   # #159 camera-titles-4: inside the page, over its rows (830,580 is under Vignette's On box now)
 OWN_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {OWN_BAND_AT} {PM_MOVE("Corrections", "Glow")} {OWN_BAND_AT} '
             f'{PM_MOVE("Glow", "Halation")} {OWN_BAND_AT} {PM_MOVE("Halation", "Film Grain")} {OWN_BAND_AT} poweroff')
 # #159 (owner, 2026-12-13: "they should go screen edge to screen edge like all the other color profile adjustments"):
@@ -1109,6 +1110,14 @@ CAM_TITLE_OLD = 'expect:noink:120,468,330,500'
 CAM_TITLE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_TITLE_IN} {CAM_TITLE_OLD} '
              f'main+1 wait {CAM_TITLE_IN} {CAM_TITLE_OLD} {PM_MOVE("Halation", "Film Grain")} {CAM_TITLE_IN} {CAM_TITLE_OLD} '
              f'{PM_MOVE("Film Grain", "Color wheel")} expect:noink:330,462,500,500 poweroff')
+# #159 camera-titles-4 (owner's photos of camera-titles-3: "*not live is not the same wording as grain and halation. those
+# say not shown live"; "noise filter/vignette dont seem equal distance from the bottom edge"; Channel Swap's left cell "in the
+# same format/size/text as the other things"): Glow's note "* not shown live" (from x ~559) beside its title (moved left,
+# to x ~252); the pages' two rows fill the band (y 510..599: Vignette's On box down to y 597, camera-titles-3's to 583);
+# Channel Swap's left cell laid out as the camera's "(icon) ±0" cells (its word right of the icon, x 55..92).
+GLOW_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:565,470,640,500 expect:ink:255,470,300,500 poweroff')
+ROWS_FILL = f's1 wait wait {OPEN_CORRECTIONS} expect:pxy:650,596,100,125 poweroff'
+SWAP_CELL = f's1 wait wait ok wait ok wait {PM_DOWN("Channel Swap")} expect:ink:80,100,92,120 poweroff'
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
 GLOW_PAGE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} {PAGE_V(3, 5, 0)} main+1 wait {PAGE_V(3, 6, 0)} '
              f'main-1 wait main-1 wait {PAGE_V(3, 4, 0)} expect:p:81=01 poweroff')
@@ -1987,6 +1996,9 @@ TESTS = {
     'row-pages-band-edge-to-edge': [Boot(EDGE_BAND)],
     'row-page-title-and-note-at-the-camera-place': [Boot(CAM_PLACE)],
     'bar-hints-drawn-by-the-camera': [Boot(CAM_HINT)],
+    'glow-note-says-not-shown-live': [Boot(GLOW_NOTE)],
+    'row-pages-rows-fill-the-band': [Boot(ROWS_FILL)],
+    'channel-swap-cell-as-the-camera-cells': [Boot(SWAP_CELL)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],
@@ -3256,7 +3268,7 @@ TESTS = {
     # 0x99282828, luma 29 over om-emu's black), the title band clear over the live view
     'halation-and-grain-pages-on-the-camera-slider-ground': [
         Boot(f's1 wait wait ok wait ok wait {PM_DOWN("Contrast")} {PAGE_GROUND("300,580")} poweroff'),
-        Boot(f's1 wait wait {OPEN_HALATION} {PAGE_GROUND("395,545")} {PAGE_GROUND("170,560")} {PAGE_CLEAR} '
+        Boot(f's1 wait wait {OPEN_HALATION} {PAGE_GROUND("395,545")} {PAGE_GROUND("290,560")} {PAGE_CLEAR} '
              f'down wait {PAGE_GROUND("395,545")} {PAGE_CLEAR} poweroff'),
     ],
     'halation-and-grain-page-knobs-lime': [
