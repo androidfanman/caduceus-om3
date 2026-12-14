@@ -78,3 +78,24 @@ issues: [159]
     first. Not understood; the hints' key top (drawn after the hint's text) shows.
   - Tests `glow-note-says-not-shown-live`, `row-pages-rows-fill-the-band`, `channel-swap-cell-as-the-camera-cells`
     (each caught on camera-titles-3's build b11). The font itself is camera-only (om-emu always had font 1 current).
+- **Camera (owner, camera-titles-4):** curve / Color Mix titles should sit at the left like H/S/L ("if it has something
+  to the left ... the title should be ..."; asked: left side); H/S/L "seems larger" (owner unsure; om-emu: the same
+  font and height as the titles); "Vignette gets cut off at the bottom"; Glow / Clarity "looks bad", not like Contrast;
+  "not shown live" too big.
+  - **The camera has one font** (analysis, om-emu memory): GcSetFontById's lookup 0x610f55f8 = table[language]
+    (0x603794ec, filled at boot) + 74 x id; on the OM-3 (English) only id 1 is filled, "OlympusLanguage_enutft", +66 size
+    62, +67 / +68 scales 1 (other ids draw nothing in om-emu; setting +66 smaller changed nothing there). The camera's
+    small labels ("Sat ±0" on the wheel page, the left column's "±0") are pictures, not DrawText (probes: on those
+    screens DrawText runs only for the titles and ours). So small text is ours as pictures (mkrowpage note_pic, big()).
+  - **camera-titles-5 (0c82845, emulator only):** rt_cbox left-aligned at screen x 163 (object x -197); rt_text and
+    rt_pic lift the clip's x1 to 0 as well as its top (rt_lift; om-emu dropped the left-aligned text with the clip at
+    the object's x); rt_text puts the gc's +52 (draw mode, set to 2 as the camera's text object does) back. In om-emu a
+    picture drawn by the hook after rt_items still came out missing (not after a single rt_text), so the note picture is
+    drawn before the row text; cause not found. Row text ROW_DY (-3, -12) ("Vignette"'s g and its outline end at y 594).
+    Glow / Clarity: bars 'bigt' / 'bigb', the halves of one 90-row Contrast-sized slider (- x 56..93, the line 138..761
+    y 553..556, knob 36 across at y 555.5, dot y 525..530, + 806..843; cells 62 px from page x 53), its value on the title
+    line at x 642..722 (Contrast's "±0" 666..698; the font has no "±": "0"), small words (cap 17) under it. Name parts
+    40 px (the dial sign), value part 12 (clear): the names and values are camera text over the lead. Notes: pg_nq
+    (descriptor, x, y, w, h per page), a picture 30 rows high (cap 21) at page y -45, right-aligned at x 786.
+  - Tests `row-page-notes-small`, `curve-page-titles-at-the-left`, `glow-page-as-contrast`,
+    `corrections-vignette-clear-of-the-bottom` (each caught on camera-titles-4's build b12).
