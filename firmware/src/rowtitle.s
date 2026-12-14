@@ -28,6 +28,7 @@
  * Elsewhere (every other picture of every screen): a few compares and the stock instructions. */
 /* RT_DT, RT_PD, RT_PE, RT_BACK: editor.ld */
 .set RT_SCRH, 600                  /* the screen's height (rear and viewfinder) */
+.set RT_LIFT, 24                   /* rows the clip's top is lifted for the text */
 .set RT_XSPLIT, 30                 /* the page object's x: the viewfinder's 5 below this, the rear's 55 above (build.py) */
 
 .section .hook_rt,"ax"
@@ -46,6 +47,8 @@ rt_clip:                          /* the gc's clip, while the band is drawn */
  .long 0, 0
 rt_box:
  .short 0, 0, 0, 0
+rt_ctop:                          /* the clip's top, while rt_text draws */
+ .long 0
 rt_rg:                            /* the band's three parts: x1, y1, x2, y2 each */
  .short 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 rt_style:                         /* colour 13, 15, 15, centred both ways, no margins, edge 7: the slider titles' */
@@ -58,8 +61,8 @@ rt_styler:                        /* the same, right-aligned (the hints) */
  .byte 2, 1
  .short 0, 0, 0, 0
  .byte 7, 0
-rt_cbox:                          /* the curve pages' title: the camera's title box over the object (x 360 / 310, y 458), 6 rows lower */
- .short -115, -6, 294, 55
+rt_cbox:                          /* the curve pages' title: the camera's title box (y 446) over the object (x 360 / 310, y 458) */
+ .short -115, -12, 294, 49
 rt_s_curves:
  .short 'C', 'u', 'r', 'v', 'e', 's', 0
 rt_s_mix:
@@ -134,6 +137,24 @@ rt_draw:
  mov rt_style,d0
  mov rt_box,d1
  call rt_text,[d2,d3,a2,a3],20
+ mov PG_CAMN,d0                   /* its note ("not shown live"), right-aligned at the page's right edge */
+ cmp 0,d0
+ beq 12f
+ movbu (pg_key + 1),d0
+ asl2 d0
+ mov pg_nptr,a0
+ add d0,a0
+ mov (a0),a3
+ cmp 0,a3
+ beq 12f
+ mov RT_NOTE_R,d0
+ movhu d0,(rt_box + 4)
+ add -500,d0
+ movhu d0,(rt_box)
+ mov rt_styler,d0
+ mov rt_box,d1
+ call rt_text,[d2,d3,a2,a3],20
+12:
  call rt_band,[d2,d3,a2,a3],48
  bra 99f
 20:                               /* the H / S / L bar's hint */
@@ -194,10 +215,16 @@ rt_draw:
  jmp RT_BACK
 
 /* rt_text: `call rt_text,[d2,d3,a2,a3],20`: a2 the gc, a3 the string, d0 the style, d1 the box: DrawText, the stack
- * below zeroed first (H-STACK) */
+ * below zeroed first (H-STACK); the clip's top lifted RT_LIFT rows for it (the camera's title box starts 18 rows over
+ * our page; owner's camera-titles-2 photo: the letters' tops cut at the object's top), then put back. What is drawn
+ * over the object is drawn again the same at its next draw, and a page change clears the whole screen. */
 rt_text:
  mov d0,d2
  mov d1,d3
+ movhu (26,a2),d0
+ mov d0,(rt_ctop)
+ add -RT_LIFT,d0
+ movhu d0,(26,a2)
  mov sp,a1
  mov a1,a0
  add -1024,a0
@@ -212,6 +239,8 @@ rt_text:
  mov a3,d1
  mov a2,a0
  call RT_DT,[d2,d3,a2,a3],16
+ mov (rt_ctop),d0
+ movhu d0,(26,a2)
  ret [d2,d3,a2,a3],20
 
 /* rt_band: `call rt_band,[d2,d3,a2,a3],48`: a2 the gc, d2 / d3 the page object's x / y on the screen. The band (from

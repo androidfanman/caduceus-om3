@@ -38,9 +38,12 @@ TITLE_BASE, NAME_BASE = 34, 27      # the title's baseline 12 rows over the came
                                     # y 464; its descenders 5 over it), as the camera's own slider titles
 CAMERA_TITLE = True                   # #159: the title drawn by the camera in its own font (rowtitle.s, the camera's
                                       # DrawText over the page), not in the picture; the note stays in the picture
-TITLE_BOX = (88, -12, 497, 49)        # its box (x1, y1, x2, y2) in the page picture's place (0, 0 = rear x 157, y 464):
-                                      # the camera's slider title box (245, 446, 409 x 61), 6 rows lower so its letters
-                                      # stay inside the picture's object (redrawn with it, nothing left behind)
+TITLE_BOX = (88, -18, 497, 43)        # its rows (y1, y2) over the page's top (y 464): the camera's slider title box (y 446,
+                                      # 61 rows); its x is the screen's middle (rowtitle.s). camera-titles-2 had it 6 rows
+                                      # lower, inside the object, and the camera cut the letters' tops at the object's
+                                      # top (owner's photo): rowtitle.s now lifts the clip's top for the text
+CAMERA_NOTE = True                    # #159 (owner: "the not shown live, can we make that match camera theme more?"):
+                                      # the note drawn by the camera too, right-aligned at the page's right edge
 X0 = 4                                # the label part's margin (was 24)
 SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
@@ -73,7 +76,8 @@ PAGES = (
     # rear dial's write (tn_set, itself inside a SetValue)
     ('Corrections', None, (('Noise Filter', True, 'words', ('Off', 'Low', 'Std', 'High'), None, None, 1),
                            ('Vignette', False, 'words', ('Off', 'On'), None, None, 0))),
-    ('Glow / Clarity', '* ' + NOTE, (('Amount', False, 'slider', 11, 5, DG_S, 0),
+    # camera-titles-3: "* not shown live" in the camera's font ran into the title, so the shorter note
+    ('Glow / Clarity', '* not live', (('Amount', False, 'slider', 11, 5, DG_S, 0),
                                       ('legend', None, 'legend', ('Clarity *', 'Glow'), None, None, None))),
 )
 NP = len(PAGES)
@@ -290,7 +294,7 @@ def title_part(p):
     out[BAND_TOP:] = GROUND                                    # the band's top rows under the title's descenders
     title, note, _ = PAGES[p]
     w = 0 if CAMERA_TITLE else put_text(out, title, TITLE_CAP, X0, TITLE_BASE)   # regular weight, as the camera's titles
-    if note:
+    if note and not CAMERA_NOTE:
         a, _ = text(note, NOTE_CAP)
         ink = np.nonzero((a > 40).any(axis=0))[0]
         x = PW - NOTE_R - ink[-1] - 1                           # right-aligned with the box
@@ -439,7 +443,10 @@ def inc(P=None):
             '.balign 4\nrt_bandp:\n .long rt_bandd\nrt_bandd:\n .short 14, %d, %d, 8, 0, 0\n .long %d, rt_bands + 0x40000000, 0\n'
             % (BAND_TILE[0], th, len(tile)) + 'rt_bands:\n' + bw(list(tile)))
     titles = band + ('.set PG_CAMT, %d\n.balign 4\npg_tbox:\n .short %s\npg_tptr:\n' % (int(CAMERA_TITLE), ','.join(map(str, TITLE_BOX))) +
-              ''.join(' .long pg_tt%d\n' % p for p in range(NP)) + '.balign 2\n' +
+              ''.join(' .long pg_tt%d\n' % p for p in range(NP)) +
+              '.set PG_CAMN, %d\n.set RT_NOTE_R, %d\npg_nptr:\n' % (int(CAMERA_NOTE), PW - 1 - NOTE_R) +
+              ''.join(' .long %s\n' % ('pg_nt%d' % p if PAGES[p][1] else '0') for p in range(NP)) + '.balign 2\n' +
+              ''.join('pg_nt%d:\n' % p + u16(PAGES[p][1]) for p in range(NP) if PAGES[p][1]) +
               ''.join('pg_tt%d:\n' % p + u16(PAGES[p][0]) for p in range(NP)))
     return (f'.set PG_WORST, {worst}\n.set PG_TH, {TH}\n.set PG_BH, {BH}\n.set PG_LW, {LW}\n.set PG_SW, {SW}\n'
             f'.set PG_NPAL, {NPAL}\n.set PG_NW, {NW}\n.set PG_DW, {DW}\n'
