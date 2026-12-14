@@ -128,3 +128,6 @@ issues: [159]
   "Color Mix" (om-emu ink at x 198 / 172, camera-titles-7's places).
 - **Camera (owner, camera-titles-9): "Looks great!!"** Camera-tested: the left-aligned curve / mix titles are whole.
   The row pages, titles, notes, keys and Channel Swap cell of camera-titles-7 stand as the owner accepted them.
+- **camera-titles-10 (1422b52, emulator only):** from `docs/DESIGN.md` (PR #162) C10 / C11, owner "Yes, do both": the
+  knob's lime 0xffd4ff00 (om-emu 212, 255, 0, the camera's Contrast knob; was 0xffd4ec00, 211, 235, 0), BIG_KR 18
+  (Glow / Clarity's knob 36 px of lime, as Contrast's). Test `slider-knob-as-the-cameras` (caught on camera-titles-9).
