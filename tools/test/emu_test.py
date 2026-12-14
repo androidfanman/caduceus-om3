@@ -1083,11 +1083,23 @@ NO_CAMERA_BAND = 'poke:61451d60=bc27 poke:61451d70=bd27 poke:61451d80=bc27'
 OWN_BAND_AT = 'expect:pxy:830,580,25,35'
 OWN_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {OWN_BAND_AT} {PM_MOVE("Corrections", "Glow")} {OWN_BAND_AT} '
             f'{PM_MOVE("Glow", "Halation")} {OWN_BAND_AT} {PM_MOVE("Halation", "Film Grain")} {OWN_BAND_AT} poweroff')
+# #159 (owner, 2026-12-13: "they should go screen edge to screen edge like all the other color profile adjustments"):
+# with the camera's own band off (as on the camera), the row pages' band grey left and right of the page out to the
+# screen's edges and under it to the bottom (rowtitle.s rt_band), and the rows from x 60 as the camera's Contrast slider.
+EDGE_BAND_AT = 'expect:pxy:10,560,25,35 expect:pxy:890,560,25,35 expect:pxy:450,596,25,35 expect:ink:58,530,70,560'
+EDGE_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {EDGE_BAND_AT} {PM_MOVE("Corrections", "Glow")} {EDGE_BAND_AT} '
+             f'{PM_MOVE("Glow", "Halation")} {EDGE_BAND_AT} poweroff')
+# #159: the H/S/L and Split Tone hints' words drawn by the camera, right-aligned to the INFO key (its place in the
+# pictures left clear): ink in the word's place on the colour wheel and Split toning pages, the key where it was.
+CAM_HINT_AT = 'expect:ink:175,470,255,500 expect:ink:265,475,315,500'
+CAM_HINT_HSL = 'expect:ink:187,466,195,468 expect:noink:244,470,252,472'   # the camera's letters (taller), not the old bold ones
+CAM_HINT = (f's1 wait wait ok wait ok wait {PM_DOWN("Color wheel")} {CAM_HINT_AT} {CAM_HINT_HSL} {PM_MOVE("Color wheel", "Split toning")} '
+            f'{CAM_HINT_AT} poweroff')
 # #159: the row pages' titles drawn by the camera in its own font (rowtitle.s: DrawText at the end of the picture
 # object's draw), centred as the camera's slider titles: ink where the camera's title goes (centre x ~449), none where
 # the picture's own title was (left-aligned from x 181); the colour wheel page (the same screen) gets no title.
 CAM_TITLE_IN = 'expect:ink:400,468,500,500'
-CAM_TITLE_OLD = 'expect:noink:181,468,320,500'
+CAM_TITLE_OLD = 'expect:noink:120,468,330,500'
 CAM_TITLE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_TITLE_IN} {CAM_TITLE_OLD} '
              f'main+1 wait {CAM_TITLE_IN} {CAM_TITLE_OLD} {PM_MOVE("Halation", "Film Grain")} {CAM_TITLE_IN} {CAM_TITLE_OLD} '
              f'{PM_MOVE("Film Grain", "Color wheel")} expect:noink:330,462,500,500 poweroff')
@@ -1966,6 +1978,8 @@ TESTS = {
     'row-pages-on-the-camera-slider-band': [Boot(ROW_BAND)],
     'row-pages-paint-their-own-band': [Boot(OWN_BAND)],
     'row-page-title-drawn-by-the-camera': [Boot(CAM_TITLE)],
+    'row-pages-band-edge-to-edge': [Boot(EDGE_BAND)],
+    'bar-hints-drawn-by-the-camera': [Boot(CAM_HINT)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],

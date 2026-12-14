@@ -290,6 +290,7 @@ GMAGIC        = 0x47334d4f;
 GHDR          = 0x0b0ae031;
 GDESC         = 0xa49ecdf8;
 RT_DT         = 0x610e7818;   /* #159 rowtitle.s: the camera's DrawText */
+RT_PD         = 0x610eaf3d;   /* #159 rowtitle.s: the camera's picture draw (a1 -> -> descriptor) */
 RT_PE         = 0x610e59ef;   /* #159 rowtitle.s: the stock call at .hook_rt */
 RT_BACK       = 0x610dabee;   /* #159 rowtitle.s: back after .hook_rt */
 GSTOCK_P      = 0xa49ebe40;

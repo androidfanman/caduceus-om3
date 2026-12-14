@@ -23,11 +23,14 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 from mkguides import raster, BOLD
+import mkhbar
 from mkhbar import SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 
 TH, BH = 52, 34                       # the title band's rows (clear), each bar's rows (TH + 2 BH = PH)
-LW, SW = 270, 386                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
-NW, DW = 223, 40                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
+LW, SW = 250, PW - 254                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
+                                      # (owner, 2026-12-13: "screen edge to screen edge like all the other color profile
+                                      # adjustments": rear x 161..833, as the H / S / L bars' 160..830; was 181..813)
+NW, DW = 203, 40                      # the label's name part (margin, sign, name) and value part ("5", "-5", "±0")
 TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 24, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
@@ -38,7 +41,7 @@ CAMERA_TITLE = True                   # #159: the title drawn by the camera in i
 TITLE_BOX = (88, -12, 497, 49)        # its box (x1, y1, x2, y2) in the page picture's place (0, 0 = rear x 157, y 464):
                                       # the camera's slider title box (245, 446, 409 x 61), 6 rows lower so its letters
                                       # stay inside the picture's object (redrawn with it, nothing left behind)
-X0 = 24                               # the label part's margin (the block centred under the screen's middle)
+X0 = 4                                # the label part's margin (was 24)
 SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
 NOTE = 'not shown live'
@@ -357,6 +360,22 @@ def states():
                 yield p, v0, v1
 
 
+BAND_TILE = (160, 16)                 # #159 edge to edge: the band's tile (GROUND), drawn by rowtitle.s round the page out to
+                                      # the screen's edges and under it to the screen's bottom (y 510..599)
+
+
+def pack_tile(a):
+    """a small type 11 picture of a (as pack, with its own header)"""
+    h, w = a.shape
+    toks = [t for y in range(h) for t in row_tokens(a[y])]
+    out = bytearray([(h - 1) & 255, ((h - 1) >> 8 & 3) | (((w - 1) & 15) << 4), ((w - 1) >> 4) & 63, 11])
+    for k in range(0, len(toks), 5):
+        word = 0
+        for s_, t in enumerate(toks[k:k + 5]): word |= t << (12 * s_)
+        out += word.to_bytes(8, 'little')
+    return bytes(out)
+
+
 def inc(P=None):
     """rowpage.inc for rowpages.s (.ext11): pg_pool / pg_cmap (9-bit tokens, as mkbars); token tables pg_t (NP x TH
     title rows), pg_nm (names x BH), pg_dg (DIGITS x BH), pg_cs (the cell sets, each cell x 2 (selected) x BH),
@@ -409,12 +428,19 @@ def inc(P=None):
     if nb: pool.append(bits & 255)
     pool += b'\0\0'
     worst = max(len(stream(*st, P)) for st in states())
-    u16 = lambda w: ' .short ' + ','.join(str(ord(c)) for c in w) + ',0\n'
-    titles = ('.set PG_CAMT, %d\n.balign 4\npg_tbox:\n .short %s\npg_tptr:\n' % (int(CAMERA_TITLE), ','.join(map(str, TITLE_BOX))) +
-              ''.join(' .long pg_tt%d\n' % p for p in range(NP)) + '.balign 2\n' +
-              ''.join('pg_tt%d:\n' % p + u16(PAGES[p][0]) for p in range(NP)))
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
     bw = lambda xs: ''.join(' .byte ' + ','.join(str(x) for x in xs[i:i + 32]) + '\n' for i in range(0, len(xs), 32))
+    u16 = lambda w: ' .short ' + ','.join(str(ord(c)) for c in w) + ',0\n'
+    th = BAND_TILE[1]
+    tile = pack_tile(np.full((th, BAND_TILE[0]), GROUND, dtype=np.uint8))
+    hl = [mkhbar.hint_layout(w) for w in (mkhbar.HINT, 'Split Tone')]
+    band = ('.set RT_TW, %d\n.set RT_TH, %d\n.set RT_BTOP, %d\n.set RT_HSL_R, %d\n.set RT_ST_R, %d\n'
+            % (BAND_TILE[0], th, BAND_TOP, hl[0][0] + hl[0][1].shape[1] - 3, hl[1][0] + hl[1][1].shape[1] - 3) +
+            '.balign 4\nrt_bandp:\n .long rt_bandd\nrt_bandd:\n .short 14, %d, %d, 8, 0, 0\n .long %d, rt_bands + 0x40000000, 0\n'
+            % (BAND_TILE[0], th, len(tile)) + 'rt_bands:\n' + bw(list(tile)))
+    titles = band + ('.set PG_CAMT, %d\n.balign 4\npg_tbox:\n .short %s\npg_tptr:\n' % (int(CAMERA_TITLE), ','.join(map(str, TITLE_BOX))) +
+              ''.join(' .long pg_tt%d\n' % p for p in range(NP)) + '.balign 2\n' +
+              ''.join('pg_tt%d:\n' % p + u16(PAGES[p][0]) for p in range(NP)))
     return (f'.set PG_WORST, {worst}\n.set PG_TH, {TH}\n.set PG_BH, {BH}\n.set PG_LW, {LW}\n.set PG_SW, {SW}\n'
             f'.set PG_NPAL, {NPAL}\n.set PG_NW, {NW}\n.set PG_DW, {DW}\n'
             f'.set PG_NP, {NP}\n.set PG_DGB, {DG_BLANK}\n'
