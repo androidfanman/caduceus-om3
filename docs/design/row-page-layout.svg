@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 370 1060 270" width="1060" height="270" font-family="DejaVu Sans Condensed, Arial Narrow, sans-serif">
+  <!-- A schematic of a row page on the rear screen (900 x 600 GUI pixels), drawn from the numbers in docs/DESIGN.md.
+       Our own drawing: no camera graphics. Only the lower part of the screen (y 380..600) is shown. -->
+  <rect x="0" y="380" width="900" height="220" fill="#5a6b4e"/>
+  <text x="890" y="398" font-size="13" fill="#e8f0e0" text-anchor="end">live view shows through above the band</text>
+  <!-- left icon column (the camera's) -->
+  <rect x="0" y="380" width="110" height="220" fill="#111" opacity="0.75"/>
+  <text x="55" y="420" font-size="12" fill="#bbb" text-anchor="middle">camera's</text>
+  <text x="55" y="434" font-size="12" fill="#bbb" text-anchor="middle">icon column</text>
+  <!-- title box -->
+  <rect x="245" y="446" width="409" height="61" fill="none" stroke="#ffd400" stroke-dasharray="6 4"/>
+  <text x="450" y="492" font-size="38" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="1">Title</text>
+  <text x="249" y="460" font-size="11" fill="#ffd400">title box 245,446  409 x 61 (centred)</text>
+  <!-- note, right aligned -->
+  <text x="841" y="490" font-size="21" fill="#fff" text-anchor="end" stroke="#000" stroke-width="0.6">short note</text>
+  <line x1="841" y1="440" x2="841" y2="600" stroke="#ff6060" stroke-dasharray="3 3"/>
+  <text x="845" y="452" font-size="11" fill="#ff9090">x 841</text>
+  <!-- band -->
+  <rect x="0" y="510" width="900" height="90" fill="#282828" opacity="0.6"/>
+  <line x1="0" y1="510" x2="900" y2="510" stroke="#7fd0ff" stroke-dasharray="4 3"/>
+  <text x="-4" y="514" font-size="11" fill="#7fd0ff" text-anchor="end">510</text>
+  <line x1="0" y1="555" x2="900" y2="555" stroke="#7fd0ff" stroke-width="0.6" stroke-dasharray="2 4"/>
+  <text x="-4" y="559" font-size="11" fill="#7fd0ff" text-anchor="end">555</text>
+  <text x="-4" y="603" font-size="11" fill="#7fd0ff" text-anchor="end">599</text>
+  <!-- row 1: rear dial -->
+  <circle cx="76" cy="532" r="8" fill="#fff"/>
+  <text x="103" y="542" font-size="30" fill="#fff">Strength</text>
+  <text x="320" y="542" font-size="30" fill="#fff">0</text>
+  <text x="372" y="542" font-size="28" fill="#fff">–</text>
+  <line x1="416" y1="533" x2="782" y2="533" stroke="#000" stroke-width="3"/>
+  <circle cx="446" cy="533" r="11" fill="#d4ec00" stroke="#000" stroke-width="2"/>
+  <circle cx="446" cy="517" r="2.5" fill="#fff" stroke="#000" stroke-width="1.5"/>
+  <text x="824" y="543" font-size="30" fill="#fff" text-anchor="middle">+</text>
+  <!-- row 2: front dial -->
+  <circle cx="76" cy="577" r="8" fill="none" stroke="#fff" stroke-width="3"/>
+  <text x="103" y="587" font-size="30" fill="#fff">Size</text>
+  <text x="320" y="587" font-size="30" fill="#fff">2</text>
+  <text x="372" y="587" font-size="28" fill="#fff">–</text>
+  <line x1="416" y1="578" x2="782" y2="578" stroke="#000" stroke-width="3"/>
+  <circle cx="600" cy="578" r="11" fill="#d4ec00" stroke="#000" stroke-width="2"/>
+  <text x="824" y="588" font-size="30" fill="#fff" text-anchor="middle">+</text>
+  <!-- labels for the rows -->
+  <text x="930" y="537" font-size="12" fill="#333">rear dial</text>
+  <text x="930" y="582" font-size="12" fill="#333">front dial</text>
+  <text x="450" y="625" font-size="12" fill="#333" text-anchor="middle">grey band 0x99282828 edge to edge, y 510..599; two rows of 45; text centred on its row</text>
+</svg>
