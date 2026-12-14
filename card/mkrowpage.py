@@ -36,10 +36,13 @@ NW, DW = 40, 12                       # the label's name part (the dial sign) an
                                       # drawn by the camera over the lead (camera-titles-4); camera-titles-5: narrow, so
                                       # Glow / Clarity's Contrast-wide slider starts right after them (BIG_X0)
 NAME_R, VAL_X = 249, (250, 299)       # the name's and the value's boxes (camera text)
-ROW_DY = (-6, -10)                    # camera-titles-5 (owner: "on corrections the word Vignette gets cut off at the bottom"):
+ROW_DY = (0, 0)                       # camera-titles-5 (owner: "on corrections the word Vignette gets cut off at the bottom"):
                                       # each bar's text this many rows higher (the camera's letters reach the screen's bottom);
                                       # camera-titles-6 (owner: "the rows are way to close on halation and grain, and they
                                       # straight up overlap in corrections" at (-3, -12)): 41 rows apart, the g of Vignette (outline) to y 597
+                                      # camera-titles-7 (owner: "the noise filter row is too high same with vignette",
+                                      # "Halataion and Grain are also too high now"): centred on the bars again, as
+                                      # camera-titles-4; the one row with a descender in the lower bar (Vignette) goes on top
 TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 21, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
@@ -103,8 +106,10 @@ PAGES = (
     ('Film Grain', NOTE, (('Strength', False, 'slider', 6, 0, 0, 0), ('Size', True, 'slider', 3, 1, 1, 1))),
     # Noise Filter on the front dial: written by SetValue from the dial's own event (as ed_l / ed_r), never inside the
     # rear dial's write (tn_set, itself inside a SetValue)
-    ('Corrections', None, (('Noise Filter', True, 'words', ('Off', 'Low', 'Std', 'High'), None, None, 1),
-                           ('Vignette', False, 'words', ('Off', 'On'), None, None, 0))),
+    # camera-titles-7: Vignette (the rear dial) on top, as the other pages' rear dial: its g, the only descender in a
+    # lower bar, was cut by the screen's bottom (camera-titles-4) with the text centred on its bar
+    ('Corrections', None, (('Vignette', False, 'words', ('Off', 'On'), None, None, 0),
+                           ('Noise Filter', True, 'words', ('Off', 'Low', 'Std', 'High'), None, None, 1))),
     # camera-titles-5 (owner: "all of the glow/clarity looks bad. It just doesnt seem to fit other in default camera
     # sliders (like contrast)"; asked: "Like Contrast + end words"): one Contrast-sized slider over both bars (kinds
     # 'bigt' / 'bigb', the top and bottom halves of big()), its value on the title line as Contrast's, its ends named

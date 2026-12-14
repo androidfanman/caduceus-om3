@@ -1103,9 +1103,9 @@ CAM_PLACE_AT = 'expect:ink:380,460,520,463 expect:ink:655,470,835,486'
 # Vignette's letters clear of the screen's bottom rows (y 596..599).
 SMALL_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:noink:600,455,845,464 expect:ink:655,470,835,486 '
               f'{PM_MOVE("Halation", "Film Grain")} expect:noink:600,455,845,464 poweroff')
-CURVE_TITLE_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} expect:ink:165,465,270,490 '
-                    f'expect:noink:350,465,540,490 {PM_MOVE("Highlight & Shadow", "Color Mix")} expect:ink:165,465,320,490 '
-                    f'expect:noink:350,465,540,490 poweroff')
+CURVE_TITLE_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} expect:ink:200,465,300,490 '
+                    f'expect:noink:120,465,165,490 expect:noink:350,465,540,490 {PM_MOVE("Highlight & Shadow", "Color Mix")} '
+                    f'expect:ink:180,465,320,490 expect:noink:120,465,165,490 expect:noink:350,465,540,490 poweroff')
 GLOW_CONTRAST = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:676,465,700,490 expect:pxy:449,541,150,255 '
                  f'expect:pxy:449,570,150,255 poweroff')
 VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,598,300,599 poweroff'   # (the 'g' with its outline)
@@ -1114,12 +1114,18 @@ VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,598,300,599 
 # comp should move to the left as well"): Corrections' two rows of text with clear rows between them (y 545..550); the
 # curve and mix pages' INFO key and its frame from x 163 (none at 360..540, where they were); WB Compensation's title
 # from x ~163 (none at 470..600, where its centred title ended).
-ROWS_APART = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,547,300,548 poweroff'
 KEYS_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} expect:ink:165,530,340,575 '
              f'expect:noink:350,530,540,575 {PM_MOVE("Highlight & Shadow", "Color Mix")} expect:ink:165,530,340,575 '
              f'expect:noink:350,530,540,575 poweroff')
-WB_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("WB Compensation")} expect:ink:160,465,260,495 '
-           f'expect:noink:470,465,600,495 poweroff')
+# camera-titles-7 (owner: "why is channel swap to the left side now? it should still be centered"; "The film sim title
+# ... is also now to the left"): WB Compensation's title rect is also Channel Swap's and the film list's, so it stays
+# the camera's (centred: "Channel Swap" from x ~333, none at 160..300); the rows' text centred on their bars again (no
+# letters over y 514 on Halation and Corrections; camera-titles-6 had them from 510); the curve and mix titles centred
+# over their key (x 163..342: none at 120..165).
+TITLE_BOX_KEPT = (f's1 wait wait ok wait ok wait {PM_DOWN("Channel Swap")} expect:ink:340,465,560,495 '
+                  f'expect:noink:160,465,300,495 {PM_MOVE("Channel Swap", "WB Compensation")} expect:noink:160,465,280,495 poweroff')
+ROWS_ON_BARS = (f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,511,300,513 {PM_MOVE("Corrections", "Halation")} '
+                f'expect:noink:100,511,300,513 poweroff')
 CAM_PLACE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_PLACE_AT} {PM_MOVE("Halation", "Film Grain")} '
              f'{CAM_PLACE_AT} poweroff')
 # #159: the H/S/L and Split Tone hints' words drawn by the camera, right-aligned to the INFO key (its place in the
@@ -2026,12 +2032,12 @@ TESTS = {
     'row-pages-rows-fill-the-band': [Boot(ROWS_FILL)],
     'channel-swap-cell-as-the-camera-cells': [Boot(SWAP_CELL)],
     'row-page-notes-small': [Boot(SMALL_NOTE)],
-    'curve-page-titles-at-the-left': [Boot(CURVE_TITLE_LEFT)],
+    'curve-page-titles-over-the-key': [Boot(CURVE_TITLE_LEFT)],
     'glow-page-as-contrast': [Boot(GLOW_CONTRAST)],
     'corrections-vignette-clear-of-the-bottom': [Boot(VIGNETTE_CLEAR)],
-    'corrections-rows-apart': [Boot(ROWS_APART)],
+    'row-pages-text-centred-on-the-bars': [Boot(ROWS_ON_BARS)],
     'curve-page-keys-at-the-left': [Boot(KEYS_LEFT)],
-    'wb-compensation-title-at-the-left': [Boot(WB_LEFT)],
+    'choice-page-title-box-kept': [Boot(TITLE_BOX_KEPT)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],
