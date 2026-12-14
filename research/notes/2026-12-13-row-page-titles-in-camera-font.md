@@ -99,3 +99,14 @@ issues: [159]
     (descriptor, x, y, w, h per page), a picture 30 rows high (cap 21) at page y -45, right-aligned at x 786.
   - Tests `row-page-notes-small`, `curve-page-titles-at-the-left`, `glow-page-as-contrast`,
     `corrections-vignette-clear-of-the-bottom` (each caught on camera-titles-4's build b12).
+- **Camera (owner, camera-titles-5, 3 photos):** the curve titles at the left good; the Tone / colour INFO key and WB
+  Compensation's title should go left too; the rows "way to close" on Halation / Film Grain and overlapping on
+  Corrections at ROW_DY (-3, -12) (36 rows apart; the camera's letters reach as far as om-emu's there).
+  - **camera-titles-6 (4ae8f76, emulator only):** ROW_DY (-6, -10): 41 rows apart, Vignette's g with its outline to
+    y 597. The H&S screen's guide object 967 (0x6146693c) and its frame 966 (0x6146692c) at x 163 rear / 113
+    viewfinder (cv_gok matches the new x; the live object's y / h are still cv_gpd / cv_gbk's); rt_cbox (0, -12, 400,
+    49) of the object. WB Compensation's title: its text object 833 (rect 170, 446, 560, 62 rear) is laid out from rect
+    0x61398932 ({120, 446, 560, 62, 170, 446, 560, 62}); om-emu: of the 13 rects with those values only this one moved
+    the title when poked; now {63, 446, 400, 62, 113, 446, 400, 62} (the centred title from x ~163). Its string is ours
+    (0x60f49e6c, .ext11). Tests `corrections-rows-apart`, `curve-page-keys-at-the-left`,
+    `wb-compensation-title-at-the-left` (each caught on camera-titles-5's build b13).
