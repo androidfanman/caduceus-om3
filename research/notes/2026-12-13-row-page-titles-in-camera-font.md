@@ -126,3 +126,5 @@ issues: [159]
   the object or the box's start differently for centred text). **camera-titles-9 (89a90d2, emulator only):**
   left-aligned again (rt_sty), boxes from inside the object: rt_cbox (33, ...) for "Curves", rt_cboxm (7, ...) for
   "Color Mix" (om-emu ink at x 198 / 172, camera-titles-7's places).
+- **Camera (owner, camera-titles-9): "Looks great!!"** Camera-tested: the left-aligned curve / mix titles are whole.
+  The row pages, titles, notes, keys and Channel Swap cell of camera-titles-7 stand as the owner accepted them.
