@@ -1089,6 +1089,12 @@ OWN_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {OWN_BAND_AT} {PM
 EDGE_BAND_AT = 'expect:pxy:10,560,25,35 expect:pxy:890,560,25,35 expect:pxy:450,596,25,35 expect:ink:58,530,70,560'
 EDGE_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {EDGE_BAND_AT} {PM_MOVE("Corrections", "Glow")} {EDGE_BAND_AT} '
              f'{PM_MOVE("Glow", "Halation")} {EDGE_BAND_AT} poweroff')
+# #159 camera-titles-3 (owner's photo: "the top of the titles get slightly cut off"; "the not shown live, can we make
+# that match camera theme more?"): the title and the note in the camera's title box (letters from y 460, as Contrast's;
+# rowtitle.s lifts the clip's top for them; camera-titles-2 had both from y 466 / 474).
+CAM_PLACE_AT = 'expect:ink:380,460,520,463 expect:ink:600,460,845,463'
+CAM_PLACE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_PLACE_AT} {PM_MOVE("Halation", "Film Grain")} '
+             f'{CAM_PLACE_AT} poweroff')
 # #159: the H/S/L and Split Tone hints' words drawn by the camera, right-aligned to the INFO key (its place in the
 # pictures left clear): ink in the word's place on the colour wheel and Split toning pages, the key where it was.
 CAM_HINT_AT = 'expect:ink:175,470,255,500 expect:ink:265,475,315,500'
@@ -1979,6 +1985,7 @@ TESTS = {
     'row-pages-paint-their-own-band': [Boot(OWN_BAND)],
     'row-page-title-drawn-by-the-camera': [Boot(CAM_TITLE)],
     'row-pages-band-edge-to-edge': [Boot(EDGE_BAND)],
+    'row-page-title-and-note-at-the-camera-place': [Boot(CAM_PLACE)],
     'bar-hints-drawn-by-the-camera': [Boot(CAM_HINT)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
