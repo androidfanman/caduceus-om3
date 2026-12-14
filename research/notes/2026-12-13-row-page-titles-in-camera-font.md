@@ -110,3 +110,10 @@ issues: [159]
     the title when poked; now {63, 446, 400, 62, 113, 446, 400, 62} (the centred title from x ~163). Its string is ours
     (0x60f49e6c, .ext11). Tests `corrections-rows-apart`, `curve-page-keys-at-the-left`,
     `wb-compensation-title-at-the-left` (each caught on camera-titles-5's build b13).
+- **Camera (owner, camera-titles-6):** the rect 0x61398932 is also Channel Swap's and the film list's title box (both
+  went left with WB Compensation's; om-emu's poke test had only looked at the WB page); rows "too high" at ROW_DY
+  (-6, -10); the curve titles should be centred over the key. **camera-titles-7 (23497d5, emulator only):** that rect
+  is the camera's again; rt_cbox (-110, -12, 289, 49) centred over the object at x 163; ROW_DY (0, 0) (text centred on
+  its bar, as camera-titles-4); Corrections' bars swapped (Vignette, rear dial, on top) so no lower bar has a
+  descender. Tests `row-pages-text-centred-on-the-bars`, `choice-page-title-box-kept`, `curve-page-titles-over-the-key`
+  (each caught on camera-titles-6's build b14).
