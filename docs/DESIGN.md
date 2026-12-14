@@ -3,285 +3,298 @@
 Rules for every page our firmware draws on the OM-3's screens (Picture Mode rows and pages, hints, left-column
 cells, menu rows), so that ours look like the camera's own. They apply to our pages and to pages from contributors.
 Owner, 2026-12-13: "design language rules for the firmware going forward"; then: "analyze the stock firmware and its
-screens, menus, etc. Then base the design rules on that."
-
-So this file has four parts:
-
-- **A. How the camera draws its own pages**: measured from the stock firmware 1.1 (no patches) running in om-emu.
-- **B. Rules for our pages**, each taken from part A.
-- **C. Where our pages differ from the camera's today**: the owner's calls.
-- **D. Matching the camera on the camera**: what om-emu draws differently, learned on the owner's camera.
-
-**Status words** (as `AGENTS.md` asks): **stock** = measured on the stock firmware in om-emu. om-emu runs the camera's
-own drawing code, so the positions and colours are the firmware's, but om-emu is not the camera (part D lists where it
-differs). **camera-tested** = seen on the owner's OM-3. **emulator only**, **analysis**, **waiting** (built, the
-camera result not in yet).
-
-Coordinates are GUI pixels on the rear screen, 900 x 600, x to the right, y down, unless a line says viewfinder.
-How the measurements were made: [How this was measured](#how-this-was-measured).
+screens, menus, etc. Then base the design rules on that." A first version was audited the same day against 171
+screenshots of the stock firmware and corrected; this is the corrected version.
 
 ![Two stock pages, drawn from the measurements](design/row-page-layout.svg)
 
 *Schematics of two stock pages (Contrast, a slider page; Gradation, a choice page), our own drawing from the numbers
 below, not screenshots.*
 
+- **A. How the camera draws its own pages** (stock firmware 1.1, no patches, in om-emu).
+- **B. Rules for our pages**, each taken from part A.
+- **C. Where our pages differ from the camera's** (the owner's calls).
+- **D. Matching the camera on the camera** (what om-emu draws differently).
+- **E. Not covered yet.**
+
+**Status words:** **stock** = measured on the stock firmware in om-emu (positions and colours are the firmware's own
+drawing, shown by an emulator: part D lists where om-emu is known to differ from the camera). **camera-tested** =
+seen on the owner's OM-3. **emulator only**, **analysis**, **unknown**.
+
+Coordinates are GUI pixels on the rear screen, 900 x 600, x to the right, y down, both ends of a range included.
+Colours are red, green, blue as om-emu shows them over a black live view.
+
+**Two words used throughout:** the **cursor** is where the next key press acts. The **current choice** is the value
+the setting has now.
+
 ---
 
-## A. How the camera draws its own pages (stock firmware 1.1)
+## A. How the camera draws its own pages
+
+### A0. Palette
+
+| Use | Colour | Where measured |
+|---|---|---|
+| Live view (om-emu's black) | 11, 11, 11 | every page |
+| Band, hint box fill, panel title bar | 29, 29, 29 (see-through on the camera) | Contrast, Gradation, the curve hint |
+| Text, pictures' white | 255, 255, 255 (pictures 254) | titles, signs |
+| Outline round live-view text and pictures | 0, 0, 0, 2 px | titles |
+| Knob, cursor frame, bright page-bar segment on the camera tab | 212, 255, 0 | Contrast, left column |
+| Current choice (no cursor) | 110, 133, 1 | Gradation |
+| Cell inside the cursor frame | 88, 107, 0 | Gradation after ◀▶ |
+| Inactive label, menu page title | 178, 178, 178 | "Mid ±0", "1.Card/Folder/File" |
+| Disabled text, a slider's − or + at its end | 115, 115, 115 | Contrast at +2; menu rows |
+| Hint box frame | 114, 114, 114, 2 px | "Mid [INFO]" |
+| Graph frame, drop-down frame | 102, 102, 102 | curve; menu drop-down |
+| Panel grid lines / cells | 71, 71, 71 / 27, 27, 27 | super control panel |
+| Menu row / footer bar | 52, 52, 52 / 33, 33, 33 | MENU |
+| Menu cursor bar by tab: camera 1, gear, playback, wrench | 110, 133, 3 / 136, 111, 21 / 31, 68, 148 / 152, 63, 91 | MENU |
+| A confirmation page's title | 253, 105, 0 | Card Formatting |
+
+Status: stock. Camera 2, AF and video tabs: unknown (not captured).
 
 ### A1. Two families of screens
 
-| Family | Where | Looks |
+| Family | Looks | Status |
 |---|---|---|
-| **Live-view pages** | Picture Mode and its rows, the super control panel, the shooting screen | Drawn over the live picture. All text white with a black outline. Grey bands and columns are see-through. |
-| **Menus** | MENU: the tabs, lists of rows, pop-ups | Solid dark background. Text without an outline. A coloured bar marks the chosen row (the tab's colour: magenta on the wrench tab, gold on the gear tab). |
+| **Live-view pages**: Picture Mode and its rows, the WB strip, anything opened from the control panel | Over the live picture. Text white with a 2 px black outline. Band and column see-through. | stock (33 text draws, all outlined); see-through camera-tested (owner's photo of the Halation page, 2026-12-13) |
+| **Menus** (MENU) and the **super control panel** | Solid or panelled background. Text without an outline. | stock (111 text draws, none outlined) |
 
-Our pages so far are live-view pages (Picture Mode); any menu rows of ours go in the menus.
-
-### A2. Text: one font, one size
+### A2. Text
 
 | Fact | Numbers | Status |
 |---|---|---|
-| The camera draws all its words with one routine (DrawText 0x610e7818) and **one font**, at **one size**. Every text box on every page is 61 rows high. On the English OM-3 only font 1 ("OlympusLanguage_enutft") exists. | 55 text draws logged across Picture Mode (COLOR, MONO, standard modes, ART, Color Creator), the panel and the menus: all 61 rows. | stock |
-| A capital with its outline is about 34 rows tall (the "C" of "Contrast": y 460..493). | | stock |
-| Live-view text: colour 13 (white) with edge 7 (a black outline). Menu text: colour 13, no edge. Menu page titles ("1.Card/Folder/File"): colour 19. A pop-up's title: colour 16 (orange). A row that cannot be chosen: colour 22 (grey). | | stock |
-| **Anything smaller than that size is a picture**, not text: the left column's words ("COLOR / 1", "Color / Vivid"), "±0" values, the wheel's "Vivid ±0", the curve's "Sh ±0 / Mid ±0 / Hi ±0", the strip words ("COLOR 1..4", "Auto Norm High Low"). | Strip words 32 rows tall (two-line words 52 rows); left-column values "±0" 24 rows; curve labels 24 rows. | stock |
-| The font has no "±"; "±0" is always a picture. | | stock (camera-titles-5) |
+| One routine (DrawText 0x610e7818), one font, one size, for every word on every screen. | 144 different text draws logged: every box 62 rows high. | stock |
+| Capitals are 34 rows of white (39 with the outline). Descenders go 10 rows lower. | "Contrast": white y 460..493, outline y 458..496; "Sharpness" down to y 503. | stock |
+| Colour 13 = white, edge 7 = black outline. Menu: 13 no edge; 19 = page titles (grey 178); 22 = disabled (grey 115); 25 = disabled under the cursor bar (41, 41, 41); 16 = a confirmation title (orange). | | stock |
+| Everything smaller is a **picture**: strip words 32 rows (two-line words 52), cell values and labels 24 rows. | | stock |
+| No stock text contains "±": "±0" is always a picture. (That the font lacks the sign: emulator only, #159 note.) | | stock / emulator only |
+| Only font 1 exists on the English OM-3. | | emulator only (#159 note), not re-checked |
 
-### A3. The title line of a Picture Mode page
+### A3. The title line (live-view pages)
 
 | Fact | Numbers | Status |
 |---|---|---|
-| Every Picture Mode page with a title has it on **one line, y 446..507**, just above the band. | | stock |
-| The title is **always centred on the middle of the screen** (x 449.5 rear). | Slider pages: box 245..654 (409 wide). Choice pages, the profile row and "Picture Mode": box 170..729 (559 wide). Both centred on x 449.5. | stock |
-| **Slider pages show the value right of the title**, as a picture: "Contrast ±0". **Choice pages show no value** beside the title ("Gradation", "Film Grain Effect", "Monochrome Color"): the chosen choice in the band is the value. | Value "±0" x 666..698, y 462..491. | stock |
-| At the right end of the title line, a **dial sign** says which dial changes the value. | x 844..885, y 469..486. | stock |
-| **The pages with a picture have no title**: the colour wheel page and the Highlight & Shadow curve page show only their picture, its labels and an INFO hint. | | stock |
-| The profile's own name is drawn at the top left of the super control panel ("Color Profile 1", left-aligned at x 10, y 45). | | stock |
+| One line, y 446..507, centred on the screen's middle (x 449.5). | Slider pages: box x 245..654. Choice pages: x 170..729. Ink centres x 448.5..449.5 on 12 titles. | stock |
+| **Slider page:** the setting's name, then its value as a picture, left edge fixed. | Value ink from x 666, y 462..491 (glyph cells from x 663: sign 16 wide, digit 22 wide, 38 rows from y 458). "±0", "+1", "−2". | stock |
+| **Choice page:** on arriving at the row, the setting's name ("Gradation"). **After a change, the name plus the choice's full name** ("Gradation High Key", "Film Grain Effect Low"), or the choice's name alone ("B:Blue", "Sunny 5300K", "Portrait"). | | stock |
+| A **dial sign** at the right end. | x 844..885, y 469..486; on slider and choice pages alike. | stock |
+| **Picture pages have no title** (colour wheel, Highlight & Shadow curve, Color Filter, Color Creator). | | stock |
 
 ### A4. The band
 
 | Fact | Numbers | Status |
 |---|---|---|
-| Slider and choice pages sit on a **see-through grey band across the whole screen**, y 510..599 (90 rows). | Palette 62 entry 52 = 0x99282828 (60 % dark grey); over om-emu's black picture it shows as 29, 29, 29. | stock; camera-tested on the camera's Contrast page (owner's photos, 2026-12-13) |
-| The curve and wheel pages have **no band**. | | stock |
-| Above the band the live picture shows through, apart from the title text. | | stock |
+| Slider and choice pages: a grey band across the whole screen. | x 0..899, y 510..599: one 900 x 90 picture. | stock; see-through on the camera (our pages' photo; the camera's own page: unknown, no photo on file) |
+| Picture pages: no band. | | stock |
 
 ### A5. Slider pages (Contrast, Sharpness, Saturation, Shading Effect)
 
 | Fact | Numbers | Status |
 |---|---|---|
-| **One slider per page**, in the middle of the band. | | stock |
-| The line: black, 4 rows, no step marks. | x 140..759 (620 px), y 553..556, colour 1, 1, 1. | stock |
-| The knob: a lime disc with a 2 px black edge; it sits on the value. | Lime 212, 255, 0; 36 px across (40 with its edge), centre y 555.5; at 0 its centre is x 449.5. | stock |
-| A small white dot over the line marks the default (the profile's own value). | White 6 x 6 at y 525..530, 2 px black edge; centred over the default. | stock |
-| A white "−" at the left end and "+" at the right end. | − x 56..93 (38 x 4); + x 806..843, y 536..573 (38 x 38). | stock |
-| Shading Effect puts small pictures at the ends (a dark and a light vignette) with a small − / + above them. | | stock |
-| **Lower values on the left.** | | stock |
+| One slider per page. | | stock |
+| Line: black, 4 rows, no step marks. | x 138..761 (624 px), y 553..556. | stock |
+| Knob: lime disc, 2 px black edge. | 36 px of lime (40 with the edge), centre y 555.5. | stock |
+| Knob positions (5 steps, −2..+2): | centres x 139.5, 294.5, 449.5, 604.5, 759.5: 155 px a step, the end steps on the line's ends. Other step counts: unknown. | stock |
+| A white dot over the **centre (0)**; it does not move with the value. | White 6 x 6 at x 447..452, y 525..530, 2 px black edge. | stock |
+| "−" left, "+" right; **grey at the end of the range.** | − x 56..93, y 553..556. + x 806..843, y 536..573. Grey 115. | stock |
+| Shading Effect: small pictures at the ends, a small − / + above each. | Pictures x 52..97 and 802..847, y 552..587. | stock |
+| Lower values on the left. ◀▶ and both dials step the value. | om-emu: main dial +1 = +1, sub dial +1 = −1, ▶ = +1, ◀ = −1. Which dial is which on the body: unknown. | stock |
 
-### A6. Choice pages (Gradation, Film Grain Effect, Monochrome Color, the profile row, Add Effects)
-
-| Fact | Numbers | Status |
-|---|---|---|
-| **One row of choices per page**, across the band. | | stock |
-| Each choice has a **cell 112 px wide**; the row of cells is **centred on the middle of the screen**. Up to 7 cells show; a white ">" at the right (x 862..883) says there are more. | 4 choices: cells from x 224; 5 choices: from x 168; 7: from x 56. | stock |
-| **The chosen cell is filled olive, the whole height of the band** (90 rows), 116 px wide (it overlaps its neighbours by 2 px each side). | Olive 110, 133, 1 (palette entry 109 on our pages). | stock |
-| When the page first opens, the chosen cell has a 2 px lime frame and a darker olive (88, 107, 0); after the first move it is plain olive. | | stock (seen on the profile row and the Natural strip; what the frame means: analysis) |
-| A choice is a word (32 rows tall, centred in its cell), a two-line word ("COLOR / 1"), or a small picture with a word under it (Film Grain Effect: Off / Low / Med / High). | | stock |
-
-### A7. Pictures with labels (colour wheel, Highlight & Shadow curve)
+### A6. Choice pages (Gradation, Film Grain Effect, Monochrome Color, profile strips, Add Effects, WB)
 
 | Fact | Numbers | Status |
 |---|---|---|
-| The picture sits at the **right**; its labels sit next to it, each with its dial sign before it ("⌒ Color", "⌣ Vivid ±0"), or above it ("Sh ±0  Mid ±0  Hi ±0", dial signs over Sh and Hi). | H&S graph x 544..843, y 150..449 (300 x 300), grid lines grey; labels y 113..136. | stock |
-| The chosen part's label is white; the others grey (Mid ±0 grey while Sh / Hi are chosen). | | stock |
+| One row of choices per page. | | stock |
+| Cells 112 px apart, the row centred on x 449.5. | 4 choices from x 224; 5 from x 168; 7 from x 56. | stock |
+| More than fit: "<" and ">" at the band's ends. | "<" x 16..37, ">" x 862..883, y 535..574. Rear: 7 cells; viewfinder: 6. | stock |
+| **Current choice: its cell olive, the band's full height.** | 116 x 90 (2 px over each neighbour). | stock |
+| **Cursor: a 2 px lime frame, dark olive inside.** | Frame 116 x 90, inside 112 x 86. | stock |
+| A choice is a word, a two-line word ("COLOR / 1"), a picture, or a picture with a word under it. | Words y 539..570. | stock |
 
-### A8. INFO hints
+### A7. The cursor (strip and column)
+
+The lime frame is on **one side at a time**. After ▲▼ it is on the left column's cell, and the strip's current
+choice is plain olive. After ◀▶ or a dial turn it is on the strip's cell, and the column's cell is plain olive.
+When a page opens from the control panel it starts on the strip. Status: stock (15 states measured).
+
+### A8. Picture pages
+
+| Page | Layout | Status |
+|---|---|---|
+| Highlight & Shadow curve | Graph at the right: frame x 542..845, y 148..451 (2 px, grey 102), 300 x 300 inside. Labels above it, y 113..136: "Sh ±0", "Mid ±0", "Hi ±0", each active one with its dial sign above (y 92..104). **Active labels white, inactive grey 178.** | stock |
+| Colour wheel (COLOR) | Labels at the right: "⌒ Color" (y 115..138), "⌣ Vivid ±0" (y 461..484). The wheel itself: unknown (om-emu does not draw it). | stock / unknown |
+| Color Filter (MONO) | "⌒ Color Filter" top right, its value under it as camera text ("None", "Yellow-Green", box x 544..843, y 80..141); "⌣ Level +2" lower right. | stock |
+| Color Creator | Both labels at the top (y 113..136); no hint. | stock |
+
+### A9. Hints
 
 | Fact | Numbers | Status |
 |---|---|---|
-| A hint is **a word, then a white INFO key**, inside a thin grey box. | Box x 360..539, y 528..577 (180 x 50), 2 px rule colour 114, filled with the band's grey. Key 60 x 36 (y 535..570); word 30 rows tall. | stock |
-| The hint is **centred on the middle of the screen, at the bottom** ("Mid [INFO]", "Color All [INFO]"). | The group "Mid [INFO]" x 392..507; "Color All [INFO]" x 366..532: both centred on x 449.5. Layout rect 0x6146693c (viewfinder 310, rear 360; y 528; 180 x 50). | stock |
+| A hint is a word and a key picture in a thin grey box. | Box 180 x 50, 2 px frame grey 114, filled 29. Key 60 x 36; word 30 rows. | stock |
+| **The INFO hint** is centred at the bottom. **Its word names what INFO switches to**, not what is showing: "Mid [INFO]" while Sh / Hi are active, "Hi/Sh [INFO]" while Mid is; "Color All [INFO]", then "Color Select [INFO]". | x 360..539, y 528..577. | stock |
+| **"Reset [OK Hold]"** appears once the page's value has been changed. | Same size, same y. x 703..882 on the curve page; x 604..783 on the wheel and Color Filter pages. | stock |
 
-### A9. The left column
-
-| Fact | Numbers | Status |
-|---|---|---|
-| A see-through column down the left, **110 px wide** (x 0..109), darker at the top and lighter at the bottom. | | stock |
-| **Five cells per page**, 74 rows each, from y 78; a "∨" under the fifth (y 469..490) and a "∧" above the first on later pages. | Cells y 78, 152, 226, 300, 374. | stock |
-| Three kinds of cell: **a value row** = a small picture and its value ("◐ ±0", "Ⓢ ±0", the vignette "±0"); **a choice row** = a short name over the value, two lines ("COLOR / 1", "Color / Vivid", "Color / Level"); **a page row** = a small picture of the page (the curve box). | Value row: icon about 34 px, value 24 rows tall to its right. | stock |
-| The row with the cursor: a 2 px lime frame round a dark olive cell (88, 107, 0). On the profile row while its strip is open: plain olive (110, 133, 1). | | stock |
-
-### A10. Viewfinder
+### A10. The left column
 
 | Fact | Numbers | Status |
 |---|---|---|
-| The viewfinder's GUI is **800 x 600**, shown at 1024 x 768 (1.28 x) at Style 3. | | stock |
-| Everything centred is centred on the viewfinder's own middle (x 399.5): the title boxes move 50 px left (slider titles 195..604, choice titles 120..679). The left column stays at x 0. The band still crosses the whole screen. | Layout rects come in pairs: (viewfinder x, y, w, h, rear x, y, w, h). | stock |
-| A 900 px wide picture is clipped to 800 in the viewfinder. | | emulator only |
+| A see-through column, x 0..109, y 0..509, **fading out at the top and the bottom**. | 11 at y 0, 29 at y 200..290, 11 at y 509 (one 110 x 510 picture). | stock; see-through camera-tested (photos) |
+| Five cells of 110 x 74 from y 78 (78, 152, 226, 300, 374). "∨" under the fifth, "∧" above the first on later pages. | "∨" x 35..74, y 469..490; "∧" x 35..74, y 35..56. | stock; the arrows and cells camera-tested (photos) |
+| Three kinds of cell: **value** (icon about 34 px + a 24-row value: "◐ ±0"), **choice** (short name over value: "COLOR / 1"), **page** (a small picture of the page). | | stock |
+| A changed row shows a **'*'** at its cell's top right; so does the profile's cell. | 16 x 18, x 89..104, from 5 rows into the cell. | stock |
+| Cursor and current choice as in A7. | Frame 110 x 74, inside 106 x 70. | stock |
 
-### A11. Menus (MENU)
+### A11. Viewfinder
 
 | Fact | Numbers | Status |
 |---|---|---|
-| Tab icons along the top (y 0..44); the page title under them, left ("1.Card/Folder/File", x 10, y 60). | | stock |
-| Rows 64 px apart from y 141; the name left at x 34, the value right-aligned to x 875; a thin line between rows. | Chosen row: the tab's colour, 63 rows (magenta 152, 63, 91 on the wrench tab). | stock |
-| Pop-ups: the title centred in orange at the top, the choices centred, "↺ MENU" at the bottom left and "OK" at the bottom right. | | stock |
+| GUI 800 x 600, shown at 1024 x 768 (1.28 x) at Style 3. | Band from y 510, column 110 wide, as the rear. | stock |
+| Centred things centre on x 399.5: title boxes x 195..604 and 120..679. | | stock |
+| The slider is laid out again, not shifted: | − x 16..53, line x 88..711, + x 747..784, knob centre x 400. | stock |
+| Strips show 6 cells and ">" where the rear shows 7. | | stock |
+| Layout rects come in pairs (viewfinder, then rear). | | analysis (`firmware/build.py`) |
+
+### A12. Menus (MENU)
+
+| Fact | Numbers | Status |
+|---|---|---|
+| Tab icons along the top; the active one in its tab's colour. | y 4..50. | stock |
+| Page title under them, left, grey 178. Under it a **page bar**: one segment per page of the tab, the current one bright. | Title box from (10, 60); bar y 122..128. | stock |
+| Seven rows a page: bars of 62 rows, 2 px apart, from y 141. Name left, value right-aligned. | Bar 52, 52, 52. Name from x 35; value to x 874. | stock |
+| Cursor: the whole bar in the tab's colour. Disabled rows grey 115. | | stock |
+| **A value opens a drop-down** at the right of its row: a 4 px grey frame, rows of 62, the cursor's row in the tab's colour, the other rows dimmed. | | stock |
+| **A settings sub-page**: title centred in grey, a rule in the tab's bright colour (y 62..65), rows from y 77, tick boxes left, ">" right, a footer bar with "↺ MENU" left and "☑ OK" right. | Footer y 538..599. | stock |
+| **A confirmation page**: title centred in orange, the choices centred. | | stock (one page) |
+
+### A13. Super control panel
+
+A name at the top left (the cursor's cell: "Color Profile 1", "WB"), then a grid of 4 columns (x 2..223, 226..448,
+451..673, 676..897) with 2 px lines; row tops y 107, 217, 317, 387, 456, 526. Cursor: lime frame, dark olive inside.
+Status: stock (two states).
+
+### A14. Keys
+
+▲▼ move between rows. ◀▶ and both dials change the value. INFO switches a page's mode. OK held resets. Status:
+stock (om-emu) for all but OK held, which is read from the hint.
+
+### A15. Wording
+
+Names in Title Case, one to three words. Cells and strips use short forms ("Norm", "Med", "N", "S"); the title gives
+the full name once chosen ("Gradation Normal", "S:Sepia"). Status: stock.
 
 ---
 
 ## B. Rules for our pages
 
-Each rule follows the camera (part A). Where a rule says "as the camera", match its numbers exactly.
-
-### B1. Text
-
-1. **Words at title size are the camera's text** (DrawText, font 1, colour 13, edge 7 over live view; no edge in
-   menus). Never draw large words into our pictures. (A2; camera-tested in camera-titles-1 to -4.)
-2. **Smaller words are pictures**, as the camera's own small words: white, a 2 px dark edge, the camera's heights
-   (32 rows for strip words, 24 for "±0" values and labels). (A2.)
-3. **Short words, the camera's words.** One or two words for a title, as "Contrast", "Film Grain Effect",
-   "WB Compensation" (the camera's own term). A note says three words at most ("not shown live").
-
-### B2. Titles
-
-4. **On the title line, centred on the screen's middle**, in the camera's box: 245..654 for a slider page,
-   170..729 for a choice page. (A3.)
-5. **A slider page shows its value right of the title** (x 666..698, a picture); **a choice page shows none.** (A3.)
-6. **The dial sign goes at the right end of the title line** (x 844..885). (A3.)
-7. **A page that is a picture (a curve, a wheel) needs no title**, as the camera's own wheel and curve pages. (A3.)
-   See C1.
-
-### B3. Bands, sliders and choices
-
-8. **Slider and choice pages get the full-width see-through band**, y 510..599, palette 62 entry 52. (A4.)
-9. **Sliders as the camera's**: black 4-row line x 140..759, lime knob 36 px with a 2 px black edge, the default
-   marked by the white dot, − and + at the ends, lower values on the left. (A5.)
-10. **Choices as the camera's**: 112 px cells centred on the screen's middle, the chosen cell olive the band's full
-    height. (A6.)
-11. **One slider or one row of choices per page**, as every stock page. (A5, A6.) See C2.
-12. **Dials:** the rear dial changes the page's value, as on the camera's pages; a second value, where the owner
-    has chosen to have one (C2), takes the front dial.
-
-### B4. Pictures and hints
-
-13. **A picture page as the camera's curve page**: the picture at the right, its labels beside or above it with
-    their dial signs, the chosen label white and the others grey. (A7.)
-14. **INFO hints as the camera's**: the word and the white INFO key in the 180 x 50 grey box, centred at the
-    bottom (x 360..539, y 528..577). (A8.) See C1.
-15. One hint style for all our pages (camera-tested in v0.41-a5 / -a6: "the text and icon need to all be the same").
-
-### B5. The left column
-
-16. **Use the camera's three cell kinds**: value row (icon + "±0"), choice row (short name over value), page row
-    (a small picture of the page). (A9.)
-17. Our cell pictures keep the camera's sizes: 46 x 46 for a value row's icon, 100 x 76 for a choice cell, 82 x 62
-    for a wide cell (`firmware/mkicons.py`).
-18. **The '*' marks a change**: a row gets it only when it differs from its profile's or film's default, a change on
-    one row never stars another, and the profile's name gets one when any row does (camera-tested 2026-11-14,
-    [stars](../research/notes/2026-11-14-picture-mode-display-stars-and-saving.md)). A row with two values is
-    starred when either differs (emulator only, PR #152).
-
-### B6. Viewfinder
-
-19. **Every layout rect has its viewfinder copy**; centre on x 399.5 there (50 px left of the rear's 449.5). Keep
-    what matters inside 800 px. (A10.)
-
-### B7. Menus
-
-20. **Our menu rows look like the camera's rows**: name left at x 34, value right to x 875, the camera's row
-    height; use the camera's own menu tables where we can, so the camera draws the rows itself. (A11.)
-
-### B8. Space
-
-21. A page picture's stream must fit `HB_BUF`, 16,384 B (`firmware/build.py` asserts it). Code space is nearly full
-    (`.ext11` 65,280 of 65,536 B, `.ext13` full, the GUIDES.BIN block 16,448 B). So: large words as camera text (no
-    picture bytes), small words as small pictures, one stored picture tinted at run time rather than copies (PR #152:
-    the curve graph, about 36 KB saved), only the moving parts (knob, spokes, dots) drawn live.
+1. **Words at title size are camera text** (DrawText, font 1; colour 13 with edge 7 over live view, no edge in
+   menus). **Smaller words are pictures** in the camera's heights: 32 rows in a strip, 24 for a value or label; white
+   with a 2 px black edge. (A2)
+2. **Title:** on the title line, centred on the screen's middle, in the camera's box. A slider page adds its value
+   from x 666. A choice page shows the setting's name, and the choice's full name after a change. The dial sign
+   goes at x 844..885. A picture page has no title. (A3)
+3. **Band:** slider and choice pages get the full-width band, y 510..599. (A4)
+4. **Slider:** line x 138..761, y 553..556, black; knob 36 px of lime 212, 255, 0 with a 2 px black edge, on
+   139.5 + 620 k / (n − 1) for step k of n; the white dot over the centre; − and + at x 56..93 and 806..843, grey
+   at the end of the range. One slider per page. (A5)
+5. **Choices:** 112 px cells centred on the screen's middle; the current choice olive 110, 133, 1 the band's full
+   height; "<" / ">" when there are more than 7 (6 in the viewfinder). One row of choices per page. (A6)
+6. **Cursor:** the 2 px lime frame with dark olive inside, on the strip or on the column cell, never both. (A7)
+7. **Picture pages:** the picture at the right; labels with their dial signs; active labels white, inactive grey
+   178. (A8)
+8. **Hints:** 180 x 50 boxes at y 528..577. The INFO hint centred, its word naming what INFO switches to. A
+   "Reset [OK Hold]" hint once the page's value has been changed. One style everywhere. (A9; one style: owner,
+   2026-11-23)
+9. **Left column:** one of the three cell kinds; the '*' at the cell's top right only for that row's own change
+   (owner's rule, camera-tested 2026-11-14). (A10)
+10. **Disabled** things are grey 115, not hidden. (A5, A12)
+11. **Keys:** ▲▼ rows; ◀▶ and the dials change the value; INFO switches; OK held resets. (A14)
+12. **Viewfinder:** every layout rect has its viewfinder copy; centre on x 399.5; lay sliders out as A11; keep
+    what matters inside 800 px. (A11)
+13. **Menu rows** as the camera's: 62-row bars 64 apart, name from x 35, value to x 874, the tab's colour for the
+    cursor, a drop-down for a value. Use the camera's own menu tables where we can. (A12)
+14. **Words:** the camera's terms; Title Case; short forms in cells, full names in titles. (A15)
+15. **Space:** a page picture's stream must fit `HB_BUF`, 16,384 B (`firmware/build.py` asserts it). Code space at
+    PR #152's build: `.ext11` 49,072 of 65,536 B; `.ext12` 130,144 of 131,072; `.ext13` 81,728 of 81,920; `.ext14`
+    15,776 of 16,384; `.ext15` 130,640 of 139,264. Read the build's own SIZE lines before designing: these move
+    with every change. So: large words as camera text, small words as small pictures, one stored picture tinted at
+    run time, only the moving parts drawn live.
 
 ---
 
-## C. Where our pages differ from the camera's today (the owner's calls)
+## C. Where our pages differ from the camera's
 
-Our pages as of PR #152 and the #159 fixes on `feature/row-pages-band` (camera-titles-6 / -7). Each difference was
-either asked for by the owner or came with PR #152. The rules in part B follow the camera; which way each of these
-goes is the owner's choice.
+Our pages as of camera-titles-9 on `feature/row-pages-band`, **camera-tested and accepted by the owner
+(2026-12-13: "Looks great!!")**. These are recorded differences, not mistakes; the rules in part B describe the
+camera, and a new page that departs from them needs the owner's word.
 
-| # | What | The camera | Ours now | Asked for by |
+| # | What | The camera | Ours | From |
 |---|---|---|---|---|
-| C1 | Curves and Color Mix: title and INFO key | No title on a picture page. The INFO hint centred at the bottom, in a 180 x 50 box. | A title ("Curves", "Color Mix") at the left, and the INFO key moved left under it (camera-titles-6); the title centred over the key (camera-titles-7, waiting). Moving the key's layout box also moves the camera's own Highlight & Shadow hint. | The owner (camera-titles-5 / -6) |
-| C2 | Two values on one page | One slider or one row of choices per page. | Halation (Strength, Radius), Film Grain (Strength, Size), Corrections (Vignette, Noise Filter): two rows of 45 in one band, the rear dial the top row, the front dial the second. | PR #152 (owner merged it) |
-| C3 | Choice words on Corrections | 112 px cells centred on the screen; the chosen cell the band's full height. | The words spread from the − place to the + place; the chosen word's box one row high (43 rows). | The owner (camera-titles-3: "closer to the edge ... as the other sliders") |
-| C4 | Dial signs | One, at the right end of the title line. | One per row, at the left of the row, with the row's name and value. | PR #152 |
-| C5 | Values on two-row pages | The value right of the title, a picture. | Each row's name and value as camera text at the left of its row. | PR #152 |
-| C6 | Notes | The camera has no notes on its pages. | "not shown live", small, right of the title on Halation, Film Grain, Glow / Clarity. | PR #152, then the owner (camera-titles-3 / -4) |
-| C7 | H/S/L and Split Tone bars | (Our own pages: the camera's wheel page is a disc, not bars.) | "H/S/L [INFO]", "Split Tone [INFO]" at the left over the bars. | PR #152 |
-
-Not differences: Glow / Clarity is now a single Contrast-style slider with its value right of the title
-(camera-titles-5, as A5), and the titles on our slider pages are centred, as the camera's.
+| C1 | Curves, Color Mix | No title; INFO hint centred at the bottom. | A title, left-aligned from a fixed start, with the INFO key under it at the left. | The owner (camera-titles-5 to -9) |
+| C2 | Two values on a page | One slider or one row of choices. | Halation, Film Grain, Corrections: two rows of 45 in the band. | PR #152 |
+| C3 | Corrections' choices | 112 px cells, centred, the cell the band's full height. | Words spread to the band's ends; the box one row high. | The owner (camera-titles-3) |
+| C4 | Dial signs | One, at the title line's right end. | One per row, at its left. | PR #152 |
+| C5 | Values on two-row pages | Right of the title, a picture. | Beside each row's name. | PR #152 |
+| C6 | Notes | None. | "not shown live", small, right of the title. | PR #152, the owner |
+| C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars. | PR #152 |
+| C8 | The INFO hint's word | Names what INFO switches to. | Names the page showing ("Tone [INFO]"). | PR #152 |
+| C9 | Title after a change | Adds the choice's name. | Does not change. | Not decided |
+| C10 | **Knob colour** | 212, 255, 0. | 211, 235, 0 (`card/mkrowpage.py` `LIME`, "matched by eye"). | **A mistake to fix** (emulator only: the camera's real colours not compared) |
+| C11 | **Knob size on Glow / Clarity** | 36 px of lime. | 32 px (36 with its edge). | **A mistake to fix** (emulator only) |
+| C12 | Zero on Glow / Clarity | "±0". | "0" (camera text has no "±"). | A limit of camera text; a picture would match |
 
 ---
 
 ## D. Matching the camera on the camera
 
-What it takes to make our pages look like part A on a real OM-3. Learned on the owner's camera, 2026-12-13 (PR #152
-SD tests 1-6, row-band-1, camera-titles-1 to -7; notes `2026-12-13-row-pages-band-and-camera-text.md` and
-`2026-12-13-row-page-titles-in-camera-font.md` on `feature/row-pages-band`).
-
 | Do this | Why | Status |
 |---|---|---|
-| **Paint the band yourself.** | The camera draws the band (its frame picture 10957) under its own pages but not under ours, on the wheel screen we reuse. om-emu draws it under ours too, which hides the problem. | camera-tested (row-band-1: "the band works") |
-| **Set the font around DrawText**: GcSetFontById 0x610f459d with id 1, draw mode 2 (0x610f4647), then put the old font back (0x610f50d1), as the camera's own text object does. | Without it the camera draws with whatever font is current: titles came out bolder and bigger. om-emu always has font 1 current. | camera-tested (camera-titles-3 → -4) |
-| **Lift the clip for text above the page object**, then put it back. | The camera clips DrawText at the page object's box (the title tops were cut); om-emu does not clip there. | camera-tested (camera-titles-2 → -3) |
-| **Small-word pictures get stems 1 px heavier** than DejaVu Sans Condensed gives. | Next to the camera's letters ours looked thin. | camera-tested (row-band-1) |
-| **Keep rows apart by their real height.** Two 45-row rows; text centred on its row; a row with a descender (the g in "Vignette") on top. | Rows 36 rows apart overlapped on the camera though they looked clear in om-emu. | camera-tested problem (camera-titles-5, -6); the fix waiting (camera-titles-7) |
-| **Never move a camera layout rect without checking every screen that uses it.** | WB Compensation's title rect (0x61398932) is also Channel Swap's and the film list's: moving it moved all three. Moving the curve hint's rect moves the camera's own Highlight & Shadow hint. | camera-tested (camera-titles-6) |
-| **Test the first view after opening Picture Mode**, not only after going back to a page. | The camera copies a page's objects from their template each time Picture Mode opens; a change made at a later draw shows only from the second view. | camera-tested (PR #152 SD tests 4-6) |
-| **Do not rely on picture-lookup hooks seen only in om-emu.** | Our hook at the guide frame's lookup ran in om-emu and never on the camera ("guide frame lookups 0"). | camera-tested (PR #152 SD test 2) |
-| Check the viewfinder too. | Layout rects have two copies; 900 px pictures are clipped to 800. | analysis |
+| **Paint the band yourself.** | The camera draws no band under our pages on the wheel screen; om-emu does. | camera-tested (row-band-1: "the band works") |
+| **Set the font around DrawText** (GcSetFontById 0x610f459d id 1, mode 2 by 0x610f4647, put back by 0x610f50d1). | Otherwise the camera uses whatever font is current: bold, big titles. om-emu always has font 1. | camera-tested (camera-titles-3 → -4) |
+| **Lift the clip's top for text above the page object.** | The camera clips text at the object's box; om-emu does not. | camera-tested (camera-titles-2 → -3) |
+| **Do not centre text in a box that starts left of the page object.** Left-align it from inside the object. | The camera cut the first letter of such titles; om-emu did not. | camera-tested (camera-titles-7, -8 cut; -9 whole) |
+| **Never move a camera layout rect without checking every screen that uses it.** | WB Compensation's title rect is also Channel Swap's and the film list's. | camera-tested (camera-titles-6) |
+| **Test the first view after opening Picture Mode.** | The camera copies a page's objects from their template at each opening. | camera-tested (PR #152 SD tests 4-6) |
+| **Do not rely on a hook that only om-emu reaches.** | Our hook at the guide frame's lookup ran in om-emu, never on the camera. | camera-tested (PR #152 SD test 2) |
+| Give each row its real height: two 45-row rows, text centred, a row with a descender on top. | Rows 36 apart touched. This showed in om-emu too: check the emulator shot for it. | camera-tested (camera-titles-5 problem; -7 accepted) |
+| Small-word pictures: stems 1 px heavier than DejaVu Sans Condensed. | Done in commit 9bad1e5 to match the camera's weight. | emulator only (no camera result names it) |
+| Check the viewfinder too. | | unknown (no camera result names it) |
 
-### The emulator draws these differently
-
-| om-emu | The camera |
-|---|---|
-| Draws the band under our row pages | Does not |
-| Draws text outside the clip box | Clips it |
-| Always has font 1 current | May have another font current |
-| Our picture letters look fine | They look thin beside the camera's |
-| Calls our hook at the guide frame's lookup | Never calls it there |
-| Does not draw the camera's colour wheel | Draws it |
-| Rows 36 px apart look clear | They overlap |
+om-emu differs from the camera in these ways, all camera-tested: it draws the band under our pages; it does not
+clip text at the page object, top or left; it always has font 1 current; it reaches a lookup hook the camera does
+not; it does not draw the colour wheel.
 
 ---
+
+## E. Not covered yet
+
+| Area | Needed for | Evidence missing |
+|---|---|---|
+| Playback screens | A Film Rolls playback panel | No capture at all |
+| The shooting screen's information | Any indicator of ours in live view | Captured (three INFO views), not measured |
+| Full-screen pages of our own | A list of rolls, a set-up page | No stock model chosen: the nearest are the settings sub-page (A12) and the control panel (A13) |
+| Icons | New cells and strip pictures | Stroke, size and edge not measured |
+| The colour wheel | Any wheel of ours | om-emu does not draw it; a photo of the camera is needed |
+| Menu tabs camera 2, AF, video | Menu rows there | Not captured |
+| Motion | Page changes | Nothing from stills |
 
 ## Checklist for a new page
 
-1. Which stock page is it like (slider, choice, picture, menu row)? Copy that page's layout from part A.
-2. Title: camera text, centred in the camera's box on the title line; value right of it on a slider page; dial sign
-   at the right end. A picture page: no title.
-3. The full-width band (painted by the page) for sliders and choices; sliders and choice cells as the camera's.
-4. One value per page unless the owner has chosen otherwise (part C).
-5. Small words as pictures in the camera's heights; short words, the camera's terms.
-6. INFO hint in the camera's box, centred at the bottom.
-7. Left-column cell in one of the camera's three kinds; the '*' only for the row's own change.
-8. Both copies of every layout rect; nothing important past 800 px in the viewfinder.
-9. No camera layout rect moved without checking every screen that uses it.
-10. The page stream under 16,384 B.
-11. Anything that differs from the camera's pages: ask the owner, and add it to part C.
-12. **Check on the camera, not only in om-emu**: the band, clipping, the font, letter weight, spacing, the first view
-    after opening Picture Mode, the viewfinder (part D).
-13. A test in `tools/test/emu_test.py` for each place the page draws (ink / no ink in a box), as the #159 tests do.
-
----
+1. Which stock page is it like: slider, choice, picture, menu row, sub-page? Copy that page's numbers from part A.
+2. Title as B2. Band as B3. Slider as B4 or choices as B5. One value per page.
+3. Cursor frame and current-choice olive as B6; disabled things grey.
+4. Hints as B8; the '*' as B9; keys as B11.
+5. Viewfinder copies as B12. Stream under 16,384 B.
+6. Anything that departs from part A: the owner's word, then a line in part C.
+7. On the camera, not only in om-emu: the band, clipping (top and left), the font, the first view after opening
+   Picture Mode, the viewfinder.
+8. A test in `tools/test/emu_test.py` for each place the page draws.
 
 ## How this was measured
 
-- Stock firmware 1.1 (the decoded main section of `OLY_E_147_1100_0000_0000.BIN`, no patches) in om-emu, with
-  `research/showcase/shoot.sh` and `tools/emulator/session_ed1.mjs` on a blank card. Pages: Picture Mode on COLOR 1
-  (every row), the creative dial's MONO, standard (Natural), ART and Color Creator positions (`cdial:0/2/3/4`, om-emu
-  cafd92d), the super control panel, MENU pages and a pop-up, and the COLOR 1 rows in the viewfinder (`DEVICE=evf`).
-- Text: om-emu's draw log (`draw:400` after each page), which records each DrawText call with its string, colour,
-  edge, alignment and box.
-- Everything else: pixels of the screenshots (colours, runs, bounding boxes of white, lime and olive areas).
-- The screenshots themselves stay out of the repo (they show the camera's graphics); the numbers and the schematic
-  are ours.
+Stock firmware 1.1 (the decoded main section, no patches) in om-emu with `research/showcase/shoot.sh` on a blank
+card: 171 screenshots with draw logs across Picture Mode on every creative-dial position, values changed with keys
+and both dials, INFO pressed, the viewfinder, the control panel, the WB strip, MENU tabs, drop-downs and
+sub-pages. Text facts come from om-emu's draw log (every DrawText with its string, colour, edge and box; bitmaps
+with their positions); everything else from the screenshots' pixels by script. The screenshots stay out of the
+repo.
