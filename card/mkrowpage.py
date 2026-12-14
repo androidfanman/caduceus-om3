@@ -36,8 +36,10 @@ NW, DW = 40, 12                       # the label's name part (the dial sign) an
                                       # drawn by the camera over the lead (camera-titles-4); camera-titles-5: narrow, so
                                       # Glow / Clarity's Contrast-wide slider starts right after them (BIG_X0)
 NAME_R, VAL_X = 249, (250, 299)       # the name's and the value's boxes (camera text)
-ROW_DY = (-3, -12)                    # camera-titles-5 (owner: "on corrections the word Vignette gets cut off at the bottom"):
-                                      # each bar's text this many rows higher (the camera's letters reach the screen's bottom)
+ROW_DY = (-6, -10)                    # camera-titles-5 (owner: "on corrections the word Vignette gets cut off at the bottom"):
+                                      # each bar's text this many rows higher (the camera's letters reach the screen's bottom);
+                                      # camera-titles-6 (owner: "the rows are way to close on halation and grain, and they
+                                      # straight up overlap in corrections" at (-3, -12)): 41 rows apart, the g of Vignette (outline) to y 597
 TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 21, 22   # letter heights (camera tests 1, 2: 21 / 13 / 16, then 17 / 21 too small; the title
                                              # 32: with its ascenders 34 rows, as the camera's "Sharpness" (om-emu))
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)

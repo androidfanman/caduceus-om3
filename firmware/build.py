@@ -185,7 +185,14 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # when Picture Mode opens, so its first draw had the stock 50 rows. 120 rows at y 458 (rgbcurves.inc CV_GD1):
         # the title and its guide (rgbpics.titled) fit from the first draw. On the camera's own H&S page (a COLOR
         # without a film) cv_gbk puts the live object back to 50 rows at y 528 at its curve's draw.
-        0x6146693c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 310, 458, 180, 120, 360, 458, 180, 120)),
+        # #159 camera-titles-6 (owner: "the tone info on curves and blue info etc on color mix also need to move to the
+        # left"): at x 163 rear / 113 viewfinder, under the title there (rowtitle.s rt_cbox); was 360 / 310
+        0x6146693c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 113, 458, 180, 120, 163, 458, 180, 120)),
+        0x6146692c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 113, 528, 180, 50, 163, 528, 180, 50)),   # its frame (966), with it
+        # #159 camera-titles-6 (owner: "wb comp should move to the left as well"): the WB Compensation page's title box
+        # (its text object 833; om-emu: moving this rect, and none of the 12 others like it, moved the title), 400 wide
+        # from x 113 rear / 63 viewfinder so the centred title starts at ~163, as the other titles there; was 560 from 170 / 120
+        0x61398932: (struct.pack('<8h', 120, 446, 560, 62, 170, 446, 560, 62), struct.pack('<8h', 63, 446, 400, 62, 113, 446, 400, 62)),
         # #114 fix114-2 (owner, 2026-11-27: "skip them in art bracketing"): the ART BKT Setting list without COLOR 1-4.
         # Table 0x60380070 = the list's 48 picture-mode codes (Pop Art I 0x19c .. Underwater 0x361); its two list
         # records {0xb6 / 0xb7, table, count} at 0x6163faec / 0x6163faf8 are its only users. The four COLOR codes

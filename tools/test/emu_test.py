@@ -381,7 +381,7 @@ FIVE_POINT_RESET_NO_FILM = (HS_ROW + NEXT_PT + f'expect:noink:{HS_RESET_BOX} mai
 FIVE_POINT_GUIDE_KEY = HS_ROW + 'expect:noink:511,545,513,560 expect:ink:513,545,514,560 poweroff'
 # Test 9 (the guide names the page that is on): "Tone" on the Tone page, LookLab's name for it, its edge at x TONE_X.
 # Back on the Tone page after the RGB pages, "Tone" again.
-TONE_X = 382
+TONE_X = 185   # #159 camera-titles-6: the guide 197 px left (was 382)
 FIVE_POINT_GUIDE_NAMES = (HS_ROW + f'expect:noink:{TONE_X - 4},540,{TONE_X - 1},566 expect:ink:{TONE_X},540,{TONE_X + 3},566 '
                           f'{HS_TO_RGB} info wait info wait info wait expect:noink:{TONE_X - 4},540,{TONE_X - 1},566 '
                           f'expect:ink:{TONE_X},540,{TONE_X + 3},566 poweroff')
@@ -426,7 +426,7 @@ CURVES_TITLE = HS_ROW + f'expect:ink:165,470,270,490 {HS_TO_RGB} expect:ink:165,
 # page, the selected one white.
 # menu-order ("should say Tone, then Red, then Green, then Blue"): the RGB pages' guide names the colour (a
 # white pixel of each word where the other two words have none)
-GUIDE_RGB = 'expect:pxy:447,535,240,255 info wait expect:pxy:512,535,240,255 info wait expect:pxy:407,537,240,255'
+GUIDE_RGB = 'expect:pxy:250,535,240,255 info wait expect:pxy:315,535,240,255 info wait expect:pxy:210,537,240,255'   # #159 camera-titles-6: the guide 197 px left
 CURVES_GUIDE_COLOUR = HS_ROW + f'{HS_TO_RGB} {GUIDE_RGB} poweroff'
 CURVES_GRID = (HS_ROW + f'expect:pxy:619,250,95,110 {HS_TO_RGB} expect:pxy:619,250,95,110 expect:pxy:694,300,95,110 '
                'expect:pxy:544,449,240,255 poweroff')
@@ -1108,7 +1108,18 @@ CURVE_TITLE_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow"
                     f'expect:noink:350,465,540,490 poweroff')
 GLOW_CONTRAST = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:676,465,700,490 expect:pxy:449,541,150,255 '
                  f'expect:pxy:449,570,150,255 poweroff')
-VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,596,300,599 poweroff'   # (the 'g' with its outline)
+VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,598,300,599 poweroff'   # (the 'g' with its outline)
+# #159 camera-titles-6 (owner on camera-titles-5: "the rows are way to close on halation and grain, and they straight up
+# overlap in corrections"; "the tone info on curves and blue info etc on color mix also need to move to the left"; "wb
+# comp should move to the left as well"): Corrections' two rows of text with clear rows between them (y 545..550); the
+# curve and mix pages' INFO key and its frame from x 163 (none at 360..540, where they were); WB Compensation's title
+# from x ~163 (none at 470..600, where its centred title ended).
+ROWS_APART = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,547,300,548 poweroff'
+KEYS_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} expect:ink:165,530,340,575 '
+             f'expect:noink:350,530,540,575 {PM_MOVE("Highlight & Shadow", "Color Mix")} expect:ink:165,530,340,575 '
+             f'expect:noink:350,530,540,575 poweroff')
+WB_LEFT = (f's1 wait wait ok wait ok wait {PM_DOWN("WB Compensation")} expect:ink:160,465,260,495 '
+           f'expect:noink:470,465,600,495 poweroff')
 CAM_PLACE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_PLACE_AT} {PM_MOVE("Halation", "Film Grain")} '
              f'{CAM_PLACE_AT} poweroff')
 # #159: the H/S/L and Split Tone hints' words drawn by the camera, right-aligned to the INFO key (its place in the
@@ -2018,6 +2029,9 @@ TESTS = {
     'curve-page-titles-at-the-left': [Boot(CURVE_TITLE_LEFT)],
     'glow-page-as-contrast': [Boot(GLOW_CONTRAST)],
     'corrections-vignette-clear-of-the-bottom': [Boot(VIGNETTE_CLEAR)],
+    'corrections-rows-apart': [Boot(ROWS_APART)],
+    'curve-page-keys-at-the-left': [Boot(KEYS_LEFT)],
+    'wb-compensation-title-at-the-left': [Boot(WB_LEFT)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],
