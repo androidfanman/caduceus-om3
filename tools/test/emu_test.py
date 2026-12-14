@@ -1083,6 +1083,14 @@ NO_CAMERA_BAND = 'poke:61451d60=bc27 poke:61451d70=bd27 poke:61451d80=bc27'
 OWN_BAND_AT = 'expect:pxy:830,580,25,35'
 OWN_BAND = (f'{NO_CAMERA_BAND} s1 wait wait {OPEN_CORRECTIONS} {OWN_BAND_AT} {PM_MOVE("Corrections", "Glow")} {OWN_BAND_AT} '
             f'{PM_MOVE("Glow", "Halation")} {OWN_BAND_AT} {PM_MOVE("Halation", "Film Grain")} {OWN_BAND_AT} poweroff')
+# #159: the row pages' titles drawn by the camera in its own font (rowtitle.s: DrawText at the end of the picture
+# object's draw), centred as the camera's slider titles: ink where the camera's title goes (centre x ~449), none where
+# the picture's own title was (left-aligned from x 181); the colour wheel page (the same screen) gets no title.
+CAM_TITLE_IN = 'expect:ink:400,468,500,500'
+CAM_TITLE_OLD = 'expect:noink:181,468,320,500'
+CAM_TITLE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_TITLE_IN} {CAM_TITLE_OLD} '
+             f'main+1 wait {CAM_TITLE_IN} {CAM_TITLE_OLD} {PM_MOVE("Halation", "Film Grain")} {CAM_TITLE_IN} {CAM_TITLE_OLD} '
+             f'{PM_MOVE("Film Grain", "Color wheel")} expect:noink:330,462,500,500 poweroff')
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
 GLOW_PAGE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} {PAGE_V(3, 5, 0)} main+1 wait {PAGE_V(3, 6, 0)} '
              f'main-1 wait main-1 wait {PAGE_V(3, 4, 0)} expect:p:81=01 poweroff')
@@ -1957,6 +1965,7 @@ TESTS = {
     'glow-page-one-slider': [Boot(GLOW_PAGE)],
     'row-pages-on-the-camera-slider-band': [Boot(ROW_BAND)],
     'row-pages-paint-their-own-band': [Boot(OWN_BAND)],
+    'row-page-title-drawn-by-the-camera': [Boot(CAM_TITLE)],
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],

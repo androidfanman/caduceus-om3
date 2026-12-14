@@ -292,6 +292,10 @@
    "addr": "0x611c3cb5",
    "len": 8
   },
+  "hook_rt": {
+   "addr": "0x610dabe4",
+   "len": 10
+  },
   "hook_rv": {
    "addr": "0x610cd5c4",
    "len": 7

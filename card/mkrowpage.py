@@ -33,6 +33,11 @@ TITLE_CAP, NOTE_CAP, NAME_CAP = 32, 24, 22   # letter heights (camera tests 1, 2
 LEGEND_CAP = 17                       # the slider's end names under it (Glow / Clarity)
 TITLE_BASE, NAME_BASE = 34, 27      # the title's baseline 12 rows over the camera's band (y 510, row 46 of the page at
                                     # y 464; its descenders 5 over it), as the camera's own slider titles
+CAMERA_TITLE = True                   # #159: the title drawn by the camera in its own font (rowtitle.s, the camera's
+                                      # DrawText over the page), not in the picture; the note stays in the picture
+TITLE_BOX = (88, -12, 497, 49)        # its box (x1, y1, x2, y2) in the page picture's place (0, 0 = rear x 157, y 464):
+                                      # the camera's slider title box (245, 446, 409 x 61), 6 rows lower so its letters
+                                      # stay inside the picture's object (redrawn with it, nothing left behind)
 X0 = 24                               # the label part's margin (the block centred under the screen's middle)
 SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
@@ -281,7 +286,7 @@ def title_part(p):
     out = np.zeros((TH, PW), dtype=np.uint8)                   # clear: the title and note over the live view, as the camera's
     out[BAND_TOP:] = GROUND                                    # the band's top rows under the title's descenders
     title, note, _ = PAGES[p]
-    w = put_text(out, title, TITLE_CAP, X0, TITLE_BASE)         # regular weight, as the camera's titles; left-aligned
+    w = 0 if CAMERA_TITLE else put_text(out, title, TITLE_CAP, X0, TITLE_BASE)   # regular weight, as the camera's titles
     if note:
         a, _ = text(note, NOTE_CAP)
         ink = np.nonzero((a > 40).any(axis=0))[0]
@@ -404,6 +409,10 @@ def inc(P=None):
     if nb: pool.append(bits & 255)
     pool += b'\0\0'
     worst = max(len(stream(*st, P)) for st in states())
+    u16 = lambda w: ' .short ' + ','.join(str(ord(c)) for c in w) + ',0\n'
+    titles = ('.set PG_CAMT, %d\n.balign 4\npg_tbox:\n .short %s\npg_tptr:\n' % (int(CAMERA_TITLE), ','.join(map(str, TITLE_BOX))) +
+              ''.join(' .long pg_tt%d\n' % p for p in range(NP)) + '.balign 2\n' +
+              ''.join('pg_tt%d:\n' % p + u16(PAGES[p][0]) for p in range(NP)))
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
     bw = lambda xs: ''.join(' .byte ' + ','.join(str(x) for x in xs[i:i + 32]) + '\n' for i in range(0, len(xs), 32))
     return (f'.set PG_WORST, {worst}\n.set PG_TH, {TH}\n.set PG_BH, {BH}\n.set PG_LW, {LW}\n.set PG_SW, {SW}\n'
@@ -412,7 +421,7 @@ def inc(P=None):
             '.balign 4\npg_pal:\n' + ''.join(f' .long {x:#010x}\n' for p in range(NP) for x in pal(p)) +
             '.balign 2\npg_bd:\n' + hw(bd) + 'pg_t:\n' + hw(t) + 'pg_nm:\n' + hw(nm) + 'pg_dg:\n' + hw(dg) +
             'pg_cs:\n' + hw(cs) + 'pg_lt:\n' + hw(lt) + 'pg_lg:\n' + hw(lg or [0]) +
-            'pg_cmap:\n' + bw(cols) + 'pg_pool:\n' + bw(list(pool)) + '.balign 4\n')
+            'pg_cmap:\n' + bw(cols) + 'pg_pool:\n' + bw(list(pool)) + titles + '.balign 4\n')
 
 
 def preview(shown, path, scale=2, ground=(30, 30, 30)):
