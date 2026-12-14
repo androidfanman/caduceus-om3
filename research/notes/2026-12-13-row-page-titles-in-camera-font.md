@@ -120,3 +120,9 @@ issues: [159]
 - **Camera (owner, camera-titles-7):** "it is almost perfect!"; the C of the Curves / Color Mix titles slightly cut
   off at the left (the camera clips the title's left edge where om-emu does not). **camera-titles-8 (9ef6565,
   emulator only):** rt_cbox (-116, -12, 283, 49): 6 px left.
+- **Camera (owner, camera-titles-8):** the C "still gets cut off slightly" 6 px further left: not the place. On the
+  camera the title was whole left-aligned in a box from the object's x (camera-titles-6) and cut once centred in a box
+  reaching 110 px left of the object (camera-titles-7 / -8); om-emu cuts neither (guess: the camera clips the text to
+  the object or the box's start differently for centred text). **camera-titles-9 (89a90d2, emulator only):**
+  left-aligned again (rt_sty), boxes from inside the object: rt_cbox (33, ...) for "Curves", rt_cboxm (7, ...) for
+  "Color Mix" (om-emu ink at x 198 / 172, camera-titles-7's places).
