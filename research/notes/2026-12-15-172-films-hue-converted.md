@@ -15,6 +15,7 @@ issues: [172]
   Magenta +3 -> +4, Kodachrome 64 Orange -4 -> -5, Superia 1600 Orange -4 -> -5, Aerochrome Magenta -4 -> -5, Blue and
   Yellow-green +4 -> +5. Four settings already at +-5 lose some turn (the new range is +-30): CineStill 800T Magenta -5
   (38 -> 30 degrees), Velvia 50 Yellow-green -5 (35 -> 30), Aerochrome Orange +5 (44 -> 30) and Orange-red +5 (39 -> 30).
-- Not done yet: LookLab's Export > Firmware has no v0.42 choice, so the preview always follows the even steps and an
-  export for older firmware writes the even numbers; looks people saved themselves are not converted; the release's
-  FILMS.BIN needs rebuilding from these numbers.
+- LookLab's Export > Firmware has "v0.42 or later (even hue steps)" (Fw 44, the default; owner: "yes, add it"); the
+  old top choice is now "v0.41 - v0.41.1". The choice sets the preview's hue steps and which numbers a film gets when
+  added or Reset (`hue_flat` before v0.42). Looks already in a list keep their numbers. Still to do: the release's
+  FILMS.BIN from these numbers; LookLab not checked in a browser yet (vitest only).

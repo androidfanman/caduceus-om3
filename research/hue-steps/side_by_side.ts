@@ -8,7 +8,7 @@ const [, , rawIn, w, h, name, outPrefix] = process.argv;
 const W = +w, H = +h;
 const src: any = { width: W, height: H, data: new Uint8ClampedArray(fs.readFileSync(rawIn)) };
 const film = filmByName(name)!;
-const look = filmLook(film);
+const look = { ...filmLook(film), hue: [...(film.hue_flat ?? film.hue)] };   // the flat firmware's numbers
 const conv = { ...look, hue: hueToEven(look.hue) };
 console.log(JSON.stringify({ hue: look.hue, converted: conv.hue }));
 const run = (l: any, hs: 'flat' | 'even', tag: string) => {

@@ -49,6 +49,7 @@ export type HueSteps = 'flat' | 'even';
 let hueSteps: HueSteps = 'even';
 /** The firmware's hue steps the OM-3 preview follows (LookLab's Export > Firmware: v0.42 or later = 'even'). */
 export const setHueSteps = (h: HueSteps) => { hueSteps = h; };
+export const hueStepsNow = (): HueSteps => hueSteps;
 /** Camera degrees per step -> this model's sector value: its windows overlap and are shared, so a sector reaches a
  *  colour at most at weight MAXW[k] (0.31..0.68). */
 const MAXW = (() => {
