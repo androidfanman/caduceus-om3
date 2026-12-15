@@ -272,3 +272,6 @@ layout records in build.py `DATA`.
   lv14). Log: byte 0 seen 2: 210, 3: 40, 4: 16, 6: 29, 7: 16, 8: 4, 10: 6, 15: 1: **the camera also sends one code of
   15 or more**, as om-emu does at power-on, so lv15's 2 .. 14 limit matters on the camera too. 112 of 322 updates came
   through the second updater; the longest picture 9410 us. The log was taken with Level Gauge on Camera.
+- Camera, lv16 (2026-12-15; PR #186's code with main's #180): owner "looks good". Log: byte 0 seen 2: 258, 3: 19, 6:
+  16, 7: 3, 10: 5, 12: 2 (facing up while unstable, now the line's), 15: 1, 0: 1; 14 of 305 updates through the second
+  updater; the longest picture 8222 us; Level Gauge Caduceus.
