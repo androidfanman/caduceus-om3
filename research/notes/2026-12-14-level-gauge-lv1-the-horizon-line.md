@@ -222,3 +222,6 @@ layout records in build.py `DATA`.
   -4.3 degrees, orientation 0. The LEVEL line is still cut near the log's end (at "intervals"). lv12: the choices
   renamed (owner: "can we rename the options to horizonal and vertical?"): Both / Horizontal / Vertical (only the
   strings; values, record and tests unchanged).
+- Camera, lv12 (2026-12-15): owner "looks good!" (the names Both / Horizontal / Vertical). Log: 225 updates, 127
+  pictures, the longest 7247 us; shows 0 (Both); last reading side 3.2, forward / back -5.4 degrees; no errors. The
+  LEVEL line's tag still says lv11 (only the strings changed in lv12).
