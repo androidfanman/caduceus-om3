@@ -124,3 +124,7 @@ layout records in build.py `DATA`.
   drawn on the GUI task, as the updates). The line's boxes 680 x 224 at viewfinder 60, 188 / rear 110, 188. The LEVEL
   line adds the longest picture time (us, USCLK). om-emu: drawn angles 2.96 / 9.97 / 18.85 at roll 3 / 10 / 19,
   -14.87 at -15, 19.03 at 40 (the stop); test `level-horizon-line-steep-and-green` (caught on lv4).
+- Camera log, lv5 (one power-on): `updates 313 (second updater 0); byte 0 seen: 2: 291, 6: 22; pictures 183, the
+  longest (us) 7999`; the ring's line is on at every change; one 6 came with a valid reading (174:6/0/1/1), so 6 is not
+  only "not valid" (the stability state, perhaps). The second updater did not run in this power-on (lv4's: 26 of 195).
+  The longest picture took 8 ms on the camera (19 degrees, the span drawing).
