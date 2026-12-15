@@ -5522,12 +5522,13 @@ def run_lvcode(emu, build, out, card0):
     """#167 lv15 (owner, lv14: in the viewfinder "if you switch to vertical or look down, the regular level gauges
     come back"; the camera's log had byte 0 = 12, a code om-emu never sends): hz_upd called on a level display
     variable (60) whose byte 0 is CODE, the camera level (om-emu's getter: landscape, valid): the line takes every
-    level display code (byte 0 becomes 2, the line's, and hz_on 1), and no level display (0) stays the camera's."""
+    level display code (byte 0 becomes 2, the line's, and hz_on 1); no level display (0) and a code past them (255;
+    om-emu sends one of 15 or more at power-on with no level shown) stay the camera's."""
     sym = elf_symbols(build / 'p.elf')
     if 'hz_upd' not in sym or 'hz_on' not in sym:
         return LVCODE, ['no level line (hz_upd) in this build']
     stub = [['B', 'dd'], ['B+1', f"={sym['hz_upd']:#x}-B"], ['B+5', 'f028']]      # call hz_upd,[d2,d3,a2,a3],40
-    cases = [(c, f'code-{c}') for c in (2, 12, 13, 0)]
+    cases = [(c, f'code-{c}') for c in (2, 12, 13, 0, 255)]
     spec = [{'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 50000000,
              'mem': stub + [['B+0x100', bytes([c] + [0] * 15).hex()]], 'regs': {'a0': 'B+0x100'},
              'read': [['B+0x100', 1], [f"{sym['hz_on']:#x}", 4]]} for c, n in cases]
@@ -5543,7 +5544,7 @@ def run_lvcode(emu, build, out, card0):
             errors.append(f'{n}: hz_upd did not return (out.json)')
             continue
         b0, on = int(r['mem'][0], 16), struct.unpack('<I', bytes.fromhex(r['mem'][1]))[0]
-        want = (0, 0) if c == 0 else (2, 1)
+        want = (c, 0) if c in (0, 255) else (2, 1)
         if (b0, on) != want:
             errors.append(f'{n}: byte 0 {b0}, line shown {on}; not {want[0]}, {want[1]}')
     return LVCODE, errors

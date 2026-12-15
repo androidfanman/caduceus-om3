@@ -263,3 +263,8 @@ layout records in build.py `DATA`.
   byte 0 counts go to 14 (15 = more), only the codes seen (om-emu shows a 15 once). Test
   level-line-for-any-level-display-code (calls hz_upd with byte 0 2, 12, 13, 0; caught on lv14: 12 and 13 stayed the
   camera's). Not known yet: which codes the camera's viewfinder sends; lv15's log will show them.
+  lv15's first build (3f7864c1) failed 4 of the 10 SD-card tests: 270 bytes of the .ext11..15 block changed against
+  the 256 the test allows for running code, 258 of them hz_buf: **om-emu sends byte 0 = 15 or more once at power-on
+  with no level shown** (lv15's LEVEL line in level-log-line: "15: 1"), and taking any non-zero code drew the line on
+  it (on the camera that could show the line for an update at power-on). Fixed (lv15 as built): only byte 0 2 .. 14;
+  level-line-for-any-level-display-code adds code 255 (stays the camera's).

@@ -160,8 +160,10 @@ hz_upd:
  movbu (hzc_rec + 15),d0          /* lv14: Level Gauge > Camera: the camera's own gauges */
  cmp 0,d0
  bne 80f
- cmp 0,d2                         /* lv15: no level display: the camera's (nothing to do) */
- beq 80f
+ cmp 2,d2                         /* lv15: no level display (0): the camera's (nothing to do); nor a code past the */
+ bcs 80f                          /* level display's (2 .. 13 seen; om-emu sends one of 15 or more at power-on, with no */
+ cmp 15,d2                        /* level shown: the SD-card test caught the line drawn on it) */
+ bcc 80f
  movhu (8,sp),d0                  /* lv4: not valid: the line shown stays, else the camera's own */
  cmp 0,d0
  bne 11f
