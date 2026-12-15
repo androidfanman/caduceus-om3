@@ -109,15 +109,18 @@ def main():
         h = xmp_hue(p)
         if h is None:
             continue
-        shots.append((p, h, patches(p)))
+        try:
+            shots.append((p, h, patches(p)))
+        except SystemExit as e:                    # a blurred or moved shot: say so and go on
+            print(f'skipped: {e}')
     plain = [s for s in shots if not any(s[1])]
     if not plain:
         sys.exit('no plain shot (every Hue 0)')
-    base = plain[0][2]
     res = []
-    for p, h, pt in shots:
+    for i, (p, h, pt) in enumerate(shots):
         if not any(h):
             continue
+        base = min(plain, key=lambda s: abs(shots.index(s) - i))[2]     # the nearest plain shot (drift)
         rows = []
         for (r, c), rgb in sorted(pt.items()):
             kind, th = layout(r, c)

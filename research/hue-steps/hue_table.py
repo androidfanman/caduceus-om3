@@ -2,8 +2,8 @@
 """#172 even hue steps: the raw hue value per colour and step for the firmware's hue table (hue_tab in
 firmware/src/editor.s), and what the change does to the films' hue settings (webapp/scripts/films.py).
 
-Test 2 on: from MEASURED, the camera's turn per 1000 raw at each colour's own hue, photographed in test 1 (2026-12-15,
-measure.py on the hue target, Hue +-5 per colour). Test 1 used LookLab's fitted OM3_CAL hueDown / hueUp (--fit), which
+From test 3 on: MEASURED, the camera's turn per 1000 raw at each colour's own hue, photographed in test 2 (2026-12-15,
+measure.py --fine, Hue +-5 per colour); test 2's table came from test 1's photos (MEASURED_T1). Test 1 used LookLab's fitted OM3_CAL hueDown / hueUp (--fit), which
 turned out to be the model's sector settings, not the turn a colour gets: Yellow's 19 a step is about 8 on the camera.
 
 usage: hue_table.py [--deg-per-step 6] [--asm] [--films]
@@ -29,12 +29,16 @@ def om3_cal():
     return get('hueDown'), get('hueUp')
 
 
-# Camera-measured (test 1, 2026-12-15): LookLab degrees (Cb / Cr angle of the JPEG) per 1000 raw, at the colour's own
-# hue, (Hue -, Hue +). The largest turn over the target's full and darker rows, 15 degrees apart: a narrow colour's peak
-# can fall between two patches (Red, Blue-cyan, Cyan: maybe a little more). Linear in raw (each colour was shot at
-# one raw; Green at 5000 and 10350 gave the same per 1000).
-MEASURED = [(8.22, 6.55), (7.88, 7.65), (7.06, 8.98), (5.39, 5.54), (6.91, 6.57), (7.33, 7.33), (8.41, 7.62),
-            (7.33, 4.63), (8.80, 9.15), (6.23, 5.79), (6.72, 6.69), (7.57, 6.68)]
+# Camera-measured: LookLab degrees (Cb / Cr angle of the JPEG) per 1000 raw at the colour's own hue, (Hue -, Hue +).
+# Test 2 (2026-12-15, hue_target.py --fine: 48 hues 7.5 degrees apart, each colour at Hue +-5 on test 2's table): the
+# mean of the largest turn in the full and the darker row. Test 1's coarser target (15 degrees apart) had missed the
+# narrow colours' peaks (Blue-cyan Hue + 4.6 there, 8.2 here). Linear in raw: Hue +-2 on Yellow, Red, Green-cyan and
+# Yellow-green gave 2/5 of +-5 within about 2 degrees.
+MEASURED = [(7.55, 6.87), (9.29, 8.84), (5.54, 7.70), (5.56, 5.99), (7.54, 7.32), (7.35, 6.76), (8.48, 7.39),
+            (6.80, 8.21), (6.31, 8.01), (5.75, 5.60), (6.24, 8.75), (6.91, 6.98)]
+# Test 1 (2026-12-15, the 15-degree target, Hue +-5 on test 1's table), kept for the record:
+MEASURED_T1 = [(8.22, 6.55), (7.88, 7.65), (7.06, 8.98), (5.39, 5.54), (6.91, 6.57), (7.33, 7.33), (8.41, 7.62),
+               (7.33, 4.63), (8.80, 9.15), (6.23, 5.79), (6.72, 6.69), (7.57, 6.68)]
 
 
 def table(deg, fit=False):
