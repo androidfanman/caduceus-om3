@@ -4336,7 +4336,7 @@ ic_get:
  mov 0,a0
  retf [],0
 1:
- jmp bz_ic                        /* #127 step 8: the Border row's ends */
+ jmp hz_ic                        /* #167: the level gauge's pictures (level.s), then #127 step 8: the Border row's ends */
 ic_get1:
  cmp IC_FM0,d1
  bcs 11f
@@ -24882,3 +24882,4 @@ bb_l:
 .include "swaprow.s"              /* Channel Swap: the Channel Swap row (ext16) */
 .include "pmbtn.s"                /* #137: Picture Mode on a button (ext16) */
 .include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */
+.include "level.s"                /* #167: the level gauge as a horizon line (ext11) */

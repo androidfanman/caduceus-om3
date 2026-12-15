@@ -2390,6 +2390,21 @@ TESTS = {
              ' expect:pxdiff:683,100,673,100 expect:pxdiff:673,107,673,100 expect:pxdiff:683,140,683,132 menu wait menu wait'
              ' menu wait poweroff'),
     ],
+    # #167 lv1 (level.s): the level gauge as a horizon line. Information 2 (om-emu's level display) after a tilt of
+    # roll 3: a white line through the middle, its left half higher (x 200: rows 286..287), its right half lower (x 700:
+    # rows 312..313); the camera's arc (its middle tick at 450, 430) and bar (600, 300) not drawn. Level: green rows
+    # 299..300 (luma 149). The next INFO display (Image Only): no line.
+    'level-horizon-line': [
+        Boot('wait wait info wait tilt:3 wait expect:pxy:200,286,240,255 expect:pxy:700,313,240,255 '
+             'expect:pxy:200,300,0,20 expect:pxy:450,430,0,20 expect:pxy:600,300,0,20 tilt:0 wait '
+             'expect:pxy:200,299,140,160 expect:pxy:700,300,140,160 info wait expect:pxy:200,299,0,20 poweroff'),
+    ],
+    # #167 lv1: the same line in the viewfinder (1024 x 768), round its middle: level, green rows 384..385 (luma 118);
+    # roll -3, the left half lower (x 300: rows 394..396) and the right half higher (x 724: rows 373..375).
+    'level-horizon-line-viewfinder': [
+        Boot('wait wait eye wait info wait tilt:0 wait expect:pxy:300,384,110,126 expect:pxy:724,385,110,126 '
+             'tilt:-3 wait expect:pxy:300,395,190,210 expect:pxy:724,374,190,210 expect:pxy:300,384,0,20 tft wait poweroff'),
+    ],
     'crop-grid-thirds-in-the-xpan-strip': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {GRID_THIRDS} '
              'expect:pxdiff:300,300,310,300 expect:pxsame:300,120,310,120 expect:pxdiff:450,243,450,250 poweroff'),

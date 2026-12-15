@@ -1,0 +1,510 @@
+/* Level gauge (#167, owner 2026-12-14: "something simpler. Maybe something similar to how fuji film camera do the
+ * level"): a horizon line across the middle of the picture in place of the camera's arc and bar, white, green when
+ * level, on the Information display that shows the level (the stock Level Gauge tick), rear screen and viewfinder
+ * alike. Notes: research/notes/2026-12-14-level-gauge-how-the-stock-level-works.md and
+ * 2026-12-14-level-gauge-lv1-the-horizon-line.md.
+ *
+ * How the camera draws its level (om-emu, stock 1.1): GUI variable 60 (11 bytes, the shooting screen's updater
+ * 0x6122fb93) = {0 shown and how (2 landscape, 0 off), 1 / 2 past the range left / right, 3 / 4 the same for the
+ * pitch, 5 roll state (2 level, 3 not), 6 pitch state, 7 roll index (9 - roll in whole degrees, 0..18), 8 pitch
+ * index, 9, 10}. Its sub-panel shows one picture widget per state: the dim arc (picture 1417), the green arc (1424),
+ * one widget per lit length on each side (12095 .. 12114), the bar (1418, 12115 ..), the portrait ones (1419 ..
+ * 1423, 12145 .. 12198). Each widget draws its picture centred in its own box, and the boxes come from layout records
+ * in flash (build.py DATA: 0x614329a6 .. for the two 1-tick widgets, viewfinder then rear).
+ *
+ * This file:
+ * - hz_upd (from si_upd, the updater's hook, every update, before any of si_upd's gates): while variable 60 shows
+ *   the landscape gauge, reads the angle from the camera's own getter (LV_GET, 0.1 degree), and when it has moved by
+ *   0.2 degree or more draws the line at that angle into the buffer not shown (hz_bld) and publishes it (hz_slot).
+ *   Then it writes variable 60's buffer so that only one of the two 1-tick widgets shows: 12095 (index 8) or 12105
+ *   (index 10), swapped at each new picture. The camera's own compare then sends the variable, the sub-panel hides one
+ *   widget and shows the other, and both boxes (build.py: the line's box, the middle of the picture) are drawn again
+ *   with the new picture. Nothing new on screen when the angle is still.
+ * - hz_ic (in the picture lookup, before bz_ic): while hz_on, pictures 12095 / 12105 -> the line; the gauge's other
+ *   pictures (1417 .. 1424, 12094 .. 12198) -> an empty 2 x 2 picture. Portrait, no level or not valid: hz_on = 0,
+ *   the camera's own gauge.
+ * The buffers: 2 x HZ_MAX from the camera's heap at the first use, written only through their uncached alias (the
+ * OSD engine reads memory), as Film Rolls' drawing pages (frblock.s fb_init / fb_unc). */
+
+ .set HZ_W, 680                   /* the picture: the line x 40..289 and 390..639 (a 100 px gap in the middle), */
+ .set HZ_MAX, 8192                /* short marks at x 0..27 and 652..679; height 4 .. 110 (model: 7,868 B at 10 deg) */
+ .set HZ_SIGN, 1                  /* +1: a positive roll (the camera turned anticlockwise, seen from behind: om-emu,
+                                   * the photo's Exif 8 at roll +52) draws the line's right end lower. Camera test. */
+
+.section .ext11,"ax"
+
+/* hz_ic <- jmp from ic_get (d0 the id, d1 = exthu d0; a0 / a1 free; returns with retf through MDR, untouched) */
+hz_ic:
+ mov (hz_on),a1
+ cmp 0,a1
+ beq 9f
+ cmp 12095,d1
+ beq 1f
+ cmp 12105,d1
+ beq 1f
+ cmp 1417,d1
+ bcs 9f
+ cmp 1425,d1
+ bcs 2f
+ cmp 12094,d1
+ bcs 9f
+ cmp 12199,d1
+ bcs 2f
+9:
+ jmp bz_ic
+1:
+ mov hz_slot,a0
+ retf [],0
+2:
+ mov hz_eslot,a0
+ retf [],0
+
+/* hz_upd: `call hz_upd,[d2,d3,a2,a3],40` from si_upd, a0 = variable 60's buffer ((76,sp) in the updater's frame).
+ * Locals: (0) call slot, (4) the getter's record (12 B: +2 roll x 10, +4 valid, +6 pitch x 10, +8 valid, +10 the
+ * camera's orientation), (16) the buffer. */
+hz_upd:
+ mov a0,(16,sp)
+ movbu (a0),d0
+ cmp 2,d0
+ bne 80f                          /* not the landscape gauge: the camera's own */
+ clr d0
+ mov d0,(4,sp)
+ mov d0,(8,sp)
+ mov d0,(12,sp)
+ mov sp,a0
+ add 4,a0
+ call LV_GET,[d2,d3,a2,a3],20     /* as the camera's own callers (0x6045092a) */
+ movhu (8,sp),d0
+ cmp 0,d0
+ beq 80f                          /* not valid */
+ movbu (14,sp),d0
+ cmp 0,d0
+ bne 80f                          /* not landscape */
+ mov (hz_b0),d0
+ cmp 0,d0
+ bne 1f
+ call hz_init,[d2,d3,a2,a3],20
+ mov (hz_b0),d0
+ cmp 0,d0
+ beq 80f                          /* no memory: the camera's own gauge */
+1:
+ movhu (6,sp),d2
+ exth d2
+ mov (hz_q),d1
+ mov d2,d0
+ sub d1,d0
+ cmp 2,d0
+ bge 2f
+ cmp -2,d0
+ bgt 5f                           /* moved less than 0.2 degree: the picture shown stays */
+2:
+ mov d2,(hz_q)
+ mov d2,d0
+ call hz_bld,[d2,d3,a2,a3],40
+ movbu (hz_t),d0
+ xor 1,d0
+ movbu d0,(hz_t)
+ mov (hz_nb),d0
+ inc d0
+ mov d0,(hz_nb)
+5:
+ mov 1,d0
+ mov d0,(hz_on)
+ mov (16,sp),a0
+ clr d0
+ movbu d0,(1,a0)                  /* nothing past the range */
+ movbu d0,(2,a0)
+ movbu d0,(3,a0)
+ movbu d0,(4,a0)
+ mov 3,d0
+ movbu d0,(5,a0)                  /* not level: the green arc's widget hidden */
+ mov 2,d0
+ movbu d0,(6,a0)                  /* the pitch level: no lit bar widgets */
+ mov 9,d0
+ movbu d0,(8,a0)
+ movbu (hz_t),d1
+ mov 10,d0
+ cmp 0,d1
+ beq 6f
+ mov 8,d0
+6:
+ movbu d0,(7,a0)                  /* one 1-tick widget: 12105 (10) or 12095 (8) */
+ ret [d2,d3,a2,a3],40
+80:
+ clr d0
+ mov d0,(hz_on)
+ ret [d2,d3,a2,a3],40
+
+/* hz_init: `call hz_init,[d2,d3,a2,a3],20`: the two buffers from the heap, by their uncached alias */
+hz_init:
+ mov 2 * HZ_MAX,d0
+ call malloc,[],4
+ cmp 0,a0
+ beq 9f
+ mov a0,d0                        /* (no FLUSH: as Film Rolls' drawing pages, camera-tested; om-emu takes FLUSH only
+                                   * from its listed callers) */
+ cmp 0xa0000000,d0
+ bcc 1f
+ add 0x40000000,d0
+1:
+ mov d0,(hz_b0)
+ add HZ_MAX,d0
+ mov d0,(hz_b1)
+9:
+ ret [d2,d3,a2,a3],20
+
+/* hz_bld: `call hz_bld,[d2,d3,a2,a3],40`, d0 = the roll x 10. The line's picture (type-11 stream, as
+ * mkicons.encode11) in the buffer not shown, then published. Locals: (4) H, (8) y, (12) the descriptor, (16) the
+ * buffer, (20) the marks' colour on this row. */
+hz_bld:
+ mov 10,d1                        /* white; green within 0.4 degree (the camera's: 0.5) */
+ cmp 4,d0
+ bgt 1f
+ cmp -4,d0
+ blt 1f
+ mov 22,d1
+1:
+ mov d1,(hz_c)
+ cmp 100,d0                       /* the line stops turning at 10 degrees */
+ ble 2f
+ mov 100,d0
+2:
+ cmp -100,d0
+ bge 3f
+ mov -100,d0
+3:
+ mov d0,d2
+ mov HZ_SIGN * 7320,d1            /* T = r x 0.1 degree in radians, Q16 (tan ~ the angle: 1 % at 10 degrees) */
+ mul d1,d0
+ asr 6,d0
+ mov d0,(hz_T)
+ mov d2,d0                        /* H = 2 (ceil(300 |t|) + 2): the line's ends 300 px from the middle */
+ cmp 0,d0
+ bge 4f
+ mov d0,d1
+ clr d0
+ sub d1,d0
+4:
+ mov 34313,d1
+ mul d1,d0
+ add 65535,d0
+ lsr 16,d0
+ add d0,d0
+ add 4,d0
+ mov d0,(4,sp)
+ mov (hz_slot),d0                 /* the buffer not shown */
+ mov hz_d0,a0
+ mov (hz_b0),a1
+ cmp hz_d0,d0
+ bne 5f
+ mov hz_d1,a0
+ mov (hz_b1),a1
+5:
+ mov a0,(12,sp)
+ mov a1,(16,sp)
+ mov (4,sp),d0                    /* the stream's word: h - 1, w - 1 = 679, 11 */
+ add -1,d0
+ add 0x0b2a7000,d0
+ mov d0,(a1)
+ add 4,a1
+ mov a1,(hz_o)
+ clr d0
+ mov d0,(hz_k)
+ mov d0,(hz_lo)
+ mov d0,(hz_hi)
+ mov d0,(hz_cl)
+ mov d0,(8,sp)
+10:
+ mov (4,sp),d1                    /* the marks: light grey (46) on the middle two rows, a dark edge above and below */
+ lsr 1,d1
+ mov (8,sp),d0
+ sub d1,d0
+ clr d1
+ cmp -2,d0
+ blt 11f
+ cmp 1,d0
+ bgt 11f
+ mov 7,d1
+ cmp -1,d0
+ blt 11f
+ cmp 0,d0
+ bgt 11f
+ mov 46,d1
+11:
+ mov d1,(20,sp)
+ mov (8,sp),d0                    /* A = (H - 2y - 1) / 2 + T (0.5 - 340), Q16: the line's height over this row's */
+ add d0,d0                        /* middle at x = 0 */
+ mov (4,sp),d1
+ sub d0,d1
+ add -1,d1
+ asl 15,d1
+ mov (hz_T),d0
+ mov -679,d2
+ mul d2,d0
+ asr 1,d0
+ add d1,d0
+ mov d0,(hz_A)
+ mov (20,sp),d0
+ mov 28,d1
+ call hz_run,[d2,d3,a2,a3],20     /* x 0..27 */
+ clr d0
+ mov 12,d1
+ call hz_run,[d2,d3,a2,a3],20     /* x 28..39 */
+ mov 40,d0
+ call hz_seg,[d2,d3,a2,a3],20     /* x 40..289 */
+ clr d0
+ mov 100,d1
+ call hz_run,[d2,d3,a2,a3],20     /* x 290..389 */
+ mov 390,d0
+ call hz_seg,[d2,d3,a2,a3],20     /* x 390..639 */
+ clr d0
+ mov 12,d1
+ call hz_run,[d2,d3,a2,a3],20     /* x 640..651 */
+ mov (20,sp),d0
+ mov 28,d1
+ call hz_run,[d2,d3,a2,a3],20     /* x 652..679 */
+ mov (hz_cl),d3                   /* the row's last run (no run crosses a row's end) */
+ cmp 0,d3
+ beq 12f
+ mov (hz_cc),d0
+ asl 4,d0
+ add d3,d0
+ add -1,d0
+ call hz_tok,[d2,d3,a2,a3],16
+ clr d0
+ mov d0,(hz_cl)
+12:
+ mov (8,sp),d0
+ inc d0
+ mov d0,(8,sp)
+ mov (4,sp),d1
+ cmp d1,d0
+ bcs 10b
+ mov (hz_k),d0                    /* the last word */
+ cmp 0,d0
+ beq 13f
+ mov (hz_o),a0
+ mov (hz_lo),d0
+ mov d0,(a0)
+ mov (hz_hi),d0
+ mov d0,(4,a0)
+ add 8,a0
+ mov a0,(hz_o)
+13:
+ mov (12,sp),a0                   /* the descriptor: h, the size, the stream; then shown */
+ mov (4,sp),d0
+ movhu d0,(4,a0)
+ mov (hz_o),d0
+ mov (16,sp),d1
+ sub d1,d0
+ mov d0,(12,a0)
+ mov d1,(16,a0)
+ mov a0,(hz_slot)
+ ret [d2,d3,a2,a3],40
+
+/* hz_seg: `call hz_seg,[d2,d3,a2,a3],20`, d0 = x0: 250 px of the line from x0. Per pixel d = the line's height over
+ * the pixel's middle (Q16): |d| < 1 the line's colour (2 px), < 2 a dark edge, else clear. a2 = d, d1 = T, d2 = the
+ * count, d3 / a0 = the run's length / colour, a1 = the line's colour, a3 = this pixel's. */
+hz_seg:
+ mov (hz_T),d1
+ mov d0,d2
+ mul d1,d2
+ mov (hz_A),d0
+ add d0,d2
+ mov d2,a2
+ mov (hz_c),a1
+ mov (hz_cc),a0
+ mov (hz_cl),d3
+ mov 250,d2
+1:
+ mov 0,a3
+ cmp 131072,a2
+ bge 2f
+ cmp -131072,a2
+ blt 2f
+ mov 7,a3
+ cmp 65536,a2
+ bge 2f
+ cmp -65536,a2
+ blt 2f
+ mov a1,a3
+2:
+ cmp a3,a0
+ bne 3f
+ cmp 16,d3
+ bcc 4f
+ inc d3
+ bra 5f
+3:
+ cmp 0,d3
+ beq 31f
+ mov a0,d0
+ asl 4,d0
+ add d3,d0
+ add -1,d0
+ call hz_tok,[d2,d3,a2,a3],16
+31:
+ mov a3,a0
+ mov 1,d3
+ bra 5f
+4:
+ mov a0,d0
+ asl 4,d0
+ add 15,d0
+ call hz_tok,[d2,d3,a2,a3],16
+ mov 1,d3
+5:
+ add d1,a2
+ add -1,d2
+ bne 1b
+ mov a0,(hz_cc)
+ mov d3,(hz_cl)
+ ret [d2,d3,a2,a3],20
+
+/* hz_run: `call hz_run,[d2,d3,a2,a3],20`, d0 = colour, d1 = count: that many pixels of one colour after the run
+ * in hz_cc / hz_cl, in tokens of up to 16. */
+hz_run:
+ mov d0,a2
+ mov d1,d2
+1:
+ cmp 0,d2
+ beq 9f
+ mov (hz_cl),d3
+ cmp 0,d3
+ beq 2f
+ mov (hz_cc),d0
+ cmp a2,d0
+ beq 3f
+ asl 4,d0
+ add d3,d0
+ add -1,d0
+ call hz_tok,[d2,d3,a2,a3],16
+2:
+ mov a2,(hz_cc)
+ clr d3
+3:
+ mov 16,d0
+ sub d3,d0
+ cmp d2,d0
+ bls 4f
+ mov d2,d0
+4:
+ add d0,d3
+ sub d0,d2
+ cmp 16,d3
+ bne 5f
+ mov a2,d0
+ asl 4,d0
+ add 15,d0
+ call hz_tok,[d2,d3,a2,a3],16
+ clr d3
+5:
+ mov d3,(hz_cl)
+ bra 1b
+9:
+ ret [d2,d3,a2,a3],20
+
+/* hz_tok: `call hz_tok,[d2,d3,a2,a3],16`, d0 = one 12-bit token {colour, run - 1}: five to a 64-bit word, token k at
+ * bit 12 k (mkicons.encode11). Keeps d1, a0, a1. */
+hz_tok:
+ mov (hz_k),d2
+ mov (hz_lo),d3
+ cmp 0,d2
+ bne 1f
+ or d0,d3
+ bra 8f
+1:
+ cmp 1,d2
+ bne 2f
+ asl 12,d0
+ or d0,d3
+ bra 8f
+2:
+ cmp 2,d2
+ bne 3f
+ mov d0,a2
+ asl 24,d0
+ or d0,d3
+ mov a2,d0
+ lsr 8,d0
+ mov d0,(hz_hi)
+ bra 8f
+3:
+ cmp 3,d2
+ bne 4f
+ asl 4,d0
+ mov (hz_hi),d2
+ or d0,d2
+ mov d2,(hz_hi)
+ mov 3,d2
+ bra 8f
+4:
+ asl 16,d0                        /* k = 4: the word is full */
+ mov (hz_hi),d2
+ or d0,d2
+ mov (hz_o),a2
+ mov d3,(a2)
+ mov d2,(4,a2)
+ add 8,a2
+ mov a2,(hz_o)
+ clr d0
+ mov d0,(hz_lo)
+ mov d0,(hz_hi)
+ mov d0,(hz_k)
+ ret [d2,d3,a2,a3],16
+8:
+ mov d3,(hz_lo)
+ inc d2
+ mov d2,(hz_k)
+ ret [d2,d3,a2,a3],16
+
+ .balign 4
+hz_on:                            /* 1: the last update drew our line (hz_ic answers the gauge's pictures) */
+ .long 0
+hz_q:                             /* the roll of the picture shown (0.1 degree); none yet */
+ .long 0x10000
+hz_nb:                            /* pictures built (debug) */
+ .long 0
+hz_b0:                            /* the two buffers (uncached), 0 until hz_init */
+ .long 0
+hz_b1:
+ .long 0
+hz_T:                             /* hz_bld's: the slope (Q16), the row's A, the line's colour, the out pointer */
+ .long 0
+hz_A:
+ .long 0
+hz_c:
+ .long 0
+hz_o:
+ .long 0
+hz_lo:                            /* the word being filled, its tokens so far */
+ .long 0
+hz_hi:
+ .long 0
+hz_k:
+ .long 0
+hz_cc:                            /* the run being counted: colour, length */
+ .long 0
+hz_cl:
+ .long 0
+hz_slot:                          /* the slot word hz_ic answers: the descriptor shown */
+ .long hz_d1
+hz_eslot:
+ .long hz_ed
+hz_d0:                            /* as lv_desc (editor.s): format 14, w x h, 8; the size; the stream (uncached) */
+ .short 14, HZ_W, 4, 8, 0, 0
+ .long 0, 0, 0
+hz_d1:
+ .short 14, HZ_W, 4, 8, 0, 0
+ .long 0, 0, 0
+hz_ed:                            /* the empty picture: 2 x 2 clear */
+ .short 14, 2, 2, 8, 0, 0
+ .long hz_epe - hz_ep, hz_ep + 0x40000000, 0
+ .balign 8
+hz_ep:
+ .byte 1, 0x10, 0, 11
+ .long 0x00001001, 0
+hz_epe:
+hz_t:                             /* which 1-tick widget shows: 0 12105, 1 12095 */
+ .byte 0
+ .balign 4

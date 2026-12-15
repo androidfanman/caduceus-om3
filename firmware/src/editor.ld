@@ -198,6 +198,7 @@ AB_GET        = 0x6041a1f9;   /* #114 abkt.s: a setting's value by index (d0 id,
 AB_SET        = 0x60063431;   /* #114 abkt.s: the camera's setter (d0 id, d1 index, a0 store, a1 value), `call ...,[d2,d3,a2,a3],40` */
 WINMAP        = 0x60071018;
 FLUSH         = 0x60070e69;
+LV_GET        = 0x6007d59f;   /* #167 level.s: the level getter (PER_SLOPE), a0 = record, `call ...,[d2,d3,a2,a3],20` */
 RES_SZ        = 0x601d7546;   /* better grain g1: the grain tile's size (resource 0x8001) */
 RES_LD        = 0x604ce6c9;   /* its load into the texture builder's buffer */
 TLD_BACK      = 0x604cf1a9;   /* after that call in the builder 0x604cf0b9 */

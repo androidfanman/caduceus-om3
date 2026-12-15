@@ -1,0 +1,66 @@
+---
+date: 2026-12-14
+status: emulator
+areas: [screen-info]
+branch: feature/level-gauge
+issues: [167]
+---
+
+## Level gauge lv1: the horizon line in place of the arc and bar (emulator only, camera test pending)
+Owner (2026-12-14): a Fuji-style horizon line, on the INFO display that shows the level now, rear screen and
+viewfinder alike. Code: `firmware/src/level.s` (.ext11, +1,248 B), a call at the top of `si_upd` (screeninfo.s, before
+its gates: works from switch-on, with or without films), `ic_get` -> `hz_ic` -> `bz_ic`, `LV_GET` in editor.ld, two
+layout records in build.py `DATA`.
+
+### What the camera does (om-emu, stock 1.1; see 2026-12-14-level-gauge-how-the-stock-level-works.md)
+- GUI variable 60, 11 bytes: [0] shown (2 landscape; 3 / 4 / 5 other orientations; 0 off), [1] / [2] past the roll
+  range left / right, [3] / [4] the same for the pitch, [5] roll state (2 level, 3 not), [6] pitch state, [7] roll index
+  = 9 - roll rounded to whole degrees, clamped 0..18, [8] pitch index, [9] 0, [10] 0 or 1. The updater only sends it
+  when it changes, so the stock gauge is redrawn only at whole-degree steps (om-emu: 1.1 -> 1.3 -> 1.45 no redraw).
+- The sub-panel is about 30 picture widgets, each with one fixed picture and shown or hidden by the variable (widget
+  object: vtable 0x6135993c, id at +4, box {x, y, w, h} at +8; the element table at (136, widget), 16 B entries with the
+  picture id at +12; the set path 0x6128ae14 -> 0x610db280 -> 0x610db0df -> ic_get from 0x610db121). Landscape: 1417
+  dim arc, 1424 green arc (drawn through a LUT 10 -> 22, 11 -> 23, 12 -> 24), 12095 .. 12103 lit lengths left of the
+  middle, 12105 .. 12113 right, 12104 / 12114 the orange end marks, 1418 bar, 12115 green bar, 12116 .. 12136 bar parts,
+  12157 / 12160 / 12170; portrait 1419 .. 1423, 12145 .. 12198.
+- **Each widget's box comes from layout records in flash, read when the panel is made**, 8 B {x, y, w, h}, viewfinder
+  then rear (the viewfinder's GUI space is 800 x 600, its middle x 400; the rear's 900 x 600, middle 450), from
+  0x61432906 (1417) on; 1424 at 0x614329b6, 12105 at 0x614329a6, 12095 at 0x614329c6. A write to the RAM copy after
+  start-up changes nothing (om-emu); a patched record moves the widget (om-emu). **The camera centres a widget's
+  picture in its box** (om-emu: 1417's arc in a 600 x 200 box at 150, 200 drew at 377..523, 274..326).
+- Picture streams are drawn by the GUI's own bitmap path (E147 GPI_DRAW_BITMAP id 0x510d682f, run time 0x610f784f), and
+  ic_get is asked again at each draw (0x610daa1f, 0x610eb160), so a picture id can answer different pictures over time.
+
+### lv1 (level.s)
+- **Angle:** hz_upd calls the camera's getter `LV_GET` 0x6007d59f (a0 = a 12-byte record; as its caller at 0x6045092a,
+  `call ..,[d2,d3,a2,a3],20`) on each update while [0] = 2: +2 roll x 10, +4 valid, +10 orientation 0.
+- **Picture:** hz_bld draws a type-11 stream (as mkicons.encode11): 680 wide, the line x 40..289 and 390..639 (a 100 px
+  gap in the middle, the line's ends 300 px out), short light-grey marks at x 0..27 and 652..679 on the middle rows;
+  2 px of colour (white 10, green 22 within 0.4 degree) with a 1 px dark edge (7); height 2 (ceil(300 |t|) + 2), 4 rows
+  level, 110 at the 10 degree stop (7,868 B, the Python model `~/om3-work/level/model`). t = roll in radians (tan ~
+  angle, 1 % at 10 degrees). Two 8 KiB buffers from the heap at the first use, written only through the uncached alias,
+  as Film Rolls' pages (no FLUSH: om-emu takes FLUSH only from listed callers).
+- **Redraw only when it moved:** a new picture when the roll has moved 0.2 degree or more; then hz_upd writes
+  variable 60 so that one of the two 1-tick widgets shows ([7] 8 -> 12095 or 10 -> 12105, swapped at each new
+  picture), [5] 3, [6] 2, [1..4] 0, [8] 9. The camera's compare sends it, one widget hides and the other shows, both
+  repainting the line's box. Their boxes (build.py DATA, patch sites 0x614329a6 / ae / c6 / ce, 7 B each): 680 x 112 at
+  viewfinder 60, 244, rear 110, 244, round the middle of the picture.
+- **Hidden:** while hz_on, ic_get answers the gauge's other pictures (1417 .. 1424, 12094 .. 12198) with an empty 2 x 2
+  picture. Portrait, invalid, no level display: hz_on = 0 and the camera's own gauge (portrait: its own arc, om-emu).
+- **Sign (inference, camera test):** a positive roll draws the right end lower (HZ_SIGN). om-emu's input has no
+  camera evidence, but its firmware writes Exif Orientation 8 at roll +52 (the camera turned anticlockwise, seen from
+  behind), and that turn puts the world's horizon right-end-down on the screen.
+
+### om-emu results (88e6502, build lv1)
+- Rear, Information 2: roll 3 -> white rows 286..287 at x 200, 312..313 at x 700; roll 0 -> green rows 299..300; roll
+  -15 -> stops at 10 degrees; the arc and bar gone; Image Only and the other displays no line; back to the level
+  display, the line again; roll 70 (portrait) the camera's own portrait gauge, back to roll 1 the line, nothing left over.
+- Viewfinder (`eye`): the same, round 512, 384 (level: rows 384..385).
+- Tests `level-horizon-line`, `level-horizon-line-viewfinder` pass; `--without` the v0.42 test build: both caught.
+- Static checks pass with the four reviewed layout runs added to hooks.json.
+- `tools/emulator/session_ed1.mjs`: new tokens `tilt:R,P`, `vardump:ID`, `pcdump:PC:REG:LEN[:D0]`.
+
+### Camera-only
+- How steady the line is with the real sensor (0.2 degree step, about 6 updates a second in om-emu), the sign, the
+  look in the viewfinder, the 2 px line over bright scenes, start-up and redraw speed (a picture at 10 degrees is about
+  55,000 pixel steps), the heap buffers without FLUSH.

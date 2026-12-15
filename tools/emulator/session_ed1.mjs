@@ -220,6 +220,25 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   if (t.startsWith('mode:')) { s.switch_input('mode_dial', parseInt(t.slice(5), 10)); if (s.camapp) s.camapp.pump(); continue; }
   // #127: the eye at the viewfinder / away from it; the pixel checks then read that display
   if (t === 'eye' || t === 'tft') { s.display_input('eye', t === 'eye' ? 1 : 0); s.camapp.pump(); DEV = t === 'eye' ? 'evf' : 'tft'; continue; }
+  // #167 tilt:R,P tilts the body (om-emu's tilt input: roll R, pitch P in degrees; the level gauge follows it)
+  if (t.startsWith('tilt:')) { const [r, p] = t.slice(5).split(',').map(Number); s.tilt_input(r, p || 0); if (s.camapp) s.camapp.pump(); continue; }
+  // #167 vardump:ID prints VAR ID size hex at each set of GUI variable ID (the set 0x610cd5c4: d0 id, d1 size, a0 source)
+  if (t.startsWith('vardump:')) {
+    const id = parseInt(t.slice(8), 10), dd = Debugger.attach(lab.sim, { lab });
+    dd.traceExec((r) => { if ((r.d0 & 0xffff) === id) console.error('VAR', id, r.d1, Buffer.from(lab.sim.read(r.a0 >>> 0, Math.min(r.d1 >>> 0, 512))).toString('hex')); }, { pcs: [0x610cd5c4] });
+    continue;
+  }
+  // #167 pcdump:PC:REG:LEN[:D0] prints PCDUMP PC d0 REG=addr hex (LEN bytes at REG) each time the code reaches PC
+  // (runtime, hex), only when d0 & 0xffff = D0 (decimal) if given
+  if (t.startsWith('pcdump:')) {
+    const [pc, reg, len, want] = t.slice(7).split(':'), dd = Debugger.attach(lab.sim, { lab });
+    dd.traceExec((r) => {
+      if (want !== undefined && (r.d0 & 0xffff) !== parseInt(want, 10)) return;
+      const at = dd.regs()[reg] >>> 0;
+      console.error('PCDUMP', pc, (r.d0 >>> 0).toString(16), 'insns', r.insns, `${reg}=${at.toString(16)}`, Buffer.from(lab.sim.read(at, parseInt(len, 10))).toString('hex'));
+    }, { pcs: [parseInt(pc, 16) >>> 0] });
+    continue;
+  }
   if (t.startsWith('lever:')) { s.switch_input('lever', parseInt(t.slice(6), 10)); if (s.camapp) s.camapp.pump(); continue; }   // #31: the Fn lever's bit (om-emu: 1 = position 1, 0 = position 2)
   // cdial:N (#99) turns the creative dial to om-emu's position N (E147: 0 MONO, 1 COLOR, 2 the standard picture modes
   // (setting 897 = 898), 3 ART, 4 CRT; src/fw/models.mjs creative_dial)
