@@ -218,3 +218,7 @@ layout records in build.py `DATA`.
   0x7d1a..0x7d1d. The menu code and its tables moved from .ext11 (full) to .ext15 (0x60fb7654..; .ext15 117,816 of
   139,264 B), .ext11 now 64,240 B. hz_bld masks the colour choice to 0..7. Tests level-shows-side-tilt-only and
   level-shows-front-back-only (both caught on lv10b); all 11 level tests and static_check pass.
+- Camera, lv11 (2026-12-15): owner "it looks good"; log: shows 2 (Front/Back), picture 680 x 72 with forward / back
+  -4.3 degrees, orientation 0. The LEVEL line is still cut near the log's end (at "intervals"). lv12: the choices
+  renamed (owner: "can we rename the options to horizonal and vertical?"): Both / Horizontal / Vertical (only the
+  strings; values, record and tests unchanged).

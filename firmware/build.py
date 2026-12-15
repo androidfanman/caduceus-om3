@@ -1238,7 +1238,7 @@ def level_menu_rows(m, o, sy):
     assert dg[:4] == (155, 4, 797, LV_COND) and dg[6:8] == (0, LV_COND), dg
     ch = sy['hzc_ch']
     rows = b''.join(struct.pack('<IHHIIIIIII', LVB + k, 4, ST + k, LV_COND, ch, NC, 0, LV_COND, ch, NC) for k in range(2))
-    ch2, S2 = sy['hzc_ch2'], ST + 2 + NC          # lv11: Level Line Shows, its name, then Both / Side Tilt / Front/Back
+    ch2, S2 = sy['hzc_ch2'], ST + 2 + NC          # lv11: Level Line Shows, its name, then Both / Horizontal / Vertical
     rows += struct.pack('<IHHIIIIIII', LVB + 2, 4, S2, LV_COND, ch2, NS, 0, LV_COND, ch2, NS)
     put('hzc_items', recs + rows)
     put('hzc_ch', b''.join(struct.pack('<IHHI', v, 4, ST + 2 + v, LV_COND) for v in range(NC)))

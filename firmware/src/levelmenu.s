@@ -17,10 +17,10 @@
  * change) and sets M's changed byte: the camera saves M itself at the return to shooting and at power-off. We never
  * write flash. Nothing here runs at start-up: hzc_ld is called from the menu answers and from hz_upd when it draws. */
  .set LVB, 0x7d90                 /* our setting ids (clear of screen info's 0x7d00..0x7d5f and peaking's 0x7d80..) */
- .set LV_NROW, 3                  /* lv11: + Level Line Shows (Both / Side Tilt / Front/Back) */
+ .set LV_NROW, 3                  /* lv11: + Level Line Shows (Both / Horizontal / Vertical) */
  .set LV_NC, 8                    /* colours per row */
- .set LV_NS, 3                    /* lv11: Level Line Shows: 0 Both, 1 Side Tilt (the line turns, stays in the middle),
-                                   * 2 Front/Back (the line stays flat, moves up / down) */
+ .set LV_NS, 3                    /* lv11: Level Line Shows: 0 Both, 1 Horizontal (the line turns, stays in the middle),
+                                   * 2 Vertical (the line stays flat, moves up / down); lv12 names */
  .set LV_ST0, 0x7d10              /* our strings (st_get): the two row names, then the eight colours (after Dial Swap /
                                    * Lowest S/S / Picture Mode's 0x7d00..0x7d04); lv11: then Level Line Shows and its
                                    * three choices */
@@ -310,14 +310,14 @@ hzc_strs:
  .long hzc_sr0, hzc_sr1, hzc_sc0, hzc_sc1, hzc_sc2, hzc_sc3, hzc_sc4, hzc_sc5, hzc_sc6, hzc_sc7
  .long hzc_sr2, hzc_ss0, hzc_ss1, hzc_ss2
  .balign 2
-hzc_sr2:                          /* lv11: "Level Line Shows", "Both", "Side Tilt", "Front/Back" */
+hzc_sr2:                          /* lv11: "Level Line Shows", "Both", lv12: "Horizontal", "Vertical" (owner) */
  .short 76, 101, 118, 101, 108, 32, 76, 105, 110, 101, 32, 83, 104, 111, 119, 115, 0
 hzc_ss0:
  .short 66, 111, 116, 104, 0
 hzc_ss1:
- .short 83, 105, 100, 101, 32, 84, 105, 108, 116, 0
+ .short 72, 111, 114, 105, 122, 111, 110, 116, 97, 108, 0
 hzc_ss2:
- .short 70, 114, 111, 110, 116, 47, 66, 97, 99, 107, 0
+ .short 86, 101, 114, 116, 105, 99, 97, 108, 0
 hzc_sr0:                          /* "Level Color (Tilted)" */
  .short 76, 101, 118, 101, 108, 32, 67, 111, 108, 111, 114, 32, 40, 84, 105, 108, 116, 101, 100, 41, 0
 hzc_sr1:                          /* "Level Color (Level)" */

@@ -210,7 +210,7 @@ hz_upd:
  movhu (10,sp),d0                 /* lv10: the forward / back tilt (0.1 degree) */
  exth d0
  movbu (hzc_rec + 14),d1          /* lv11 (owner: "choose if you want horziontol leveling, vertical leveling, or */
- cmp 1,d1                         /* both"): Side Tilt: no forward / back (the line stays in the middle); Front/Back: */
+ cmp 1,d1                         /* both"): Horizontal: no forward / back (the line stays in the middle); Vertical: */
  bne 18f                          /* no side tilt (the line stays flat) */
  clr d0
 18:
@@ -424,7 +424,7 @@ hz_txt:
  LGS hz_s16
  movbu (hzc_rec + 13),d0
  LGD
- LGS hz_s25                       /* lv11: what the line shows (0 Both, 1 Side Tilt, 2 Front/Back) */
+ LGS hz_s25                       /* lv11: what the line shows (0 Both, 1 Horizontal, 2 Vertical) */
  movbu (hzc_rec + 14),d0
  LGD
  LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */

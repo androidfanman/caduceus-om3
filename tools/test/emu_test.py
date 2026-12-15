@@ -2447,14 +2447,14 @@ TESTS = {
              'expect:pxy:429,450,240,255 poweroff'),
     ],
     # #167 lv11 (owner: "a way to choose if you want horziontol leveling, vertical leveling, or both"): Grid Settings >
-    # Level Line Shows > Side Tilt: the forward / back tilt no longer moves the line (pitch 9: still on rows 299..300 at
+    # Level Line Shows > Horizontal: the forward / back tilt no longer moves the line (pitch 9: still on rows 299..300 at
     # x 200, green as the side is level, nothing at row 276); a side tilt still turns it (roll 5: white end mark).
     'level-shows-side-tilt-only': [
         Boot(f's1 wait wait {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
              'expect:pxy:200,276,0,20 tilt:5,9 wait expect:pxy:120,299,240,255 poweroff',
              expect=[r'^LEVEL \(#167 lv11\): .*; colours tilted 0, level 4, shows 1; ']),
     ],
-    # ... > Front/Back: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
+    # ... > Vertical: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
     # the forward / back tilt still moves it (pitch 9: white on row 276 at x 200 and 700).
     'level-shows-front-back-only': [
         Boot(f's1 wait wait {LEVEL_SHOWS(2)} s1 wait wait info wait tilt:5,0 wait expect:pxy:200,299,140,160 '
