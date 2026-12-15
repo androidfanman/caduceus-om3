@@ -64,21 +64,42 @@ hz_ic:
  * camera's orientation), (16) the buffer. */
 hz_upd:
  mov a0,(16,sp)
- movbu (a0),d0
- cmp 2,d0
- beq 3f
- cmp 6,d0                         /* lv2: 6 = the landscape gauge for one update as the roll passes level (om-emu); */
- bne 80f                          /* left alone, the camera's arc and bar flashed for that update (camera, lv1) */
- mov 2,d0
- movbu d0,(a0)                    /* sent as 2: the same display, with the line */
-3:
+ mov (hz_nu),d0                   /* lv3: the debug log's LEVEL line (hz_txt): updates, byte 0 seen, last changes */
+ inc d0
+ mov d0,(hz_nu)
+ movbu (a0),d2                    /* d2 = byte 0 */
+ mov d2,d0
+ cmp 8,d0
+ bcs 7f
+ mov 8,d0
+7:
+ asl2 d0
+ mov hz_hist,a0
+ add d0,a0
+ mov (a0),d1
+ inc d1
+ mov d1,(a0)
  clr d0
  mov d0,(4,sp)
  mov d0,(8,sp)
  mov d0,(12,sp)
+ cmp 0,d2
+ beq 8f                           /* no level display: no reading */
  mov sp,a0
  add 4,a0
  call LV_GET,[d2,d3,a2,a3],20     /* as the camera's own callers (0x6045092a) */
+8:
+ movbu (14,sp),d0                 /* the change key: byte 0 | orientation << 8 | valid << 16 (| line on << 24) */
+ asl 8,d0
+ or d2,d0
+ movhu (8,sp),d1
+ cmp 0,d1
+ beq 9f
+ or 0x10000,d0
+9:
+ mov d0,(20,sp)
+ cmp 2,d2
+ bne 80f                          /* not the landscape gauge: the camera's own */
  movhu (8,sp),d0
  cmp 0,d0
  beq 80f                          /* not valid */
@@ -134,11 +155,100 @@ hz_upd:
  mov 8,d0
 6:
  movbu d0,(7,a0)                  /* one 1-tick widget: 12105 (10) or 12095 (8) */
+ mov (20,sp),d0
+ or 0x1000000,d0
+ call hz_lg,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],40
 80:
  clr d0
  mov d0,(hz_on)
+ mov (20,sp),d0
+ call hz_lg,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],40
+
+/* hz_lg: `call hz_lg,[d2,d3,a2,a3],20`, d0 = the change key: a new key goes into the ring of the last 16 (key, update) */
+hz_lg:
+ mov (hz_lk),d1
+ cmp d0,d1
+ beq 1f
+ mov d0,(hz_lk)
+ mov (hz_ri),d1
+ mov d1,d2
+ inc d2
+ mov d2,(hz_ri)
+ and 15,d1
+ asl2 d1
+ asl 1,d1
+ mov hz_ring,a0
+ add d1,a0
+ mov d0,(a0)
+ mov (hz_nu),d0
+ mov d0,(4,a0)
+1:
+ ret [d2,d3,a2,a3],20
+
+/* hz_txt: `call hz_txt,[d2,d3,a2,a3],24` from lg_write: the debug log's LEVEL line (lv3, diagnostic) */
+hz_txt:
+ LGS hz_s1
+ mov (hz_nu),d0
+ LGD
+ LGS hz_s2
+ clr d2
+1:
+ cmp 0,d2
+ beq 2f
+ LGS hz_s3
+2:
+ mov d2,d0
+ LGD
+ LGS hz_s4
+ mov d2,d0
+ asl2 d0
+ mov hz_hist,a0
+ add d0,a0
+ mov (a0),d0
+ LGD
+ inc d2
+ cmp 9,d2
+ bne 1b
+ LGS hz_s5
+ mov (hz_nb),d0
+ LGD
+ LGS hz_s6
+ mov (hz_ri),d2                   /* the oldest kept: hz_ri - 16 (0 while fewer) */
+ mov d2,d3
+ add -16,d2
+ cmp 0,d2
+ bge 3f
+ clr d2
+3:
+ cmp d3,d2
+ beq 5f
+ LGS hz_s7
+ mov d2,d0
+ and 15,d0
+ asl2 d0
+ asl 1,d0
+ mov hz_ring,a2
+ add d0,a2
+ mov (4,a2),d0
+ LGD
+ LGS hz_s8
+ movbu (0,a2),d0
+ LGD
+ LGS hz_s9
+ movbu (1,a2),d0
+ LGD
+ LGS hz_s9
+ movbu (2,a2),d0
+ LGD
+ LGS hz_s9
+ movbu (3,a2),d0
+ LGD
+ inc d2
+ bra 3b
+5:
+ ret [d2,d3,a2,a3],24
 
 /* hz_init: `call hz_init,[d2,d3,a2,a3],20`: the two buffers from the heap, by their uncached alias */
 hz_init:
@@ -492,6 +602,36 @@ hz_cc:                            /* the run being counted: colour, length */
  .long 0
 hz_cl:
  .long 0
+ .balign 4
+hz_nu:
+ .long 0
+hz_lk:
+ .long 0xffffffff
+hz_ri:
+ .long 0
+hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
+ .fill 9, 4, 0
+hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
+ .fill 32, 4, 0
+hz_s1:
+ .asciz "\r\n\r\nLEVEL (#167 lv3): updates "
+hz_s2:
+ .asciz "; byte 0 seen: "
+hz_s3:
+ .asciz ", "
+hz_s4:
+ .asciz ": "
+hz_s5:
+ .asciz "; pictures "
+hz_s6:
+ .asciz "; last changes (update: byte 0/orientation/valid/line)"
+hz_s7:
+ .asciz " "
+hz_s8:
+ .asciz ":"
+hz_s9:
+ .asciz "/"
+ .balign 4
 hz_slot:                          /* the slot word hz_ic answers: the descriptor shown */
  .long hz_d1
 hz_eslot:

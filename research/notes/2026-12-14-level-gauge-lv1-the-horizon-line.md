@@ -73,3 +73,15 @@ layout records in build.py `DATA`.
   camera's own arc and bar. lv2: 6 is taken as the landscape gauge too and sent as 2 (a swing: 0 sends with 6).
 - Test `level-horizon-line-through-level` (new token `varbad:ID:OFF:VAL` / `expect:novarbad` in session_ed1.mjs):
   pass on lv2, caught on lv1.
+
+### lv2 on the camera; lv3, a diagnostic build
+- Camera (owner, lv2; the card's SDLOAD.TXT shows v0.42-lv2 loaded): "The old level gauges still flash, and now the
+  level line doesnt show up". om-emu shows neither: lv2 draws the line on a smooth sweep through level (no byte 0 =
+  6 at all then), and on the -4 -> 4 jumps.
+- om-emu, lv3's log: the update with byte 0 = 6 comes with the getter's reading **not valid** (43:6/0/0/0 in the
+  ring). So lv2's rewrite sent 2 and then fell to the camera's own gauge (not valid) for that update: the flash stays.
+  Why the line went missing on the camera is not known.
+- lv3 = lv1's behaviour (byte 0 = 2, valid, landscape; the lv2 rewrite removed) + the debug log's LEVEL line (hz_txt
+  from lg_write, after CROP MODES): updates, updates by byte 0 (0 .. 7, 8 = more), pictures built, and a ring of the
+  last 16 changes of (byte 0, orientation, valid, line on) with the update number. Test `level-log-line`.
+  `level-horizon-line-through-level` (lv2's) fails on lv3 by design while the cause is open.
