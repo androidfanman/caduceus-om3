@@ -149,3 +149,27 @@ layout records in build.py `DATA`.
 - lv8 (owner, lv7: "the outside indicator marks ... Can they be white when out of level, then green when in level?"):
   the end marks take the line's colour (hz_c) instead of grey 46. Test `level-horizon-line-marks-follow` (caught on
   lv7).
+- Camera, lv8 (owner): "looks great!" (12 updates on the level screen in that log, the line on throughout, the longest
+  picture 774 us).
+- lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set in the menu", then
+  "Two menu rows"): `firmware/src/levelmenu.s`. Two rows on the camera's Grid Settings page (menu id 0x2a; Custom
+  menu > 5. Grid/Other Displays), Level Color (Tilted) and Level Color (Level), eight choices each: White, Red,
+  Yellow, Orange, Green, Light Blue, Blue, Magenta (defaults White / Green). The page's tables (stock 1.1): menu entry
+  0x6158f224 {0x2a, items 0x6158e520, 4} (36 B item records: Display Color 1144, Displayed Grid 155, Color of Preset
+  1 / 2 5336 / 5337), row entry 0x61529d9c {0x124, rows 0x61529890, 4}, OK descriptor 0x6150f80c {0x6150ca3c, 2}
+  (only the two Color of Preset rows, screens 685 / 686), and **the pop-up list** 0x6150f7f8 {0x124, 0x6150acbc, 2,
+  0}: 16 B entries {u32 14, u32 setting id, 0, 1} for the rows whose OK opens the camera's own pop-up of choices
+  (1144, 155). A row with a choice list but not in that list does nothing on OK (om-emu, first try). The movie Grid
+  page has its own, 0x6150f81c {0x125, 0x6150acdc, 2}. build.py `level_menu_rows` copies the three lists into .ext11
+  with ours added; the setting ids 0x7d90 / 0x7d91 are answered by `hzc_w*` in front of peaking's `pk_w*` (build.py
+  WORDS), strings 0x7d10..0x7d19 through st_stk -> hzc_str -> ls_str; the values kept in M at +0x3FF20 ('OMLV', as
+  peaking's 'OMPM' at +0x3FF00).
+- The shooting screen palette the line can use (om-emu, a 640 x 8 strip of entries 0..127 drawn in the line's place;
+  indices from 4): 10 white, 7 black, 16 orange (253,105,0), 19 yellow-green, 22 green (0,255,0), 87 blue
+  (49,52,253), 88 purple, 89 magenta (254,0,254), 90 pink (253,0,83), 107 light blue (63,173,252), 122 red, 123
+  yellow; 108..116 not drawn. No true cyan.
+- Test `level-colours-picked-and-kept` (Yellow / Blue through the pop-ups, the end mark's luma at roll 5 and level,
+  again after a power-off, and the LEVEL line's "tilted 2, level 6"; caught on lv8); the 7 level tests pass; static
+  checks pass after three patch sites added to hooks.json by hand (0x6158f228, 0x61529da0, 0x6150f7fc: pointer + count
+  of the item, row and pop-up lists); `sdcard41_test` 10 pass on the lv9 SD build. Package
+  `v0.42-lv9` (CADUCEUS.BIN f4e5fb53…, CODE.BIN 50041eef…). Camera test pending.
