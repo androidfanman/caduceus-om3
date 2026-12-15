@@ -37,6 +37,9 @@ for half in range(0 if fine else 2):
         g = round(255 * (c + half * 12) / 23)
         x = m + c * cw
         d.rectangle([x + cw * 0.12, y + ch * 0.12, x + cw * 0.88, y + ch * 0.88], fill=(g, g, g))
+cx, cy, r = W // 2, H // 2, 14                             # a small white cross in the middle (in the gap), to focus on
+d.rectangle([cx - r, cy - 1, cx + r, cy + 1], fill=(255, 255, 255))
+d.rectangle([cx - 1, cy - r, cx + 1, cy + r], fill=(255, 255, 255))
 k = m // 2
 for x, y in ((0, 0), (W - k, 0), (0, H - k), (W - k, H - k)):
     d.rectangle([x, y, x + k - 1, y + k - 1], fill=(255, 255, 255))
