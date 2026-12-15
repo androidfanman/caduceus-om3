@@ -18,7 +18,8 @@ Photos without a film (COLOR 1–4 with the user's own settings, CRT, ART, MONO,
 Status: written by v0.41 and the pre-releases from v0.41-beta (2026-11-24); camera-tested 2026-11-24 (the code in three photos
 read back right). Releases up to v0.40.3 write om3.1; readers should take both.
 
-**Channel Swap (2026-12-14, branch `feature/photo-code-4`; emulator only, camera test pending).** v0.41's Channel
+**Channel Swap (2026-12-14, branch `feature/photo-code-4`; camera-tested 2026-12-14: Off, R-G and B&W read back
+right from three photos).** v0.41's Channel
 Swap row (Off, five colour swaps and, on main since #158, five black and white choices) was not in the code: a photo
 from a black and white or swapped film opened as a colour look. Owner, 2026-12-14: extend om3.2, no new version. The
 code grows by one group of 4 characters to 64 = 48 bytes, by the growth rule below, so a reader of the 60-character
