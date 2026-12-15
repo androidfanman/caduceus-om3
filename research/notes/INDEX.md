@@ -7,12 +7,13 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (71), buttons-dials (26), code-space (21), crop (27), custom-modes (15), debug-log (7), film-rolls (23), films (57), grain (32), halation (20), looklab (20), menus (65), misc (2), performance (12), releases (82), screen-info (12), shading (5), split-tone (23), start-up (16), tone-colour (74), tooling (9), video (2)
+Areas: borders (20), bugs (71), buttons-dials (26), code-space (21), crop (27), custom-modes (15), debug-log (7), film-rolls (23), films (58), grain (32), halation (20), looklab (21), menus (65), misc (2), performance (12), releases (82), screen-info (12), shading (5), split-tone (23), start-up (16), tone-colour (74), tooling (9), video (2)
 
 - 2026-12-15 camera-tested menus,split-tone,tone-colour ["Reset [OK Hold]" was hidden by the band on H/S/L and Split Tone; the gradients' places at viewfinder Styles 1 and 2](2026-12-15-reset-hint-hidden-by-the-band-and-viewfinder-styles-1-and-2.md)
 - 2026-12-15 camera-tested menus,bugs [#175: the camera's Reset hint ran into the H/S/L and Split Tone bars; the bars end before it now](2026-12-15-175-reset-hint-over-the-colour-bars.md)
 - 2026-12-15 emulator films,custom-modes,bugs [#174: a custom mode's own WB went into the film on screen at a turn (emulator only, camera test pending)](2026-12-15-174-custom-mode-wb-into-the-film.md)
 - 2026-12-15 emulator films,custom-modes,bugs [#173: a custom mode saved on stock firmware lays its own Color Profile values over the films after a power-on (emulator only, camera test pending)](2026-12-15-173-stock-custom-mode-films-after-power-on.md)
+- 2026-12-15 analysis films,looklab [#172: the films' Hue numbers converted for the even hue steps (LookLab test, not live)](2026-12-15-172-films-hue-converted.md)
 - 2026-12-15 camera-tested tone-colour [#172 test 4 on the camera: the three short settings now at 30; test 4's table is final](2026-12-15-172-even-hue-steps-test-4-camera-result.md)
 - 2026-12-15 camera-tested tone-colour,looklab [#172 test 3 on the camera: all colours 23..35 degrees at +-5; LookLab's hue preview is 2..4x too weak for most](2026-12-15-172-even-hue-steps-test-3-camera-result.md)
 - 2026-12-15 camera-tested tone-colour [#172 test 2 on the camera: most colours near 30 degrees at +-5; test 3 corrects five](2026-12-15-172-even-hue-steps-test-2-camera-result.md)
