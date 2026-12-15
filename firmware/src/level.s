@@ -90,6 +90,38 @@ hz_upd:
  mov d0,(12,sp)
  cmp 0,d2
  beq 8f                           /* no level display: no reading */
+ mov (USCLK),d0                   /* lv6: the time since the last update with the level shown -> hz_iv / hz_ivs */
+ mov (hz_tl),d1
+ mov d0,(hz_tl)
+ cmp 0,d1
+ beq 31f
+ sub d0,d1                        /* USCLK counts down, 31 bits */
+ and 0x7fffffff,d1
+ lsr 4,d1
+ mov 1049,d0
+ mul d0,d1
+ lsr 16,d1                        /* ms */
+ mov (hz_ivs),d0
+ add d1,d0
+ mov d0,(hz_ivs)
+ mov hz_iv,a0
+ cmp 50,d1
+ bcs 30f
+ add 4,a0
+ cmp 100,d1
+ bcs 30f
+ add 4,a0
+ cmp 200,d1
+ bcs 30f
+ add 4,a0
+ cmp 400,d1
+ bcs 30f
+ add 4,a0
+30:
+ mov (a0),d0
+ inc d0
+ mov d0,(a0)
+31:
  mov sp,a0
  add 4,a0
  call LV_GET,[d2,d3,a2,a3],20     /* as the camera's own callers (0x6045092a) */
@@ -278,6 +310,23 @@ hz_txt:
  LGD
  LGS hz_s11
  mov (hz_bmx),d0
+ LGD
+ LGS hz_s12                       /* lv6: the intervals between updates with the level shown */
+ mov hz_iv,a2
+ mov hz_s13,a3
+ clr d2
+32:
+ mov a3,a0
+ call lg_s,[],0
+ mov (a2),d0
+ LGD
+ add 4,a2
+ add 8,a3
+ inc d2
+ cmp 5,d2
+ bne 32b
+ LGS hz_s14
+ mov (hz_ivs),d0
  LGD
  LGS hz_s6
  mov (hz_ri),d2                   /* the oldest kept: hz_ri - 16 (0 while fewer) */
@@ -730,6 +779,12 @@ hz_t0:
  .long 0
 hz_bmx:                           /* lv5: the longest hz_bld (us) */
  .long 0
+hz_tl:                            /* lv6: USCLK at the last update with the level shown */
+ .long 0
+hz_ivs:                           /* the sum of the intervals (ms) */
+ .long 0
+hz_iv:                            /* the intervals: < 50, < 100, < 200, < 400 ms, more */
+ .fill 5, 4, 0
 hz_lk:
  .long 0xffffffff
 hz_ri:
@@ -739,7 +794,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv5): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv6): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
@@ -760,6 +815,22 @@ hz_s10:
  .asciz " (second updater "
 hz_s11:
  .asciz ", the longest (us) "
+hz_s12:
+ .asciz "; intervals (ms)"
+ .balign 8
+hz_s13:                           /* 8 B each */
+ .asciz " <50 "
+ .balign 8
+ .asciz ", <100 "
+ .balign 8
+ .asciz ", <200 "
+ .balign 8
+ .asciz ", <400 "
+ .balign 8
+ .asciz ", more "
+ .balign 8
+hz_s14:
+ .asciz ", all "
  .balign 4
 hz_slot:                          /* the slot word hz_ic answers: the descriptor shown */
  .long hz_d1

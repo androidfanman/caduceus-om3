@@ -128,3 +128,9 @@ layout records in build.py `DATA`.
   longest (us) 7999`; the ring's line is on at every change; one 6 came with a valid reading (174:6/0/1/1), so 6 is not
   only "not valid" (the stability state, perhaps). The second updater did not run in this power-on (lv4's: 26 of 195).
   The longest picture took 8 ms on the camera (19 degrees, the span drawing).
+- Owner, lv5: "it still feels laggy but the angle and green are better".
+- lv6 (diagnostic, lv5's behaviour): the LEVEL line adds the intervals between updates with the level shown (USCLK, ms:
+  < 50, < 100, < 200, < 400, more, and their sum), to see the camera's redraw pace. om-emu (not real time): mostly
+  200..400 ms (23 of 28). In om-emu the updater runs through three paths, none a timer of the panel (no TMR_ARM on the
+  shooting screen): 0x610e14a7 <- 0x610c0004, 0x610cce58 .. 0x610cd0ae (GUI messages 0x1802 / 0x1804 through the
+  object's (564) method), 0x6118917c / 0x611887c1.
