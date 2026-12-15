@@ -99,10 +99,25 @@ hz_upd:
 9:
  mov d0,(20,sp)
  cmp 2,d2
- bne 80f                          /* not the landscape gauge: the camera's own */
+ beq 10f
+ cmp 6,d2                         /* lv4: 6 = the landscape gauge while the reading is not valid (om-emu, lv3 log): */
+ bne 80f                          /* with the line shown, it stays (the last picture), sent as 2; lv1..lv3 gave that */
+ mov (hz_on),d0                   /* update to the camera's arc and bar (the flash) */
+ cmp 0,d0
+ beq 80f
+ mov (16,sp),a0
+ mov 2,d0
+ movbu d0,(a0)
+ bra 5f
+10:
  movhu (8,sp),d0
  cmp 0,d0
- beq 80f                          /* not valid */
+ bne 11f
+ mov (hz_on),d0                   /* lv4: not valid: the line shown stays, else the camera's own */
+ cmp 0,d0
+ beq 80f
+ bra 5f
+11:
  movbu (14,sp),d0
  cmp 0,d0
  bne 80f                          /* not landscape */
@@ -166,6 +181,34 @@ hz_upd:
  call hz_lg,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],40
 
+/* hz_h2 <- .hook_lv2 (jmp, lv4): the camera's second shooting-screen updater 0x611d307b (called from the first at
+ * 0x612309b7 and from 0x61287cce / 0x6128814f), after its 38 item fills and before it compares each item buffer with
+ * its last copy (0x611d33d8). The camera sends the level display through it most of the time (lv3's log: 19 runs of
+ * .hook_si in a test that showed the level for long); om-emu never runs it. Its frame: variable 60's buffer at (48,sp)
+ * (as 0x611d32bd and 0x611d34ee). d0 / d1 / a0 / a1 are free here (reloaded before use); the rest kept. */
+hz_h2:
+ movm [d2,d3,a2,a3],(sp)
+ add -8,sp
+ mov mdr,d0
+ mov d0,(4,sp)
+ mov (hz_n2),d0
+ inc d0
+ mov d0,(hz_n2)
+ mov (24 + 48,sp),a0
+ call hz_upd,[d2,d3,a2,a3],40
+ mov (4,sp),d0
+ mov d0,mdr
+ add 8,sp
+ movm (sp),[d2,d3,a2,a3]
+ mov 2664,a2                      /* the 5 bytes .hook_lv2 replaced */
+ add d3,a2
+ jmp hz_back2
+
+.section .hook_lv2,"ax"
+ jmp hz_h2                        /* stock 0x611d33d8: mov 2664,a2; add d3,a2 (5 B) */
+
+.section .ext11,"ax"
+
 /* hz_lg: `call hz_lg,[d2,d3,a2,a3],20`, d0 = the change key: a new key goes into the ring of the last 16 (key, update) */
 hz_lg:
  mov (hz_lk),d1
@@ -191,6 +234,9 @@ hz_lg:
 hz_txt:
  LGS hz_s1
  mov (hz_nu),d0
+ LGD
+ LGS hz_s10
+ mov (hz_n2),d0
  LGD
  LGS hz_s2
  clr d2
@@ -605,6 +651,8 @@ hz_cl:
  .balign 4
 hz_nu:
  .long 0
+hz_n2:                            /* lv4: runs of .hook_lv2 (of hz_nu) */
+ .long 0
 hz_lk:
  .long 0xffffffff
 hz_ri:
@@ -614,9 +662,9 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv3): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv4): updates "
 hz_s2:
- .asciz "; byte 0 seen: "
+ .asciz "); byte 0 seen: "
 hz_s3:
  .asciz ", "
 hz_s4:
@@ -631,6 +679,8 @@ hz_s8:
  .asciz ":"
 hz_s9:
  .asciz "/"
+hz_s10:
+ .asciz " (second updater "
  .balign 4
 hz_slot:                          /* the slot word hz_ic answers: the descriptor shown */
  .long hz_d1

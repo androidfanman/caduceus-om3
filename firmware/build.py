@@ -68,6 +68,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_rda': (0x611d16b4, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),  # v0.23: their readouts
          '.hook_rdb': (0x611d1725, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),
          '.hook_si': (0x6123043d, bytes.fromhex('fcdc54ebce62')),   # screen info: the shooting screen's updater before its change check (mov 0x62ceeb54,a0)
+         '.hook_lv2': (0x611d33d8, bytes.fromhex('26680af16e')),   # #167 lv4: the second shooting-screen updater before its change check (mov 2664,a2; add d3,a2)
          '.hook_rv': (0x610cd5c4, bytes.fromhex('92fca0e4f63660')),   # Film Rolls (frcard.s, as r2): the GUI variable setter's start (mov a0,a2; mov (0x6036f6e4),a0): var 34's frames left
          '.hook_rel': (0x60b0cdad, bytes.fromhex('dda6defdff000c')),   # Film Rolls (frcard.s, as r3): ctrlRelease's call of isCtrlReleaseEnable (call 0x60aeac53,[],12): no release at a roll's end
          '.hook_pg': (0x611d07a4, bytes.fromhex('aa05c316f8bc68a005c00a5a5480052afbca08008a05ca03')),  # v0.23: 3+ pages of rows

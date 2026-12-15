@@ -2399,19 +2399,19 @@ TESTS = {
              'expect:pxy:200,300,0,20 expect:pxy:450,430,0,20 expect:pxy:600,300,0,20 tilt:0 wait '
              'expect:pxy:200,299,140,160 expect:pxy:700,300,140,160 info wait expect:pxy:200,299,0,20 poweroff'),
     ],
-    # #167 lv2: swinging the camera through level. The camera sends its level display with byte 0 = 6 for one update
-    # as the roll passes level, and lv1 left that update to the camera's own arc and bar (a flash, camera-seen). lv2
-    # sends it as 2: no send with byte 0 = 6, and the line is still there after.
+    # #167 lv2 / lv4: swinging the camera through level. The camera sends its level display with byte 0 = 6 for one
+    # update while its reading is not valid (lv3 log), and lv1 left that update to the camera's own arc and bar (a flash,
+    # camera-seen). lv4 keeps the line shown and sends it as 2: no send with byte 0 = 6, and the line is still there.
     'level-horizon-line-through-level': [
         Boot('wait wait info wait varbad:60:0:6 tilt:-4 wait tilt:4 wait tilt:-4 wait tilt:4 wait expect:novarbad '
              'expect:pxy:200,283,240,255 expect:pxy:700,316,240,255 expect:pxy:450,430,0,20 poweroff'),
     ],
-    # #167 lv3 (diagnostic): the debug log's LEVEL line counts the shooting-screen updates by the level display's byte
-    # 0 and keeps the last changes; after Information 2 and a tilt, updates with byte 0 = 2 and a change with the line on
+    # #167 lv3 / lv4 (diagnostic): the debug log's LEVEL line counts the shooting-screen updates (and of them the second
+    # updater's, which om-emu never runs) by the level display's byte 0 and keeps the last changes; after Information 2 and a tilt, updates with byte 0 = 2 and a change with the line on
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv3\): updates [1-9]\d*; byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .* \d+:2/0/1/1( |$)']),
+             expect=[r'^LEVEL \(#167 lv4\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .* \d+:2/0/1/1( |$)']),
     ],
     # #167 lv1: the same line in the viewfinder (1024 x 768), round its middle: level, green rows 384..385 (luma 118);
     # roll -3, the left half lower (x 300: rows 394..396) and the right half higher (x 724: rows 373..375).

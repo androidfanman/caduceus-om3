@@ -216,6 +216,10 @@
    "addr": "0x6046b8bb",
    "len": 29
   },
+  "hook_lv2": {
+   "addr": "0x611d33d8",
+   "len": 5
+  },
   "hook_msr1": {
    "addr": "0x6128f5ab",
    "len": 8

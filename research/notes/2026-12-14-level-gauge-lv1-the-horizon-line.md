@@ -85,3 +85,23 @@ layout records in build.py `DATA`.
   from lg_write, after CROP MODES): updates, updates by byte 0 (0 .. 7, 8 = more), pictures built, and a ring of the
   last 16 changes of (byte 0, orientation, valid, line on) with the update number. Test `level-log-line`.
   `level-horizon-line-through-level` (lv2's) fails on lv3 by design while the cause is open.
+
+### lv3 on the camera: the camera's second shooting-screen updater; lv4
+- Camera (owner, lv3): "It sometimes shows up and sometimes doesnt. it also randomly flashes when it does show up".
+  Its log: `LEVEL (#167 lv3): updates 19; byte 0 seen: 0: 0, 2: 18, 6: 1; pictures 13; last changes 1:2/0/1/1
+  7:6/0/0/0 8:2/0/1/1`. **Only 19 runs of .hook_si** in a test that showed the level for a long time: the camera sends
+  variable 60 mostly by another path, with the camera's own bytes. Then [7] = 9 - roll picks the camera's tick widgets
+  (empty pictures while hz_on), and one of the two line widgets shows only at roll -1 or +1 degree: "sometimes shows
+  up"; and after a not-valid update (hz_on = 0) the camera's arc and bar draw until .hook_si's next run: the flash.
+- The senders of variable 60 (calls of the GUI variable setter 0x610cd5c4 with d0 = 60, whole main block): 0x612304f4
+  (the shooting-screen updater 0x6122fb93, .hook_si's), 0x611d34f4 (**a second updater, 0x611d307b**, called from the
+  first at 0x612309b7 and from 0x61287cce / 0x6128814f), 0x611d2fec (zeros, its set-up). The second has the same
+  shape: copies its last items (variable 60's last at 0x62cec5c8) into its buffers, fills them through 38 item
+  handlers (table 0x6037aacc), then compares and sends each (from 0x611d33d8); variable 60's buffer at (48,sp).
+  om-emu never runs it (count at 0x611d33d8: 0, rear and viewfinder; .hook_si 38).
+- lv4: `.hook_lv2` at 0x611d33d8 (stock `mov 2664,a2; add d3,a2`, 5 B) -> hz_h2 -> hz_upd on (48,sp), then back to
+  0x611d33dd (`hz_back2`). Reviewed: in the second updater only, before its compares; d0 / d1 / a0 / a1 reloaded there
+  before use; it does nothing unless the level display shows (byte 0 != 0), as .hook_si's call since lv1 (from
+  switch-on, camera-run in lv1..lv3). And: byte 0 = 6 or a not-valid reading keeps the line shown (the last picture,
+  byte 0 sent as 2) instead of handing that update to the camera (the flash). LEVEL line: the second updater's runs.
+- Camera-only: the second updater path (om-emu cannot run it).
