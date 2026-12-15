@@ -176,3 +176,27 @@ layout records in build.py `DATA`.
 - Camera, lv9 log (2026-12-15): build v0.42-lv9, colours tilted 1 (Red), level 6 (Blue) as picked in Grid Settings on
   the camera (the rows' values reached hzc_rec); 109 updates, all with the line on, 78 pictures, the longest 2154 us.
   Owner, 2026-12-15: "Looks great" (lv9 camera-tested).
+- lv10 (owner, after mock-ups of two ways: "A: line moves"; and "when you flip the camera to portrait orientation the
+  old style level gauges come back"):
+  - **Forward / back:** the getter's +6 (pitch x 10) moves the whole line HZ_PPX 8 px a degree (at most 90) toward
+    the world's up (HZ_PSIGN +1: a positive reading moves it up; a guess); the end marks stay on the middle rows (the
+    reference); the level colour only when both are within 0.2 degree; a new picture when either moved 0.2 degree or
+    the mode changed. om-emu's pitch reading is a third of its `tilt:` pitch input (lv10 log; om-emu's own note: "why
+    a third is not read"), so its size and sign are camera questions.
+  - **Portrait:** variable 60's byte 0 is 3 (om-emu roll +89: the camera turned anticlockwise, seen from behind) or
+    4 (roll -89), 7 / 8 while unstable (as 6 for 2), 5 upside down (left to the camera). The getter's roll there is
+    round +-900, so the line's own tilt is the roll -+ 900. hz_upd sends byte 0 as 2 (the landscape panel), and
+    hz_bld draws the line standing up: 340 x 520, the line to 220 px from the middle with a 50 px gap, marks
+    232..259 px out on the middle columns, moved right (3) / left (4) by P.
+  - **A picture narrower than its widget's box sits at one side of it** (om-emu: 12095 at the box's right edge,
+    12105 at its left): the landscape pictures fill their box (680 wide), so it never showed. Portrait uses widgets
+    12096 / 12097 (variable 60 [7] 7 / 6: the arc lit 2 / 3 ticks on 12095's side; one widget per index), their boxes
+    (layout records 0x614329d6 / e6) 340 x 520, the picture's own size. The landscape box 680 x 520 (was 224), for
+    the moved line. The portrait gauge's own widgets and records (0x61432386.. left side, 0x61432646.. right side) are
+    never shown now.
+  - Buffer 28 KB (model: at most 27,748 B landscape at 19 degrees and 90 px, 22,236 B portrait); .ext11 65,376 of
+    65,536 B. The LEVEL line adds "last reading (0.1 degree): side S, forward / back F, orientation O".
+  - Tests `level-line-moves-with-forward-back-tilt`, `level-line-in-portrait` (both caught on lv9); the 9 level tests
+    pass; static checks pass with the layout runs in hooks.json replaced (0x614329a6:16, 0x614329c6:25,
+    0x614329e0:15, 0x614329f0:6); `sdcard41_test` 10 pass. Package v0.42-lv10 (CADUCEUS.BIN 77b96665…, CODE.BIN
+    4ce765a6…). Camera test pending.
