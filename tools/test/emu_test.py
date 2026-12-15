@@ -976,6 +976,11 @@ C1_STOCK_ASSIGN = (f'wait wait wait poke:629535a4={C1_OWN_SAT.hex()} '
                    f'poke:629599a2={struct.pack("<12h", *struct.unpack("<12i", C1_OWN_SAT)).hex()} {ASSIGN_C1} ')
 POWER_ON_IN_C1_CAMERA_ORDER = (f'poke:{{rc_in}}+18*=00 poke:{UI_MODE_DIAL:x}={MODE_DIAL_C1:02x} poke:{{cm_init}}=00 '
                                f'poke:{{rc_pend}}=01 wait wait wait mode:{MODE_DIAL_C1} wait wait wait s1 wait wait')
+# #174: the same kind of C1 saved with WB Sunny (setting 1578 = 6, its store word at 0x62953fcc, om-emu; P back on
+# Auto), FILM 1 (WB Auto as built) on COLOR 1 in P, a turn to C1: the camera recalls C1's WB, and the film gets its
+# own back (Auto). Before: the film ran with Sunny, and the next pick away saved Sunny into FILM 1 (a '*' on it).
+WB_STORE = '62953fcc'
+C1_STOCK_ASSIGN_SUNNY = f'wait wait wait poke:{WB_STORE}=06000000 {ASSIGN_C1} poke:{WB_STORE}=00000000 '
 # From the shooting screen: the RGB row, the rear dial once on Red's first point, out.
 OPEN_RGB = f'ok wait ok wait {PM_DOWN("Highlight & Shadow")} {HS_TO_RGB}'
 # borders: Picture Mode's Border row; COLOR 1's slot +50 is P + 82
@@ -1959,6 +1964,12 @@ TESTS = {
         Boot(f'{C1_STOCK_ASSIGN}s1 wait wait {PICK_FILM_1} s1 wait wait expect:val:928=-1 '
              f'{POWER_ON_IN_C1_CAMERA_ORDER} expect:val:928=-1 expect:val:933=0 expect:mem:{{lv_hold}}=00 poweroff',
              expect=[GROUP_C1_LINE, r'^C1 +Reset +not assigned']),
+    ],
+    # #174: C1 saved on stock firmware with its own WB: a turn to C1 puts the film's own WB back
+    'stock-custom-mode-film-keeps-its-wb-after-a-turn': [
+        Boot(f'{C1_STOCK_ASSIGN_SUNNY}s1 wait wait {PICK_FILM_1} s1 wait wait mode:{MODE_DIAL_C1} wait wait wait '
+             f's1 wait wait expect:mem:{WB_STORE}=00000000 {PICK_NEXT_FILM} s1 wait wait {PICK_FILM_BEFORE} '
+             's1 wait wait poweroff', expect=[GROUP_C1_LINE, NO_FILM_CHANGES, WB_LINE('Auto')]),
     ],
     # #86: set B taken in P, then a turn to C1 (assigned on the first set, Save Settings: Reset): C1's film is made from
     # set B's, no '*'; the next power-on's turn makes it again (the camera brings C1's own settings back each time).

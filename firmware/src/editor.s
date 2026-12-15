@@ -20889,6 +20889,7 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
  call nf_post,[d2,d3,a2,a3],28    /* p1: ss_post, the set's own rows; ss_mask = the COLORs still put back; #86: and
                                      the COLORs on films a new set changed (newfilms.s) */
  clr d2
+ movbu d2,(rc_wbm)
 1:
  mov 1,d0                         /* p1: only the COLORs ss_post left to put back */
  asl d2,d0
@@ -20907,10 +20908,23 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
  mov (rc_n),d0
  inc d0
  mov d0,(rc_n)
+ mov 1,d0                         /* #174: and its WB, if the camera is on it (below) */
+ asl d2,d0
+ movbu (rc_wbm),d1
+ or d1,d0
+ movbu d0,(rc_wbm)
 2:
  inc d2
  cmp 4,d2
  bcs 1b
+ movbu (rc_wbm),d0                /* #174: a custom mode's own WB (saved with it, before Caduceus say) came with the
+                                   * camera's recall too; the film on screen gets its own back (fw_apply), as at a film
+                                   * pick. Before: the film ran with the mode's WB, showed a '*', and the next pick
+                                   * saved that WB into it (fw_keep). Only the COLORs put back above. */
+ cmp 0,d0
+ beq 3f
+ call fw_nf,[d2,d3,a2,a3],24
+3:
  clr d0
  movbu d0,(rc_ab)
  call ss_wr,[d2,d3,a2,a3],20      /* p1 */
@@ -21004,6 +21018,8 @@ rc_w:
 rc_pend:
  .byte 0
 rc_fb:                            /* #173: 1 after a look on the dial's position, until the look at the real code */
+ .byte 0
+rc_wbm:                           /* #174: the COLORs rc_put put back this look (bit k) */
  .byte 0
 
 /* ---- The shooting screen's label during a live dial turn (#54, owner 2026-11-15: no picture while the switch waits).
