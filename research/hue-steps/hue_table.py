@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """#172 even hue steps: the raw hue value per colour and step for the firmware's hue table (hue_tab in
-firmware/src/editor.s), from the camera-fitted degrees per step in webapp/src/preview.ts (OM3_CAL hueDown / hueUp,
-2026-11-11, analysis on camera shots), and what the change does to the films' hue settings (webapp/scripts/films.py).
+firmware/src/editor.s), and what the change does to the films' hue settings (webapp/scripts/films.py).
+
+Test 2 on: from MEASURED, the camera's turn per 1000 raw at each colour's own hue, photographed in test 1 (2026-12-15,
+measure.py on the hue target, Hue +-5 per colour). Test 1 used LookLab's fitted OM3_CAL hueDown / hueUp (--fit), which
+turned out to be the model's sector settings, not the turn a colour gets: Yellow's 19 a step is about 8 on the camera.
 
 usage: hue_table.py [--deg-per-step 6] [--asm] [--films]
 
@@ -26,7 +29,26 @@ def om3_cal():
     return get('hueDown'), get('hueUp')
 
 
-def table(deg):
+# Camera-measured (test 1, 2026-12-15): LookLab degrees (Cb / Cr angle of the JPEG) per 1000 raw, at the colour's own
+# hue, (Hue -, Hue +). The largest turn over the target's full and darker rows, 15 degrees apart: a narrow colour's peak
+# can fall between two patches (Red, Blue-cyan, Cyan: maybe a little more). Linear in raw (each colour was shot at
+# one raw; Green at 5000 and 10350 gave the same per 1000).
+MEASURED = [(8.22, 6.55), (7.88, 7.65), (7.06, 8.98), (5.39, 5.54), (6.91, 6.57), (7.33, 7.33), (8.41, 7.62),
+            (7.33, 4.63), (8.80, 9.15), (6.23, 5.79), (6.72, 6.69), (7.57, 6.68)]
+
+
+def table(deg, fit=False):
+    if not fit:
+        rows, per = [], []
+        for c in range(12):
+            ks = [min(RAW_CAP, round(1000 * deg / m / 10) * 10) for m in MEASURED[c]]
+            per.append(ks)
+            rows.append([round(-ui * (ks[1] if ui > 0 else ks[0])) for ui in range(-7, 8)])
+        return rows, per
+    return table_fit(deg)
+
+
+def table_fit(deg):
     """raw[c][ui + 7] for ui -7..7, and the per-step raw per colour (down, up; None = unknown, kept at 1000)."""
     down, up = om3_cal()
     rows, per = [], []
@@ -52,15 +74,16 @@ def main():
     ap.add_argument('--deg-per-step', type=float, default=6.0)
     ap.add_argument('--asm', action='store_true', help='print the .hword rows for hue_tab')
     ap.add_argument('--films', action='store_true', help='each film hue setting: degrees today, after, remapped step')
+    ap.add_argument('--fit', action='store_true', help="test 1's table (from LookLab's OM3_CAL), not the measured one")
     a = ap.parse_args()
-    down, up = om3_cal()
-    rows, per = table(a.deg_per_step)
+    down, up = (om3_cal() if a.fit else ([m[0] * 1 for m in MEASURED], [m[1] for m in MEASURED]))
+    rows, per = table(a.deg_per_step, a.fit)
     if a.asm:
         for c, r in enumerate(rows):
             print(' .hword ' + ','.join(str(v) for v in r) + f',0   /* {SECTORS[c]} */')
         return
     print(f'target {a.deg_per_step:.2f} deg per step, {5 * a.deg_per_step:.0f} deg at +-5')
-    print(f'{"colour":12} {"fit -":>6} {"fit +":>6} {"raw/step -":>10} {"raw/step +":>10}  today at +-5 (deg)')
+    print(f'{"colour":12} {"now -":>6} {"now +":>6} {"raw/step -":>10} {"raw/step +":>10}  today at +-5 (deg)')
     for c in range(12):
         f = lambda k: 'keep 1000' if k is None else str(k)
         print(f'{SECTORS[c]:12} {down[c]:6.1f} {up[c]:6.1f} {f(per[c][0]):>10} {f(per[c][1]):>10}  '
