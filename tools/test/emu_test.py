@@ -2417,7 +2417,7 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv9\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
+             expect=[r'^LEVEL \(#167 lv10\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
                      r'; colours \(0 White, .*7 Magenta\) tilted 0, level 4; .* \d+:2/0/1/1( |$)']),
     ],
     # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
@@ -2425,11 +2425,27 @@ TESTS = {
     # (Level) -> Blue (6). The line's end mark (rear x 120, row 299) is yellow (luma 226) at roll 5 and blue (74) at
     # level, at once and again after a power-off (the settings store); the LEVEL line says so. Defaults (white 254,
     # green 149) are outside both ranges. The second boot starts on the level display (kept over the power-off).
+    # #167 lv10 (owner, after mock-ups: "A: line moves"): the forward / back tilt moves the whole line, 8 px a degree of
+    # the reading (om-emu's reading is a third of its pitch input: pitch 9 -> 3 degrees -> 24 px), up for a positive
+    # reading: at x 200 the line on rows 276..277, nothing on its level rows; the end marks stay on rows 299..300.
+    'level-line-moves-with-forward-back-tilt': [
+        Boot('wait wait info wait tilt:0,9 wait expect:pxy:200,276,240,255 expect:pxy:200,299,0,20 '
+             'expect:pxy:120,299,240,255 poweroff'),
+    ],
+    # #167 lv10 (owner: "when you flip the camera to portrait orientation the old style level gauges come back"): in
+    # portrait the same line stands up through the middle: level (roll -90) green at x 449 (rows 150 and 50, the line
+    # and its top mark), the gap round the middle clear, the camera's portrait arc (x 285) gone; roll -85, pitch 3 (a
+    # reading of 1 degree): white, top to the right (x 455 at row 150, 429 at row 450).
+    'level-line-in-portrait': [
+        Boot('wait wait info wait tilt:-90,0 wait wait expect:pxy:449,150,140,160 expect:pxy:449,50,140,160 '
+             'expect:pxy:450,300,0,20 expect:pxy:285,300,0,20 tilt:-85,3 wait wait expect:pxy:455,150,240,255 '
+             'expect:pxy:429,450,240,255 poweroff'),
+    ],
     'level-colours-picked-and-kept': [
         Boot(f's1 wait wait {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
              'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
         Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
-             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv9\): .*; colours \(.*\) tilted 2, level 6; ']),
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv10\): .*; colours \(.*\) tilted 2, level 6; ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4

@@ -204,11 +204,17 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
                      struct.pack('<13H', 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361, 0x417, 0x418, 0x419, 0x41a)),
         0x61529fd4: (struct.pack('<II', 0x61529a18, 48), struct.pack('<II', 0x61529a18, 44)),
         # #167 (level.s): the level gauge's two 1-tick widgets (pictures 12105 / 12095, {x, y, w, h} viewfinder then
-        # rear) get the horizon line's box, 680 x 112 round the middle of the picture (viewfinder 400, 300 of its 800 x
-        # 600; rear 450, 300): the camera centres each widget's picture in its box, and redraws the box when the widget
-        # shows or hides. Their stock boxes: the arc's first tick right / left of its middle.
-        0x614329a6: (struct.pack('<8h', 396, 402, 17, 52, 446, 402, 17, 52), struct.pack('<8h', 60, 188, 680, 224, 110, 188, 680, 224)),
-        0x614329c6: (struct.pack('<8h', 387, 402, 17, 52, 437, 402, 17, 52), struct.pack('<8h', 60, 188, 680, 224, 110, 188, 680, 224))}
+        # rear) get the horizon line's box, 680 x 520 round the middle of the picture (viewfinder 400, 300 of its 800 x
+        # 600; rear 450, 300; lv10: tall enough for the line moved by the forward / back tilt and for the portrait
+        # line; lv5..lv9 680 x 224): the camera centres each widget's picture in its box, and redraws the box when the
+        # widget shows or hides. Their stock boxes: the arc's first tick right / left of its middle.
+        0x614329a6: (struct.pack('<8h', 396, 402, 17, 52, 446, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
+        0x614329c6: (struct.pack('<8h', 387, 402, 17, 52, 437, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
+        # #167 lv10: the next two widgets on that side (12096 / 12097, the arc lit 2 / 3 ticks) carry the portrait line:
+        # boxes 340 x 520 (level.s HZ_PW x HZ_PH), the picture's own size, round the middle (a narrower picture sits at
+        # one side of its box, om-emu)
+        0x614329d6: (struct.pack('<8h', 378, 402, 26, 52, 428, 402, 26, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520)),
+        0x614329e6: (struct.pack('<8h', 370, 402, 34, 52, 420, 402, 34, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520))}
 # wheel-hsl-view h2: handler words in the Picture Mode screen's key state (block 0x61322da0, 16-byte entries
 # {event, GUI code, 1, handler}): Delete's press and release (stock no handler) and INFO's press (stock 0x610b3ddb).
 KEYW = {}   # picture-mode p3: Delete is the camera's again on the colour wheel (h2..p2: 0x61322f1c / 2c hb_kdel /
