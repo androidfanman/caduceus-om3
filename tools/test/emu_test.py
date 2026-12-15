@@ -2417,7 +2417,7 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv10\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
+             expect=[r'^LEVEL \(#167 lv10b\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
                      r'; colours \(0 White, .*7 Magenta\) tilted 0, level 4; .* \d+:2/0/1/1( |$)']),
     ],
     # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
@@ -2445,7 +2445,7 @@ TESTS = {
         Boot(f's1 wait wait {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
              'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
         Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
-             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv10\): .*; colours \(.*\) tilted 2, level 6; ']),
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv10b\): .*; colours \(.*\) tilted 2, level 6; ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4

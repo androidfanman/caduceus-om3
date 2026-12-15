@@ -415,6 +415,22 @@ hz_txt:
  LGS hz_s16
  movbu (hzc_rec + 13),d0
  LGD
+ LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */
+ mov (hz_c),d0
+ LGD
+ LGS hz_s22
+ mov (hz_slot),d2
+ mov d2,a0
+ movhu (2,a0),d0
+ LGD
+ LGS hz_s23
+ mov d2,a0
+ movhu (4,a0),d0
+ LGD
+ LGS hz_s24
+ mov d2,a0
+ mov (12,a0),d0
+ LGD
  LGS hz_s17                       /* lv10: the last reading (0.1 degree) */
  mov (hz_lr),d0
  call hz_sd,[d2,d3,a2,a3],20
@@ -1055,7 +1071,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv10): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv10b): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
@@ -1104,6 +1120,14 @@ hz_s19:
  .asciz ", orientation "
 hz_s20:
  .asciz "-"
+hz_s21:
+ .asciz "; shown: palette "
+hz_s22:
+ .asciz ", "
+hz_s23:
+ .asciz " x "
+hz_s24:
+ .asciz ", bytes "
  .balign 4
 hz_slot:                          /* the slot word hz_ic answers: the descriptor shown */
  .long hz_d1
