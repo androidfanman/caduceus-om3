@@ -1249,6 +1249,12 @@ def GRID_PICK(n):
     return 'menu wait left wait ok wait down wait ok wait' + ' down wait' * n + ' ok wait s1 wait wait'
 
 
+# #167 lv9: Custom menu > 5. Grid/Other Displays > Grid Settings, rows 5 and 6 (after the camera's four): Level Color
+# (Tilted) two down from White (Yellow), Level Color (Level) two down from Green (Blue), each through its pop-up list
+LEVEL_COLOURS = ('menu wait left wait ok wait down wait down wait down wait down wait ok wait down wait down wait ok wait '
+                 'down wait ok wait down wait down wait ok wait')
+
+
 # #83: where cr_rst read the tag, as the log says it (crop-start-up-restore-photo-only covers the half-press)
 AT_START_UP = 'at start-up'
 
@@ -2411,7 +2417,19 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv8\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .* \d+:2/0/1/1( |$)']),
+             expect=[r'^LEVEL \(#167 lv9\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
+                     r'; colours \(0 White, .*7 Magenta\) tilted 0, level 4; .* \d+:2/0/1/1( |$)']),
+    ],
+    # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
+    # Settings' two new rows, each with the camera's own pop-up list: Level Color (Tilted) -> Yellow (2), Level Color
+    # (Level) -> Blue (6). The line's end mark (rear x 120, row 299) is yellow (luma 226) at roll 5 and blue (74) at
+    # level, at once and again after a power-off (the settings store); the LEVEL line says so. Defaults (white 254,
+    # green 149) are outside both ranges. The second boot starts on the level display (kept over the power-off).
+    'level-colours-picked-and-kept': [
+        Boot(f's1 wait wait {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
+             'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
+        Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv9\): .*; colours \(.*\) tilted 2, level 6; ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4

@@ -3006,7 +3006,7 @@ st_get:
 4:
  jmp fl_tt
 st_stk:
- jmp ls_str                        /* Lowest S/S on a dial: its name (minss.s ls_str), then Dial Swap: its two strings (dialswap.s ds_str), then peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
+ jmp hzc_str                       /* #167 lv9: the level colour rows (levelmenu.s hzc_str), then Lowest S/S on a dial: its name (minss.s ls_str), then Dial Swap: its two strings (dialswap.s ds_str), then peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
 cr_stk:
  mov d0,d2
  call str_lang,[],0

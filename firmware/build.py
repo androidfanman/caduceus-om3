@@ -134,9 +134,9 @@ ROOT = HERE.parent                               # card files: card/mkguides.py 
 # data words (flash image, patched at build time): stock target -> our symbol
 # peaking from the menu: the facade's GetValue / count / value by index / default / SetValue / selectable words go to
 # peakmenu.s's pk_w* first (its two rows' ids there, every other id on to cv_get / sl_cnt / sl_vbi / si_dfl / si_sv /
-# sl_sel as before)
-WORDS = {0x60e57480: (0x60b86de7, 'pk_wget'), 0x60e57490: (0x60b86e09, 'pk_wcnt'), 0x60e57494: (0x60b87031, 'pk_wvbi'), 0x60e57510: (0x60b86e44, 'pk_wdfl'), 0x60e57478: (0x60b8781f, 'pk_wsv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
-         0x60e5749c: (0x60b86a01, 'pk_wsel'),   # v0.23 sliders: the facade answers go through sl_* first (-> ed_get / pf_cnt / pf_vbi / stock)
+# sl_sel as before); #167 lv9: levelmenu.s's lv_w* in front of those (the level colour rows' ids, the rest on to pk_w*)
+WORDS = {0x60e57480: (0x60b86de7, 'hzc_wget'), 0x60e57490: (0x60b86e09, 'hzc_wcnt'), 0x60e57494: (0x60b87031, 'hzc_wvbi'), 0x60e57510: (0x60b86e44, 'hzc_wdfl'), 0x60e57478: (0x60b8781f, 'hzc_wsv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
+         0x60e5749c: (0x60b86a01, 'hzc_wsel'),   # v0.23 sliders: the facade answers go through sl_* first (-> ed_get / pf_cnt / pf_vbi / stock)
          **{a + 4: (0x6122393a, 'ed_init') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
          **{a + 44: (0x6122661b, 'ed_info') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
          **{a + 36: (0x61225d52, 'ed_event') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
@@ -569,6 +569,7 @@ def build(defaults, testfile, out):
     gridlines.apply(m, o, sy, log=lambda t: print(t, file=sys.stderr))
     gridlines.place_s4(m, o, blobs['.ext16'], log=lambda t: print(t, file=sys.stderr))   # framing-lines-3: section 4's gap (GX5)
     peak_menu_rows(m, o, sy)                             # peaking from the menu: the MF Assist page's two rows (.ext16)
+    level_menu_rows(m, o, sy)                            # #167 lv9: the level line's colour rows on Grid Settings (.ext11)
     # v0.23 new Picture Mode choice rows (Noise Filter, Shading Comp.): the item table (17 x 40 B at 0x6154c2a8) -> it_tab
     # (the stock 17, then our 4), at both lookups (mov table,a0 ... cmp 17,d1); the rows join the column's 9 row switches
     IT = 0x6154c2a8
@@ -1203,6 +1204,43 @@ def peak_menu_rows(m, o, sy):
     put('pk_okt', 120, okt + b''.join(struct.pack('<IHHIIII', 1, PKB + k, 0, sy['pk_ok%d' % k], 0, 0, 0)
                                        for k in range(2)))
     struct.pack_into('<II', m, o(PK_OKD), sy['pk_okt'], 5)
+
+
+# Level line colours (#167 lv9, src/levelmenu.s): the camera's Grid Settings page (Custom menu, 5. Grid/Other Displays,
+# Grid Settings; menu id 0x2a) gets two rows after Display Color, Displayed Grid, Color of Preset 1 and 2, made as the
+# Displayed Grid row's record (36 B {u32 sid, u16 4, u16 label, cond, choices, n, 0, cond, choices, n}) with our ids,
+# names and one list of eight colours (12 B {u32 value, u16 4, u16 string, cond}). The item list (menu table entry
+# {id, items, n}), the row list (row table entry {mode, rows, n}) and the page's pop-up list (16 B {u32 14, u32 sid,
+# 0, 1}: the rows whose OK opens the camera's pop-up of choices, Display Color and Displayed Grid; descriptor {mode,
+# entries, n, 0}, just before the page's OK descriptor) move to copies in .ext11 with ours added.
+LV_ENT, LV_ITEMS, LV_ROWE, LV_ROWS, LV_COND = 0x6158f224, 0x6158e520, 0x61529d9c, 0x61529890, 0x6158aeb4
+LV_POPD, LV_POP = 0x6150f7f8, 0x6150acbc
+
+
+def level_menu_rows(m, o, sy):
+    u32 = lambda a, n=1: struct.unpack_from('<%dI' % n, m, o(a))
+    LVB, ST, NC = sy['LVB'], sy['LV_ST0'], sy['LV_NC']
+
+    def put(name, data):
+        a = sy[name]
+        assert not any(m[o(a):o(a) + len(data)]), name
+        m[o(a):o(a) + len(data)] = data
+    assert u32(LV_ENT, 3) == (0x2a, LV_ITEMS, 4), 'Grid Settings page entry not stock'
+    recs = bytes(m[o(LV_ITEMS):o(LV_ITEMS) + 36 * 4])
+    assert [struct.unpack_from('<I', recs, 36 * k)[0] for k in range(4)] == [1144, 155, 5336, 5337]
+    dg = struct.unpack_from('<IHHIIIIIII', recs, 36)       # Displayed Grid (its list is framing lines' by now)
+    assert dg[:4] == (155, 4, 797, LV_COND) and dg[6:8] == (0, LV_COND), dg
+    ch = sy['hzc_ch']
+    rows = b''.join(struct.pack('<IHHIIIIIII', LVB + k, 4, ST + k, LV_COND, ch, NC, 0, LV_COND, ch, NC) for k in range(2))
+    put('hzc_items', recs + rows)
+    put('hzc_ch', b''.join(struct.pack('<IHHI', v, 4, ST + 2 + v, LV_COND) for v in range(NC)))
+    assert u32(LV_ROWE, 3) == (0x124, LV_ROWS, 4) and struct.unpack_from('<4H', m, o(LV_ROWS)) == (1144, 155, 5336, 5337)
+    put('hzc_ord', struct.pack('<6H', 1144, 155, 5336, 5337, LVB, LVB + 1))
+    assert u32(LV_POPD, 4) == (0x124, LV_POP, 2, 0) and u32(LV_POP, 8) == (14, 1144, 0, 1, 14, 155, 0, 1), 'pop-up list'
+    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(2)))
+    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 4)
+    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 6)
+    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 6)
 
 
 def dial_swap_menu(m, o, sy):

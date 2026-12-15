@@ -1,6 +1,6 @@
 /* Level gauge (#167, owner 2026-12-14: "something simpler. Maybe something similar to how fuji film camera do the
  * level"): a horizon line across the middle of the picture in place of the camera's arc and bar, white, green when
- * level, on the Information display that shows the level (the stock Level Gauge tick), rear screen and viewfinder
+ * level (lv9: both colours chosen in the camera's Grid Settings page, levelmenu.s), on the Information display that shows the level (the stock Level Gauge tick), rear screen and viewfinder
  * alike. Notes: research/notes/2026-12-14-level-gauge-how-the-stock-level-works.md and
  * 2026-12-14-level-gauge-lv1-the-horizon-line.md.
  *
@@ -177,6 +177,7 @@ hz_upd:
  bgt 5f                           /* moved less than 0.2 degree: the picture shown stays */
 2:
  mov d2,(hz_q)
+ call hzc_ld,[d2,d3,a2,a3],20     /* lv9: the chosen colours, once a power-on (hz_bld reads hzc_rec) */
  mov (USCLK),d0                   /* lv5: the longest picture's time (us; USCLK counts down) for the LEVEL line */
  mov d0,(hz_t0)
  mov d2,d0
@@ -311,6 +312,13 @@ hz_txt:
  LGS hz_s11
  mov (hz_bmx),d0
  LGD
+ call hzc_ld,[d2,d3,a2,a3],20     /* lv9: the chosen colours (Grid Settings) */
+ LGS hz_s15
+ movbu (hzc_rec + 12),d0
+ LGD
+ LGS hz_s16
+ movbu (hzc_rec + 13),d0
+ LGD
  LGS hz_s12                       /* lv6: the intervals between updates with the level shown */
  mov hz_iv,a2
  mov hz_s13,a3
@@ -379,13 +387,16 @@ hz_init:
  * mkicons.encode11) in the buffer not shown, then published. Locals: (4) H, (8) y, (12) the descriptor, (16) the
  * buffer, (20) the marks' colour on this row. */
 hz_bld:
- mov 10,d1                        /* white; green within HZ_GRN x 0.1 degree */
- cmp HZ_GRN,d0
+ movbu (hzc_rec + 12),d1          /* lv9: the colour chosen for tilted (Grid Settings > Level Color (Tilted)), */
+ cmp HZ_GRN,d0                    /* within HZ_GRN x 0.1 degree the one for level (lv1..8: white / green) */
  bgt 1f
  cmp -HZ_GRN,d0
  blt 1f
- mov 22,d1
+ movbu (hzc_rec + 13),d1
 1:
+ mov hzc_pal,a0                   /* choice -> palette index (hzc_ld keeps both < LV_NC) */
+ add d1,a0
+ movbu (a0),d1
  mov d1,(hz_c)
  cmp HZ_RMAX,d0                   /* the line stops turning at HZ_RMAX x 0.1 degree */
  ble 2f
@@ -788,7 +799,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv8): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv9): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
@@ -825,6 +836,10 @@ hz_s13:                           /* 8 B each */
  .balign 8
 hz_s14:
  .asciz ", all "
+hz_s15:
+ .asciz "; colours (0 White, 1 Red, 2 Yellow, 3 Orange, 4 Green, 5 Light Blue, 6 Blue, 7 Magenta) tilted "
+hz_s16:
+ .asciz ", level "
  .balign 4
 hz_slot:                          /* the slot word hz_ic answers: the descriptor shown */
  .long hz_d1
@@ -851,3 +866,5 @@ hz_t:                             /* which 1-tick widget shows: 0 12105, 1 12095
  .balign 8
 hz_buf:                           /* lv7: the line's picture stream (HZ_MAX), written through its uncached alias */
  .fill HZ_MAX, 1, 0
+
+ .include "levelmenu.s"            /* lv9: the two colour rows on Grid Settings */
