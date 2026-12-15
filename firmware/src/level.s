@@ -164,15 +164,28 @@ hz_upd:
  mov 2,d3
  cmp 4,d2
  beq 10f
+ clr d3                           /* lv13 (owner: "when the camera is pointing straight down, the old level guage is */
+ mov 1,d0                         /* there"): 5 upside down (orientation 2), 10 / 11 facing up / down (4 / 5: the */
+ cmp 5,d2                         /* readings are the lens axis's lean from straight up / down, om-emu); each shown */
+ beq 70f                          /* as landscape, hz_kd says which */
+ mov 2,d0
+ cmp 10,d2
+ beq 70f
+ mov 3,d0
+ cmp 11,d2
+ beq 70f
  cmp 6,d2                         /* lv4: 6 = the landscape gauge while the reading is not stable (om-emu, lv3 log); */
- bcs 80f                          /* lv10: 7 / 8 the same for portrait (om-emu): with the line shown, it stays (the */
- cmp 9,d2                         /* last picture), sent as 2; lv1..lv3 gave that update to the camera's arc and bar */
- bcc 80f                          /* (the flash) */
+ bcs 80f                          /* lv10: 7 / 8 the same for portrait (om-emu), lv13: 9 for upside down: with the */
+ cmp 10,d2                        /* line shown, it stays (the last picture), sent as 2; lv1..lv3 gave that update to */
+ bcc 80f                          /* the camera's arc and bar (the flash) */
  mov (hz_on),d0
  cmp 0,d0
  beq 80f
  bra 5f
 10:
+ clr d0                           /* lv13: hz_kd 0 = upright (landscape / portrait) */
+70:
+ movbu d0,(hz_kd)
  movhu (8,sp),d0
  cmp 0,d0
  bne 11f
@@ -183,9 +196,13 @@ hz_upd:
 11:
  cmp 0,d3
  bne 12f
+ movbu (hz_kd),d0                 /* lv13: the orientation this display goes with (hz_kor) */
+ mov hz_kor,a0
+ add d0,a0
+ movbu (a0),d1
  movbu (14,sp),d0
- cmp 0,d0
- bne 80f                          /* landscape display, not landscape */
+ cmp d1,d0
+ bne 80f                          /* landscape display, not landscape (lv13: or not upside down / facing up / down) */
 12:
  mov (hz_b0),d0
  cmp 0,d0
@@ -209,6 +226,17 @@ hz_upd:
  call hzc_ld,[d2,d3,a2,a3],20     /* lv9: the chosen colours, lv11: what the line shows (once a power-on) */
  movhu (10,sp),d0                 /* lv10: the forward / back tilt (0.1 degree) */
  exth d0
+ movbu (hz_kd),d1                 /* lv13: upside down, the side reading is the other way round to the screen; facing */
+ cmp 1,d1                         /* up, the forward / back one (the line goes down as it does pointing up) */
+ bne 71f
+ not d2
+ inc d2
+71:
+ cmp 2,d1
+ bne 72f
+ not d0
+ inc d0
+72:
  movbu (hzc_rec + 14),d1          /* lv11 (owner: "choose if you want horziontol leveling, vertical leveling, or */
  cmp 1,d1                         /* both"): Horizontal: no forward / back (the line stays in the middle); Vertical: */
  bne 18f                          /* no side tilt (the line stays flat) */
@@ -219,8 +247,12 @@ hz_upd:
  clr d2
 19:
  mov d0,(hz_pit)
+ movbu (hz_kd),d1                 /* lv13: the mode key: the mode | hz_kd << 4 */
+ asl 4,d1
+ or d3,d1
+ mov d1,a0
  mov (hz_qm),d1                   /* a new picture when the mode changed or either tilt moved 0.2 degree or more */
- cmp d3,d1
+ cmp a0,d1
  bne 2f
  mov (hz_q),d1
  mov d2,d0
@@ -237,7 +269,7 @@ hz_upd:
  cmp -2,d0
  bgt 5f                           /* moved less than 0.2 degree: the picture shown stays */
 2:
- mov d3,(hz_qm)
+ mov a0,(hz_qm)
  mov (hz_pit),d0
  mov d0,(hz_qp)
  mov d0,d1                        /* lv10: P = the line's shift, HZ_PPX px a degree (at most HZ_PMAX), toward the */
@@ -1014,6 +1046,11 @@ hz_qp:                            /* lv10: its forward / back tilt, its mode (no
  .long 0
 hz_qm:
  .long -1
+hz_kd:                            /* lv13: 0 upright, 1 upside down, 2 facing up, 3 facing down */
+ .byte 0
+hz_kor:                           /* lv13: the orientation (the getter's +10) each hz_kd goes with */
+ .byte 0, 2, 4, 5
+ .balign 4
 hz_pit:                           /* lv10: the forward / back tilt now (0.1 degree), the shift (px), the mode */
  .long 0
 hz_P:
@@ -1084,7 +1121,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv11): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv13): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:

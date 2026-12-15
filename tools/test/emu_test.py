@@ -2481,7 +2481,7 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv11\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
+             expect=[r'^LEVEL \(#167 lv13\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
                      r'; colours tilted 0, level 4, shows 0; .* \d+:2/0/1/1( |$)']),
     ],
     # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
@@ -2511,7 +2511,7 @@ TESTS = {
     'level-shows-side-tilt-only': [
         Boot(f's1 wait wait {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
              'expect:pxy:200,276,0,20 tilt:5,9 wait expect:pxy:120,299,240,255 poweroff',
-             expect=[r'^LEVEL \(#167 lv11\): .*; colours tilted 0, level 4, shows 1; ']),
+             expect=[r'^LEVEL \(#167 lv13\): .*; colours tilted 0, level 4, shows 1; ']),
     ],
     # ... > Vertical: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
     # the forward / back tilt still moves it (pitch 9: white on row 276 at x 200 and 700).
@@ -2519,11 +2519,23 @@ TESTS = {
         Boot(f's1 wait wait {LEVEL_SHOWS(2)} s1 wait wait info wait tilt:5,0 wait expect:pxy:200,299,140,160 '
              'expect:pxy:700,299,140,160 tilt:5,9 wait expect:pxy:200,276,240,255 expect:pxy:700,276,240,255 poweroff'),
     ],
+    # #167 lv13 (owner: "when the camera is pointing straight down, the old level guage is there instead of the new
+    # one"): pointing straight down (display 11), the line, level and green across the middle (200,299), and no old
+    # bar (450,416); 10 degrees short of straight down, the line off level and white, up by the lean (row 220).
+    'level-line-pointing-down': [
+        Boot('s1 wait wait info wait tilt:0,90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
+             'tilt:0,80 wait wait expect:pxy:200,220,240,255 expect:pxy:200,299,0,20 poweroff'),
+    ],
+    # ... pointing straight up (10) and upside down (5): the line, level and green, no old bar or arc.
+    'level-line-pointing-up-and-upside-down': [
+        Boot('s1 wait wait info wait tilt:0,-90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
+             'tilt:0,0 wait wait tilt:180,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 poweroff'),
+    ],
     'level-colours-picked-and-kept': [
         Boot(f's1 wait wait {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
              'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
         Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
-             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv11\): .*; colours tilted 2, level 6, shows 0; ']),
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv13\): .*; colours tilted 2, level 6, shows 0; ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4

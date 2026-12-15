@@ -225,3 +225,16 @@ layout records in build.py `DATA`.
 - Camera, lv12 (2026-12-15): owner "looks good!" (the names Both / Horizontal / Vertical). Log: 225 updates, 127
   pictures, the longest 7247 us; shows 0 (Both); last reading side 3.2, forward / back -5.4 degrees; no errors. The
   LEVEL line's tag still says lv11 (only the strings changed in lv12).
+- Owner after #178 was merged (2026-12-15): "when the camera is pointing straight down, the old level guage is there
+  instead of the new one". The level display's byte 0 has three more values the line did not take (om-emu E147, the
+  getter's +10 orientation with each): **11 facing down (orientation 5), 10 facing up (4), 5 upside down (2)**, and
+  9 = 5 while the reading is not stable (as 6..8 for 2..4). om-emu switches to 11 between 60 and 70 degrees down.
+  Facing up / down, the getter gives the lens axis's lean from straight down / up, 0.1 degree, at full scale (80
+  degrees down: forward / back 99; with roll 10: side 17; 70 down: 199; up gives the same signs); straight down
+  both read 0. Upside down: side +49 at roll 175, -99 at -170 (the other way round to the screen), forward / back 16
+  at pitch 5 (as landscape). **lv13** (branch `fix/level-down-up`): hz_upd takes 5, 10, 11 as the landscape line
+  (hz_kd 1..3; each needs its own orientation, table hz_kor), side negated upside down, forward / back negated
+  facing up, 9 kept like 6..8; the mode key is the mode | hz_kd << 4. Pointing straight down or up the line is level
+  and green; leaning off it, it turns (side) and moves (forward / back). Tests level-line-pointing-down and
+  level-line-pointing-up-and-upside-down (both caught on the build before). Which way the line should move facing
+  up / down and upside down is a guess from om-emu: camera test pending.
