@@ -19,7 +19,7 @@
  .set LVB, 0x7d90                 /* our setting ids (clear of screen info's 0x7d00..0x7d5f and peaking's 0x7d80..) */
  .set LV_NROW, 4                  /* lv11: + Level Line Shows (Both / Horizontal / Vertical); lv14: + Level Gauge */
  .set LV_NC, 8                    /* colours per row */
- .set LV_NG, 2                    /* lv14: Level Gauge; lv17: 0 Camera (the camera's own gauges, the default), 1 Caduceus (the line) */
+ .set LV_NG, 2                    /* lv14: Level Gauge; lv17: 0 Standard (the camera's own gauges, the default; lv18 name), 1 Caduceus (the line) */
  .set LV_NS, 3                    /* lv11: Level Line Shows: 0 Both, 1 Horizontal (the line turns, stays in the middle),
                                    * 2 Vertical (the line stays flat, moves up / down); lv12 names */
  .set LV_ST0, 0x7d10              /* our strings (st_get): the two row names, then the eight colours (after Dial Swap /
@@ -45,7 +45,7 @@
 .section .ext15,"ax"               /* lv11: .ext11 is full (the line's 28 KB buffer) */
  .balign 4
 hzc_rec:                          /* the record (hzc_ld / hzc_wr); +12 tilted, +13 level, +14 shows (lv11; 0 in older
-                                   * records = Both), +15 the gauge (lv14; lv17: 0 Camera, also in older records, 1 Caduceus) */
+                                   * records = Both), +15 the gauge (lv14; lv17: 0 Standard, also in older records, 1 Caduceus) */
  .long 0, 0, 0
  .byte LV_DT, LV_DL, 0, 0
 hzc_ok:                           /* 1 once the record was read this power-on */
@@ -307,7 +307,7 @@ hzc_wdfl:
 /* hzc_str <- st_stk's jmp (editor.s: the string getter's chain, its frame, ret [d2],8; d0 the id): our ten strings,
  * else on to minss.s ls_str as before */
 /* hzc_bxs: `call hzc_bxs,[d2,d3,a2,a3],20` (lv14): the four level widgets' layout records (12105, 12095, 12096,
- * 12097; build.py LV_BOXES) for the gauge chosen: the line's boxes (Caduceus) or the camera's own (Camera; the build
+ * 12097; build.py LV_BOXES) for the gauge chosen: the line's boxes (Caduceus) or the camera's own (Standard; the build
  * leaves them stock, lv17), when they are
  * not so already. The camera reads them each time it makes the shooting screen's panel: after power-on (once the
  * shooting-screen updater has run, hz_upd's first call), leaving the menu or playback, the eye sensor's switch
@@ -318,7 +318,7 @@ hzc_bxs:
  cmp d0,d1
  beq 9f
  movbu d0,(hzc_bap)
- mov hzc_box,a0                   /* Caduceus (1): hzc_box; Camera (0): hzc_box + 64 */
+ mov hzc_box,a0                   /* Caduceus (1): hzc_box; Standard (0): hzc_box + 64 */
  cmp 0,d0
  bne 1f
  add 64,a0
@@ -373,10 +373,11 @@ hzc_ss2:
  .short 86, 101, 114, 116, 105, 99, 97, 108, 0
 hzc_sr3:                          /* lv14 (owner: "allow me to choose default level gauges or cadiceus level gauges"):
                                    * "Level Gauge", lv17 (owner: "I want the default to still be the om one, users
-                                   * can opt into ours"): "Camera" first (0, the default), then "Caduceus" */
+                                   * can opt into ours"): the camera's own first (0, the default), then "Caduceus"; lv18 (owner): named
+                                   * "Standard" (lv14..lv17 "Camera") */
  .short 76, 101, 118, 101, 108, 32, 71, 97, 117, 103, 101, 0
 hzc_sg0:
- .short 67, 97, 109, 101, 114, 97, 0
+ .short 83, 116, 97, 110, 100, 97, 114, 100, 0
 hzc_sg1:
  .short 67, 97, 100, 117, 99, 101, 117, 115, 0
 hzc_sr0:                          /* "Level Color (Tilted)" */

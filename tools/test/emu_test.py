@@ -1323,9 +1323,9 @@ LEVEL_COLOURS = ('menu wait ok wait down wait down wait down wait down wait down
                  'down wait ok wait down wait down wait ok wait')
 
 
-# #167 lv14: ... Grid Settings, row 5, Level Gauge, through its pop-up: Camera (down from Caduceus) or Caduceus (up from
-# Camera); again: the menu opened a second time in the power-on reopens on the Grid page, so OK goes straight in.
-# lv17: Camera first (the default), Caduceus below it: caduceus=True steps down to it, False up to Camera.
+# #167 lv14: ... Grid Settings, row 5, Level Gauge, through its pop-up; again: the menu opened a second time in the
+# power-on reopens on the Grid page, so OK goes straight in. lv17: the camera's own first (the default; lv18 named
+# Standard), Caduceus below it: caduceus=True steps down to it, False up to Standard.
 def LEVEL_GAUGE(caduceus, again=False):
     return (('menu wait ok wait' if again else 'menu wait left wait ok wait') + ' down wait' * 4 + ' ok wait'
             + (' down wait' if caduceus else ' up wait') + ' ok wait')
@@ -2589,7 +2589,7 @@ TESTS = {
         Boot('wait wait tilt:-2,0 wait wait expect:pxy:464,432,240,255 expect:pxy:200,299,0,20 s1 wait wait poweroff',
              expect=[r'^LEVEL \(#167 lv17\): .*; colours tilted 0, level 4, shows 0, gauge 0; ']),
     ],
-    # ... Level Gauge > Caduceus: the line, level and green, no tick (450,430 dark); then back to Camera: the camera's
+    # ... Level Gauge > Caduceus: the line, level and green, no tick (450,430 dark); then back to Standard: the camera's
     # ticks in their own places again (the stock boxes back once the menu closes).
     'level-gauge-caduceus-and-back-to-camera': [
         Boot(f'{LEVEL_ON} info wait tilt:0,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 '

@@ -282,3 +282,6 @@ layout records in build.py `DATA`.
   time only when Caduceus is chosen. Every level test now turns the line on first through the menu (emu_test LEVEL_ON);
   level-gauge-camera-by-default (caught on lv16's build) and level-gauge-caduceus-and-back-to-camera replace lv14's two.
   The owner's own record (Caduceus picked as 0 on lv14..lv16) now reads as Camera.
+- Camera, lv17 (2026-12-15): owner "Looks good, but lets rename camera to something else. that doesnt really fit." Log:
+  gauge 1 (Caduceus), byte 0 seen 2: 113, 6: 2, 15: 1; the longest picture 3578 us. **lv18**: the camera's own choice
+  is named **Standard** (the owner's pick; the OM-3's menus use it for the camera's usual setting); values unchanged.

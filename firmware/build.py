@@ -209,7 +209,7 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
 
 # #167 lv17 (owner: "I want the default to still be the om one, users can opt into ours"): the level widgets' four
 # layout records, {address: (stock, the line's)}, are no longer patched in the build: levelmenu.s hzc_bxs writes the
-# line's at run time when Grid Settings > Level Gauge is Caduceus (and the stock ones back for Camera).
+# line's at run time when Grid Settings > Level Gauge is Caduceus (and the stock ones back for Standard).
 LV_BOXES = {
     # #167 (level.s): the level gauge's two 1-tick widgets (pictures 12105 / 12095, {x, y, w, h} viewfinder then
     # rear) get the horizon line's box, 680 x 520 round the middle of the picture (viewfinder 400, 300 of its 800 x
@@ -1254,7 +1254,7 @@ def level_menu_rows(m, o, sy):
     rows = b''.join(struct.pack('<IHHIIIIIII', LVB + k, 4, ST + k, LV_COND, ch, NC, 0, LV_COND, ch, NC) for k in range(2))
     ch2, S2 = sy['hzc_ch2'], ST + 2 + NC          # lv11: Level Line Shows, its name, then Both / Horizontal / Vertical
     rows += struct.pack('<IHHIIIIIII', LVB + 2, 4, S2, LV_COND, ch2, NS, 0, LV_COND, ch2, NS)
-    ch3, S3 = sy['hzc_ch3'], S2 + 1 + NS          # lv14: Level Gauge, its name, then Caduceus / Camera
+    ch3, S3 = sy['hzc_ch3'], S2 + 1 + NS          # lv14: Level Gauge, its name, then Standard / Caduceus
     rows += struct.pack('<IHHIIIIIII', LVB + 3, 4, S3, LV_COND, ch3, NG, 0, LV_COND, ch3, NG)
     put('hzc_items', recs + rows)
     put('hzc_ch', b''.join(struct.pack('<IHHI', v, 4, ST + 2 + v, LV_COND) for v in range(NC)))
