@@ -251,3 +251,15 @@ layout records in build.py `DATA`.
   Camera shows the arc with 1 / 2 / 4 ticks lit in their own places, portrait's own gauges, kept after power-off;
   Caduceus again shows the line. Tests level-gauge-camera-choice (caught on lv13) and level-gauge-back-to-caduceus.
   Camera-only: whether the camera's first panel after power-on comes after hz_upd's first run there too.
+- Camera, lv14 (2026-12-15): owner "this is working well" (Level Gauge, pointing down / up / upside down on the rear
+  screen), but **in the viewfinder "if you switch to vertical or look down, the regular level gauges come back"**
+  (landscape works there). om-emu's viewfinder shows the line in every pose, so camera-only. The log: 195 updates (44
+  through the second updater, which om-emu never runs), byte 0 seen 0: 22, 2: 90, 3: 21, 4: 9, 6: 8, 7: 11, 8 or
+  more: 34; its last changes include **byte 0 = 12** (orientation 4, not valid: facing up while unstable, a code
+  om-emu never sent) and 10 with orientation 4. lv3..lv14 took byte 0 codes one by one, so any other code the camera
+  uses (in the viewfinder, or 12 / 13) went to the camera's gauges. **lv15**: the mode comes from the getter's
+  orientation (table hz_omd: 0 landscape, 3 / 1 portrait as byte 0 3 / 4, 2 upside down, 4 / 5 facing up / down)
+  whenever byte 0 is not 0 and the reading is valid; not valid keeps the line shown, as before. The LEVEL line's
+  byte 0 counts go to 14 (15 = more), only the codes seen (om-emu shows a 15 once). Test
+  level-line-for-any-level-display-code (calls hz_upd with byte 0 2, 12, 13, 0; caught on lv14: 12 and 13 stayed the
+  camera's). Not known yet: which codes the camera's viewfinder sends; lv15's log will show them.

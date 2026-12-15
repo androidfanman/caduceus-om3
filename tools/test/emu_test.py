@@ -2488,7 +2488,7 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv14\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
+             expect=[r'^LEVEL \(#167 lv15\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 2: [1-9]\d*[;,].*'
                      r'; colours tilted 0, level 4, shows 0, gauge 0; .* \d+:2/0/1/1( |$)']),
     ],
     # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
@@ -2518,7 +2518,7 @@ TESTS = {
     'level-shows-side-tilt-only': [
         Boot(f's1 wait wait {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
              'expect:pxy:200,276,0,20 tilt:5,9 wait expect:pxy:120,299,240,255 poweroff',
-             expect=[r'^LEVEL \(#167 lv14\): .*; colours tilted 0, level 4, shows 1, gauge 0; ']),
+             expect=[r'^LEVEL \(#167 lv15\): .*; colours tilted 0, level 4, shows 1, gauge 0; ']),
     ],
     # ... > Vertical: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
     # the forward / back tilt still moves it (pitch 9: white on row 276 at x 200 and 700).
@@ -2546,7 +2546,7 @@ TESTS = {
         Boot(f's1 wait wait {LEVEL_GAUGE(True)} s1 wait wait info wait tilt:1,0 wait wait expect:pxy:450,430,240,255 '
              'expect:pxy:200,299,0,20 tilt:-2,0 wait wait expect:pxy:464,432,240,255 poweroff'),
         Boot('wait wait tilt:-2,0 wait wait expect:pxy:464,432,240,255 expect:pxy:200,299,0,20 s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv14\): .*; colours tilted 0, level 4, shows 0, gauge 1; ']),
+             expect=[r'^LEVEL \(#167 lv15\): .*; colours tilted 0, level 4, shows 0, gauge 1; ']),
     ],
     # ... and back to Caduceus: the line again, level and green, no tick (450,430 dark).
     'level-gauge-back-to-caduceus': [
@@ -2557,7 +2557,7 @@ TESTS = {
         Boot(f's1 wait wait {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
              'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
         Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
-             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv14\): .*; colours tilted 2, level 6, shows 0, gauge 0; ']),
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv15\): .*; colours tilted 2, level 6, shows 0, gauge 0; ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4
@@ -5515,6 +5515,40 @@ def run_fnlel(emu, build, out, card0):
 # leaves it after the mix: every row becomes w x ours (w = sw_bww's weights for 6 B&W / 7 B&W Red, (x + 128) >> 8),
 # so the camera's output has R = G = B; each row still sums to about 256, and d2 / d3 / a2 / a3 come back. d0 = the
 # filter 0..4 (none, Yellow, Orange, Red, Green). The look of a photo is camera-only (om-emu has no photo pipeline).
+LVCODE = 'level-line-for-any-level-display-code'
+
+
+def run_lvcode(emu, build, out, card0):
+    """#167 lv15 (owner, lv14: in the viewfinder "if you switch to vertical or look down, the regular level gauges
+    come back"; the camera's log had byte 0 = 12, a code om-emu never sends): hz_upd called on a level display
+    variable (60) whose byte 0 is CODE, the camera level (om-emu's getter: landscape, valid): the line takes every
+    level display code (byte 0 becomes 2, the line's, and hz_on 1), and no level display (0) stays the camera's."""
+    sym = elf_symbols(build / 'p.elf')
+    if 'hz_upd' not in sym or 'hz_on' not in sym:
+        return LVCODE, ['no level line (hz_upd) in this build']
+    stub = [['B', 'dd'], ['B+1', f"={sym['hz_upd']:#x}-B"], ['B+5', 'f028']]      # call hz_upd,[d2,d3,a2,a3],40
+    cases = [(c, f'code-{c}') for c in (2, 12, 13, 0)]
+    spec = [{'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 50000000,
+             'mem': stub + [['B+0x100', bytes([c] + [0] * 15).hex()]], 'regs': {'a0': 'B+0x100'},
+             'read': [['B+0x100', 1], [f"{sym['hz_on']:#x}", 4]]} for c, n in cases]
+    d = out / LVCODE
+    d.mkdir(parents=True, exist_ok=True)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return LVCODE, [res]
+    errors = []
+    for c, n in cases:
+        r = res[n]
+        if r['steps'] >= 50000000:
+            errors.append(f'{n}: hz_upd did not return (out.json)')
+            continue
+        b0, on = int(r['mem'][0], 16), struct.unpack('<I', bytes.fromhex(r['mem'][1]))[0]
+        want = (0, 0) if c == 0 else (2, 1)
+        if (b0, on) != want:
+            errors.append(f'{n}: byte 0 {b0}, line shown {on}; not {want[0]}, {want[1]}')
+    return LVCODE, errors
+
+
 SWBW = 'channel-swap-bw-makes-every-row-the-same'
 SWBW_W = [(54, 183, 19), (77, 179, 0), (128, 128, 0), (192, 64, 0), (26, 218, 12)]   # filters 0 none .. 4 Green
 SWBW_MIX = [[256 - 8 * 3 - 8 * 5, 8 * 3, 8 * 5], [8 * -2, 256 + 8 * 2 - 8 * 4, 8 * 4], [8 * 1, 8 * -6, 256 + 8 * 5]]
@@ -5763,7 +5797,7 @@ def run_xmphook(emu, build, out, card0):
 
 DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
 
 
