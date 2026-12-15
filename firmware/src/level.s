@@ -206,8 +206,18 @@ hz_upd:
  bge 14f
  add 900,d2
 14:
+ call hzc_ld,[d2,d3,a2,a3],20     /* lv9: the chosen colours, lv11: what the line shows (once a power-on) */
  movhu (10,sp),d0                 /* lv10: the forward / back tilt (0.1 degree) */
  exth d0
+ movbu (hzc_rec + 14),d1          /* lv11 (owner: "choose if you want horziontol leveling, vertical leveling, or */
+ cmp 1,d1                         /* both"): Side Tilt: no forward / back (the line stays in the middle); Front/Back: */
+ bne 18f                          /* no side tilt (the line stays flat) */
+ clr d0
+18:
+ cmp 2,d1
+ bne 19f
+ clr d2
+19:
  mov d0,(hz_pit)
  mov (hz_qm),d1                   /* a new picture when the mode changed or either tilt moved 0.2 degree or more */
  cmp d3,d1
@@ -261,7 +271,6 @@ hz_upd:
  mov d0,(hz_P)
  mov d3,(hz_md)
  mov d2,(hz_q)
- call hzc_ld,[d2,d3,a2,a3],20     /* lv9: the chosen colours, once a power-on (hz_bld reads hzc_rec) */
  mov (USCLK),d0                   /* lv5: the longest picture's time (us; USCLK counts down) for the LEVEL line */
  mov d0,(hz_t0)
  mov d2,d0
@@ -415,6 +424,9 @@ hz_txt:
  LGS hz_s16
  movbu (hzc_rec + 13),d0
  LGD
+ LGS hz_s25                       /* lv11: what the line shows (0 Both, 1 Side Tilt, 2 Front/Back) */
+ movbu (hzc_rec + 14),d0
+ LGD
  LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */
  mov (hz_c),d0
  LGD
@@ -458,9 +470,9 @@ hz_txt:
  mov (hz_ivs),d0
  LGD
  LGS hz_s6
- mov (hz_ri),d2                   /* the oldest kept: hz_ri - 16 (0 while fewer) */
- mov d2,d3
- add -16,d2
+ mov (hz_ri),d2                   /* the oldest shown: hz_ri - 8 (0 while fewer; lv11: 8 of the 16 kept, the log is */
+ mov d2,d3                        /* full near its end) */
+ add -8,d2
  cmp 0,d2
  bge 3f
  clr d2
@@ -535,7 +547,8 @@ hz_bld:
  blt 1f
  movbu (hzc_rec + 13),d1
 1:
- mov hzc_pal,a0                   /* choice -> palette index (hzc_ld keeps both < LV_NC) */
+ and LV_NC - 1,d1                 /* lv11: never past the table (hzc_ld / hzc_put keep both < LV_NC) */
+ mov hzc_pal,a0                   /* choice -> palette index */
  add d1,a0
  movbu (a0),d1
  mov d1,(hz_c)
@@ -1071,7 +1084,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv10b): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv11): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
@@ -1109,7 +1122,7 @@ hz_s13:                           /* 8 B each */
 hz_s14:
  .asciz ", all "
 hz_s15:
- .asciz "; colours (0 White, 1 Red, 2 Yellow, 3 Orange, 4 Green, 5 Light Blue, 6 Blue, 7 Magenta) tilted "
+ .asciz "; colours tilted "
 hz_s16:
  .asciz ", level "
 hz_s17:
@@ -1120,6 +1133,8 @@ hz_s19:
  .asciz ", orientation "
 hz_s20:
  .asciz "-"
+hz_s25:
+ .asciz ", shows "
 hz_s21:
  .asciz "; shown: palette "
 hz_s22:

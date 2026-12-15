@@ -17,10 +17,14 @@
  * change) and sets M's changed byte: the camera saves M itself at the return to shooting and at power-off. We never
  * write flash. Nothing here runs at start-up: hzc_ld is called from the menu answers and from hz_upd when it draws. */
  .set LVB, 0x7d90                 /* our setting ids (clear of screen info's 0x7d00..0x7d5f and peaking's 0x7d80..) */
- .set LV_NROW, 2
+ .set LV_NROW, 3                  /* lv11: + Level Line Shows (Both / Side Tilt / Front/Back) */
  .set LV_NC, 8                    /* colours per row */
+ .set LV_NS, 3                    /* lv11: Level Line Shows: 0 Both, 1 Side Tilt (the line turns, stays in the middle),
+                                   * 2 Front/Back (the line stays flat, moves up / down) */
  .set LV_ST0, 0x7d10              /* our strings (st_get): the two row names, then the eight colours (after Dial Swap /
-                                   * Lowest S/S / Picture Mode's 0x7d00..0x7d04) */
+                                   * Lowest S/S / Picture Mode's 0x7d00..0x7d04); lv11: then Level Line Shows and its
+                                   * three choices */
+ .set LV_NST, 2 + LV_NC + 1 + LV_NS
  .set LV_C, 0x62960620            /* M image 0x62920700 + 0x3FF20 */
  .set LV_U, 0xa2960620
  .set LV_MGC, 0x564c4d4f          /* "OMLV" */
@@ -37,9 +41,10 @@
 79:
  .endm
 
-.section .ext11,"ax"
+.section .ext15,"ax"               /* lv11: .ext11 is full (the line's 28 KB buffer) */
  .balign 4
-hzc_rec:                          /* the record (hzc_ld / hzc_wr); +12 tilted, +13 level */
+hzc_rec:                          /* the record (hzc_ld / hzc_wr); +12 tilted, +13 level, +14 shows (lv11; 0 in older
+                                   * records = Both) */
  .long 0, 0, 0
  .byte LV_DT, LV_DL, 0, 0
 hzc_ok:                           /* 1 once the record was read this power-on */
@@ -80,8 +85,12 @@ hzc_ld:
  movbu (13,a3),d1
  cmp LV_NC,d1
  bcc 9f
+ movbu (14,a3),d2
+ cmp LV_NS,d2
+ bcc 9f
  movbu d0,(hzc_rec + 12)
  movbu d1,(hzc_rec + 13)
+ movbu d2,(hzc_rec + 14)
 9:
  ret [d2,d3,a2,a3],20
 
@@ -132,22 +141,27 @@ hzc_put:
  add -LVB,d0
  mov hzc_rec + 12,a2
  add d0,a2
+ mov LV_NC,a3                     /* the row's number of values (lv11) */
+ cmp LVB + 2,d2
+ bne 2f
+ mov LV_NS,a3
+2:
  movbu (a2),d0                    /* the value now */
  cmp -1,d3
  bne 1f
  mov d0,d3                        /* step: the next, after the last the first */
  inc d3
- cmp LV_NC,d3
+ cmp a3,d3
  bcs 1f
  clr d3
 1:
- cmp LV_NC,d3
+ cmp a3,d3
  bcc 9f                           /* not one of the row's values: nothing */
  cmp d3,d0
  beq 8f
  movbu d3,(a2)
  mov 0x10000,d0
- mov d0,(hz_q)                    /* the line again, in the new colour */
+ mov d0,(hz_q)                    /* the line again, in the new colour / what it shows */
  call hzc_wr,[d2,d3,a2,a3],20
  bra 9f
 8:
@@ -202,13 +216,24 @@ hzc_sv:
 
 /* hzc_cnt (d0 id -> d0 the number of values), hzc_vbi (d1 index, a1 out or 0 -> d0 the value or -1), hzc_sel (d1 value ->
  * d0 1 when one of ours), hzc_def (a1 out -> (a1) the row's default, d0 0): CALLS, as pk_cnt .. pk_def. */
-hzc_cnt:
+ .macro LVNV                      /* d0 one of our ids -> d0 its number of values (lv11) */
+ cmp LVB + 2,d0
+ beq 71f
  mov LV_NC,d0
+ bra 72f
+71:
+ mov LV_NS,d0
+72:
+ .endm
+hzc_cnt:
+ LVNV
  rets
 hzc_vbi:
- mov -1,d0
- cmp LV_NC,d1
- bcc 1f
+ LVNV
+ cmp d0,d1
+ bcs 3f
+ mov -1,d1                        /* not one of the row's: -1 */
+3:
  mov d1,d0
 1:
  cmp 0,a1
@@ -217,19 +242,21 @@ hzc_vbi:
 2:
  rets
 hzc_sel:
- clr d0
- cmp LV_NC,d1
+ LVNV
+ cmp d0,d1
  bcc 1f
  mov 1,d0
+ rets
 1:
+ clr d0
  rets
 hzc_def:
  cmp 0,a1
  beq 1f
  mov LV_DL,d1                     /* d1 is free here (the value's index is not asked) */
- cmp LVB,d0
- bne 2f
- mov LV_DT,d1
+ cmp LVB + 1,d0
+ beq 2f
+ mov LV_DT,d1                     /* tilted White; lv11: shows Both (0 too) */
 2:
  mov d1,(a1)
  clr d0
@@ -267,7 +294,7 @@ hzc_wdfl:
 hzc_str:
  cmp LV_ST0,d0
  bcs 1f
- cmp LV_ST0 + 2 + LV_NC,d0
+ cmp LV_ST0 + LV_NST,d0
  bcc 1f
  add -LV_ST0,d0
  asl2 d0
@@ -281,7 +308,16 @@ hzc_str:
  .balign 4
 hzc_strs:
  .long hzc_sr0, hzc_sr1, hzc_sc0, hzc_sc1, hzc_sc2, hzc_sc3, hzc_sc4, hzc_sc5, hzc_sc6, hzc_sc7
+ .long hzc_sr2, hzc_ss0, hzc_ss1, hzc_ss2
  .balign 2
+hzc_sr2:                          /* lv11: "Level Line Shows", "Both", "Side Tilt", "Front/Back" */
+ .short 76, 101, 118, 101, 108, 32, 76, 105, 110, 101, 32, 83, 104, 111, 119, 115, 0
+hzc_ss0:
+ .short 66, 111, 116, 104, 0
+hzc_ss1:
+ .short 83, 105, 100, 101, 32, 84, 105, 108, 116, 0
+hzc_ss2:
+ .short 70, 114, 111, 110, 116, 47, 66, 97, 99, 107, 0
 hzc_sr0:                          /* "Level Color (Tilted)" */
  .short 76, 101, 118, 101, 108, 32, 67, 111, 108, 111, 114, 32, 40, 84, 105, 108, 116, 101, 100, 41, 0
 hzc_sr1:                          /* "Level Color (Level)" */
@@ -307,6 +343,8 @@ hzc_items:                        /* build.py: Grid Settings' item records (36 B
  .space 36 * (4 + LV_NROW)
 hzc_ch:                           /* build.py: the colour choices (12 B {u32 value, u16 4, u16 string, u32 cond}) */
  .space 12 * LV_NC
+hzc_ch2:                          /* build.py: lv11 Level Line Shows' three */
+ .space 12 * LV_NS
 hzc_ord:                          /* build.py: the page's row list (u16 setting ids) */
  .space 2 * (4 + LV_NROW)
  .balign 4

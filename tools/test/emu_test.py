@@ -1255,6 +1255,11 @@ LEVEL_COLOURS = ('menu wait left wait ok wait down wait down wait down wait down
                  'down wait ok wait down wait down wait ok wait')
 
 
+# #167 lv11: ... Grid Settings, row 7, Level Line Shows (after the two colour rows), through its pop-up: N down from Both
+def LEVEL_SHOWS(n):
+    return 'menu wait left wait ok wait' + ' down wait' * 6 + ' ok wait' + ' down wait' * n + ' ok wait'
+
+
 # #83: where cr_rst read the tag, as the log says it (crop-start-up-restore-photo-only covers the half-press)
 AT_START_UP = 'at start-up'
 
@@ -2417,8 +2422,8 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv10b\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
-                     r'; colours \(0 White, .*7 Magenta\) tilted 0, level 4; .* \d+:2/0/1/1( |$)']),
+             expect=[r'^LEVEL \(#167 lv11\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
+                     r'; colours tilted 0, level 4, shows 0; .* \d+:2/0/1/1( |$)']),
     ],
     # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
     # Settings' two new rows, each with the camera's own pop-up list: Level Color (Tilted) -> Yellow (2), Level Color
@@ -2441,11 +2446,25 @@ TESTS = {
              'expect:pxy:450,300,0,20 expect:pxy:285,300,0,20 tilt:-85,3 wait wait expect:pxy:455,150,240,255 '
              'expect:pxy:429,450,240,255 poweroff'),
     ],
+    # #167 lv11 (owner: "a way to choose if you want horziontol leveling, vertical leveling, or both"): Grid Settings >
+    # Level Line Shows > Side Tilt: the forward / back tilt no longer moves the line (pitch 9: still on rows 299..300 at
+    # x 200, green as the side is level, nothing at row 276); a side tilt still turns it (roll 5: white end mark).
+    'level-shows-side-tilt-only': [
+        Boot(f's1 wait wait {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
+             'expect:pxy:200,276,0,20 tilt:5,9 wait expect:pxy:120,299,240,255 poweroff',
+             expect=[r'^LEVEL \(#167 lv11\): .*; colours tilted 0, level 4, shows 1; ']),
+    ],
+    # ... > Front/Back: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
+    # the forward / back tilt still moves it (pitch 9: white on row 276 at x 200 and 700).
+    'level-shows-front-back-only': [
+        Boot(f's1 wait wait {LEVEL_SHOWS(2)} s1 wait wait info wait tilt:5,0 wait expect:pxy:200,299,140,160 '
+             'expect:pxy:700,299,140,160 tilt:5,9 wait expect:pxy:200,276,240,255 expect:pxy:700,276,240,255 poweroff'),
+    ],
     'level-colours-picked-and-kept': [
         Boot(f's1 wait wait {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
              'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
         Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
-             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv10b\): .*; colours \(.*\) tilted 2, level 6; ']),
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv11\): .*; colours tilted 2, level 6, shows 0; ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4

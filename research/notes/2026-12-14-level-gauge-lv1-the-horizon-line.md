@@ -208,3 +208,13 @@ layout records in build.py `DATA`.
   (rear and viewfinder, landscape and portrait); White / Green showed. lv9 showed Red / Blue on the camera; om-emu
   draws them in lv10. Not explained yet: diagnostic lv10b (245ee1d) adds the shown picture's palette index and size
   to the LEVEL line.
+- Camera, lv10b (2026-12-15): Red / Blue showed this time (owner: "that looks good and works"); the log was cut at the
+  card log's end (9216 B), so lv11 drops the colour legend and shows 8 of the 16 last changes. lv10's missing lines
+  stay unexplained (not seen again).
+- lv11 (owner: "a way to choose if you want horziontol leveling, vertical leveling, or both"; picked "Both / Side /
+  Fwd-back"): Grid Settings' third row, **Level Line Shows**: Both (as lv10), Side Tilt (the forward / back reading is
+  taken as 0: the line turns but stays in the middle), Front/Back (the side reading is taken as 0: the line stays flat
+  and moves up / down). Stored at the record's byte 14 (0 in older records = Both); setting id 0x7d92, strings
+  0x7d1a..0x7d1d. The menu code and its tables moved from .ext11 (full) to .ext15 (0x60fb7654..; .ext15 117,816 of
+  139,264 B), .ext11 now 64,240 B. hz_bld masks the colour choice to 0..7. Tests level-shows-side-tilt-only and
+  level-shows-front-back-only (both caught on lv10b); all 11 level tests and static_check pass.

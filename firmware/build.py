@@ -575,7 +575,7 @@ def build(defaults, testfile, out):
     gridlines.apply(m, o, sy, log=lambda t: print(t, file=sys.stderr))
     gridlines.place_s4(m, o, blobs['.ext16'], log=lambda t: print(t, file=sys.stderr))   # framing-lines-3: section 4's gap (GX5)
     peak_menu_rows(m, o, sy)                             # peaking from the menu: the MF Assist page's two rows (.ext16)
-    level_menu_rows(m, o, sy)                            # #167 lv9: the level line's colour rows on Grid Settings (.ext11)
+    level_menu_rows(m, o, sy)                            # #167 lv9: the level line's rows on Grid Settings (lv11: three; .ext15)
     # v0.23 new Picture Mode choice rows (Noise Filter, Shading Comp.): the item table (17 x 40 B at 0x6154c2a8) -> it_tab
     # (the stock 17, then our 4), at both lookups (mov table,a0 ... cmp 17,d1); the rows join the column's 9 row switches
     IT = 0x6154c2a8
@@ -1225,7 +1225,7 @@ LV_POPD, LV_POP = 0x6150f7f8, 0x6150acbc
 
 def level_menu_rows(m, o, sy):
     u32 = lambda a, n=1: struct.unpack_from('<%dI' % n, m, o(a))
-    LVB, ST, NC = sy['LVB'], sy['LV_ST0'], sy['LV_NC']
+    LVB, ST, NC, NS = sy['LVB'], sy['LV_ST0'], sy['LV_NC'], sy['LV_NS']
 
     def put(name, data):
         a = sy[name]
@@ -1238,15 +1238,18 @@ def level_menu_rows(m, o, sy):
     assert dg[:4] == (155, 4, 797, LV_COND) and dg[6:8] == (0, LV_COND), dg
     ch = sy['hzc_ch']
     rows = b''.join(struct.pack('<IHHIIIIIII', LVB + k, 4, ST + k, LV_COND, ch, NC, 0, LV_COND, ch, NC) for k in range(2))
+    ch2, S2 = sy['hzc_ch2'], ST + 2 + NC          # lv11: Level Line Shows, its name, then Both / Side Tilt / Front/Back
+    rows += struct.pack('<IHHIIIIIII', LVB + 2, 4, S2, LV_COND, ch2, NS, 0, LV_COND, ch2, NS)
     put('hzc_items', recs + rows)
     put('hzc_ch', b''.join(struct.pack('<IHHI', v, 4, ST + 2 + v, LV_COND) for v in range(NC)))
+    put('hzc_ch2', b''.join(struct.pack('<IHHI', v, 4, S2 + 1 + v, LV_COND) for v in range(NS)))
     assert u32(LV_ROWE, 3) == (0x124, LV_ROWS, 4) and struct.unpack_from('<4H', m, o(LV_ROWS)) == (1144, 155, 5336, 5337)
-    put('hzc_ord', struct.pack('<6H', 1144, 155, 5336, 5337, LVB, LVB + 1))
+    put('hzc_ord', struct.pack('<7H', 1144, 155, 5336, 5337, LVB, LVB + 1, LVB + 2))
     assert u32(LV_POPD, 4) == (0x124, LV_POP, 2, 0) and u32(LV_POP, 8) == (14, 1144, 0, 1, 14, 155, 0, 1), 'pop-up list'
-    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(2)))
-    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 4)
-    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 6)
-    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 6)
+    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(3)))
+    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 5)
+    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 7)
+    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 7)
 
 
 def dial_swap_menu(m, o, sy):
