@@ -472,7 +472,7 @@ hz_bld:
  mov d0,(hz_cl)
  mov d0,(8,sp)
 10:
- mov (4,sp),d1                    /* the marks: light grey (46) on the middle two rows, a dark edge above and below */
+ mov (4,sp),d1                    /* the marks: the line's colour on the middle two rows, a dark edge above and below */
  lsr 1,d1
  mov (8,sp),d0
  sub d1,d0
@@ -486,7 +486,7 @@ hz_bld:
  blt 11f
  cmp 0,d0
  bgt 11f
- mov 46,d1
+ mov (hz_c),d1                    /* lv8: the marks in the line's colour, white / green (owner, lv7; lv1..7: grey 46) */
 11:
  mov d1,(20,sp)
  mov (8,sp),d0                    /* A = (H - 2y - 1) / 2 + T (0.5 - 340), Q16: the line's height over this row's */
@@ -788,7 +788,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv7): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv8): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:

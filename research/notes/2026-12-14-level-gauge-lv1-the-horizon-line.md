@@ -143,3 +143,9 @@ layout records in build.py `DATA`.
   likely cause (analysis): the buffer from the camera's heap, whose 16,448 B pool Film Rolls and others draw on; with
   no block, hz_upd falls back to the camera's own gauge for that whole power-on. lv7: a static 16 KB buffer in .ext11
   (hz_buf, 0x60f51eb0, inside section 6's camera-proven +64 KiB), no malloc; .ext11 50,864 of 65,536.
+- Camera, lv7 (owner): "it looks great!". Log (one power-on, 67 s on the level screen): `updates 297; byte 0 seen: 2:
+  285, 6: 12; pictures 131, the longest (us) 4587; intervals (ms) <50 32, <100 48, <200 124, <400 81, more 11, all
+  66990` (4.4 redraws a second on average); the line on from the first update.
+- lv8 (owner, lv7: "the outside indicator marks ... Can they be white when out of level, then green when in level?"):
+  the end marks take the line's colour (hz_c) instead of grey 46. Test `level-horizon-line-marks-follow` (caught on
+  lv7).
