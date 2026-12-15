@@ -63,6 +63,7 @@ PHOTO_MODE = 0x01                                # P's mode code, so the photo p
 # output offset (+180): g1 / g2 put it there, after the clamp, and capped the highlights (camera, 2026-11-16).
 GRAINMIX = 'grain-mix-keeps-the-highlights'
 PHOTOCODE = 'photo-code-om32-carries-every-picture-mode-row'
+PHOTOSWAP = 'photo-code-om32-carries-channel-swap'
 # crop round 5: cr_trim (the live histogram's main area at Set_Histogram_CalcMode's entry, crop.s cr_dhm) called
 # directly with a crop set: the area is trimmed to the crop's shape, centred. om-emu does not run the live view.
 CROPHIST = 'crop-histogram-area-trimmed'
@@ -1049,10 +1050,10 @@ CONTRAST_CLICKS = (f's1 wait wait ok wait ok wait ' + PM_DOWN('Contrast') + f' m
 BAR_DIAL = lambda moves, off, two, three, one: (
     f'{CONTRAST_CLICKS} {moves} right wait right wait expect:p:{off}={two} main+1 wait expect:p:{off}={three}'
     f' sub+1 wait sub+1 wait expect:p:{off}={one} menu wait wait s1 wait wait poweroff')
-# menu-order: Glow / Clarity is a page of one value, on the rear dial (+ Glow: slot +49 -1 a step); the front dial
-# leaves it
+# menu-order: Glow / Clarity is a page of one value (+ Glow: slot +49 -1 a step). The rear dial steps it, and so does
+# the front dial, as on the camera's own one-slider pages (docs/DESIGN.md A5): Contrast's sub+1 = -1, so +1 -> 0 -> -1
 GLOW_DIAL = (f'{CONTRAST_CLICKS} {PM_MOVE("Contrast", "Glow")} main+1 wait main+1 wait expect:p:81=fe main-1 wait '
-             'expect:p:81=ff sub+1 wait expect:p:81=ff menu wait wait s1 wait wait poweroff')
+             'expect:p:81=ff sub+1 wait expect:p:81=00 sub+1 wait expect:p:81=01 menu wait wait s1 wait wait poweroff')
 # menu-order: Halation and Film Grain are pages of two values: the rear dial steps Strength as Contrast's (+1 up), the
 # front dial the Radius / Size as Contrast's (sub+1 down)
 PAGE_DIAL = lambda row, off, two, one: (f'{CONTRAST_CLICKS} {PM_MOVE("Contrast", row)} main+1 wait main+1 wait expect:p:{off}={two}'
@@ -1114,9 +1115,26 @@ GLOW_CONTRAST = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:676
 VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,598,300,599 poweroff'   # (the 'g' with its outline)
 # #159 camera-titles-10 (docs/DESIGN.md C10, C11; owner: "Yes, do both"): the knob in the camera's lime, 212, 255, 0
 # (luma ~213; the old 211, 235, 0 was ~201), on Halation and on Glow / Clarity; Glow / Clarity's knob 36 px of lime as
-# the camera's (x 431..466: lime at both ends, where the old 32 px knob had its black edge).
-KNOB_AS_CAMERA = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:445,534,208,218 {PM_MOVE("Halation", "Glow")} '
-                  f'expect:pxy:449,555,208,218 expect:pxy:431,555,208,218 expect:pxy:466,555,208,218 poweroff')
+# the camera's, on the camera's own pixels (x 432..467, y 538..573, centred 449.5, 555.5: lime at all four ends, black
+# just left of it), and its dot over the centre (x 447..452).
+KNOB_AS_CAMERA = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:416,534,208,218 {PM_MOVE("Halation", "Glow")} '
+                  f'expect:pxy:432,555,208,218 expect:pxy:467,555,208,218 expect:pxy:449,538,208,218 expect:pxy:449,573,208,218 '
+                  f'expect:pxy:431,555,0,40 expect:pxy:452,527,240,255 poweroff')
+# A two-row page's dial signs are the camera's own pictures (docs/DESIGN.md B16): 42 px of ink from x 59, the rear dial's
+# on the top row, the front dial's below (white at points our smaller drawn signs did not reach).
+ROW_DIAL_SIGNS = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:64,525,240,255 '
+                  f'expect:pxy:91,579,240,255 poweroff')
+# The end steps on the line's ends, as the camera's (docs/DESIGN.md A5, B4): Halation's line x 416..786 (y 534, Strength;
+# y 579, Radius). Strength 0 and 5, Radius Tight: the knob's lime on the line's end column, the band's grey just past
+# the knob (where the line went on before: half a step of line past each end knob).
+# A one-slider page's title as the camera's (docs/DESIGN.md A3, B2, B16): Clarity / Glow shows the camera's rear dial
+# sign at the title line's right end (white at x 870, y 478, as Contrast's) and its value as the camera's pictures:
+# at 0 "±" (its lower bar at x 668, y 485), at -1 "−" in the same cell (its bar at y 477, nothing at y 485).
+GLOW_TITLE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:pxy:870,478,240,255 expect:pxy:668,485,240,255 '
+              'sub+1 wait expect:pxy:668,485,0,40 expect:pxy:668,477,240,255 expect:pxy:870,478,240,255 poweroff')
+SLIDER_ENDS = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:416,534,208,218 expect:pxy:400,534,20,40 '
+               + 'main+1 wait ' * 5 + 'expect:pxy:786,534,208,218 expect:pxy:802,534,20,40 '
+               'sub+1 wait expect:pxy:416,579,208,218 expect:pxy:400,579,20,40 poweroff')
 # #159 camera-titles-6 (owner on camera-titles-5: "the rows are way to close on halation and grain, and they straight up
 # overlap in corrections"; "the tone info on curves and blue info etc on color mix also need to move to the left"; "wb
 # comp should move to the left as well"): Corrections' two rows of text with clear rows between them (y 545..550); the
@@ -2093,6 +2111,9 @@ TESTS = {
     'curve-page-titles-over-the-key': [Boot(CURVE_TITLE_LEFT)],
     'glow-page-as-contrast': [Boot(GLOW_CONTRAST)],
     'slider-knob-as-the-cameras': [Boot(KNOB_AS_CAMERA)],
+    'slider-end-knob-on-line-end': [Boot(SLIDER_ENDS)],
+    'row-page-dial-signs-the-cameras-pictures': [Boot(ROW_DIAL_SIGNS)],
+    'glow-title-sign-and-plus-minus-zero': [Boot(GLOW_TITLE)],
     'corrections-vignette-clear-of-the-bottom': [Boot(VIGNETTE_CLEAR)],
     'row-pages-text-centred-on-the-bars': [Boot(ROWS_ON_BARS)],
     'curve-page-keys-at-the-left': [Boot(KEYS_LEFT)],
@@ -4057,7 +4078,7 @@ def run_frlog(emu, build, out, card0, fixtures):
 
 def run_photocode(emu, build, out, card0):
     """ex_fill (the per-photo EXIF fill) on a scratch EXIF block, FILM 2 on COLOR 1: the UserComment's text is the
-    om3.2 code alone, "om3.2.<60>"; ImageDescription keeps "FILM 2 Name". As set (the half-press before: ex_rk 0):
+    om3.2 code alone, "om3.2.<64>" (60 before Channel Swap, photo-code-4); ImageDescription keeps "FILM 2 Name". As set (the half-press before: ex_rk 0):
     the code reads back COLOR 1's curves, mix, Film Grain strength and Grain Size (made-up values put into live[0]).
     As built (ex_rk -1): the film's CURVES.BIN values (put into ck_bi: curves, mix and, card grain, its G byte, 0xa1:
     strength 1, Fine, Halation Radius Tight, carried as it is), its level's strength, Medium. Taking a photo stays
@@ -4094,15 +4115,15 @@ def run_photocode(emu, build, out, card0):
             errors.append(f"{o['name']}: ex_fill did not return (out.json)")
             continue
         text = bytes.fromhex(r['mem'][0]).decode('latin-1')
-        if not re.fullmatch(r'om3\.2\.[A-Za-z0-9_-]{60} {51}', text):
+        if not re.fullmatch(r'om3\.2\.[A-Za-z0-9_-]{64} {47}', text):
             errors.append(f"{o['name']}: the UserComment is {text!r}")
             continue
         code = text.strip()
         rec, got = photocode.decode(code), photocode.extras(code)
         if o['name'] == 'as-set':
-            want = {'curves': set_c, 'mix': set_m, 'grain': 4, 'size': 'Coarse'}
+            want = {'curves': set_c, 'mix': set_m, 'grain': 4, 'size': 'Coarse', 'swap': 0}
         else:
-            want = {'curves': blt_c, 'mix': blt_m, 'grain': photocode.LEVEL_STRENGTH[min(rec[51], 3)], 'size': 'Medium'}
+            want = {'curves': blt_c, 'mix': blt_m, 'grain': photocode.LEVEL_STRENGTH[min(rec[51], 3)], 'size': 'Medium', 'swap': 0}
             g = photocode._body2(code)[44]       # card grain: the film's G (its level here is Off, so readers skip it)
             if g != 0xa1 or (rec[63] >> 2) & 3 != 1:
                 errors.append(f'as-built: G {g:#x}, radius {(rec[63] >> 2) & 3}: not the film\'s 0xa1, Tight ({code})')
@@ -4115,6 +4136,59 @@ def run_photocode(emu, build, out, card0):
         if not bytes.fromhex(r['mem'][1]).startswith(b'FILM 2'):
             errors.append(f"{o['name']}: ImageDescription is {bytes.fromhex(r['mem'][1])!r}")
     return PHOTOCODE, errors
+
+
+def run_photoswap(emu, build, out, card0):
+    """ex_fill on a scratch EXIF block, FILM 2 on COLOR 1 (as run_photocode): byte 45 of the om3.2 code is the
+    Channel Swap row's value. As set (ex_rk 0): COLOR 1's flags byte (live[0] +24: bit 7, the swap in bits 3..5) and,
+    for black and white (6), the filter in the slot's +1. As built (ex_rk -1): the film's built-in (ck_bi +25 the swap
+    or 6, +1 the filter). Bytes 46 / 47 are 0, and the rest of the code is the same as without a swap."""
+    import photocode
+    d = out / PHOTOSWAP
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    live0 = sym['cv_ram'] + 16
+    def case(name, mem):
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 400000,
+                'mem': [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'f014'], ['B+0x10', 'dc'],
+                        ['B+0x11', f"={sym['ex_fill']:#x}-(B+0x10)"], ['B+0x400', '00' * 0x1100], *mem],
+                'regs': {'a0': 'B+0x400'}, 'read': [[f'B+0x400+{3972}', 117]]}
+    def as_set(name, flags, filt):
+        return case(name, [[f"{sym['ex_rk']:#x}", '00000000'], [f'{live0:#x}', '00' * 26],
+                           [f'{live0 + 1:#x}', f'{filt:02x}'], [f'{live0 + 24:#x}', f'{flags:02x}']])
+    def as_built(name, swap, filt):
+        entry = [0] * 26
+        entry[1], entry[25] = filt, swap
+        return case(name, [[f"{sym['ex_rk']:#x}", 'ffffffff'], [f"{sym['ck_bi']:#x}", bytes(entry).hex() * 20]])
+    want = {'set-off': 0, 'set-flags-not-set': 0, 'set-r-b': 3, 'set-brg': 5, 'set-bw': 6, 'set-bw-red': 9,
+            'set-bw-green': 10, 'built-off': 0, 'built-g-b': 2, 'built-bw-yellow': 7}
+    spec = [as_set('set-off', 0x80, 0), as_set('set-flags-not-set', 3 << 3, 0), as_set('set-r-b', 0x80 | 3 << 3, 0),
+            as_set('set-brg', 0x80 | 5 << 3, 0), as_set('set-bw', 0x80 | 6 << 3, 0),
+            as_set('set-bw-red', 0x80 | 6 << 3, 3), as_set('set-bw-green', 0x80 | 6 << 3, 4),
+            as_built('built-off', 0, 0), as_built('built-g-b', 2, 0), as_built('built-bw-yellow', 6, 1)]
+    res = run_ncall(emu, build, d, card0, f's1 wait wait {PICK_FILM_2} s1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return PHOTOSWAP, [res]
+    errors, first = [], {}
+    for o in spec:
+        r = res[o['name']]
+        if r['steps'] >= 400000:
+            errors.append(f"{o['name']}: ex_fill did not return (out.json)")
+            continue
+        text = bytes.fromhex(r['mem'][0]).decode('latin-1')
+        if not re.fullmatch(r'om3\.2\.[A-Za-z0-9_-]{64} {47}', text):
+            errors.append(f"{o['name']}: the UserComment is {text!r}")
+            continue
+        code = text.strip()
+        b = photocode._body2(code)
+        if b[45] != want[o['name']] or photocode.extras(code)['swap'] != want[o['name']]:
+            errors.append(f"{o['name']}: byte 45 is {b[45]}, not {want[o['name']]} ({code})")
+        if b[46] or b[47]:
+            errors.append(f"{o['name']}: the spare bytes 46 / 47 are {b[46]}, {b[47]}, not 0 ({code})")
+        kind = o['name'].split('-')[0]                    # the 64 values do not move with the swap
+        if first.setdefault(kind, b[:32]) != b[:32]:
+            errors.append(f"{o['name']}: the first 64 values differ from {kind}-off's ({code})")
+    return PHOTOSWAP, errors
 
 
 def run_grainmix(emu, build, out, card0):
@@ -5445,16 +5519,182 @@ def run_hlbw(emu, build, out, card0):
 
 
 # Tests that call our code directly through run_ncall: name -> runner(emu, build, out, card0).
+# The look in the photo (research/NOTES.md "The look in the photo"): the JPEG XMP writer's packet (2301 B at XMP_PACKET) gets the
+# settings as `cad:` fields after the Rating, from the code block's formatter. om-emu runs neither the packet builder nor the
+# writer's copy (a ROM helper is missing), so both tests put a stock-shaped packet in the buffer and run our code natively.
+XMPFMT = 'look-in-photo-formatter-matches-the-contract'
+XMPHOOK = 'look-in-photo-hook-writes-the-look'
+XMP_PACKET, XMP_LEN = 0x62a982e6, 2301
+XMP_RET, XMP_RET_BACK = 0x60455d39, 0x60455d3e     # the writer's hook site (after its packet copy) and the instruction after it
+XMP_END = b'<?xpacket end="w"?>'
+XMP_TAIL = b'/>\n </rdf:RDF>\n</x:xmpmeta>\n'
+SEC_READY_ADDR = 0xa32de58c
+
+
+def xmp_stock(fields=b'', rating=b'0'):
+    """A packet as the camera builds it: Rating, (our fields,) the tail, blanks, the end marker; 2301 bytes."""
+    head = (b'<?xpacket begin="\xef\xbb\xbf" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+            b' <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n  <rdf:Description rdf:about=""\n'
+            b'   xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="' + rating + b'"')
+    body = head + fields + XMP_TAIL
+    return body + b' ' * (XMP_LEN - len(body) - len(XMP_END)) + XMP_END
+
+
+def xmp_fields(pkt):
+    """(text between the Rating's closing quote and '/>', {name: value} of the cad: attributes)."""
+    i = pkt.index(b'xmp:Rating="') + 14
+    j = pkt.index(b'/>', i)
+    text = pkt[i:j].decode('latin1')
+    return text, dict(re.findall(r' cad:(\w+)="([^"]*)"', text))
+
+
+def xmp_intact(pkt):
+    """What every result must hold: 2301 bytes, no NUL, the end marker last, the tail and the Rating's digit still there."""
+    return len(pkt) == XMP_LEN and b'\0' not in pkt and pkt.endswith(XMP_END) and XMP_TAIL in pkt and b'xmp:Rating="' in pkt
+
+
+def run_xmpfmt(emu, build, out, card0):
+    """The code block's field writer (xb_xfmt) on the contract's golden records (docs/xmp-golden.json): the text after the Rating is
+    byte for byte the golden text, the rest of the packet is as it was; no record, an unbuilt packet or an unknown text after the
+    Rating leave the packet alone and return 0."""
+    d = out / XMPFMT
+    d.mkdir(parents=True, exist_ok=True)
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    fn = f"W(P+{sym['XPTR']})+{xb['xb_xfmt'] - 0x10000000:#x}"
+    PKT, REC, NAME = 'B+0x1000', 'B+0x3000', 'B+0x3100'
+    golden = json.loads((REPO / 'docs/xmp-golden.json').read_text())['cases']
+    def case(name, pkt, rec, film, nm):
+        mem = [['B', 'dd'], ['B+1', f'=({fn})-B'], ['B+5', 'f02c'], ['B+7', 'cbcb'], [PKT, pkt.hex()]]
+        if rec is not None:
+            mem.append([REC, rec.hex()])
+        if nm is not None:
+            mem.append([NAME, nm.hex()])
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 200000, 'mem': mem,
+                'regs': {'a0': PKT, 'a1': REC if rec is not None else '0', 'd0': str(film), 'd1': NAME if nm is not None else '0'},
+                'read': [[PKT, XMP_LEN]]}
+    stock = xmp_stock()
+    cases, want = [], {}
+    for i, c in enumerate(golden):
+        n = f"golden{i}-{c['name'] or 'own-settings'}"
+        cases.append(case(n, stock, bytes.fromhex(c['record']), c['film'], c['name'].encode('latin1')[:15] + b'\0' if c['name'] else None))
+        want[n] = (1, c['text'])
+    cases.append(case('no-record', stock, None, 0, None)); want['no-record'] = (0, None)
+    cases.append(case('unbuilt-packet', bytes(XMP_LEN), bytes.fromhex(golden[0]['record']), 1, None)); want['unbuilt-packet'] = (0, None)
+    odd = bytearray(stock); odd[stock.index(b'xmp:Rating="') + 14] = 0x58
+    cases.append(case('unknown-text-after-the-rating', bytes(odd), bytes.fromhex(golden[0]['record']), 1, None)); want['unknown-text-after-the-rating'] = (0, None)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', cases)
+    if isinstance(res, str):
+        return XMPFMT, [res]
+    errors = []
+    for o in cases:
+        r, (d0, text) = res[o['name']], want[o['name']]
+        if r['steps'] >= 200000:
+            errors.append(f"{o['name']}: xb_xfmt did not return (out.json)")
+            continue
+        got = bytes.fromhex(r['mem'][0])
+        if int(r['regs']['d0'], 16) != d0:
+            errors.append(f"{o['name']}: returned {int(r['regs']['d0'], 16)}, not {d0}")
+        if text is None:
+            if got != bytes.fromhex(o['mem'][4][1]):
+                errors.append(f"{o['name']}: the packet changed")
+            continue
+        if not xmp_intact(got):
+            errors.append(f"{o['name']}: the packet is not whole (length, end marker, tail or Rating lost)")
+            continue
+        have = xmp_fields(got)[0]
+        if have != text:
+            k = next((i for i, (x, y) in enumerate(zip(have, text)) if x != y), min(len(have), len(text)))
+            errors.append(f"{o['name']}: text after the Rating differs from the golden text at {k}: {have[max(0, k - 25):k + 25]!r}, not {text[max(0, k - 25):k + 25]!r}")
+        i = got.index(b'xmp:Rating="') + 14
+        if got[:i] != stock[:i]:
+            errors.append(f"{o['name']}: bytes before the fields changed")
+    return XMPFMT, errors
+
+
+def run_xmphook(emu, build, out, card0):
+    """The hook in the JPEG XMP writer after its packet copy (0x60455d39), run as the camera's own code: the copy at d2 (a stock-shaped
+    packet) gets the look, the camera's own packet (XMP_PACKET) is left alone. A film on COLOR 1 gives Film, its name and the record's
+    fields; own settings give Film 0 and no name; an awkward name is made safe; the film WB comes from the half-press record (ex_rec)
+    when it holds this COLOR. a0 = d2 + 2301 as the writer returns it, d2, d3, a2, a3 and sp come back; with section 6 not ready (the
+    gate) nothing changes."""
+    d = out / XMPHOOK
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    DST = 'B+0x2000'
+    keep = {'d2': DST, 'd3': '0x44444444', 'a2': '0x55555555', 'a3': '0x66666666'}
+    name_at = lambda r: f'W(P+{sym["LPTR"] if "LPTR" in sym else 708})+1312+{16 * r}'
+    word = lambda v: (v & 0xffffffff).to_bytes(4, 'little').hex()
+    stock = xmp_stock()
+    def case(name, lidx, nm, rk=-1, wb=None, gate=True):
+        mem = [[f'{XMP_PACKET:#x}', stock.hex()], [DST, stock.hex()], [f'P+{sym["LIDX"]}', f'{lidx:02x}'], [f"{sym['ex_rk']:#x}", word(rk)]]
+        if nm is not None:
+            mem.append([name_at(2), nm.hex() + '00' * (16 - len(nm))])
+        if wb is not None:
+            mem.append([f"{sym['ex_rec'] + 59:#x}", bytes(wb).hex()])
+        if not gate:
+            mem.append([f'{SEC_READY_ADDR:#x}', '1f000000'])
+        return {'name': name, 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'], 'max': 400000, 'mem': mem,
+                'regs': {'a0': '0x11111111', **keep}, 'read': [[DST, XMP_LEN], [f'{XMP_PACKET:#x}', XMP_LEN]]}
+    cases = [case('film', 3, b'Portra 400'), case('own-settings', 0, None), case('awkward-name', 3, b"A&B<\"x'\xe9"),
+             case('film-wb-from-the-half-press-record', 0, None, rk=0, wb=[0xfc, 0xfe, 0x01, 0x01]),
+             case('film-wb-from-the-slot-when-no-record', 0, None, rk=-1, wb=[0xfc, 0xfe, 0x01, 0x01]),
+             case('gate-closed', 3, b'Portra 400', gate=False)]      # last: the gate stays closed in this boot
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', cases)
+    if isinstance(res, str):
+        return XMPHOOK, [res]
+    out_j = json.loads((d / 'out.json').read_text())
+    sp, b = out_j['SP'], int(out_j['B'], 16)
+    errors = []
+    for o in cases:
+        n, r = o['name'], res[o['name']]
+        if r['steps'] >= o['max']:
+            errors.append(f'{n}: the hook did not come back (out.json)')
+            continue
+        pkt, master = bytes.fromhex(r['mem'][0]), bytes.fromhex(r['mem'][1])
+        if r['regs']['sp'] != sp:
+            errors.append(f"{n}: sp {r['regs']['sp']}, not {sp}")
+        if int(r['regs']['a0'], 16) != b + 0x2000 + XMP_LEN:
+            errors.append(f"{n}: a0 {r['regs']['a0']}, not d2 + 2301")
+        for k, v in keep.items():
+            want_v = b + 0x2000 if k == 'd2' else int(v, 16)
+            if int(r['regs'][k], 16) != want_v:
+                errors.append(f"{n}: {k} {r['regs'][k]}, not {want_v:#x}")
+        if master != stock:
+            errors.append(f"{n}: the camera's own packet changed (only the JPEG's copy may)")
+        if n == 'gate-closed':
+            if pkt != stock:
+                errors.append(f'{n}: the copy changed with section 6 not ready')
+            continue
+        if not xmp_intact(pkt):
+            errors.append(f'{n}: the packet is not whole')
+            continue
+        text, f = xmp_fields(pkt)
+        want = {'film': {'Version': '1', 'Film': '3', 'Look': 'Portra 400'}, 'own-settings': {'Film': '0'},
+                'awkward-name': {'Film': '3', 'Look': 'A_B__x__'},
+                'film-wb-from-the-half-press-record': {'Film': '0', 'FilmWbMode': '12', 'FilmWbKelvin': '5400'},
+                'film-wb-from-the-slot-when-no-record': {'Film': '0', 'FilmWbMode': '0'}}[n]
+        for k, v in want.items():
+            if f.get(k) != v:
+                errors.append(f'{n}: cad:{k} is {f.get(k)!r}, not {v!r}')
+        if 'xmlns:cad="https://caduceus.om-recipes.com/ns/1/"' not in text:
+            errors.append(f'{n}: the namespace is missing')
+        if n != 'film' and n != 'awkward-name' and 'Look' in f:
+            errors.append(f'{n}: a name with no film')
+        if n == 'film-wb-from-the-slot-when-no-record' and 'FilmWbKelvin' in f:
+            errors.append(f'{n}: a Kelvin without Custom WB')
+    return XMPHOOK, errors
+
+
 DIRECT = {WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
           ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, HLBW: run_hlbw, GRAINBW: run_grainbw,
-          SWBWPICS: run_swbwpics}
+          SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -5512,7 +5752,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -5555,6 +5795,8 @@ def main():
                 return run_video(emu, build, d, card0)
             if n == PHOTOCODE:
                 return run_photocode(emu, build, d, card0)
+            if n == PHOTOSWAP:
+                return run_photoswap(emu, build, d, card0)
             if n == GRAINMIX:
                 return run_grainmix(emu, build, d, card0)
             if n == CROPHIST:

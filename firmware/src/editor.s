@@ -10871,6 +10871,42 @@ gs_zk:
  jmp ck_zx
  .balign 4
 
+/* The look in the photo (issue #115, iancw; docs/FORMATS.md "XMP fields"): the JPEG's XMP writer (entry 0x60455cfa,
+ * called once per JPEG) copies the camera's 2301-byte packet 0x62a982e6 into the photo's APP1 segment at d2 (ROM memcpy
+ * at 0x60455d32), then returns d2 + 2301 (stock 0x60455d39: `mov 2301,a0; add d2,a0`, then `ret [d2],8` at 0x60455d3e).
+ * One hook after that copy: code block +160 (xb_xmp) writes the look into the COPY at d2, so the camera's own packet
+ * (also copied for other files, e.g. a RAW's) is never changed. iancw's build (v0.40.3, camera-tested 2026-11-26) wrote
+ * the camera's packet before the copy and put it back after it with a second hook; this does the same with one.
+ * Only d2 is live (the output pointer; xb_xmp keeps every register but d0). No block: the stock writer. */
+.section .hook_xmp,"ax"
+ jmp xm_g                         /* stock 0x60455d39: 24 fd 08 f1 68 */
+
+.section .ext1,"ax"
+xm_g:                             /* section gate (tools/test/static_check.py, section order): section 6 (s_xmp, the code
+                                     block) ready? Else the stock instructions. d0 is free (the writer returns a0) */
+ mov (SEC_READY),d0
+ and 0x20,d0
+ beq 1f
+ jmp s_xmp
+1:
+ mov 2301,a0
+ add d2,a0
+ jmp xmp_back
+
+.section .ext11,"ax"
+s_xmp:
+ add -16,sp
+ call xp,[],0
+ beq 9f
+ add 160,a1
+ mov d2,a0                        /* the packet as copied into this JPEG */
+ calls (a1)
+9:
+ add 16,sp
+ mov 2301,a0
+ add d2,a0
+ jmp xmp_back
+
 /* ------------------------------------------------------------------ split toning (v0.26)
  * research/NOTES.md "Split toning": the RGB gamma stage (0x60516ad9) copies the picture-mode curve into the job three
  * times (O+1252 R / +1892 G / +2532 B: 256 x u16 12-bit + 64 x u16 fine table, 640 B each) before the stage list that
@@ -16978,7 +17014,9 @@ ex_fill:
  bne 82b
  ret [d2,d3,a2,a3],20
 
-/* ex_cd1: `call ex_cd1,[d2,d3,a2,a3],20`, a2 = P, d2 = COLOR k, d3 = film j -> ex_code = "om3.1." + 43 characters:
+/* (om3.2, docs/PHOTO_CODE.md: "om3.2." + 64 characters = these 64 values, the curves slot, the grain byte and, from
+ * photo-code-4, the Channel Swap row's value in byte 45; what follows is the om3.1 part, still the first 43.)
+ * ex_cd1: `call ex_cd1,[d2,d3,a2,a3],20`, a2 = P, d2 = COLOR k, d3 = film j -> ex_code = "om3.1." + 43 characters:
  * a 64-byte LOOKS.BIN record of the film, one nibble each (value & 15), two to a byte (32 bytes), base64url
  * (A-Z a-z 0-9 - _), no padding. The camera is in the name so another body (E-P7) can have its own. The Control Panel
  * turns it back into the film (firmware/photocode.py is the reference).
@@ -16993,15 +17031,25 @@ ex_cd1:
  bne 1f                           /* now (live[k]), else the film's built-in curves, mix and (card grain) G */
  mov d2,d0
  call cv_lk,[],0
+ movbu (24,a0),d1                 /* photo-code-4: its Channel Swap 0..5, or 6 black and white (the flags' bits 3..5) */
+ call sw_of,[],0
  movbu (25,a0),d1
  bra 2f
 1:
  mov d3,d0
  call ck_bij,[],4
+ movbu (25,a0),d0                 /* the film's Channel Swap, kept as a slot keeps it (0..5, or 6) */
  movbu (24,a0),d1                 /* card grain: the film's G (CURVES.BIN v2; 0 before) */
 2:
  mov ex_nb + 32,a1
  movbu d1,(12,a1)
+ cmp 6,d0                         /* photo-code-4: byte 45 = the Channel Swap row's value 0..10 (black and white: 6 + */
+ bcs 5f                           /* its filter 0..4, the slot's +1); bytes 46 / 47 stay 0 (spare) */
+ movbu (1,a0),d1
+ call sw_flt,[],0
+ add d1,d0
+5:
+ movbu d0,(13,a1)
  mov ex_nb + 44,a3
 3:
  movbu (a0),d0
@@ -17070,7 +17118,7 @@ ex_cd1:
  add 1,d2
  cmp 32,d2
  bcs 1b
- mov ex_code,a1                   /* om3.2: 45 bytes = fifteen groups of 3, 60 characters */
+ mov ex_code,a1                   /* om3.2: 48 bytes = sixteen groups of 3, 64 characters (photo-code-4; 45 / 60 before) */
  mov ex_cdp,a0
  mov 6,d3
 3:
@@ -17082,7 +17130,7 @@ ex_cd1:
  bne 3b
  mov ex_nb,a0
  mov ex_b64,a3
- mov 15,d3
+ mov 16,d3
 4:
  movbu (a0),d0
  lsr 2,d0
@@ -17146,10 +17194,10 @@ ex_snap:
  .space 32
 ex_txt:
  .space 48
-ex_nb:                            /* om3.2: the record's 32 bytes, the curves slot's 12, the grain byte */
+ex_nb:                            /* om3.2: the record's 32 bytes, the curves slot's 12, the grain byte, Channel Swap, 2 spare (0) */
  .space 48
-ex_code:                          /* "om3.2." + 60 characters + NUL = 67 bytes */
- .space 68
+ex_code:                          /* "om3.2." + 64 characters + NUL = 71 bytes */
+ .space 72
  .balign 4
 ex_rk:                            /* v0.28 pc1: ex_rec holds COLOR ex_rk (-1: none) */
  .long -1
