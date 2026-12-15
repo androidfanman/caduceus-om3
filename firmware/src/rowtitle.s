@@ -37,7 +37,8 @@
 /* The camera's own pictures we draw (its picture table: the word at (RT_PICTAB) + 4 id -> the descriptor; read at run
  * time, never copied; docs/DESIGN.md B16), as on its slider pages (Contrast, om-emu draw log): */
 .set RT_PICTAB, 0x60379740         /* the camera's picture table (pointer) */
-.set RT_ID_DIAL, 10321             /* the rear dial's sign, 50 x 36 (10320: the front dial's) */
+.set RT_ID_DIAL, 10321             /* the rear dial's sign, 50 x 36 */
+.set RT_ID_FDIAL, 10320            /* the front dial's */
 .set RT_ID_D0, 12960               /* the value's digits 0..9, 22 x 38 */
 .set RT_ID_PM, 12970               /* its signs: "±", "+", "−", 16 x 38 */
 .set RT_ID_PLUS, 12971
@@ -428,7 +429,7 @@ rt_items:
  mov (16,sp),a1
  mov (a1),a3                      /* the string, or 0: the value */
  cmp 0,a3
- bne 3f
+ bne 6f
  mov (rt_page),d0                 /* the value: its dial's step (pg_key: rear << 4 | front), at most steps - 1 */
  movbu (13,a1),d1
  cmp 0,d1
@@ -495,6 +496,14 @@ rt_items:
  add d0,d2
  mov PG_DX,d0
  mov PG_VY,d1
+ call rt_cpic,[d2,d3,a2,a3],32
+ bra 4b
+6:                                /* a string, or below 0x10000 a camera picture's id (a row's dial sign) */
+ mov a3,d2
+ cmp 0x10000,d2
+ bcc 3b
+ movhu (4,a1),d0
+ movhu (6,a1),d1
  call rt_cpic,[d2,d3,a2,a3],32
  bra 4b
 9:

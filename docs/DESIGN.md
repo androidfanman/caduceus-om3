@@ -240,7 +240,7 @@ the full name once chosen ("Gradation Normal", "S:Sepia"). Status: stock.
 
     | Id | Picture | Size | Where Contrast draws it |
     |---|---|---|---|
-    | 10320 | front dial's sign (teeth up) | 50 x 36 | |
+    | 10320 | front dial's sign (teeth up) | 50 x 36 | our two-row pages' lower row |
     | 10321 | rear dial's sign (teeth down) | 50 x 36 | x 840, y 459 |
     | 12960..12969 | value digits 0..9, white with an outline | 22 x 38 | x 679, y 458 |
     | 12970, 12971, 12972 | value signs "±", "+", "−" | 16 x 38 | x 663, y 458 |
@@ -259,7 +259,7 @@ camera, and a new page that departs from them needs the owner's word.
 | C1 | Curves, Color Mix | No title; INFO hint centred at the bottom. | A title, left-aligned from a fixed start, with the INFO key under it at the left. | The owner (camera-titles-5 to -9) |
 | C2 | Two values on a page | One slider or one row of choices. | Halation, Film Grain, Corrections: two rows of 45 in the band. | PR #152 |
 | C3 | Corrections' choices | 112 px cells, centred, the cell the band's full height. | Words spread to the band's ends; the box one row high. | The owner (camera-titles-3) |
-| C4 | Dial signs | One, at the title line's right end. | One per row, at its left. | PR #152 |
+| C4 | Dial signs | One, at the title line's right end. | One per row, at its left: the camera's pictures (B16), ink x 59..100, as far from the edge as each row's `+`. | PR #152 |
 | C5 | Values on two-row pages | Right of the title, a picture. | Beside each row's name. | PR #152 |
 | C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain; under the slider's middle ("* not shown live") on Clarity / Glow, its ends named "Clarity *" and "Glow". | PR #152, the owner (camera-titles-5) |
 | C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars. | PR #152 |

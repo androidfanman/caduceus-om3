@@ -59,8 +59,11 @@ TITLE_BOX = (0, -63, 0, -2)           # its rows (y1, y2) over the page's top (y
 CAMERA_NOTE = True                    # #159 (owner: "the not shown live, can we make that match camera theme more?"):
                                       # the note drawn by the camera too, right-aligned at the page's right edge
 X0 = 4                                # the label part's margin (was 24)
-SIGN = (X0, X0 + 34)                      # the dial sign's columns
-NAME_X = X0 + 44
+# A row's dial sign: the camera's own picture (50 x 36, ink x 4..45, y 10..27), its corner in the page object's columns
+# and its rows from the row's middle (docs/DESIGN.md B16)
+ROW_SIGN_X, ROW_SIGN_DY = 0, -18
+ROW_SIGN_IDS = ('RT_ID_DIAL', 'RT_ID_FDIAL')   # rear, front
+NAME_X = X0 + 54
 NOTE = 'not shown live'
 NOTE_R = 4                            # the note's right margin: its outline flush with the box's right edge
 GROUND = 52                           # palette 62: 0x99282828, the camera's slider band grey (as the first camera tests
@@ -194,36 +197,12 @@ def put_text(out, word, cap, x, base_row, bold=False, flat=False):
     return w
 
 
-def sign(out, front):
-    """the dial's sign: a toothed arc band, its teeth up (front dial) or down (rear dial)"""
-    S = 4
-    w, h = SIGN[1] - SIGN[0], 20
-    im = Image.new('L', (w * S, h * S), 0); d = ImageDraw.Draw(im)
-    cx, ro, ri = w * S / 2, 11 * S, 6 * S
-    cy = (h - 3) * S if front else 3 * S
-    a0, a1 = (195, 345) if front else (15, 165)
-    d.pieslice((cx - ro, cy - ro, cx + ro, cy + ro), a0, a1, fill=255)
-    for t in range(5):
-        ang = np.radians(a0 + (a1 - a0) * (t + 0.5) / 5)
-        tx, ty = cx + (ro + 1.5 * S) * np.cos(ang), cy + (ro + 1.5 * S) * np.sin(ang)
-        d.ellipse((tx - 2.5 * S, ty - 2.5 * S, tx + 2.5 * S, ty + 2.5 * S), fill=255)
-    d.ellipse((cx - ri, cy - ri, cx + ri, cy + ri), fill=0)
-    m = np.array(im.resize((w, h), Image.LANCZOS)) > 100
-    y0 = (BH - h) // 2
-    reg = np.zeros(out.shape, dtype=bool); reg[y0:y0 + h, SIGN[0]:SIGN[1]] = m
-    e = edge(reg)
-    put = e != 0
-    out[put] = e[put]
-
-
 def name_part(name, front):
-    """NW x BH: the dial sign (the name is drawn by the camera, rowtitle.s, #159 camera-titles-4); the big slider's halves:
-    their slice of big()"""
+    """NW x BH: ground (the dial sign, the camera's picture, and the name are drawn over it by rowtitle.s); the big
+    slider's halves: their slice of big()"""
     if name in ('*bigt', '*bigb'):
         return big(None)[half(name), :NW]
-    out = np.full((BH, NW), GROUND, dtype=np.uint8)
-    sign(out, front)
-    return out
+    return np.full((BH, NW), GROUND, dtype=np.uint8)
 
 
 def half(kind):
@@ -543,7 +522,8 @@ def notes(bw):
 
 def text_items(u16):
     """#159 camera-titles-4 (owner: row text in the camera's font, all pages): what rowtitle.s draws over each page,
-    16 B an item: .long the UTF-16 string (0: the bar's value, DIGITS[dg + its step]), .short x1, y1, x2, y2 (the box in
+    16 B an item: .long the UTF-16 string (0: the bar's value, DIGITS[dg + its step]; below 0x10000: a camera picture's
+    id, its corner x1, y1), .short x1, y1, x2, y2 (the box in
     the page object), .byte align (0 left, 1 centred, 2 right), the value's dial (0 rear, 1 front), dg, steps.
     pg_txp: per page its first item, pg_txn its count; pg_dgs: DIGITS' strings; pg_tdx: per page the title's shift."""
     strs, items, first, count = {}, [], [], []
@@ -564,6 +544,7 @@ def text_items(u16):
                 items.append((sid(b[3][1]), LW, y1, LW + SW - EDGE - 1, y2, 2, 0, 0, 0))
                 continue
             name, front, kind, steps, dflt, dg, vi = b
+            items.append((ROW_SIGN_IDS[front], ROW_SIGN_X, (y1 + y2) // 2 + ROW_SIGN_DY, 0, 0, 0, 0, 0, 0))
             items.append((sid(name), NAME_X, y1, NAME_R, y2, 0, 0, 0, 0))
             n, cw = cell_w(kind, steps)
             if dg is not None:

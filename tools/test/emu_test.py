@@ -1120,6 +1120,10 @@ VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,598,300,599 
 KNOB_AS_CAMERA = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:416,534,208,218 {PM_MOVE("Halation", "Glow")} '
                   f'expect:pxy:432,555,208,218 expect:pxy:467,555,208,218 expect:pxy:449,538,208,218 expect:pxy:449,573,208,218 '
                   f'expect:pxy:431,555,0,40 expect:pxy:452,527,240,255 poweroff')
+# A two-row page's dial signs are the camera's own pictures (docs/DESIGN.md B16): 42 px of ink from x 59, the rear dial's
+# on the top row, the front dial's below (white at points our smaller drawn signs did not reach).
+ROW_DIAL_SIGNS = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:64,525,240,255 '
+                  f'expect:pxy:91,579,240,255 poweroff')
 # The end steps on the line's ends, as the camera's (docs/DESIGN.md A5, B4): Halation's line x 416..786 (y 534, Strength;
 # y 579, Radius). Strength 0 and 5, Radius Tight: the knob's lime on the line's end column, the band's grey just past
 # the knob (where the line went on before: half a step of line past each end knob).
@@ -2097,6 +2101,7 @@ TESTS = {
     'glow-page-as-contrast': [Boot(GLOW_CONTRAST)],
     'slider-knob-as-the-cameras': [Boot(KNOB_AS_CAMERA)],
     'slider-end-knob-on-line-end': [Boot(SLIDER_ENDS)],
+    'row-page-dial-signs-the-cameras-pictures': [Boot(ROW_DIAL_SIGNS)],
     'glow-title-sign-and-plus-minus-zero': [Boot(GLOW_TITLE)],
     'corrections-vignette-clear-of-the-bottom': [Boot(VIGNETTE_CLEAR)],
     'row-pages-text-centred-on-the-bars': [Boot(ROWS_ON_BARS)],
