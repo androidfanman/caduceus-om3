@@ -20918,11 +20918,20 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
                                    * 0) came before the camera recalled the mode's own settings, so a custom mode's
                                    * saved COLOR values (from before Caduceus, say) land on top of the films after it.
                                    * Look again once the real code is there (gx_map), as a new entry into the set: an
-                                   * untrusted custom mode gets its films put back then (ss_post), a trusted set its
-                                   * own rows. Same group, so cm_go switches nothing. */
+                                   * untrusted custom mode gets its films put back then (ss_post). Same group, so cm_go
+                                   * switches nothing. Trusted sets (P group, a custom mode with films of ours): the
+                                   * camera's values are their films', so no second look (it would read their kept rows
+                                   * over newer changes). */
  clr d1
  cmp 0xc0,d0
  bcs 04f
+ movbu (cm_grp),d0
+ cmp 5,d0
+ bcc 04f
+ call ss_trust,[],0
+ clr d1
+ cmp 0,d0
+ bne 04f
  mov 1,d1
  movbu d1,(rc_pend)
  mov 0xff,d0
