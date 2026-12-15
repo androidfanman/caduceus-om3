@@ -1231,7 +1231,7 @@ LV_POPD, LV_POP = 0x6150f7f8, 0x6150acbc
 
 def level_menu_rows(m, o, sy):
     u32 = lambda a, n=1: struct.unpack_from('<%dI' % n, m, o(a))
-    LVB, ST, NC, NS = sy['LVB'], sy['LV_ST0'], sy['LV_NC'], sy['LV_NS']
+    LVB, ST, NC, NS, NG = sy['LVB'], sy['LV_ST0'], sy['LV_NC'], sy['LV_NS'], sy['LV_NG']
 
     def put(name, data):
         a = sy[name]
@@ -1246,16 +1246,23 @@ def level_menu_rows(m, o, sy):
     rows = b''.join(struct.pack('<IHHIIIIIII', LVB + k, 4, ST + k, LV_COND, ch, NC, 0, LV_COND, ch, NC) for k in range(2))
     ch2, S2 = sy['hzc_ch2'], ST + 2 + NC          # lv11: Level Line Shows, its name, then Both / Horizontal / Vertical
     rows += struct.pack('<IHHIIIIIII', LVB + 2, 4, S2, LV_COND, ch2, NS, 0, LV_COND, ch2, NS)
+    ch3, S3 = sy['hzc_ch3'], S2 + 1 + NS          # lv14: Level Gauge, its name, then Caduceus / Camera
+    rows += struct.pack('<IHHIIIIIII', LVB + 3, 4, S3, LV_COND, ch3, NG, 0, LV_COND, ch3, NG)
     put('hzc_items', recs + rows)
     put('hzc_ch', b''.join(struct.pack('<IHHI', v, 4, ST + 2 + v, LV_COND) for v in range(NC)))
     put('hzc_ch2', b''.join(struct.pack('<IHHI', v, 4, S2 + 1 + v, LV_COND) for v in range(NS)))
+    put('hzc_ch3', b''.join(struct.pack('<IHHI', v, 4, S3 + 1 + v, LV_COND) for v in range(NG)))
+    # lv14: the level widgets' four layout records, the line's (as DATA puts them) then the camera's own (DATA's stock
+    # side), for hzc_bxs to switch at run time
+    recs4 = (0x614329a6, 0x614329c6, 0x614329d6, 0x614329e6)
+    put('hzc_box', b''.join(DATA[a][1] for a in recs4) + b''.join(DATA[a][0] for a in recs4))
     assert u32(LV_ROWE, 3) == (0x124, LV_ROWS, 4) and struct.unpack_from('<4H', m, o(LV_ROWS)) == (1144, 155, 5336, 5337)
-    put('hzc_ord', struct.pack('<7H', 1144, 155, 5336, 5337, LVB, LVB + 1, LVB + 2))
+    put('hzc_ord', struct.pack('<8H', 1144, 155, 5336, 5337, LVB + 3, LVB, LVB + 1, LVB + 2))   # lv14: Level Gauge first
     assert u32(LV_POPD, 4) == (0x124, LV_POP, 2, 0) and u32(LV_POP, 8) == (14, 1144, 0, 1, 14, 155, 0, 1), 'pop-up list'
-    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(3)))
-    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 5)
-    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 7)
-    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 7)
+    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(4)))
+    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 6)
+    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 8)
+    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 8)
 
 
 def dial_swap_menu(m, o, sy):

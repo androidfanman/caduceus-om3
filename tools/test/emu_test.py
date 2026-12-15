@@ -1295,13 +1295,20 @@ def GRID_PICK(n):
 
 # #167 lv9: Custom menu > 5. Grid/Other Displays > Grid Settings, rows 5 and 6 (after the camera's four): Level Color
 # (Tilted) two down from White (Yellow), Level Color (Level) two down from Green (Blue), each through its pop-up list
-LEVEL_COLOURS = ('menu wait left wait ok wait down wait down wait down wait down wait ok wait down wait down wait ok wait '
+LEVEL_COLOURS = ('menu wait left wait ok wait down wait down wait down wait down wait down wait ok wait down wait down wait ok wait '
                  'down wait ok wait down wait down wait ok wait')
 
 
-# #167 lv11: ... Grid Settings, row 7, Level Line Shows (after the two colour rows), through its pop-up: N down from Both
+# #167 lv14: ... Grid Settings, row 5, Level Gauge, through its pop-up: Camera (down from Caduceus) or Caduceus (up from
+# Camera); again: the menu opened a second time in the power-on reopens on the Grid page, so OK goes straight in
+def LEVEL_GAUGE(camera, again=False):
+    return (('menu wait ok wait' if again else 'menu wait left wait ok wait') + ' down wait' * 4 + ' ok wait'
+            + (' down wait' if camera else ' up wait') + ' ok wait')
+
+
+# #167 lv11: ... Grid Settings, row 8 (lv14; lv11..lv13 row 7), Level Line Shows (after the two colour rows), through its pop-up: N down from Both
 def LEVEL_SHOWS(n):
-    return 'menu wait left wait ok wait' + ' down wait' * 6 + ' ok wait' + ' down wait' * n + ' ok wait'
+    return 'menu wait left wait ok wait' + ' down wait' * 7 + ' ok wait' + ' down wait' * n + ' ok wait'
 
 
 # #83: where cr_rst read the tag, as the log says it (crop-start-up-restore-photo-only covers the half-press)
@@ -2481,8 +2488,8 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv13\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
-                     r'; colours tilted 0, level 4, shows 0; .* \d+:2/0/1/1( |$)']),
+             expect=[r'^LEVEL \(#167 lv14\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .*'
+                     r'; colours tilted 0, level 4, shows 0, gauge 0; .* \d+:2/0/1/1( |$)']),
     ],
     # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
     # Settings' two new rows, each with the camera's own pop-up list: Level Color (Tilted) -> Yellow (2), Level Color
@@ -2511,7 +2518,7 @@ TESTS = {
     'level-shows-side-tilt-only': [
         Boot(f's1 wait wait {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
              'expect:pxy:200,276,0,20 tilt:5,9 wait expect:pxy:120,299,240,255 poweroff',
-             expect=[r'^LEVEL \(#167 lv13\): .*; colours tilted 0, level 4, shows 1; ']),
+             expect=[r'^LEVEL \(#167 lv14\): .*; colours tilted 0, level 4, shows 1, gauge 0; ']),
     ],
     # ... > Vertical: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
     # the forward / back tilt still moves it (pitch 9: white on row 276 at x 200 and 700).
@@ -2531,11 +2538,26 @@ TESTS = {
         Boot('s1 wait wait info wait tilt:0,-90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
              'tilt:0,0 wait wait tilt:180,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 poweroff'),
     ],
+    # #167 lv14 (owner: "allow me to choose default level gauges or cadiceus level gauges"): Grid Settings > Level
+    # Gauge > Camera: no line (200,299 dark), the camera's own arc with its lit ticks in their own places (the four
+    # widgets the line uses get their stock boxes back: roll 1, one tick under the middle at 450,430; roll -2, the
+    # ticks at 464,432), kept after a power-off.
+    'level-gauge-camera-choice': [
+        Boot(f's1 wait wait {LEVEL_GAUGE(True)} s1 wait wait info wait tilt:1,0 wait wait expect:pxy:450,430,240,255 '
+             'expect:pxy:200,299,0,20 tilt:-2,0 wait wait expect:pxy:464,432,240,255 poweroff'),
+        Boot('wait wait tilt:-2,0 wait wait expect:pxy:464,432,240,255 expect:pxy:200,299,0,20 s1 wait wait poweroff',
+             expect=[r'^LEVEL \(#167 lv14\): .*; colours tilted 0, level 4, shows 0, gauge 1; ']),
+    ],
+    # ... and back to Caduceus: the line again, level and green, no tick (450,430 dark).
+    'level-gauge-back-to-caduceus': [
+        Boot(f's1 wait wait {LEVEL_GAUGE(True)} s1 wait wait {LEVEL_GAUGE(False, True)} s1 wait wait info wait tilt:0,0 wait '
+             'wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 poweroff'),
+    ],
     'level-colours-picked-and-kept': [
         Boot(f's1 wait wait {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
              'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
         Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
-             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv13\): .*; colours tilted 2, level 6, shows 0; ']),
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv14\): .*; colours tilted 2, level 6, shows 0, gauge 0; ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4

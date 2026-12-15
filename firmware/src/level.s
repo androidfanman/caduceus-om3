@@ -81,6 +81,8 @@ hz_ic:
  * camera's orientation), (16) the buffer. */
 hz_upd:
  mov a0,(16,sp)
+ call hzc_ld,[d2,d3,a2,a3],20     /* lv14: the record (once a power-on), then the gauge's boxes for the choice, before */
+ call hzc_bxs,[d2,d3,a2,a3],20    /* the camera first makes the panel (om-emu: after the updater's first runs) */
  mov (hz_nu),d0                   /* lv3: the debug log's LEVEL line (hz_txt): updates, byte 0 seen, last changes */
  inc d0
  mov d0,(hz_nu)
@@ -155,6 +157,9 @@ hz_upd:
  or 0x10000,d0
 9:
  mov d0,(20,sp)
+ movbu (hzc_rec + 15),d0          /* lv14: Level Gauge > Camera: the camera's own gauges */
+ cmp 0,d0
+ bne 80f
  clr d3                           /* lv10: d3 = the mode: 0 landscape (byte 0 2), 1 / 2 portrait (3 / 4: the camera */
  cmp 2,d2                         /* turned anticlockwise / clockwise, seen from behind; om-emu roll +89 / -89) */
  beq 10f
@@ -458,6 +463,9 @@ hz_txt:
  LGD
  LGS hz_s25                       /* lv11: what the line shows (0 Both, 1 Horizontal, 2 Vertical) */
  movbu (hzc_rec + 14),d0
+ LGD
+ LGS hz_s26                       /* lv14: the gauge (0 Caduceus, 1 Camera) */
+ movbu (hzc_rec + 15),d0
  LGD
  LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */
  mov (hz_c),d0
@@ -1121,7 +1129,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv13): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv14): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
@@ -1172,6 +1180,8 @@ hz_s20:
  .asciz "-"
 hz_s25:
  .asciz ", shows "
+hz_s26:
+ .asciz ", gauge "
 hz_s21:
  .asciz "; shown: palette "
 hz_s22:

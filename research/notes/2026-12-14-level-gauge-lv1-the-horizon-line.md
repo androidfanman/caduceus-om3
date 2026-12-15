@@ -238,3 +238,16 @@ layout records in build.py `DATA`.
   and green; leaning off it, it turns (side) and moves (forward / back). Tests level-line-pointing-down and
   level-line-pointing-up-and-upside-down (both caught on the build before). Which way the line should move facing
   up / down and upside down is a guess from om-emu: camera test pending.
+- **lv14** (owner: "allow me to choose default level gauges or cadiceus level gauges"): Grid Settings' first level row,
+  **Level Gauge**: Caduceus (the line, default) / Camera (the camera's own gauges); record byte 15 (0 in older records),
+  setting id 0x7d93, strings to 0x7d20. Camera: hz_upd hands every update to the camera (as 80f). **The four widgets the
+  line uses (12105, 12095, 12096, 12097) have the line's boxes in the build, and the camera's own arc ticks would draw
+  there (the middle of the screen)**, so hzc_bxs writes the four layout records (0x614329a6 / c6 / d6 / e6, 16 B each)
+  for the choice: from hzc_put when the row changes, and from hz_upd's first call after power-on (hzc_ld then reads M).
+  **The camera reads those records each time it makes the shooting screen's panel** (om-emu, a read watch from
+  power-on on 0x614329ae, code 0x610c9297..0x610c92ba): at the first shooting screen after power-on (after hz_upd's
+  first runs), leaving the menu, leaving playback, and at the eye sensor's switch; never at start-up proper. So the
+  note above ("a write to the RAM copy after start-up changes nothing") holds only until the next panel. om-emu:
+  Camera shows the arc with 1 / 2 / 4 ticks lit in their own places, portrait's own gauges, kept after power-off;
+  Caduceus again shows the line. Tests level-gauge-camera-choice (caught on lv13) and level-gauge-back-to-caduceus.
+  Camera-only: whether the camera's first panel after power-on comes after hz_upd's first run there too.
