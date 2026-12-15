@@ -64,3 +64,12 @@ layout records in build.py `DATA`.
 - How steady the line is with the real sensor (0.2 degree step, about 6 updates a second in om-emu), the sign, the
   look in the viewfinder, the 2 px line over bright scenes, start-up and redraw speed (a picture at 10 degrees is about
   55,000 pixel steps), the heap buffers without FLUSH.
+
+### lv2: no flash of the camera's gauge as the roll passes level (camera result of lv1)
+- Camera (owner, lv1): "it is working, but ... when it goes through the halfway point the old level gauges briefly
+  flash then disappear". That is the camera result for lv1: the line works on the camera.
+- Cause (om-emu): as the roll passes level the camera sends variable 60 with byte 0 = **6** for one update (swinging
+  -4 -> 4 four times: 4 sends with 6, the rest 2; `vardump:60`). hz_upd took over only on 2, so that update went to the
+  camera's own arc and bar. lv2: 6 is taken as the landscape gauge too and sent as 2 (a swing: 0 sends with 6).
+- Test `level-horizon-line-through-level` (new token `varbad:ID:OFF:VAL` / `expect:novarbad` in session_ed1.mjs):
+  pass on lv2, caught on lv1.

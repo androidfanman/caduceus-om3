@@ -66,7 +66,12 @@ hz_upd:
  mov a0,(16,sp)
  movbu (a0),d0
  cmp 2,d0
- bne 80f                          /* not the landscape gauge: the camera's own */
+ beq 3f
+ cmp 6,d0                         /* lv2: 6 = the landscape gauge for one update as the roll passes level (om-emu); */
+ bne 80f                          /* left alone, the camera's arc and bar flashed for that update (camera, lv1) */
+ mov 2,d0
+ movbu d0,(a0)                    /* sent as 2: the same display, with the line */
+3:
  clr d0
  mov d0,(4,sp)
  mov d0,(8,sp)

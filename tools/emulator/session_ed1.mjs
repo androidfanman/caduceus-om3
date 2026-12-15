@@ -173,7 +173,7 @@ const lasts = new Map(); let lastsN = 0;    // last: / expect:last: (PC -> d1 ->
 const counts = new Map();   // count: / expect:count: (PC -> { any, d0, n })
 let countPcs = [];          // the pcs the one shared count trace watches (traceExec replaces the exec trace, so all
 // counted pcs must ride a single attach: separate attaches clobber each other and only the last pc counts).
-let hits_n = 0;                                 // hit: matches
+let varbad_n = 0; let hits_n = 0;                                 // hit: matches
 if (process.env.SHOTAT) Debugger.attach(lab.sim, { lab }).traceExec((r) => { if (shotArm) shot('at_' + r.pc.toString(16) + '_' + shotN++ + '.png', false); },
   { pcs: process.env.SHOTAT.split(',').map((x) => parseInt(x, 16) >>> 0) });
 // getv(id): the camera's setting id through the getter 0x603f0111, run on a stub below the stack ('X' if it never returns).
@@ -228,6 +228,14 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     dd.traceExec((r) => { if ((r.d0 & 0xffff) === id) console.error('VAR', id, r.d1, Buffer.from(lab.sim.read(r.a0 >>> 0, Math.min(r.d1 >>> 0, 512))).toString('hex')); }, { pcs: [0x610cd5c4] });
     continue;
   }
+  // #167 varbad:ID:OFF:VAL counts, from here, each time GUI variable ID is sent with byte OFF = VAL (decimal);
+  // expect:novarbad ends the run with exit 1 if any was (lv2: the level display's byte 0 = 6 as the roll passes level)
+  if (t.startsWith('varbad:')) {
+    const [id, off, val] = t.slice(7).split(':').map((x) => parseInt(x, 10)), dd = Debugger.attach(lab.sim, { lab });
+    dd.traceExec((r) => { if ((r.d0 & 0xffff) === id && lab.sim.read(((r.a0 >>> 0) + off) >>> 0, 1)[0] === val) varbad_n++; }, { pcs: [0x610cd5c4] });
+    continue;
+  }
+  if (t === 'expect:novarbad') { if (varbad_n) { console.error(`expect:novarbad: ${varbad_n} sends`); process.exit(1); } continue; }
   // #167 pcdump:PC:REG:LEN[:D0] prints PCDUMP PC d0 REG=addr hex (LEN bytes at REG) each time the code reaches PC
   // (runtime, hex), only when d0 & 0xffff = D0 (decimal) if given
   if (t.startsWith('pcdump:')) {

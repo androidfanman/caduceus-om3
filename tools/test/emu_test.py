@@ -2399,6 +2399,13 @@ TESTS = {
              'expect:pxy:200,300,0,20 expect:pxy:450,430,0,20 expect:pxy:600,300,0,20 tilt:0 wait '
              'expect:pxy:200,299,140,160 expect:pxy:700,300,140,160 info wait expect:pxy:200,299,0,20 poweroff'),
     ],
+    # #167 lv2: swinging the camera through level. The camera sends its level display with byte 0 = 6 for one update
+    # as the roll passes level, and lv1 left that update to the camera's own arc and bar (a flash, camera-seen). lv2
+    # sends it as 2: no send with byte 0 = 6, and the line is still there after.
+    'level-horizon-line-through-level': [
+        Boot('wait wait info wait varbad:60:0:6 tilt:-4 wait tilt:4 wait tilt:-4 wait tilt:4 wait expect:novarbad '
+             'expect:pxy:200,283,240,255 expect:pxy:700,316,240,255 expect:pxy:450,430,0,20 poweroff'),
+    ],
     # #167 lv1: the same line in the viewfinder (1024 x 768), round its middle: level, green rows 384..385 (luma 118);
     # roll -3, the left half lower (x 300: rows 394..396) and the right half higher (x 724: rows 373..375).
     'level-horizon-line-viewfinder': [
