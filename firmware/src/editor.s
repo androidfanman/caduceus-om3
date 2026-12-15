@@ -265,30 +265,39 @@ hl_v:                             /* all 24 values -7..7 before any write */
  inc d1
  cmp 24,d1
  bne hl_v
- add -12,sp
+ mov (SEC_READY),d0               /* #172: the hue table is in section 6 (ready since slot_any above; the gate */
+ and 0x20,d0                      /* stays right before the call for static_check's section order) */
+ beq hl_out
+ call ht_get,[],4                 /* a0 = hue_tab */
+ add -16,sp
  mov d2,(0,sp)
  mov d3,(4,sp)
  mov a3,(8,sp)
+ mov a2,(12,sp)
+ mov a0,d3
  mov (12,a2),a0
  add 854,a0                       /* output record 0, hue field (+18) */
  mov hl_lut,a3
+ mov d3,a2                        /* a2 = hue_tab */
  clr d2
 hl_w:
  mov d2,d3
- add 60,d3
+ add 30,d3
  movbu (d3,a3),d0                 /* w = perm[r] (UI sector of record r) */
  movbu (d0,a1),d1
  extb d1
  add 7,d1
+ mov d0,d3
+ asl 4,d3
+ add d3,d1                        /* #172: row w (16 hw), column ui + 7 */
  add d1,d1
- movhu (d1,a3),d1                 /* hue LUT */
+ movhu (d1,a2),d1                 /* hue table */
  movhu d1,(a0)
  add 12,d0
  movbu (d0,a1),d1
  extb d1
  add 7,d1
  add d1,d1
- add 30,d1
  movhu (d1,a3),d1                 /* lightness LUT */
  movhu d1,(4,a0)
  add 24,a0
@@ -298,7 +307,8 @@ hl_w:
  mov (0,sp),d2
  mov (4,sp),d3
  mov (8,sp),a3
- add 12,sp
+ mov (12,sp),a2
+ add 16,sp
 hl_out:
  jmp color_resume
 
@@ -578,13 +588,37 @@ wb_get:
  jmp getter
 
 .balign 2
-hl_lut:                           /* +0: hue raw[ui+7] (15 hw); +30: lightness raw[ui+7]; +60: perm[12] */
- .hword 7000,6000,5000,4000,3000,2000,1000,0,-1000,-2000,-3000,-4000,-5000,-6000,-7000
+hl_lut:                           /* +0: lightness raw[ui+7] (15 hw); +30: perm[12]. Hue: hue_tab (#172, .ext12) */
  .hword -300,-250,-200,-150,-100,-50,-25,0,25,50,100,150,200,250,300
  .byte 0,2,4,6,8,10,1,3,5,7,9,11
 ext1_end:
 
 /* ------------------------------------------------------------------ section-4 tail */
+.section .ext12,"ax"
+.balign 2
+ht_get:                           /* #172: a0 = hue_tab, for hl_pp in section 1 (behind its SEC_READY gate) */
+ mov hue_tab,a0
+ ret [],4
+
+.balign 2
+hue_tab:                          /* #172 even hue steps: raw hue for UI colour w, step ui at (16 w + ui + 7) x 2.
+ * Was -1000 x ui for every colour; the camera turns that 0..21 degrees a step by colour. Each row now aims at the same
+ * 6 degrees a step (30 degrees at the camera's +-5), from LookLab's camera fit (OM3_CAL, 2026-11-11). Rows that keep 1000 a
+ * step (Red, Violet, Green's Hue -) have no usable fit yet. Made by research/hue-steps/hue_table.py --asm; keep
+ * HUE_TAB in tools/test/emu_test.py the same. Column 15 is padding. */
+ .hword 2170,1860,1550,1240,930,620,310,0,-350,-700,-1050,-1400,-1750,-2100,-2450,0   /* Yellow */
+ .hword 6440,5520,4600,3680,2760,1840,920,0,-900,-1800,-2700,-3600,-4500,-5400,-6300,0   /* Orange */
+ .hword 4130,3540,2950,2360,1770,1180,590,0,-440,-880,-1320,-1760,-2200,-2640,-3080,0   /* Orange-red */
+ .hword 7000,6000,5000,4000,3000,2000,1000,0,-1000,-2000,-3000,-4000,-5000,-6000,-7000,0   /* Red */
+ .hword 5670,4860,4050,3240,2430,1620,810,0,-500,-1000,-1500,-2000,-2500,-3000,-3500,0   /* Magenta */
+ .hword 7000,6000,5000,4000,3000,2000,1000,0,-1000,-2000,-3000,-4000,-5000,-6000,-7000,0   /* Violet */
+ .hword 5600,4800,4000,3200,2400,1600,800,0,-850,-1700,-2550,-3400,-4250,-5100,-5950,0   /* Blue */
+ .hword 6580,5640,4700,3760,2820,1880,940,0,-780,-1560,-2340,-3120,-3900,-4680,-5460,0   /* Blue-cyan */
+ .hword 2240,1920,1600,1280,960,640,320,0,-280,-560,-840,-1120,-1400,-1680,-1960,0   /* Cyan */
+ .hword 3360,2880,2400,1920,1440,960,480,0,-940,-1880,-2820,-3760,-4700,-5640,-6580,0   /* Green-cyan */
+ .hword 7000,6000,5000,4000,3000,2000,1000,0,-2070,-4140,-6210,-8280,-10350,-12420,-14490,0   /* Green */
+ .hword 11690,10020,8350,6680,5010,3340,1670,0,-1090,-2180,-3270,-4360,-5450,-6540,-7630,0   /* Yellow-green */
+
 .section .ext4,"ax"
 sd_load:                          /* frame 36 */
  mov 1024,d0
