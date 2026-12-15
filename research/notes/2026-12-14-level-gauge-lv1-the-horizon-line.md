@@ -200,3 +200,11 @@ layout records in build.py `DATA`.
     pass; static checks pass with the layout runs in hooks.json replaced (0x614329a6:16, 0x614329c6:25,
     0x614329e0:15, 0x614329f0:6); `sdcard41_test` 10 pass. Package v0.42-lv10 (CADUCEUS.BIN 77b96665…, CODE.BIN
     4ce765a6…). Camera test pending.
+- Camera, lv10 (2026-12-15): forward / back direction right (HZ_PSIGN +1 kept) and portrait right (owner: "Yes, both
+  right"). Log: 381 updates, byte 0 seen 2: 115, 3: 251, 6: 3, 7: 12 (portrait is 3 on the camera too, unstable 7);
+  the longest picture 9053 us; last reading in portrait: side 44, forward / back -31, orientation 3: **the camera's
+  side reading in portrait is the line's own tilt (4.4 degrees), not round +-90 as om-emu gives**; hz_upd's -+900
+  only applies past +-45 degrees, so both work. **Bug (owner): with Red / Blue picked the line did not show at all**
+  (rear and viewfinder, landscape and portrait); White / Green showed. lv9 showed Red / Blue on the camera; om-emu
+  draws them in lv10. Not explained yet: diagnostic lv10b (245ee1d) adds the shown picture's palette index and size
+  to the LEVEL line.
