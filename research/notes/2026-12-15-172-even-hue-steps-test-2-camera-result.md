@@ -20,4 +20,4 @@ issues: [172]
   raw, not 4.6, so test 2 (1300 a step) overshot. With the old flat 1000 a step, by test 2's numbers, +-5 turned 28..46
   degrees.
 - Test 3 (d99f5377): MEASURED = test 2's numbers (per 1000 raw; test 1's kept as MEASURED_T1), raw 650..1080 a step.
-  Films' Hue settings, same numbers: mean change 1.5 degrees, most 6.
+  Films' Hue settings, same numbers: mean change 1.5 degrees, at most 6.
