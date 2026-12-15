@@ -19,3 +19,11 @@ issues: [172]
   old top choice is now "v0.41 - v0.41.1". The choice sets the preview's hue steps and which numbers a film gets when
   added or Reset (`hue_flat` before v0.42). Looks already in a list keep their numbers. Still to do: the release's
   FILMS.BIN from these numbers; LookLab not checked in a browser yet (vitest only).
+- Preview fix (same day): the first test LookLab set each sector to the camera's single-colour turn divided by the
+  model's largest sector weight (2..4x OM3_CAL for Orange, Red, Blue, Green, Violet). Films that set neighbouring
+  colours (Portra 160: Orange and Orange-red +1) then turned skin far too much: owner, "these look awful. Like really
+  really bad". Now the flat firmware's preview is OM3_CAL unchanged (the preview the films were graded on), and v0.42's
+  scales each sector by 6 / its flat turn (the firmware's raw change; the camera's turn follows the raw linearly). With
+  the converted numbers, Kodachrome 64, Portra 160 / 400 and Gold 200 render within 1..4 of 255 of today's LookLab.
+  The Kodachrome 64 side by side sent before the fix used the wrong preview. Open: OM3_CAL shows a single colour alone
+  2..4x weaker than the camera; matching that needs a sector shape fitted to combined settings, not done.

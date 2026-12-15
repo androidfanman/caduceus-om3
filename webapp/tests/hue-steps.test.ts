@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { hueToEven, om3Cal, OM3_HUE_FLAT, setHueSteps } from '../src/preview';
+import { hueToEven, om3Cal, OM3_CAL, OM3_HUE_FLAT, setHueSteps } from '../src/preview';
 import { filmByName, filmLook } from '../src/om3films';
 
 // #172: from v0.42 every colour turns 6 degrees a Hue step; up to v0.41 each turned its own amount (OM3_HUE_FLAT).
@@ -29,12 +29,12 @@ describe('even hue steps (#172)', () => {
     expect(hueToEven(new Array(12).fill(-5)).every((v) => v === -5)).toBe(true);
   });
 
-  it('turns every colour alike on the even firmware and as measured on the flat one', () => {
-    const even = om3Cal('even'), flat = om3Cal('flat');
-    // the same sector's value scales with the camera's turn: even / flat = 6 / measured, per colour and direction
+  it('keeps today\'s preview on the flat firmware and scales each colour by the even table on v0.42', () => {
+    expect(om3Cal('flat')).toBe(OM3_CAL);
+    const even = om3Cal('even');
     OM3_HUE_FLAT.forEach(([dn, up], k) => {
-      expect(even.hueDown[k] / flat.hueDown[k]).toBeCloseTo(6 / dn, 6);
-      expect(even.hueUp[k] / flat.hueUp[k]).toBeCloseTo(6 / up, 6);
+      expect(even.hueDown[k]).toBeCloseTo(OM3_CAL.hueDown[k] * 6 / dn, 6);
+      expect(even.hueUp[k]).toBeCloseTo(OM3_CAL.hueUp[k] * 6 / up, 6);
     });
   });
 });
