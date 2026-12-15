@@ -275,3 +275,10 @@ layout records in build.py `DATA`.
 - Camera, lv16 (2026-12-15; PR #186's code with main's #180): owner "looks good". Log: byte 0 seen 2: 258, 3: 19, 6:
   16, 7: 3, 10: 5, 12: 2 (facing up while unstable, now the line's), 15: 1, 0: 1; 14 of 305 updates through the second
   updater; the longest picture 8222 us; Level Gauge Caduceus.
+- **lv17** (owner: "I want the default to still be the om one, users can opt into ours"): Level Gauge's values swapped,
+  0 Camera (the default, and older records with byte 15 = 0), 1 Caduceus; the menu lists Camera first. **The build no
+  longer patches the four level widgets' layout records** (build.py LV_BOXES, out of DATA; hooks.json loses the runs
+  0x614329a6:16, 0x614329c6:25, 0x614329e0:15, 0x614329f0:6, reviewed: back to stock): hzc_bxs writes the line's at run
+  time only when Caduceus is chosen. Every level test now turns the line on first through the menu (emu_test LEVEL_ON);
+  level-gauge-camera-by-default (caught on lv16's build) and level-gauge-caduceus-and-back-to-camera replace lv14's two.
+  The owner's own record (Caduceus picked as 0 on lv14..lv16) now reads as Camera.

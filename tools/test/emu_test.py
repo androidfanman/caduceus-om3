@@ -1319,20 +1319,28 @@ def GRID_PICK(n):
 
 # #167 lv9: Custom menu > 5. Grid/Other Displays > Grid Settings, rows 5 and 6 (after the camera's four): Level Color
 # (Tilted) two down from White (Yellow), Level Color (Level) two down from Green (Blue), each through its pop-up list
-LEVEL_COLOURS = ('menu wait left wait ok wait down wait down wait down wait down wait down wait ok wait down wait down wait ok wait '
+LEVEL_COLOURS = ('menu wait ok wait down wait down wait down wait down wait down wait ok wait down wait down wait ok wait '
                  'down wait ok wait down wait down wait ok wait')
 
 
 # #167 lv14: ... Grid Settings, row 5, Level Gauge, through its pop-up: Camera (down from Caduceus) or Caduceus (up from
-# Camera); again: the menu opened a second time in the power-on reopens on the Grid page, so OK goes straight in
-def LEVEL_GAUGE(camera, again=False):
+# Camera); again: the menu opened a second time in the power-on reopens on the Grid page, so OK goes straight in.
+# lv17: Camera first (the default), Caduceus below it: caduceus=True steps down to it, False up to Camera.
+def LEVEL_GAUGE(caduceus, again=False):
     return (('menu wait ok wait' if again else 'menu wait left wait ok wait') + ' down wait' * 4 + ' ok wait'
-            + (' down wait' if camera else ' up wait') + ' ok wait')
+            + (' down wait' if caduceus else ' up wait') + ' ok wait')
 
 
-# #167 lv11: ... Grid Settings, row 8 (lv14; lv11..lv13 row 7), Level Line Shows (after the two colour rows), through its pop-up: N down from Both
+# #167 lv17 (owner: "I want the default to still be the om one, users can opt into ours"): the line on (Level Gauge >
+# Caduceus) from a camera started blank, then out of the menu (the shooting screen's panel made again, with the line's
+# boxes). Menus opened again in that power-on reopen on the Grid page: LEVEL_COLOURS and LEVEL_SHOWS go straight in.
+LEVEL_ON = 's1 wait wait ' + LEVEL_GAUGE(True) + ' s1 wait wait'
+
+
+# #167 lv11: ... Grid Settings, row 8 (lv14; lv11..lv13 row 7), Level Line Shows (after the two colour rows); lv17: after
+# LEVEL_ON, through its pop-up: N down from Both
 def LEVEL_SHOWS(n):
-    return 'menu wait left wait ok wait' + ' down wait' * 7 + ' ok wait' + ' down wait' * n + ' ok wait'
+    return 'menu wait ok wait' + ' down wait' * 7 + ' ok wait' + ' down wait' * n + ' ok wait'
 
 
 # #83: where cr_rst read the tag, as the log says it (crop-start-up-restore-photo-only covers the half-press)
@@ -2505,7 +2513,7 @@ TESTS = {
     # rows 312..313); the camera's arc (its middle tick at 450, 430) and bar (600, 300) not drawn. Level: green rows
     # 299..300 (luma 149). The next INFO display (Image Only): no line.
     'level-horizon-line': [
-        Boot('wait wait info wait tilt:3 wait expect:pxy:200,286,240,255 expect:pxy:700,313,240,255 '
+        Boot(f'{LEVEL_ON} wait wait info wait tilt:3 wait expect:pxy:200,286,240,255 expect:pxy:700,313,240,255 '
              'expect:pxy:200,300,0,20 expect:pxy:450,430,0,20 expect:pxy:600,300,0,20 tilt:0 wait '
              'expect:pxy:200,299,140,160 expect:pxy:700,300,140,160 info wait expect:pxy:200,299,0,20 poweroff'),
     ],
@@ -2513,16 +2521,16 @@ TESTS = {
     # update while its reading is not valid (lv3 log), and lv1 left that update to the camera's own arc and bar (a flash,
     # camera-seen). lv4 keeps the line shown and sends it as 2: no send with byte 0 = 6, and the line is still there.
     'level-horizon-line-through-level': [
-        Boot('wait wait info wait varbad:60:0:6 tilt:-4 wait tilt:4 wait tilt:-4 wait tilt:4 wait expect:novarbad '
+        Boot(f'{LEVEL_ON} wait wait info wait varbad:60:0:6 tilt:-4 wait tilt:4 wait tilt:-4 wait tilt:4 wait expect:novarbad '
              'expect:pxy:200,283,240,255 expect:pxy:700,316,240,255 expect:pxy:450,430,0,20 poweroff'),
     ],
     # #167 lv3 / lv4 (diagnostic): the debug log's LEVEL line counts the shooting-screen updates (and of them the second
     # updater's, which om-emu never runs) by the level display's byte 0 and keeps the last changes; after Information 2 and a tilt, updates with byte 0 = 2 and a change with the line on
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
-        Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv15\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 2: [1-9]\d*[;,].*'
-                     r'; colours tilted 0, level 4, shows 0, gauge 0; .* \d+:2/0/1/1( |$)']),
+        Boot(f'{LEVEL_ON} wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
+             expect=[r'^LEVEL \(#167 lv17\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 2: [1-9]\d*[;,].*'
+                     r'; colours tilted 0, level 4, shows 0, gauge 1; .* \d+:2/0/1/1( |$)']),
     ],
     # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
     # Settings' two new rows, each with the camera's own pop-up list: Level Color (Tilted) -> Yellow (2), Level Color
@@ -2533,7 +2541,7 @@ TESTS = {
     # the reading (om-emu's reading is a third of its pitch input: pitch 9 -> 3 degrees -> 24 px), up for a positive
     # reading: at x 200 the line on rows 276..277, nothing on its level rows; the end marks stay on rows 299..300.
     'level-line-moves-with-forward-back-tilt': [
-        Boot('wait wait info wait tilt:0,9 wait expect:pxy:200,276,240,255 expect:pxy:200,299,0,20 '
+        Boot(f'{LEVEL_ON} wait wait info wait tilt:0,9 wait expect:pxy:200,276,240,255 expect:pxy:200,299,0,20 '
              'expect:pxy:120,299,240,255 poweroff'),
     ],
     # #167 lv10 (owner: "when you flip the camera to portrait orientation the old style level gauges come back"): in
@@ -2541,7 +2549,7 @@ TESTS = {
     # and its top mark), the gap round the middle clear, the camera's portrait arc (x 285) gone; roll -85, pitch 3 (a
     # reading of 1 degree): white, top to the right (x 455 at row 150, 429 at row 450).
     'level-line-in-portrait': [
-        Boot('wait wait info wait tilt:-90,0 wait wait expect:pxy:449,150,140,160 expect:pxy:449,50,140,160 '
+        Boot(f'{LEVEL_ON} wait wait info wait tilt:-90,0 wait wait expect:pxy:449,150,140,160 expect:pxy:449,50,140,160 '
              'expect:pxy:450,300,0,20 expect:pxy:285,300,0,20 tilt:-85,3 wait wait expect:pxy:455,150,240,255 '
              'expect:pxy:429,450,240,255 poweroff'),
     ],
@@ -2549,67 +2557,69 @@ TESTS = {
     # Level Line Shows > Horizontal: the forward / back tilt no longer moves the line (pitch 9: still on rows 299..300 at
     # x 200, green as the side is level, nothing at row 276); a side tilt still turns it (roll 5: white end mark).
     'level-shows-side-tilt-only': [
-        Boot(f's1 wait wait {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
+        Boot(f'{LEVEL_ON} {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
              'expect:pxy:200,276,0,20 tilt:5,9 wait expect:pxy:120,299,240,255 poweroff',
-             expect=[r'^LEVEL \(#167 lv15\): .*; colours tilted 0, level 4, shows 1, gauge 0; ']),
+             expect=[r'^LEVEL \(#167 lv17\): .*; colours tilted 0, level 4, shows 1, gauge 1; ']),
     ],
     # ... > Vertical: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
     # the forward / back tilt still moves it (pitch 9: white on row 276 at x 200 and 700).
     'level-shows-front-back-only': [
-        Boot(f's1 wait wait {LEVEL_SHOWS(2)} s1 wait wait info wait tilt:5,0 wait expect:pxy:200,299,140,160 '
+        Boot(f'{LEVEL_ON} {LEVEL_SHOWS(2)} s1 wait wait info wait tilt:5,0 wait expect:pxy:200,299,140,160 '
              'expect:pxy:700,299,140,160 tilt:5,9 wait expect:pxy:200,276,240,255 expect:pxy:700,276,240,255 poweroff'),
     ],
     # #167 lv13 (owner: "when the camera is pointing straight down, the old level guage is there instead of the new
     # one"): pointing straight down (display 11), the line, level and green across the middle (200,299), and no old
     # bar (450,416); 10 degrees short of straight down, the line off level and white, up by the lean (row 220).
     'level-line-pointing-down': [
-        Boot('s1 wait wait info wait tilt:0,90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
+        Boot(f'{LEVEL_ON} s1 wait wait info wait tilt:0,90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
              'tilt:0,80 wait wait expect:pxy:200,220,240,255 expect:pxy:200,299,0,20 poweroff'),
     ],
     # ... pointing straight up (10) and upside down (5): the line, level and green, no old bar or arc.
     'level-line-pointing-up-and-upside-down': [
-        Boot('s1 wait wait info wait tilt:0,-90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
+        Boot(f'{LEVEL_ON} s1 wait wait info wait tilt:0,-90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
              'tilt:0,0 wait wait tilt:180,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 poweroff'),
     ],
-    # #167 lv14 (owner: "allow me to choose default level gauges or cadiceus level gauges"): Grid Settings > Level
-    # Gauge > Camera: no line (200,299 dark), the camera's own arc with its lit ticks in their own places (the four
-    # widgets the line uses get their stock boxes back: roll 1, one tick under the middle at 450,430; roll -2, the
-    # ticks at 464,432), kept after a power-off.
-    'level-gauge-camera-choice': [
-        Boot(f's1 wait wait {LEVEL_GAUGE(True)} s1 wait wait info wait tilt:1,0 wait wait expect:pxy:450,430,240,255 '
-             'expect:pxy:200,299,0,20 tilt:-2,0 wait wait expect:pxy:464,432,240,255 poweroff'),
+    # #167 lv14 (owner: "allow me to choose default level gauges or cadiceus level gauges"); lv17 (owner: "I want the
+    # default to still be the om one, users can opt into ours"): a camera started blank shows the camera's own gauges:
+    # no line (200,299 dark), the arc with its lit ticks in their own places (the build leaves the four widgets' boxes
+    # stock: roll 1, one tick under the middle at 450,430; roll -2, the ticks at 464,432), and again after a power-off.
+    'level-gauge-camera-by-default': [
+        Boot('s1 wait wait info wait tilt:1,0 wait wait expect:pxy:450,430,240,255 expect:pxy:200,299,0,20 '
+             'tilt:-2,0 wait wait expect:pxy:464,432,240,255 poweroff'),
         Boot('wait wait tilt:-2,0 wait wait expect:pxy:464,432,240,255 expect:pxy:200,299,0,20 s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv15\): .*; colours tilted 0, level 4, shows 0, gauge 1; ']),
+             expect=[r'^LEVEL \(#167 lv17\): .*; colours tilted 0, level 4, shows 0, gauge 0; ']),
     ],
-    # ... and back to Caduceus: the line again, level and green, no tick (450,430 dark).
-    'level-gauge-back-to-caduceus': [
-        Boot(f's1 wait wait {LEVEL_GAUGE(True)} s1 wait wait {LEVEL_GAUGE(False, True)} s1 wait wait info wait tilt:0,0 wait '
-             'wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 poweroff'),
+    # ... Level Gauge > Caduceus: the line, level and green, no tick (450,430 dark); then back to Camera: the camera's
+    # ticks in their own places again (the stock boxes back once the menu closes).
+    'level-gauge-caduceus-and-back-to-camera': [
+        Boot(f'{LEVEL_ON} info wait tilt:0,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 '
+             f'{LEVEL_GAUGE(False, True)} s1 wait wait tilt:1,0 wait wait expect:pxy:450,430,240,255 '
+             'expect:pxy:200,299,0,20 poweroff'),
     ],
     'level-colours-picked-and-kept': [
-        Boot(f's1 wait wait {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
+        Boot(f'{LEVEL_ON} {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
              'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
         Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
-             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv15\): .*; colours tilted 2, level 6, shows 0, gauge 0; ']),
+             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv17\): .*; colours tilted 2, level 6, shows 0, gauge 1; ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4
     # it is white, not green (green within 0.2 degree; lv1..lv4: 0.4).
     'level-horizon-line-steep-and-green': [
-        Boot('wait wait info wait tilt:15 wait expect:pxy:160,222,240,255 expect:pxy:740,377,240,255 '
+        Boot(f'{LEVEL_ON} wait wait info wait tilt:15 wait expect:pxy:160,222,240,255 expect:pxy:740,377,240,255 '
              'tilt:0.4 wait expect:pxy:200,298,240,255 poweroff'),
     ],
     # #167 lv8 (owner, lv7: "the outside indicator marks ... white when out of level, then green when in level"): the
     # short marks at the line's ends (rear x 110..137 and 762..789, rows 299..300) green when level, white at roll 5
     # (lv1..lv7: light grey at any roll).
     'level-horizon-line-marks-follow': [
-        Boot('wait wait info wait tilt:0 wait expect:pxy:120,299,140,160 expect:pxy:775,300,140,160 '
+        Boot(f'{LEVEL_ON} wait wait info wait tilt:0 wait expect:pxy:120,299,140,160 expect:pxy:775,300,140,160 '
              'tilt:5 wait expect:pxy:120,299,240,255 expect:pxy:775,300,240,255 poweroff'),
     ],
     # #167 lv1: the same line in the viewfinder (1024 x 768), round its middle: level, green rows 384..385 (luma 118);
     # roll -3, the left half lower (x 300: rows 394..396) and the right half higher (x 724: rows 373..375).
     'level-horizon-line-viewfinder': [
-        Boot('wait wait eye wait info wait tilt:0 wait expect:pxy:300,384,110,126 expect:pxy:724,385,110,126 '
+        Boot(f'{LEVEL_ON} wait wait eye wait info wait tilt:0 wait expect:pxy:300,384,110,126 expect:pxy:724,385,110,126 '
              'tilt:-3 wait expect:pxy:300,395,190,210 expect:pxy:724,374,190,210 expect:pxy:300,384,0,20 tft wait poweroff'),
     ],
     'crop-grid-thirds-in-the-xpan-strip': [
@@ -5592,7 +5602,8 @@ LVCODE = 'level-line-for-any-level-display-code'
 def run_lvcode(emu, build, out, card0):
     """#167 lv15 (owner, lv14: in the viewfinder "if you switch to vertical or look down, the regular level gauges
     come back"; the camera's log had byte 0 = 12, a code om-emu never sends): hz_upd called on a level display
-    variable (60) whose byte 0 is CODE, the camera level (om-emu's getter: landscape, valid): the line takes every
+    variable (60) whose byte 0 is CODE, the camera level (om-emu's getter: landscape, valid), Level Gauge on Caduceus
+    (lv17): the line takes every
     level display code (byte 0 becomes 2, the line's, and hz_on 1); no level display (0) and a code past them (255;
     om-emu sends one of 15 or more at power-on with no level shown) stay the camera's."""
     sym = elf_symbols(build / 'p.elf')
@@ -5605,7 +5616,7 @@ def run_lvcode(emu, build, out, card0):
              'read': [['B+0x100', 1], [f"{sym['hz_on']:#x}", 4]]} for c, n in cases]
     d = out / LVCODE
     d.mkdir(parents=True, exist_ok=True)
-    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    res = run_ncall(emu, build, d, card0, f'{LEVEL_ON} ncall', spec)      # lv17: the line on first (Caduceus)
     if isinstance(res, str):
         return LVCODE, [res]
     errors = []

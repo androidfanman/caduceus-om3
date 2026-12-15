@@ -157,9 +157,9 @@ hz_upd:
  or 0x10000,d0
 9:
  mov d0,(20,sp)
- movbu (hzc_rec + 15),d0          /* lv14: Level Gauge > Camera: the camera's own gauges */
+ movbu (hzc_rec + 15),d0          /* lv14: Level Gauge > Camera: the camera's own gauges (lv17: 0, the default) */
  cmp 0,d0
- bne 80f
+ beq 80f
  cmp 2,d2                         /* lv15: no level display (0): the camera's (nothing to do); nor a code past the */
  bcs 80f                          /* level display's (2 .. 13 seen; om-emu sends one of 15 or more at power-on, with no */
  cmp 15,d2                        /* level shown: the SD-card test caught the line drawn on it) */
@@ -447,7 +447,7 @@ hz_txt:
  LGS hz_s25                       /* lv11: what the line shows (0 Both, 1 Horizontal, 2 Vertical) */
  movbu (hzc_rec + 14),d0
  LGD
- LGS hz_s26                       /* lv14: the gauge (0 Caduceus, 1 Camera) */
+ LGS hz_s26                       /* lv14: the gauge (lv17: 0 Camera, 1 Caduceus) */
  movbu (hzc_rec + 15),d0
  LGD
  LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */
@@ -1113,7 +1113,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 14, 15 = more (lv15
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv15): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv17): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
