@@ -14,7 +14,7 @@ issues: [175]
   top edge; the Reset box at y 528..577, 7 px lower.
 - **main af99186 (emulator):** spots 1 and 2 are gone. Since #152 / #159 the hint frame's rectangle (0x61451e40) is the
   band (900 x 90 at y 510) and the picture widget (0x61451e50) 790 x 91 at x 55: "Sat. All" and "Color Select INFO"
-  sit inside the band, no box. Camera: seen on rb1 (below), owner's "it works".
+  sit inside the band, no box. Camera-tested on rb1 (below): owner, "yes they looked clean too".
 - **main, camera (owner's photos, v0.42-t1):** "Reset [OK Hold]" is drawn **over** our bars at its stock place (rear
   x 604..783, viewfinder 524..703, y 528..577: the guide's layout rects, `524,528,180,50, 604,528,180,50`), over
   "L±2" on H/S/L and "H±0" on Split Tone. The bars (mkhbar.W 676 from rear x 157) reached x 832. **om-emu draws our
