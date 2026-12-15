@@ -31,3 +31,7 @@ issues: [174]
   and back leaves no film with changes; WB line "Auto".
 - **Camera-only:** the camera's own picture-mode change at a turn (om-emu keeps the picture mode), the WB screen's
   look after the write.
+- **Camera (owner's OM-3, 2026-12-15, test build v0.42-cm1 = this branch + its name): "it works"** (camera-tested:
+  power-ons and dial turns with the owner's custom modes saved with Caduceus, C1 Hold, C2 / C3 Reset, each its own
+  film, no film with changes in the log). The fix's own case, custom modes saved on stock firmware, waits for the
+  reporter's camera.
