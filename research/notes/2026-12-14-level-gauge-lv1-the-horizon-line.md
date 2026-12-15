@@ -134,3 +134,12 @@ layout records in build.py `DATA`.
   200..400 ms (23 of 28). In om-emu the updater runs through three paths, none a timer of the panel (no TMR_ARM on the
   shooting screen): 0x610e14a7 <- 0x610c0004, 0x610cce58 .. 0x610cd0ae (GUI messages 0x1802 / 0x1804 through the
   object's (564) method), 0x6118917c / 0x611887c1.
+- Camera log, lv6 (a 7-second look at the level in that power-on): `updates 42; pictures 21, the longest (us) 1499;
+  intervals (ms) <50 5, <100 12, <200 20, <400 3, more 1, all 7090`: **the camera redraws the level screen about 6
+  times a second** (169 ms on average; 17 of 41 gaps under 100 ms, 20 between 100 and 200, 4 longer). The camera's own
+  gauge is drawn by the same updaters, so it reads the angle exactly as often; it moves in whole degrees, where the
+  line moves in 0.2 degree steps, so the gaps show.
+- Owner, lv6: "the level line doesnt always render on camera power off and on" (also lv4). Not caught in a log. A
+  likely cause (analysis): the buffer from the camera's heap, whose 16,448 B pool Film Rolls and others draw on; with
+  no block, hz_upd falls back to the camera's own gauge for that whole power-on. lv7: a static 16 KB buffer in .ext11
+  (hz_buf, 0x60f51eb0, inside section 6's camera-proven +64 KiB), no malloc; .ext11 50,864 of 65,536.

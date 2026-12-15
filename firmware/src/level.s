@@ -23,7 +23,7 @@
  * - hz_ic (in the picture lookup, before bz_ic): while hz_on, pictures 12095 / 12105 -> the line; the gauge's other
  *   pictures (1417 .. 1424, 12094 .. 12198) -> an empty 2 x 2 picture. Portrait, no level or not valid: hz_on = 0,
  *   the camera's own gauge.
- * The buffer: HZ_MAX from the camera's heap at the first use (lv5: one, shared by the two descriptors), written only through their uncached alias (the
+ * The buffer: HZ_MAX, static (hz_buf, lv7; lv1..6 from the heap), shared by the two descriptors, written only through their uncached alias (the
  * OSD engine reads memory), as Film Rolls' drawing pages (frblock.s fb_init / fb_unc). */
 
  .set HZ_W, 680                   /* the picture: the line x 40..289 and 390..639 (a 100 px gap in the middle), */
@@ -364,21 +364,15 @@ hz_txt:
 5:
  ret [d2,d3,a2,a3],24
 
-/* hz_init: `call hz_init,[d2,d3,a2,a3],20`: the two buffers from the heap, by their uncached alias */
+/* hz_init: `call hz_init,[d2,d3,a2,a3],20`: the picture buffer, by its uncached alias (the OSD engine reads memory;
+ * as Film Rolls' drawing pages and our own empty picture hz_ep, camera-run). lv7: a static 16 KB in .ext11 (hz_buf);
+ * lv1..lv6 took it from the camera's heap, whose largest pool (16,448 B blocks) others use too: a power-on where the
+ * pool was out of blocks would leave the camera's own gauge for the whole power-on (owner, lv4..lv6: "doesnt always
+ * render on camera power off and on"; analysis, not seen in a log). */
 hz_init:
- mov HZ_MAX,d0                    /* lv5: one buffer for both descriptors (lv1..4: two of 8 KB). The pictures are */
- call malloc,[],4                 /* drawn on the GUI task, as our updates, so a picture is never read while built */
- cmp 0,a0
- beq 9f
- mov a0,d0                        /* (no FLUSH: as Film Rolls' drawing pages, camera-tested; om-emu takes FLUSH only
-                                   * from its listed callers) */
- cmp 0xa0000000,d0
- bcc 1f
- add 0x40000000,d0
-1:
+ mov hz_buf + 0x40000000,d0
  mov d0,(hz_b0)
  mov d0,(hz_b1)
-9:
  ret [d2,d3,a2,a3],20
 
 /* hz_bld: `call hz_bld,[d2,d3,a2,a3],40`, d0 = the roll x 10. The line's picture (type-11 stream, as
@@ -794,7 +788,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv6): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv7): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
@@ -853,3 +847,7 @@ hz_epe:
 hz_t:                             /* which 1-tick widget shows: 0 12105, 1 12095 */
  .byte 0
  .balign 4
+
+ .balign 8
+hz_buf:                           /* lv7: the line's picture stream (HZ_MAX), written through its uncached alias */
+ .fill HZ_MAX, 1, 0
