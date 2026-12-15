@@ -1,11 +1,11 @@
 ---
 date: 2026-12-15
-status: emulator
+status: camera-tested
 areas: [tone-colour, menus]
 branch: fix/hsl-start-on-hue
 ---
 
-## The H/S/L row opens on Hue (emulator only, camera test pending)
+## The H/S/L row opens on Hue (camera-tested)
 - **Owner, 2026-12-15:** "it always defaults to the S when in reality it should default to H."
 - **Why it opened on Saturation:** the camera makes the wheel's editor anew at each arrival on the colour wheel row,
   and `ei_page` (editor.s) puts it on Saturation (P+AXIS 0), the camera's own first page. Film test 10 (v0.24, 2026-11-08)
@@ -24,3 +24,5 @@ branch: fix/hsl-start-on-hue
   `--without` a build of `origin/main` b184e1f6 prints `caught`. 18 colour-wheel / Split toning tests that started
   from Saturation now start from Hue (one INFO to reach Saturation, none to reach Hue). The 39 wheel and Split toning
   tests pass; `static_check.py` passes.
+- **Camera, 2026-12-15 (owner):** "it works, opens on hue now". Package `hsl-start-1` (SD card build: CADUCEUS.BIN
+  de4ec78c…, CODE.BIN 38e03b92…; flashed build E1479999.BIN 628244e7…, GUIDES.BIN 5aea980c…), from commit c7b9b3d2.
