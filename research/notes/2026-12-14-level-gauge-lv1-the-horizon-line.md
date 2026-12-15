@@ -268,3 +268,7 @@ layout records in build.py `DATA`.
   with no level shown** (lv15's LEVEL line in level-log-line: "15: 1"), and taking any non-zero code drew the line on
   it (on the camera that could show the line for an update at power-on). Fixed (lv15 as built): only byte 0 2 .. 14;
   level-line-for-any-level-display-code adds code 255 (stays the camera's).
+- Camera, lv15 (2026-12-15): owner "looks good" (viewfinder and rear, after "the regular level gauges come back" on
+  lv14). Log: byte 0 seen 2: 210, 3: 40, 4: 16, 6: 29, 7: 16, 8: 4, 10: 6, 15: 1: **the camera also sends one code of
+  15 or more**, as om-emu does at power-on, so lv15's 2 .. 14 limit matters on the camera too. 112 of 322 updates came
+  through the second updater; the longest picture 9410 us. The log was taken with Level Gauge on Camera.
