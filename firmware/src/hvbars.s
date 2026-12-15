@@ -19,6 +19,8 @@
  .balign 4
 hv_buf:
  .long 0, 0, 0
+hv_style:                         /* bz_evq's answer at the bar's last new picture (hv_pub): 1 = viewfinder Styles 1 / 2, */
+ .long 0                          /* whose windows are at the rear screen's places on the view (camera, 2026-12-15) */
 hv_sa:
  .space 3 * HV_SLEN
 hv_sb:
@@ -151,11 +153,14 @@ hv_hsl:
 
 /* hv_pub: d1 = the kind (hv_hsl / hv_split's end, their frame): the array ((28,sp)), hb_cur, then the kind */
 hv_pub:
+ mov d1,d3                        /* d3 is restored by the ret */
+ calls bz_evq
+ mov d0,(hv_style + HV_UC)
  mov (28,sp),d0
  mov d0,(hv_buf + 8 + HV_UC)
  mov (hb_cur),d0
  mov d0,(hv_buf + 4 + HV_UC)
- mov d1,(hv_buf + HV_UC)
+ mov d3,(hv_buf + HV_UC)
  ret [d2,d3,a2,a3],48
 
 /* hv_sw: `call hv_sw,[d2,d3,a2,a3],20`, d0 = RGBA: the swatch's colour into palette 62's entry HB_SLOT0, in its table
@@ -437,13 +442,17 @@ hv_draw:
  ret [d2,d3,a2,a3],20
 
 /* hv_view: `call hv_view,[],0` -> d3 = the rectangles, a2 = the gradients' ends, for the display being drawn: the
- * viewfinder's picture sits 50 px left of the rear screen's (mkhbar.VIEW_XF), its tables after the rear's. Uses d0. */
+ * viewfinder's picture sits 50 px left of the rear screen's (mkhbar.VIEW_XF), its tables after the rear's; at Styles
+ * 1 / 2 (hv_style) the rear's. Uses d0. */
 hv_view:
  mov hv_xy,d3
  mov hv_grad,a2
  mov (DISP_DEVS),d0
  and DISP_EVF,d0
  beq 9f
+ mov (hv_style + HV_UC),d0
+ cmp 1,d0
+ beq 9f                           /* Styles 1 / 2: the rear screen's */
  add 16 * HV_N,d3
  add 16 * HV_N,a2
 9:

@@ -41,6 +41,7 @@ sp_case:
  mov ST_IT,d0
 sp_case1:                         /* menu-order: the row pages' case too, d0 = the row (rowpages.s) */
  movhu d0,(hb_item)
+ mov a3,(rt_scr)                  /* the screen, for the Reset guide (rowtitle.s rt_reset) */
  add -4,sp                        /* our call's slot (the screen update's own (0,sp) stays, as pu_hook) */
  call sp_sync,[d2,d3,a2,a3],20
  add 4,sp
@@ -117,6 +118,7 @@ sp_mark:
 sp_whl:
  mov 5397,d0
  movhu d0,(hb_item)
+ mov a3,(rt_scr)
  add -4,sp
  call sp_sync,[d2,d3,a2,a3],20
  add 4,sp

@@ -564,14 +564,18 @@ SPLIT_ROW_DIAL = (f'{OPEN_SPLIT} {TINTS_ARE("00000000")} main+1 wait main+1 wait
 SPLIT_STAR, WHEEL_STAR = STAR_BOX('Split toning'), STAR_BOX('Color wheel')
 SPLIT_ROW_STAR = (f'{OPEN_SPLIT} expect:noink:{SPLIT_STAR} main+1 wait expect:ink:{SPLIT_STAR} up wait '
                   f'expect:noink:{WHEEL_STAR} expect:ink:{SPLIT_STAR} main+1 wait expect:ink:{WHEEL_STAR} poweroff')
-# #175 (htreguier; owner, 2026-12-15: "Shorter bars"): the camera draws "Reset [OK Hold]" (rear x 604..783, y 528..577)
-# over our picture once a value is changed; the H / S / L and Split toning bars end left of it (they reached x 832 and
-# ran under it). om-emu draws the picture over the guide, so the rows of the bar from x 590 to past the old end show
-# nothing: no bar there, on a changed H / S / L page, one colour or all, and a changed Split Tone page.
-RESET_PLACE = '590,514,845,577'
-BARS_CLEAR_RESET = (f'{OPEN_WHEEL} main+1 wait expect:noink:{RESET_PLACE} expect:ink:150,514,560,577 sub+1 wait '
-                    f'expect:noink:{RESET_PLACE} sub-1 wait down wait main+1 wait expect:noink:{RESET_PLACE} '
-                    f'expect:ink:150,514,560,577 poweroff')
+# #175 (htreguier; owner, 2026-12-15: "Shorter bars"): the H / S / L and Split toning bars end left of the camera's
+# "Reset [OK Hold]" (rear x 604..783, y 528..577): nothing beside it, changed or not.
+# hsl-swatches (camera, 2026-12-15): the camera draws the hint before the band, which hid it; rowtitle.s rt_reset draws it
+# again over the bars' picture. Shown on a changed page, gone once the value is back.
+RESET_HINT = '602,526,785,579'
+RESET_BESIDE = 'expect:noink:575,514,601,577 expect:noink:786,514,845,577'
+RESET_ON = f'expect:ink:{RESET_HINT} {RESET_BESIDE}'
+RESET_OFF = f'expect:noink:{RESET_HINT} {RESET_BESIDE}'
+BARS_CLEAR_RESET = (f'{OPEN_WHEEL} {RESET_OFF} main+1 wait {RESET_BESIDE} expect:ink:150,514,560,577 sub+1 wait '
+                    f'{RESET_BESIDE} sub-1 wait down wait main+1 wait {RESET_BESIDE} expect:ink:150,514,560,577 poweroff')
+RESET_OVER_THE_BAND = (f'{OPEN_WHEEL} {RESET_OFF} main+1 wait {RESET_ON} main-1 wait {RESET_OFF} '
+                       f'down wait {RESET_OFF} main+1 wait {RESET_ON} main-1 wait {RESET_OFF} poweroff')
 # picture-mode p3 (owner, p2 on the camera: "lets just remove the delete key. spinning the wheel does it good
 # enough"): Delete does nothing on the colour wheel, on any page. The front dial on Saturation steps from colour 1 to 12
 # and back.
@@ -3510,6 +3514,19 @@ TESTS = {
     'hsl-and-split-tone-bars-leave-room-for-reset': [
         Boot(BARS_CLEAR_RESET),
     ],
+    'reset-hint-over-the-band': [
+        Boot(RESET_OVER_THE_BAND),
+    ],
+    # the viewfinder's hint: x 524..703, y 528..577 of its 800 x 600 GUI, x 1.28 on the shot
+    'reset-hint-over-the-band-in-the-viewfinder': [
+        Boot('s1 ok ok wait down wait down wait expect:noink:669,674,902,741 main+1 wait expect:ink:669,674,902,741 '
+             'down wait expect:noink:669,674,902,741 main+1 wait expect:ink:669,674,902,741 poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    # hsl-swatches: hv_pub notes viewfinder Styles 1 / 2, where hv_view takes the rear screen's rectangles
+    'bar-gradients-note-the-viewfinder-style': [
+        Boot(f's1 wait wait {OPEN_WHEEL} expect:mem:{{hv_style}}=02000000 poweroff', env=(('DEVICE', 'evf'),)),
+        Boot(f's1 wait wait {EVF_STYLE(1)} {OPEN_WHEEL} expect:mem:{{hv_style}}=01000000 poweroff', env=(('DEVICE', 'evf'),)),
+    ],
     'split-tone-row-opens-the-shadows-wheel': [
         Boot(SPLIT_ROW_OPENS),
     ],
@@ -5783,22 +5800,26 @@ DISP_DEVS = 0xa32da62c             # the displays the GUI draws for: 1 rear scre
 
 def run_hvview(emu, build, out, card0):
     """hsl-swatches: the gradients' positions (hvbars.s hv_view, run as the camera's own code) follow the display drawn. The
-    viewfinder's picture sits 50 px left of the rear screen's, so its rectangles and gradient ends do too."""
+    viewfinder's picture sits 50 px left of the rear screen's, so its rectangles and gradient ends do too; not at Styles
+    1 / 2 (hv_style 1), where the rear screen's fit (camera, 2026-12-15)."""
     d = out / HVVIEW
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
     xy, grad, view = sym.get('hv_xy'), sym.get('hv_grad'), sym.get('hv_view')
     if view is None:
         return HVVIEW, ['no hv_view: the gradients have one position for both displays']
-    def case(name, disp):
-        mem = [['B', 'dd'], ['B+1', f'=({view:#x})-B'], ['B+5', '0000'], ['B+7', 'cbcb'], [f'{DISP_DEVS:#x}', f'{disp:02x}000000']]
+    style = sym.get('hv_style')
+    if style is None:
+        return HVVIEW, ['no hv_style: viewfinder Styles 1 / 2 get the Style 3 positions']
+    def case(name, disp, sty):
+        mem = [[f'{style:#x}', f'{sty:02x}000000'], ['B', 'dd'], ['B+1', f'=({view:#x})-B'], ['B+5', '0000'], ['B+7', 'cbcb'], [f'{DISP_DEVS:#x}', f'{disp:02x}000000']]
         return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 1000, 'mem': mem, 'regs': {'d3': '0', 'a2': '0'},
                 'read': [[f'{xy:#x}', 96], [f'{grad:#x}', 96]]}
-    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [case('rear', 1), case('viewfinder', 2)])
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [case('rear', 1, 0), case('viewfinder', 2, 2), case('style 1 / 2', 2, 1)])
     if isinstance(res, str):
         return HVVIEW, [res]
     errors = []
-    for name, past in (('rear', 0), ('viewfinder', 48)):
+    for name, past in (('rear', 0), ('viewfinder', 48), ('style 1 / 2', 0)):
         got = int(res[name]['regs']['d3'], 16), int(res[name]['regs']['a2'], 16)
         if got != (xy + past, grad + past):
             errors.append(f"{name}: tables {got[0]:#x} / {got[1]:#x}, not {xy + past:#x} / {grad + past:#x}")
