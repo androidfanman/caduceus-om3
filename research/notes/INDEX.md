@@ -7,7 +7,7 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (71), buttons-dials (26), code-space (21), crop (27), custom-modes (15), debug-log (7), film-rolls (23), films (57), grain (32), halation (20), looklab (20), menus (65), misc (2), performance (12), releases (82), screen-info (12), shading (5), split-tone (23), start-up (16), tone-colour (72), tooling (9), video (2)
+Areas: borders (20), bugs (71), buttons-dials (26), code-space (21), crop (27), custom-modes (15), debug-log (7), film-rolls (23), films (57), grain (32), halation (20), looklab (20), menus (65), misc (2), performance (12), releases (82), screen-info (12), shading (5), split-tone (23), start-up (16), tone-colour (73), tooling (9), video (2)
 
 - 2026-12-15 camera-tested menus,split-tone,tone-colour ["Reset [OK Hold]" was hidden by the band on H/S/L and Split Tone; the gradients' places at viewfinder Styles 1 and 2](2026-12-15-reset-hint-hidden-by-the-band-and-viewfinder-styles-1-and-2.md)
 - 2026-12-15 camera-tested menus,bugs [#175: the camera's Reset hint ran into the H/S/L and Split Tone bars; the bars end before it now](2026-12-15-175-reset-hint-over-the-colour-bars.md)
@@ -17,6 +17,7 @@ Areas: borders (20), bugs (71), buttons-dials (26), code-space (21), crop (27), 
 - 2026-12-15 camera-tested tone-colour [#172 test 2 on the camera: most colours near 30 degrees at +-5; test 3 corrects five](2026-12-15-172-even-hue-steps-test-2-camera-result.md)
 - 2026-12-15 emulator tone-colour [#172 even hue steps, test 1: a hue table per colour and direction (emulator only, camera test pending)](2026-12-15-172-even-hue-steps-test-1.md)
 - 2026-12-15 camera-tested tone-colour,looklab [#172 test 1 on the camera: the old flat hue steps were already 23..46 degrees at +-5; test 2 from the photos](2026-12-15-172-even-hue-steps-test-1-camera-result.md)
+- 2026-12-15 camera-tested tone-colour [#172 test 3's RAW check: one RAW photo developed per setting, no noise; 21 of 24 at 28.5..31.7 degrees](2026-12-15-172-even-hue-steps-raw-check.md)
 - 2026-12-14 emulator split-tone,tone-colour,menus [Viewfinder layout fixed, and a dimmed wheel on Split toning's Balance step (emulator only, camera test pending)](2026-12-14-viewfinder-layout-and-balance-wheel.md)
 - 2026-12-14 camera-tested split-tone,tone-colour,menus [Viewfinder layout and the dimmed Balance wheel: good on the camera (camera-tested)](2026-12-14-viewfinder-layout-and-balance-wheel-camera-result.md)
 - 2026-12-14 emulator split-tone,menus,tone-colour [Split toning: the dials after INFO, the swatch beside "Color", the bars centred (emulator only, camera test pending)](2026-12-14-split-tone-dials-after-info-and-the-color-swatch.md)
