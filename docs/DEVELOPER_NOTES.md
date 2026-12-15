@@ -896,12 +896,13 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
 - Known, cosmetic (crombach on #99): on a film with a WB shift the WB menu stars every WB mode, because the film's
   one shift applies on all of them.
 
-## The look in the photo
+## The look in the photo (#115, iancw)
 
-## The look in the photo
-
-- Hook `.hook_xmp` 0x60455cfa -> `s_xmp` (ext11) -> code block +152 `xb_xmp` / `xb_xfmt` (xblock.s): rewrites the JPEG's XMP packet tail with `cad:` fields.
+- Hook `.hook_xmp` 0x60455d39 (the JPEG XMP writer, after it copied the camera's 2301-byte packet into the photo) ->
+  gate `xm_g` (.ext1, SEC_READY) -> `s_xmp` (.ext11) -> code block +160 `xb_xmp` / `xb_xfmt` (xblock.s): the copy at d2
+  gets `cad:` fields after `xmp:Rating`; the camera's own packet (0x62a982e6) is never changed.
   Field list and ranges: `docs/xmp-fields.json` (generated into `xmp_tab.inc` by `build.py`, which also asserts the text fits and GUIDES.BIN <= 16448 B).
-- Control Panel: `webapp/src/xmp.ts` (`cadText`, `findXmp`, `readCad`, `lookFromPhoto`), button "Look from photo"; `lookFromRecord` split out of `readProfiles`.
-- Tests: `webapp/tests/xmp.test.ts`; emulator: `tools/emulator/cbuild.sh NAME`, `XMP_HOOK=1 XMP_SCEN=1 tools/emulator/xmp_fmt_check.sh NAME`.
-- Details, limits and the camera-only risks: `research/NOTES.md`.
+- GUIDES.BIN 16292 B (156 B left); the built-in files need 4 KiB more, so `.ext13`..`.ext15` start 4 KiB later (`.ext15`'s end unchanged).
+- LookLab: `webapp/src/xmp.ts` (`cadText`, `findXmp`, `readCad`, `lookFromPhoto`); Open reads the cad: fields of a camera JPEG that has no photo code.
+- Tests: `webapp/tests/xmp.test.ts`; `tools/test/emu_test.py` `look-in-photo-formatter-matches-the-contract`, `look-in-photo-hook-writes-the-look`.
+- Details, limits and the camera-only risks: `research/notes/2026-12-14-look-in-photo-xmp-on-main.md`.

@@ -3156,8 +3156,8 @@ xb_wgp:                           /* per glyph: row pointer (+0), width (+20), x
  .long 0, 0, 0, 0, 0
  .long 0, 0, 0, 0, 0
 /* ---- The look in the photo (docs/FORMATS.md "XMP fields").
- * xb_xmp (+152): the stock JPEG XMP writer (0x60455cfa) is hooked to call this once per JPEG with a0 = the 2301-byte packet
- * buffer (0x62a982e6). It rewrites the packet from the closing quote of xmp:Rating="N" up to the end marker: our cad: fields
+ * xb_xmp (+160): the stock JPEG XMP writer is hooked after its packet copy (editor.s s_xmp, 0x60455d39) to call this once per
+ * JPEG with a0 = the 2301-byte packet as copied into the photo (the camera's own packet 0x62a982e6 is not changed). It rewrites the packet from the closing quote of xmp:Rating="N" up to the end marker: our cad: fields
  * (when COLOR 1..4 is the effective profile) + the stock tail + blank padding; the packet length, the end marker and the
  * Rating digit stay. Nothing is written when the packet is not a built stock packet (the emulator never builds one).
  * The fields are a table (`xmp_tab.inc`: build.py, from docs/xmp-fields.json) read by one loop in xb_xfmt, so names, order and offsets are the contract's.
