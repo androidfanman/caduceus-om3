@@ -34,7 +34,7 @@ What changed on main:
   `xb_xmp` with a0 = d2, the copy in the JPEG. The camera's packet is never written. His two gates needed 52 B of
   .ext1, which has 48 B left. a1 and d0 are changed at the hook, as in his camera-tested second hook (a0 is the
   writer's return value and is set as stock; a1 is not live after it).
-- **Space.** GUIDES.BIN 14836 -> 16292 B (cap 16448: 156 B left). The built-in files (GUIDES, LABELS, TONES) sit
+- **Space.** GUIDES.BIN 14836 -> 16296 B (cap 16448: 152 B left). The built-in files (GUIDES, LABELS, TONES) sit
   from .ext12's end to .ext13's start and no longer fit, so .ext13 / .ext14 / .ext15 start 4 KiB later
   (0x60f84000 / 0x60f98000 / 0x60f9c000); .ext15's end, section 6's loaded end 0x60fbd000, is unchanged, so the
   start-up copy (#124) is the same length. .ext15 has about 18 KB left after it.
@@ -48,6 +48,10 @@ Emulator (om-emu 88e6502): `look-in-photo-formatter-matches-the-contract` passes
 `look-in-photo-hook-writes-the-look` passes (film, own settings, awkward name, film WB from the half-press record and
 from the slot, gate closed; the camera's packet unchanged in every case) and fails on main 621471e's build (`--without`:
 caught). The real writer cannot run in om-emu (ROM memcpy missing). LookLab: 246 tests pass.
+Full suite on 342d6f1 (build ~/om3-work/xmp/b2): 397 pass, 0 known, 0 FAIL, the 8 static checks included
+(`static:hook-list` with `hook_xmp` 0x60455d39 in hooks.json, `static:section-order` with the gate). SD card build
+(`build_sd.py --body v41.s`): loader 822767b8 and CORE.BIN b8d758b8 as in the camera now, only CADUCEUS.BIN new;
+`sdcard41_test.py` 10 pass, 0 FAIL.
 
 Camera-only, still open: the hook on the real writer (no freeze or restart while saving; bursts; RAW+JPEG), the fields
 in the JPEG and none in the ORF, the curves page and Halation Radius after the 4 KiB move of .ext13..15 (code moved,
