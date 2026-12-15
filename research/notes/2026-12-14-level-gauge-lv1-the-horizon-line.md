@@ -105,3 +105,22 @@ layout records in build.py `DATA`.
   switch-on, camera-run in lv1..lv3). And: byte 0 = 6 or a not-valid reading keeps the line shown (the last picture,
   byte 0 sent as 2) instead of handing that update to the camera (the flash). LEVEL line: the second updater's runs.
 - Camera-only: the second updater path (om-emu cannot run it).
+
+### lv4 on the camera; lv5
+- Camera (owner, lv4): "its a little slow/laggy. it also has a pretty shallow angle ... doesnt get steep enough",
+  "the green line when level can have too much angle still", "it does skip around if you make sudden angle changes
+  and it sometimes doesnt come back when you turn the camera off or on again". So the line now shows and the flash
+  is gone. Its log: `updates 195 (second updater 26); byte 0 seen: 0: 82, 2: 99, 6: 14; pictures 74`, the ring all
+  line on except one 6 at the start (line not shown yet).
+- The update rate is the camera's: the line is redrawn only when one of the two updaters runs (195 times in that
+  test, duration not logged). PER_SLOPE publishes event 0x4125000 at each new sample (om-emu 4.7.3: every 20 ms when
+  the sample counter moved; the accelerometer at 12.5 Hz on E147); its handlers (0x60af0874 among them) are
+  application state, not a redraw. What schedules the shooting screen's updaters on the camera: open (lag, skips).
+- lv5: the line turns to 19 degrees (HZ_RMAX 190; lv1..4: 10), its slope the true tangent (a + a^3/3 + 2a^5/15; lv1..4
+  used the angle, 10 % shallow at 30 degrees), green within 0.2 degree (HZ_GRN; lv1..4: 0.4); hz_seg finds each row's
+  five runs by four divisions instead of testing 500 pixels. **The firmware's malloc gives at most 16,448 B** (pools
+  192 / 2112 / 16448): a 30-degree picture (352 rows, 27.6 KB) got no buffer and the camera's own gauge showed
+  (om-emu); 20 degrees is 16,236 B, so 19 (model 15.4 KB) in one buffer shared by both descriptors (the pictures are
+  drawn on the GUI task, as the updates). The line's boxes 680 x 224 at viewfinder 60, 188 / rear 110, 188. The LEVEL
+  line adds the longest picture time (us, USCLK). om-emu: drawn angles 2.96 / 9.97 / 18.85 at roll 3 / 10 / 19,
+  -14.87 at -15, 19.03 at 40 (the stop); test `level-horizon-line-steep-and-green` (caught on lv4).

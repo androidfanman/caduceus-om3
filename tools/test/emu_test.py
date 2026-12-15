@@ -2411,7 +2411,14 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot('wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv4\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .* \d+:2/0/1/1( |$)']),
+             expect=[r'^LEVEL \(#167 lv5\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 1: 0, 2: [1-9]\d*, .* \d+:2/0/1/1( |$)']),
+    ],
+    # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
+    # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4
+    # it is white, not green (green within 0.2 degree; lv1..lv4: 0.4).
+    'level-horizon-line-steep-and-green': [
+        Boot('wait wait info wait tilt:15 wait expect:pxy:160,222,240,255 expect:pxy:740,377,240,255 '
+             'tilt:0.4 wait expect:pxy:200,298,240,255 poweroff'),
     ],
     # #167 lv1: the same line in the viewfinder (1024 x 768), round its middle: level, green rows 384..385 (luma 118);
     # roll -3, the left half lower (x 300: rows 394..396) and the right half higher (x 724: rows 373..375).

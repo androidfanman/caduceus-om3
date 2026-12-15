@@ -23,11 +23,16 @@
  * - hz_ic (in the picture lookup, before bz_ic): while hz_on, pictures 12095 / 12105 -> the line; the gauge's other
  *   pictures (1417 .. 1424, 12094 .. 12198) -> an empty 2 x 2 picture. Portrait, no level or not valid: hz_on = 0,
  *   the camera's own gauge.
- * The buffers: 2 x HZ_MAX from the camera's heap at the first use, written only through their uncached alias (the
+ * The buffer: HZ_MAX from the camera's heap at the first use (lv5: one, shared by the two descriptors), written only through their uncached alias (the
  * OSD engine reads memory), as Film Rolls' drawing pages (frblock.s fb_init / fb_unc). */
 
  .set HZ_W, 680                   /* the picture: the line x 40..289 and 390..639 (a 100 px gap in the middle), */
- .set HZ_MAX, 8192                /* short marks at x 0..27 and 652..679; height 4 .. 110 (model: 7,868 B at 10 deg) */
+ .set HZ_MAX, 16384               /* short marks at x 0..27 and 652..679; height 4 .. 212 (lv5: to 19 degrees, model
+                                   * 15.4 KB; 20 degrees would be 16,236 B; the firmware's malloc gives at most 16,448 B,
+                                   * research/notes/2026-11-05-grain-log-probe-gl1-research-into-the-stock.md) */
+ .set HZ_RMAX, 190                /* lv5: the line turns to 19 degrees (owner, lv4: "doesnt get steep enough"; lv1..4:
+                                   * 10 degrees in two 8 KB buffers) */
+ .set HZ_GRN, 2                   /* lv5: green within 0.2 degree (owner, lv4: "too much angle still"; lv1..4: 0.4) */
  .set HZ_SIGN, 1                  /* +1: a positive roll (the camera turned anticlockwise, seen from behind: om-emu,
                                    * the photo's Exif 8 at roll +52) draws the line's right end lower. Camera test. */
 
@@ -140,8 +145,19 @@ hz_upd:
  bgt 5f                           /* moved less than 0.2 degree: the picture shown stays */
 2:
  mov d2,(hz_q)
+ mov (USCLK),d0                   /* lv5: the longest picture's time (us; USCLK counts down) for the LEVEL line */
+ mov d0,(hz_t0)
  mov d2,d0
  call hz_bld,[d2,d3,a2,a3],40
+ mov (hz_t0),d0
+ mov (USCLK),d1
+ sub d1,d0
+ and 0x7fffffff,d0
+ mov (hz_bmx),d1
+ cmp d1,d0
+ bls 21f
+ mov d0,(hz_bmx)
+21:
  movbu (hz_t),d0
  xor 1,d0
  movbu d0,(hz_t)
@@ -260,6 +276,9 @@ hz_txt:
  LGS hz_s5
  mov (hz_nb),d0
  LGD
+ LGS hz_s11
+ mov (hz_bmx),d0
+ LGD
  LGS hz_s6
  mov (hz_ri),d2                   /* the oldest kept: hz_ri - 16 (0 while fewer) */
  mov d2,d3
@@ -298,8 +317,8 @@ hz_txt:
 
 /* hz_init: `call hz_init,[d2,d3,a2,a3],20`: the two buffers from the heap, by their uncached alias */
 hz_init:
- mov 2 * HZ_MAX,d0
- call malloc,[],4
+ mov HZ_MAX,d0                    /* lv5: one buffer for both descriptors (lv1..4: two of 8 KB). The pictures are */
+ call malloc,[],4                 /* drawn on the GUI task, as our updates, so a picture is never read while built */
  cmp 0,a0
  beq 9f
  mov a0,d0                        /* (no FLUSH: as Film Rolls' drawing pages, camera-tested; om-emu takes FLUSH only
@@ -309,7 +328,6 @@ hz_init:
  add 0x40000000,d0
 1:
  mov d0,(hz_b0)
- add HZ_MAX,d0
  mov d0,(hz_b1)
 9:
  ret [d2,d3,a2,a3],20
@@ -318,41 +336,76 @@ hz_init:
  * mkicons.encode11) in the buffer not shown, then published. Locals: (4) H, (8) y, (12) the descriptor, (16) the
  * buffer, (20) the marks' colour on this row. */
 hz_bld:
- mov 10,d1                        /* white; green within 0.4 degree (the camera's: 0.5) */
- cmp 4,d0
+ mov 10,d1                        /* white; green within HZ_GRN x 0.1 degree */
+ cmp HZ_GRN,d0
  bgt 1f
- cmp -4,d0
+ cmp -HZ_GRN,d0
  blt 1f
  mov 22,d1
 1:
  mov d1,(hz_c)
- cmp 100,d0                       /* the line stops turning at 10 degrees */
+ cmp HZ_RMAX,d0                   /* the line stops turning at HZ_RMAX x 0.1 degree */
  ble 2f
- mov 100,d0
+ mov HZ_RMAX,d0
 2:
- cmp -100,d0
+ cmp -HZ_RMAX,d0
  bge 3f
- mov -100,d0
+ mov -HZ_RMAX,d0
 3:
- mov d0,d2
- mov HZ_SIGN * 7320,d1            /* T = r x 0.1 degree in radians, Q16 (tan ~ the angle: 1 % at 10 degrees) */
- mul d1,d0
- asr 6,d0
- mov d0,(hz_T)
- mov d2,d0                        /* H = 2 (ceil(300 |t|) + 2): the line's ends 300 px from the middle */
+ mov d0,(8,sp)                    /* the sign, for below */
  cmp 0,d0
  bge 4f
  mov d0,d1
  clr d0
  sub d1,d0
 4:
- mov 34313,d1
+ mov 7320,d1                      /* a = |r| x 0.1 degree in radians, Q16 (<= 34313 at 30 degrees) */
+ mul d1,d0
+ asr 6,d0
+ mov d0,d2                        /* lv5: t = tan a = a + a^3 / 3 + 2 a^5 / 15 (0.1 % at 30 degrees; lv1..4: t = a) */
+ mov d0,d1
+ mul d1,d0
+ lsr 16,d0                        /* a^2 */
+ mov d0,d3
+ mov d2,d1
+ mul d1,d0
+ lsr 16,d0                        /* a^3 */
+ mov d0,a2
+ mov d3,d1
+ mul d1,d0
+ lsr 16,d0                        /* a^5 */
+ add d0,d0
+ mov 15,d1
+ clr d3
+ mov d3,mdr
+ divu d1,d0
+ mov d0,d3                        /* 2 a^5 / 15 */
+ mov a2,d0
+ mov 3,d1
+ clr d1
+ mov d1,mdr
+ mov 3,d1
+ divu d1,d0                       /* a^3 / 3 */
+ add d3,d0
+ add d2,d0                        /* t, Q16 */
+ mov d0,d2
+ mov 300,d1                       /* H = 2 (ceil(300 t) + 2): the line's ends 300 px from the middle */
  mul d1,d0
  add 65535,d0
  lsr 16,d0
  add d0,d0
  add 4,d0
  mov d0,(4,sp)
+ mov (8,sp),d0
+ cmp 0,d0
+ bge 41f
+ clr d0
+ sub d2,d0
+ mov d0,d2
+41:
+ mov HZ_SIGN,d0                   /* T = the signed slope, Q16 */
+ mul d0,d2
+ mov d2,(hz_T)
  mov (hz_slot),d0                 /* the buffer not shown */
  mov hz_d0,a0
  mov (hz_b0),a1
@@ -463,63 +516,79 @@ hz_bld:
  mov a0,(hz_slot)
  ret [d2,d3,a2,a3],40
 
-/* hz_seg: `call hz_seg,[d2,d3,a2,a3],20`, d0 = x0: 250 px of the line from x0. Per pixel d = the line's height over
- * the pixel's middle (Q16): |d| < 1 the line's colour (2 px), < 2 a dark edge, else clear. a2 = d, d1 = T, d2 = the
- * count, d3 / a0 = the run's length / colour, a1 = the line's colour, a3 = this pixel's. */
+/* hz_seg: `call hz_seg,[d2,d3,a2,a3],20`, d0 = x0: 250 px of the line from x0. d(i) = the line's height over pixel
+ * x0 + i's middle (Q16) = D0 + T i: |d| < 1 the line's colour (2 px), < 2 a dark edge, else clear. lv5: d is
+ * monotonic, so the row is at most five runs (clear, edge, colour, edge, clear) whose ends come from four divisions
+ * (with T < 0, d and T negated: the same five runs); lv1..lv4 tested each pixel (55,000 steps at 10 degrees). */
 hz_seg:
  mov (hz_T),d1
  mov d0,d2
  mul d1,d2
  mov (hz_A),d0
- add d0,d2
- mov d2,a2
- mov (hz_c),a1
- mov (hz_cc),a0
- mov (hz_cl),d3
- mov 250,d2
+ add d0,d2                        /* d2 = D0, d1 = T */
+ cmp 0,d1
+ bge 1f
+ clr d0
+ sub d1,d0
+ mov d0,d1
+ clr d0
+ sub d2,d0
+ mov d0,d2
 1:
- mov 0,a3
- cmp 131072,a2
- bge 2f
- cmp -131072,a2
- blt 2f
- mov 7,a3
- cmp 65536,a2
- bge 2f
- cmp -65536,a2
- blt 2f
- mov a1,a3
+ mov hz_ths,a2
+ mov hz_bs,a3
+ mov 4,a1
 2:
- cmp a3,a0
- bne 3f
- cmp 16,d3
- bcc 4f
- inc d3
+ mov (a2),d0                      /* the first i with d(i) >= th: 0 when D0 >= th, else ceil((th - D0) / T) */
+ sub d2,d0
+ cmp 0,d0
+ bgt 3f
+ clr d0
  bra 5f
 3:
- cmp 0,d3
- beq 31f
- mov a0,d0
- asl 4,d0
- add d3,d0
- add -1,d0
- call hz_tok,[d2,d3,a2,a3],16
-31:
- mov a3,a0
- mov 1,d3
+ cmp 0,d1
+ bne 4f
+ mov 250,d0
  bra 5f
 4:
- mov a0,d0
- asl 4,d0
- add 15,d0
- call hz_tok,[d2,d3,a2,a3],16
- mov 1,d3
+ add d1,d0
+ add -1,d0
+ clr d3
+ mov d3,mdr
+ divu d1,d0
+ cmp 250,d0
+ bls 5f
+ mov 250,d0
 5:
- add d1,a2
- add -1,d2
- bne 1b
- mov a0,(hz_cc)
- mov d3,(hz_cl)
+ mov d0,(a3)
+ add 4,a2
+ add 4,a3
+ add -1,a1
+ cmp 0,a1
+ bne 2b
+ clr d0                           /* the five runs */
+ mov (hz_bs),d1
+ call hz_run,[d2,d3,a2,a3],20
+ mov 7,d0
+ mov (hz_bs + 4),d1
+ mov (hz_bs),d2
+ sub d2,d1
+ call hz_run,[d2,d3,a2,a3],20
+ mov (hz_c),d0
+ mov (hz_bs + 8),d1
+ mov (hz_bs + 4),d2
+ sub d2,d1
+ call hz_run,[d2,d3,a2,a3],20
+ mov 7,d0
+ mov (hz_bs + 12),d1
+ mov (hz_bs + 8),d2
+ sub d2,d1
+ call hz_run,[d2,d3,a2,a3],20
+ clr d0
+ mov 250,d1
+ mov (hz_bs + 12),d2
+ sub d2,d1
+ call hz_run,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],20
 
 /* hz_run: `call hz_run,[d2,d3,a2,a3],20`, d0 = colour, d1 = count: that many pixels of one colour after the run
@@ -649,9 +718,17 @@ hz_cc:                            /* the run being counted: colour, length */
 hz_cl:
  .long 0
  .balign 4
+hz_ths:                           /* lv5 hz_seg: the four thresholds of d, Q16 */
+ .long -131072, -65536, 65536, 131072
+hz_bs:                            /* and the first pixel at each */
+ .fill 4, 4, 0
 hz_nu:
  .long 0
 hz_n2:                            /* lv4: runs of .hook_lv2 (of hz_nu) */
+ .long 0
+hz_t0:
+ .long 0
+hz_bmx:                           /* lv5: the longest hz_bld (us) */
  .long 0
 hz_lk:
  .long 0xffffffff
@@ -662,7 +739,7 @@ hz_hist:                          /* updates by byte 0: 0 .. 7, 8 = more */
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv4): updates "
+ .asciz "\r\n\r\nLEVEL (#167 lv5): updates "
 hz_s2:
  .asciz "); byte 0 seen: "
 hz_s3:
@@ -681,6 +758,8 @@ hz_s9:
  .asciz "/"
 hz_s10:
  .asciz " (second updater "
+hz_s11:
+ .asciz ", the longest (us) "
  .balign 4
 hz_slot:                          /* the slot word hz_ic answers: the descriptor shown */
  .long hz_d1

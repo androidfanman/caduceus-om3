@@ -207,8 +207,8 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # rear) get the horizon line's box, 680 x 112 round the middle of the picture (viewfinder 400, 300 of its 800 x
         # 600; rear 450, 300): the camera centres each widget's picture in its box, and redraws the box when the widget
         # shows or hides. Their stock boxes: the arc's first tick right / left of its middle.
-        0x614329a6: (struct.pack('<8h', 396, 402, 17, 52, 446, 402, 17, 52), struct.pack('<8h', 60, 244, 680, 112, 110, 244, 680, 112)),
-        0x614329c6: (struct.pack('<8h', 387, 402, 17, 52, 437, 402, 17, 52), struct.pack('<8h', 60, 244, 680, 112, 110, 244, 680, 112))}
+        0x614329a6: (struct.pack('<8h', 396, 402, 17, 52, 446, 402, 17, 52), struct.pack('<8h', 60, 188, 680, 224, 110, 188, 680, 224)),
+        0x614329c6: (struct.pack('<8h', 387, 402, 17, 52, 437, 402, 17, 52), struct.pack('<8h', 60, 188, 680, 224, 110, 188, 680, 224))}
 # wheel-hsl-view h2: handler words in the Picture Mode screen's key state (block 0x61322da0, 16-byte entries
 # {event, GUI code, 1, handler}): Delete's press and release (stock no handler) and INFO's press (stock 0x610b3ddb).
 KEYW = {}   # picture-mode p3: Delete is the camera's again on the colour wheel (h2..p2: 0x61322f1c / 2c hb_kdel /
