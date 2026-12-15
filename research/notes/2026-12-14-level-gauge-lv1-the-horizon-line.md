@@ -175,4 +175,4 @@ layout records in build.py `DATA`.
   `v0.42-lv9` (CADUCEUS.BIN f4e5fb53…, CODE.BIN 50041eef…). Camera test pending.
 - Camera, lv9 log (2026-12-15): build v0.42-lv9, colours tilted 1 (Red), level 6 (Blue) as picked in Grid Settings on
   the camera (the rows' values reached hzc_rec); 109 updates, all with the line on, 78 pictures, the longest 2154 us.
-  The owner's verdict on the look: pending.
+  Owner, 2026-12-15: "Looks great" (lv9 camera-tested).
