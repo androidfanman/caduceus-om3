@@ -20864,6 +20864,9 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
  mov 1,d0                         /* a live dial turn: the dial has moved and the camera's code has not. The camera
                                    * still holds the old mode's settings, so wait for the real code (gx_map, #54) */
  movbu d0,(rc_pend)
+ movbu (rc_fb),d1                 /* #173: after a first look on the dial, the films shown are the mode's: no hold */
+ cmp 0,d1
+ bne 91f
  movbu d0,(lv_hold)               /* #54: the label shows no picture until then */
  bra 91f
 03:
@@ -20911,6 +20914,21 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
  clr d0
  movbu d0,(rc_ab)
  call ss_wr,[d2,d3,a2,a3],20      /* p1 */
+ movbu (cm_code),d0               /* #173: a first look on the dial's position (a power-on: the camera's code still
+                                   * 0) came before the camera recalled the mode's own settings, so a custom mode's
+                                   * saved COLOR values (from before Caduceus, say) land on top of the films after it.
+                                   * Look again once the real code is there (gx_map), as a new entry into the set: an
+                                   * untrusted custom mode gets its films put back then (ss_post), a trusted set its
+                                   * own rows. Same group, so cm_go switches nothing. */
+ clr d1
+ cmp 0xc0,d0
+ bcs 04f
+ mov 1,d1
+ movbu d1,(rc_pend)
+ mov 0xff,d0
+ movbu d0,(ss_cur)
+04:
+ movbu d1,(rc_fb)
 9:
  call lv_end,[],4                 /* #54: every way out but the wait: the label back, redrawn */
 91:
@@ -20975,6 +20993,8 @@ rc_n:
 rc_w:
  .long 0
 rc_pend:
+ .byte 0
+rc_fb:                            /* #173: 1 after a look on the dial's position, until the look at the real code */
  .byte 0
 
 /* ---- The shooting screen's label during a live dial turn (#54, owner 2026-11-15: no picture while the switch waits).
