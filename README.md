@@ -1,3 +1,8 @@
+> **Branch `feature/look-in-photo-xmp-fields-v2` (iancw, 2026-12-15): work in progress, not for use.** XMP fields v2
+> (the look in the photo with `cad:Body`, RGB curves, colour mix, grain strength and size, Channel Swap):
+> spec, firmware, LookLab and tests done, emulator only; the owner's camera test is next. Notes:
+> `research/notes/2026-12-15-look-in-photo-xmp-fields-v2.md`. Remove this banner before it reaches `main`.
+
 <h1 align="center">Caduceus for OM-3</h1>
 
 <p align="center"><strong>Film looks and a color editor, built into the OM SYSTEM OM-3.</strong></p>

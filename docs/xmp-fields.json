@@ -1,15 +1,31 @@
 {
- "version": 1,
+ "version": 2,
  "prefix": "cad",
  "namespace": "https://caduceus.om-recipes.com/ns/1/",
+ "record": 88,
+ "bodies": {
+  "om3": "OM-3, Caduceus for OM-3: the ranges this firmware writes (cad:Body=\"OM-3\").",
+  "ep7": "E-P7, Caduceus for E-P7 (cakelesscoder): ranges from that project's public source (webapp/src/cameras.ts, pack.ts at 6b421a4), given only where they are known, for readers that clamp. The E-P7 does not write these fields."
+ },
+ "v1": {
+  "note": "Photos with cad:Version=\"1\" (firmware from PR #171, 2026-12-14, until v2) have no Body and none of the fields with since 2; they are OM-3 photos on the OM-3 ranges above, Blacks / Whites -7..7 and Border -5..5 included."
+ },
  "fields": [
   {
    "name": "Version",
-   "kind": "version"
+   "kind": "const",
+   "value": "2"
+  },
+  {
+   "name": "Body",
+   "kind": "const",
+   "value": "OM-3",
+   "since": 2
   },
   {
    "name": "Look",
-   "kind": "look"
+   "kind": "look",
+   "shared": "name"
   },
   {
    "name": "Film",
@@ -17,192 +33,324 @@
   },
   {
    "name": "Hue",
-   "kind": "list12",
+   "kind": "list",
+   "count": 12,
    "off": 0,
-   "min": -5,
-   "max": 5
+   "ranges": {
+    "om3": [-5, 5],
+    "ep7": [-7, 7]
+   },
+   "shared": "hue"
   },
   {
    "name": "Light",
-   "kind": "list12",
+   "kind": "list",
+   "count": 12,
    "off": 12,
-   "min": -5,
-   "max": 5
+   "ranges": {
+    "om3": [-5, 5],
+    "ep7": [-7, 7]
+   },
+   "shared": "light"
   },
   {
    "name": "Saturation",
-   "kind": "list12",
+   "kind": "list",
+   "count": 12,
    "off": 24,
-   "min": -5,
-   "max": 5
+   "ranges": {
+    "om3": [-5, 5],
+    "ep7": [-5, 5]
+   },
+   "shared": "sat"
   },
   {
    "name": "WbOn",
    "kind": "num",
    "off": 36,
-   "min": 0,
-   "max": 1
+   "ranges": {
+    "om3": [0, 1]
+   }
   },
   {
    "name": "WbAB",
    "kind": "num",
    "off": 37,
-   "min": -7,
-   "max": 7
+   "ranges": {
+    "om3": [-7, 7],
+    "ep7": [-7, 7]
+   },
+   "shared": "wb.a_b"
   },
   {
    "name": "WbGM",
    "kind": "num",
    "off": 38,
-   "min": -7,
-   "max": 7
+   "ranges": {
+    "om3": [-7, 7],
+    "ep7": [-7, 7]
+   },
+   "shared": "wb.g_m"
   },
   {
    "name": "Blacks",
    "kind": "num",
    "off": 39,
-   "min": -7,
-   "max": 7
+   "ranges": {
+    "om3": [-7, 7],
+    "ep7": [-5, 5]
+   },
+   "shared": "tone.blacks"
   },
   {
    "name": "Whites",
    "kind": "num",
    "off": 40,
-   "min": -7,
-   "max": 7
+   "ranges": {
+    "om3": [-7, 7],
+    "ep7": [-5, 5]
+   },
+   "shared": "tone.whites"
   },
   {
    "name": "Contrast",
    "kind": "num",
    "off": 41,
-   "min": -2,
-   "max": 2
+   "ranges": {
+    "om3": [-2, 2]
+   }
   },
   {
    "name": "Shading",
    "kind": "num",
    "off": 43,
-   "min": -5,
-   "max": 5
+   "ranges": {
+    "om3": [-5, 5]
+   }
   },
   {
    "name": "Shadows",
    "kind": "num",
    "off": 44,
-   "min": -7,
-   "max": 7
+   "ranges": {
+    "om3": [-7, 7],
+    "ep7": [-7, 7]
+   },
+   "shared": "tone.shadows"
   },
   {
    "name": "Midtones",
    "kind": "num",
    "off": 45,
-   "min": -7,
-   "max": 7
+   "ranges": {
+    "om3": [-7, 7],
+    "ep7": [-7, 7]
+   },
+   "shared": "tone.midtones"
   },
   {
    "name": "Highlights",
    "kind": "num",
    "off": 46,
-   "min": -7,
-   "max": 7
+   "ranges": {
+    "om3": [-7, 7],
+    "ep7": [-7, 7]
+   },
+   "shared": "tone.highlights"
   },
   {
    "name": "GlowClarity",
    "kind": "num",
    "off": 47,
-   "min": -5,
-   "max": 5
+   "ranges": {
+    "om3": [-5, 5]
+   }
   },
   {
    "name": "Border",
    "kind": "num",
    "off": 48,
-   "min": -5,
-   "max": 5
+   "ranges": {
+    "om3": [-5, 5]
+   },
+   "shared": "border"
   },
   {
    "name": "NR",
    "kind": "num",
    "off": 49,
-   "min": 0,
-   "max": 4
+   "ranges": {
+    "om3": [0, 4]
+   }
   },
   {
    "name": "VigFix",
    "kind": "num",
    "off": 50,
-   "min": 0,
-   "max": 1
+   "ranges": {
+    "om3": [0, 1]
+   }
   },
   {
    "name": "Grain",
    "kind": "num",
    "off": 51,
-   "min": 0,
-   "max": 3
+   "ranges": {
+    "om3": [0, 3]
+   },
+   "shared": "film_grain"
   },
   {
    "name": "Sharp",
    "kind": "num",
    "off": 52,
-   "min": -5,
-   "max": 2
+   "ranges": {
+    "om3": [-5, 2]
+   }
   },
   {
    "name": "ShadowColor",
    "kind": "num",
    "off": 53,
-   "min": 0,
-   "max": 11
+   "ranges": {
+    "om3": [0, 11],
+    "ep7": [0, 11]
+   },
+   "shared": "split.sh_color"
   },
   {
    "name": "ShadowStrength",
    "kind": "half",
    "off": 54,
-   "min": 0,
-   "max": 10
+   "ranges": {
+    "om3": [0, 10]
+   }
   },
   {
    "name": "HighlightColor",
    "kind": "num",
    "off": 55,
-   "min": 0,
-   "max": 11
+   "ranges": {
+    "om3": [0, 11],
+    "ep7": [0, 11]
+   },
+   "shared": "split.hl_color"
   },
   {
    "name": "HighlightStrength",
    "kind": "half",
    "off": 56,
-   "min": 0,
-   "max": 10
+   "ranges": {
+    "om3": [0, 10]
+   }
   },
   {
    "name": "Halation",
    "kind": "num",
    "off": 57,
-   "min": -5,
-   "max": 5
+   "ranges": {
+    "om3": [-5, 5]
+   },
+   "shared": "halation"
   },
   {
    "name": "ToneBalance",
    "kind": "num",
    "off": 58,
-   "min": -5,
-   "max": 5
+   "ranges": {
+    "om3": [-5, 5]
+   },
+   "shared": "tone_balance"
   },
   {
    "name": "FilmWbMode",
    "kind": "wbmode",
    "off": 61,
-   "min": 0,
-   "max": 12
+   "ranges": {
+    "om3": [0, 12]
+   }
   },
   {
    "name": "FilmWbKelvin",
    "kind": "wbkelvin",
    "off": 59,
-   "min": 2000,
-   "max": 14000
+   "ranges": {
+    "om3": [2000, 14000]
+   }
+  },
+  {
+   "name": "RgbR",
+   "kind": "list",
+   "count": 5,
+   "off": 64,
+   "ranges": {
+    "om3": [-7, 7]
+   },
+   "since": 2,
+   "shared": "rgb.r"
+  },
+  {
+   "name": "RgbG",
+   "kind": "list",
+   "count": 5,
+   "off": 69,
+   "ranges": {
+    "om3": [-7, 7]
+   },
+   "since": 2,
+   "shared": "rgb.g"
+  },
+  {
+   "name": "RgbB",
+   "kind": "list",
+   "count": 5,
+   "off": 74,
+   "ranges": {
+    "om3": [-7, 7]
+   },
+   "since": 2,
+   "shared": "rgb.b"
+  },
+  {
+   "name": "Mix",
+   "kind": "list",
+   "count": 6,
+   "off": 79,
+   "ranges": {
+    "om3": [-7, 7]
+   },
+   "since": 2,
+   "shared": "mix"
+  },
+  {
+   "name": "GrainStrength",
+   "kind": "num",
+   "off": 85,
+   "ranges": {
+    "om3": [0, 5]
+   },
+   "since": 2,
+   "shared": "grain_strength"
+  },
+  {
+   "name": "GrainSize",
+   "kind": "num",
+   "off": 86,
+   "ranges": {
+    "om3": [1, 3]
+   },
+   "since": 2,
+   "shared": "grain_size"
+  },
+  {
+   "name": "ChannelSwap",
+   "kind": "num",
+   "off": 87,
+   "ranges": {
+    "om3": [0, 10]
+   },
+   "since": 2,
+   "shared": "swap"
   }
  ]
 }

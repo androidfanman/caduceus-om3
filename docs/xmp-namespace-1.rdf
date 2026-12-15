@@ -8,7 +8,12 @@
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/Version">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
     <rdfs:label>Version</rdfs:label>
-    <rdfs:comment>Version of this field set. Always 1.</rdfs:comment>
+    <rdfs:comment>Version of this field set: 2 (the fields below marked v2 are new in it); 1 for photos from the first firmware that wrote these fields (no Body and none of the v2 fields).</rdfs:comment>
+  </rdf:Description>
+  <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/Body">
+    <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
+    <rdfs:label>Body</rdfs:label>
+    <rdfs:comment>v2. The camera the values were written by, and so whose steps and ranges they are in: OM-3. Readers for another body clamp or scale with the per-body ranges in docs/xmp-fields.json.</rdfs:comment>
   </rdf:Description>
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/Look">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
@@ -154,5 +159,40 @@
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
     <rdfs:label>FilmWbKelvin</rdfs:label>
     <rdfs:comment>Custom white balance color temperature in Kelvin, 2000 to 14000 in steps of 100. Present only when FilmWbMode is 12.</rdfs:comment>
+  </rdf:Description>
+  <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/RgbR">
+    <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
+    <rdfs:label>RgbR</rdfs:label>
+    <rdfs:comment>v2. Red RGB curve: 5 comma-separated integers, no spaces, -7 to 7: the curve at 0, 25, 50, 75 and 100 % input.</rdfs:comment>
+  </rdf:Description>
+  <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/RgbG">
+    <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
+    <rdfs:label>RgbG</rdfs:label>
+    <rdfs:comment>v2. Green RGB curve: 5 comma-separated integers, no spaces, -7 to 7: the curve at 0, 25, 50, 75 and 100 % input.</rdfs:comment>
+  </rdf:Description>
+  <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/RgbB">
+    <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
+    <rdfs:label>RgbB</rdfs:label>
+    <rdfs:comment>v2. Blue RGB curve: 5 comma-separated integers, no spaces, -7 to 7: the curve at 0, 25, 50, 75 and 100 % input.</rdfs:comment>
+  </rdf:Description>
+  <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/Mix">
+    <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
+    <rdfs:label>Mix</rdfs:label>
+    <rdfs:comment>v2. Colour mix: 6 comma-separated integers, no spaces, -7 to 7: hue R, strength R, hue G, strength G, hue B, strength B.</rdfs:comment>
+  </rdf:Description>
+  <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/GrainStrength">
+    <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
+    <rdfs:label>GrainStrength</rdfs:label>
+    <rdfs:comment>v2. Film Grain strength 1 to 5, 0 off.</rdfs:comment>
+  </rdf:Description>
+  <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/GrainSize">
+    <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
+    <rdfs:label>GrainSize</rdfs:label>
+    <rdfs:comment>v2. Grain Size: 1 Fine, 2 Medium, 3 Coarse (2 when there is no grain).</rdfs:comment>
+  </rdf:Description>
+  <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/ChannelSwap">
+    <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
+    <rdfs:label>ChannelSwap</rdfs:label>
+    <rdfs:comment>v2. Channel Swap: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 black and white, 7 B&amp;W Yellow, 8 B&amp;W Orange, 9 B&amp;W Red, 10 B&amp;W Green.</rdfs:comment>
   </rdf:Description>
 </rdf:RDF>
