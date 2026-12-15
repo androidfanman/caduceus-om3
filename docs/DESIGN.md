@@ -203,7 +203,8 @@ the full name once chosen ("Gradation Normal", "S:Sepia"). Status: stock.
    139.5 + 620 k / (n − 1) for step k of n; the white dot over the centre; − and + at x 56..93 and 806..843, grey
    at the end of the range. One slider per page. **The end steps on the line's ends**: the line runs from the first
    knob's centre to the last's, with no line past either end knob. This holds on every slider of ours, the small
-   two-row ones (C2, C13) too. (A5)
+   two-row ones (C2, C13) too. A slider row's padding is even: its `+` ends about as far from the right edge as its dial
+   sign starts from the left (62 px). (A5)
 5. **Choices:** 112 px cells centred on the screen's middle; the current choice olive 110, 133, 1 the band's full
    height; "<" / ">" when there are more than 7 (6 in the viewfinder). One row of choices per page. (A6)
 6. **Cursor:** the 2 px lime frame with dark olive inside, on the strip or on the column cell, never both. (A7)

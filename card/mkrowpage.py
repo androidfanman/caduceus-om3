@@ -76,8 +76,9 @@ SLIDER = {False: dict(line_y=24, line=3, knob=11, sign=24, thick=3),
           True: dict(line_y=25, line=4, knob=14, sign=30, thick=3)}
 DEF_R = 2                             # the value-as-built dot's radius (its edge 1.5 more)
 EDGE = 56                             # the scale's line from this column, after the - sign and its gap
-SL_L = 250                            # the small sliders' line, first knob centre to last: the end steps on the line's two
-                                      # ends, as the camera's (docs/DESIGN.md A5, B4); a multiple of 2 and 5 (3 and 6 steps)
+SL_L = 370                            # the small sliders' line, first knob centre to last: the end steps on the line's two
+                                      # ends, as the camera's (docs/DESIGN.md A5, B4); a multiple of 2 and 5 (3 and 6 steps). The + sign's
+                                      # right edge is then as far from the screen's as the dial sign's left edge
 WORD_EDGE = 0                         # the words' cells from the - sign's left to the + sign's right (owner: "the two
                                       # options should be closer to the edge ... as the other sliders")
 KNOB = 11                             # (old name, kept for asserts below)
@@ -346,7 +347,7 @@ def cell_w(kind, steps):
 @functools.lru_cache(maxsize=None)
 def slider_region(n, knob, dflt):
     """BH x (PW - NW - DW): a slider bar after its name and value parts: the filler, scale(), the ground to the
-    picture's width. Its cells are cut from it, each centred on its step (cell 0 from cell0_x)."""
+    picture's width. Its cells are cut from it, one step wide, each holding its step's knob (cell 0 from cell0_x)."""
     out = np.concatenate([np.full((BH, LW - NW - DW), GROUND, dtype=np.uint8), scale(n, knob, dflt),
                           np.full((BH, PW - LW - SW), GROUND, dtype=np.uint8)], axis=1)
     out.flags.writeable = False                                 # cached: shared by every cell cut from it
@@ -354,8 +355,10 @@ def slider_region(n, knob, dflt):
 
 
 def cell0_x(n):
-    """a slider's cell 0's first column in slider_region: its step on the cell's middle column"""
-    return LW - NW - DW + EDGE - cell_w('slider', n)[1] // 2
+    """a slider's cell 0's first column in slider_region: its step on the cell's middle column, or right of it where the
+    last cell would run past the picture (3 steps: half a step is wider than the room right of the line)"""
+    cw = cell_w('slider', n)[1]
+    return min(LW - NW - DW + EDGE - cw // 2, PW - NW - DW - 1 - n * cw)
 
 
 def cell_part(st, k, sel):
@@ -446,7 +449,8 @@ def check_sliders():
             continue
         st = SLIDER[n >= 11]
         cw, x0, r = cell_w(kind, n)[1], cell0_x(n), st['knob'] + 2
-        assert cw // 2 > r and cw - cw // 2 - 1 > r and x0 > 0, n
+        off = LW - NW - DW + EDGE - x0                          # the knob's column in its cell
+        assert off > r and cw - off - 1 > r and x0 > 0, n
         assert EDGE + SL_L + 1 + EDGE - 2 <= SW, n                # the + sign's last column inside the scale
         assert x0 + n * cw < PW - NW - DW, n
         for k in (0, n - 1):

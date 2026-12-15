@@ -1120,7 +1120,7 @@ VIGNETTE_CLEAR = f's1 wait wait {OPEN_CORRECTIONS} expect:noink:100,598,300,599 
 KNOB_AS_CAMERA = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:416,534,208,218 {PM_MOVE("Halation", "Glow")} '
                   f'expect:pxy:432,555,208,218 expect:pxy:467,555,208,218 expect:pxy:449,538,208,218 expect:pxy:449,573,208,218 '
                   f'expect:pxy:431,555,0,40 expect:pxy:452,527,240,255 poweroff')
-# The end steps on the line's ends, as the camera's (docs/DESIGN.md A5, B4): Halation's line x 416..666 (y 534, Strength;
+# The end steps on the line's ends, as the camera's (docs/DESIGN.md A5, B4): Halation's line x 416..786 (y 534, Strength;
 # y 579, Radius). Strength 0 and 5, Radius Tight: the knob's lime on the line's end column, the band's grey just past
 # the knob (where the line went on before: half a step of line past each end knob).
 # A one-slider page's title as the camera's (docs/DESIGN.md A3, B2, B16): Clarity / Glow shows the camera's rear dial
@@ -1129,7 +1129,7 @@ KNOB_AS_CAMERA = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:px
 GLOW_TITLE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:pxy:870,478,240,255 expect:pxy:668,485,240,255 '
               'sub+1 wait expect:pxy:668,485,0,40 expect:pxy:668,477,240,255 expect:pxy:870,478,240,255 poweroff')
 SLIDER_ENDS = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} expect:pxy:416,534,208,218 expect:pxy:400,534,20,40 '
-               + 'main+1 wait ' * 5 + 'expect:pxy:666,534,208,218 expect:pxy:682,534,20,40 '
+               + 'main+1 wait ' * 5 + 'expect:pxy:786,534,208,218 expect:pxy:802,534,20,40 '
                'sub+1 wait expect:pxy:416,579,208,218 expect:pxy:400,579,20,40 poweroff')
 # #159 camera-titles-6 (owner on camera-titles-5: "the rows are way to close on halation and grain, and they straight up
 # overlap in corrections"; "the tone info on curves and blue info etc on color mix also need to move to the left"; "wb
