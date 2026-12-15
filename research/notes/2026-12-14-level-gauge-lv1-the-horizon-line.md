@@ -173,3 +173,6 @@ layout records in build.py `DATA`.
   checks pass after three patch sites added to hooks.json by hand (0x6158f228, 0x61529da0, 0x6150f7fc: pointer + count
   of the item, row and pop-up lists); `sdcard41_test` 10 pass on the lv9 SD build. Package
   `v0.42-lv9` (CADUCEUS.BIN f4e5fb53…, CODE.BIN 50041eef…). Camera test pending.
+- Camera, lv9 log (2026-12-15): build v0.42-lv9, colours tilted 1 (Red), level 6 (Blue) as picked in Grid Settings on
+  the camera (the rows' values reached hzc_rec); 109 updates, all with the line on, 78 pictures, the longest 2154 us.
+  The owner's verdict on the look: pending.
