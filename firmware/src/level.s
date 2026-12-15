@@ -461,6 +461,18 @@ hz_txt:
  LGS hz_s29
  bra 32f
 31:
+ mov hz_bprev + 4,a0              /* lv19: every word's complement right, else memory kept over a quick off / on */
+ mov 5,d3
+33:
+ mov (a0),d0
+ mov (28,a0),d1
+ xor d1,d0
+ not d0
+ cmp 0,d0
+ bne 34f
+ add 4,a0
+ add -1,d3
+ bne 33b
  LGS hz_s30
  mov (hz_bprev + 4),d0
  LGD
@@ -473,6 +485,9 @@ hz_txt:
  LGS hz_s33
  mov (hz_bprev + 16),d0
  LGD
+ bra 32f
+34:
+ LGS hz_s34
 32:
  LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */
  mov (hz_c),d0
@@ -1204,6 +1219,8 @@ hz_s32:
  .asciz ", updates "
 hz_s33:
  .asciz ", boxes put right "
+hz_s34:
+ .asciz "; the start before: memory kept over a quick off / on (damaged), not a restart"
 hz_s21:
  .asciz "; shown: palette "
 hz_s22:

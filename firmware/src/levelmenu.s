@@ -44,7 +44,12 @@
 
 .section .ext15,"ax"               /* lv11: .ext11 is full (the line's 28 KB buffer) */
  .set HZ_BC, 0xa103ef40           /* lv19: the level's restart note (hz_bcin), uncached: scratch RAM after the SD
-                                   * loader's breadcrumbs (0xa103ef00, 32 B), before 0x6103f000 */
+                                   * loader's breadcrumbs (0xa103ef00, 32 B), before 0x6103f000; 52 B */
+ .macro HZN off, reg              /* lv19: a note word and its complement 28 B on (\reg left inverted) */
+ mov \reg,(HZ_BC + \off)
+ not \reg
+ mov \reg,(HZ_BC + \off + 28)
+ .endm
  .balign 4
 hzc_rec:                          /* the record (hzc_ld / hzc_wr); +12 tilted, +13 level, +14 shows (lv11; 0 in older
                                    * records = Both), +15 the gauge (lv14; lv17: 0 Standard, also in older records, 1 Caduceus) */
@@ -326,7 +331,7 @@ hzc_bxs:
  add 64,a0
 1:
  mov 2,d1                         /* lv19: the restart note's stage: writing the boxes */
- mov d1,(HZ_BC + 4)
+ HZN 4,d1
  mov a0,a3
  clr d0                           /* lv19 (owner: "sporatic reboots and sometimes the level line doesnt show up"):
                                    * the 64 B under the firmware lock (LOCK nests; as lg_write, camera-run): another
@@ -355,7 +360,7 @@ hzc_bxs:
  mov a3,d0
  call UNLOCK,[d2],8
  mov 3,d1                         /* lv19: stage 3, the boxes written */
- mov d1,(HZ_BC + 4)
+ HZN 4,d1
 9:
  ret [d2,d3,a2,a3],20
 
@@ -367,15 +372,17 @@ hz_upd:
  mov a2,a0
  call hz_upd0,[d2,d3,a2,a3],40
  clr d0
- mov d0,(HZ_BC + 4)
+ HZN 4,d0
  ret [d2,d3,a2,a3],40
 
 /* hz_bcin: `call hz_bcin,[d2,d3,a2,a3],20` (lv19): the level's restart note, 32 B of scratch RAM by the uncached view
  * (HZ_BC, after the SD loader's own 32 B of breadcrumbs: kept over a restart, not over a power-off, camera-tested
  * there): +0 'LVB1', +4 the stage (1 in a level update, 2 writing the boxes, 3 the boxes written, 0 none), +8 the
  * microsecond counter at the last update's start, +12 updates this power-on, +16 widget boxes put right
- * (hzc_rep), +20 the counter then. At the first update of a power-on the note found there is kept in hz_bprev for
- * the LEVEL line (its 'LVB1': the camera restarted, as the loader's "the start before"), then a new one begun. */
+ * (hzc_rep), +20 the counter then; +32 .. +51 their complements (lv19 camera: a quick off / on can keep the memory
+ * with some bits lost: 'LVB1' found, the counts damaged). At the first update of a power-on the note found there is
+ * kept in hz_bprev for the LEVEL line ('LVB1' and every complement right: the camera restarted), then a new one
+ * begun. */
 hz_bcin:
  mov (hz_bcd),d0
  cmp 0,d0
@@ -384,7 +391,7 @@ hz_bcin:
  mov d0,(hz_bcd)
  mov HZ_BC,a0
  mov hz_bprev,a1
- mov 6,d1
+ mov 13,d1
 2:
  mov (a0),d0
  mov d0,(a1)
@@ -395,19 +402,21 @@ hz_bcin:
  mov 0x3142564c,d0                /* 'LVB1' */
  mov d0,(HZ_BC)
  clr d0
- mov d0,(HZ_BC + 12)
- mov d0,(HZ_BC + 16)
- mov d0,(HZ_BC + 20)
+ HZN 12,d0
+ clr d0
+ HZN 16,d0
+ clr d0
+ HZN 20,d0
 1:
  mov 1,d0
- mov d0,(HZ_BC + 4)
+ HZN 4,d0
  mov (USCLK),d0
  not d0
  and 0x7fffffff,d0
- mov d0,(HZ_BC + 8)
+ HZN 8,d0
  mov (HZ_BC + 12),d0
  inc d0
- mov d0,(HZ_BC + 12)
+ HZN 12,d0
  ret [d2,d3,a2,a3],20
 
 /* hzc_rep <- level.s hz_ic's jmp (lv19), for the line's four pictures while hz_on: d1 the id, MDR the picture
@@ -471,11 +480,11 @@ hzc_rep:
  mov d0,(12,a0)
  mov (HZ_BC + 16),d0
  inc d0
- mov d0,(HZ_BC + 16)
+ HZN 16,d0
  mov (USCLK),d0
  not d0
  and 0x7fffffff,d0
- mov d0,(HZ_BC + 20)
+ HZN 20,d0
 8:
  mov hz_slot,a0
  retf [],0
@@ -543,8 +552,8 @@ hzc_bap:                          /* lv14: the gauge whose boxes are in the reco
  .balign 4
 hz_bcd:                           /* lv19: 1 once hz_bcin has kept the start before's note */
  .long 0
-hz_bprev:                         /* lv19: the note found at this power-on's first update (24 B) */
- .space 24
+hz_bprev:                         /* lv19: the note found at this power-on's first update (52 B) */
+ .space 52
 hz_brf:                           /* lv19: widget boxes neither the camera's nor the line's (the empty picture given) */
  .long 0
 hzc_bat:                          /* lv14: the records hzc_bxs writes */

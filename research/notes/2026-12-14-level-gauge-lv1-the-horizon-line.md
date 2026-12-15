@@ -311,3 +311,10 @@ layout records in build.py `DATA`.
 - Tests: level-line-panel-made-before-the-boxes and level-line-panel-made-half-way-through-the-boxes (records poked,
   the panel made again by the menu): caught on lv18's build (the line's pixel dark, Y 11); level-restart-note-in-the-
   log (hz_bprev poked). All 22 level and nearby tests pass; static_check passes.
+- Camera, lv19 (2026-12-15): owner "looks good to me" (many power-ons). Log: boxes put right 0 (the race did not
+  happen), byte 0 seen once **1** (new; left to the camera); "the start before: RESTARTED, level stage 0, ... updates
+  2147483738, boxes put right 67141632": 'LVB1' kept, the counts damaged (bit 31, stray bits): memory kept over a
+  quick off / on with bits lost, not a restart. So the note now keeps each word's complement 28 B on (52 B, to
+  0x6103ef74) and the LEVEL line says RESTARTED only when every one is right, else "memory kept over a quick off / on
+  (damaged), not a restart" (test level-restart-note-in-the-log, both). SDLOAD.TXT in that test: one line, "start 1"
+  written over the first line at each start (only the newest start kept; the loader's, not the level's).

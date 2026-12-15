@@ -2631,11 +2631,15 @@ TESTS = {
              expect=[r'^LEVEL \(#167 lv19\): .*; boxes put right [1-9]\d*, refused 0;']),
     ],
     # #167 lv19: the level's restart note (hz_bcin): one kept from the start before (as a restart leaves it: om-emu
-    # starts with clear memory, so put in) is in the LEVEL line.
+    # starts with clear memory, so put in) is in the LEVEL line; one with a word that does not match its complement
+    # (the camera, lv19: memory kept over a quick off / on, some bits lost) is not called a restart.
     'level-restart-note-in-the-log': [
-        Boot('s1 wait wait poke:{hz_bprev}=4c56423102000000a0860100070000000300000000000000 s1 wait wait poweroff',
+        Boot('s1 wait wait poke:{hz_bprev}=4c56423102000000a08601000700000003000000000000000000000000000000fdffffff5f79fefff8fffffffcffffffffffffff s1 wait wait poweroff',
              expect=[r'^LEVEL \(#167 lv19\): .*; the start before: RESTARTED, level stage 2, its last update at '
                      r'\(us\) 100000, updates 7, boxes put right 3[;\r]']),
+        Boot('s1 wait wait poke:{hz_bprev}=4c56423102000000a08601000700008003000000000000000000000000000000fdffffff5f79fefff8fffffffcffffffffffffff s1 wait wait poweroff',
+             expect=[r'^LEVEL \(#167 lv19\): .*; the start before: memory kept over a quick off / on \(damaged\), not '
+                     r'a restart;']),
     ],
     'level-gauge-caduceus-and-back-to-camera': [
         Boot(f'{LEVEL_ON} info wait tilt:0,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 '
