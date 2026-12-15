@@ -3479,8 +3479,12 @@ TESTS = {
     ],
     # border preview: with no Border on any COLOR, the grid read (bl_gv) asks the GUI for no picture mode (111): a
     # menu open and close makes the camera's own 26 reads, as stock on om-emu 88e6502 (with the extra read: 52).
+    # #167 lv15: with the driver's fixed wait (SETTLE=0): its settle, which decides when the next key goes in, ends the
+    # menu's steps one shooting-screen update later on some builds whose code moved (27 reads; 26 on all of them with
+    # the fixed wait)
     'border-preview-grid-read-asks-only-what-it-needs': [
-        Boot('s1 wait wait count:{gui_get}:6f menu wait wait menu wait wait expect:count:{gui_get}=26 poweroff'),
+        Boot('s1 wait wait count:{gui_get}:6f menu wait wait menu wait wait expect:count:{gui_get}=26 poweroff',
+             env=(('SETTLE', '0'),)),
     ],
     'color-wheel-dial-label-follows-the-page': [
         Boot(WHEEL_PAGE_LABELS),
