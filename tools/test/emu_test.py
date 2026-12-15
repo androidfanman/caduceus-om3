@@ -4403,7 +4403,8 @@ def run_settle(emu, build, out, card0):
             return SETTLE, [f'{name}: {e}' for e in [fatal, *errs] if e]
         steps = json.loads((d / name / 'boot1.json').read_text())['log']
         screen = [l for l in (d / name / 'boot1.log').read_text().splitlines() if l.startswith('FHASH ')]
-        runs[name] = steps, screen, lines
+        # #167: the LEVEL line counts the shooting screen's updates, which follow how long each wait runs: left out here
+        runs[name] = steps, screen, [l for l in lines if not l.startswith('LEVEL (')]
     errors = []
     for what, a, b in zip(('step states', 'last screen', 'debug log'), runs['settle'], runs['fixed']):
         if a != b:
