@@ -25,7 +25,7 @@ issues: [174]
   calls `fw_nf` with them: when the camera is on one, that film's WB (slot +34..+37) goes to the camera
   (`fw_apply`, manager handle `rc_in`), as at a pick. Trusted sets (P group, custom modes with films of ours) are not
   put back and keep the WB the camera recalls (theirs is the film's already). `.ext12` 130048 of 131072.
-- **Behaviour change from v0.41.1 (the owner's call):** on a film, a custom mode without films of ours now shows the
+- **Behaviour change from v0.41.1 (owner, 2026-12-15: "Yes, film's own WB"):** on a film, a custom mode without films of ours now shows the
   film's WB, not the WB saved in the mode. COLOR k on its own settings keeps the mode's WB, as before.
 - **Test `stock-custom-mode-film-keeps-its-wb-after-a-turn`:** after the turn 1578 reads 0 (Auto), and a pick away
   and back leaves no film with changes; WB line "Auto".
