@@ -99,6 +99,8 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_fl': (0x6108c7a4, bytes.fromhex('fc89d8f7b762')),     # #31 listening fl1: changeLeverSwitch's end, mov d2,(0x62b7f7d8)
          # Dial Swap (src/dialswap.s): the button dispatcher's key event and function code, the dial-job table pick
          '.hook_pmp': (0x6119a063, bytes.fromhex('3e22244b04900091')),   # #137 Picture Mode on a button (pmbtn.s): mov sp,a2; add 36,a2; mov a2,(4,sp); mov 0,a0; mov a0,a1
+         '.hook_hvb': (0x61050dcf, bytes.fromhex('ddc4347600c00c')),  # hsl-swatches (hv_bg): the wheel drawing's vgSeti after its background
+         '.hook_hv': (0x61050bbb, bytes.fromhex('cd41f70010')),   # hsl-swatches (hvbars.s): command 13's call 0x610502fc,[],16 (the frame swap)
          '.hook_dsk': (0x61083040, bytes.fromhex('8ccd8800f014')),     # mov d3,d0; call 0x610830c9,[d2,d3,a2,a3],20
          '.hook_dsv': (0x61083052, bytes.fromhex('828ccd6e01c008')),   # mov d0,d2; mov d3,d0; call 0x610831c2,[d2,d3],8
          '.hook_dsr': (0x61083554, bytes.fromhex('cd8a00f01c92')),     # call 0x610835de,[d2,d3,a2,a3],28; mov a0,a2
@@ -203,19 +205,24 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # {table, 48, next id} at 0x61529fd4, the same 48 codes in the same order
         0x61529a5e: (struct.pack('<13H', 0x417, 0x418, 0x419, 0x41a, 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361),
                      struct.pack('<13H', 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361, 0x417, 0x418, 0x419, 0x41a)),
-        0x61529fd4: (struct.pack('<II', 0x61529a18, 48), struct.pack('<II', 0x61529a18, 44)),
-        # #167 (level.s): the level gauge's two 1-tick widgets (pictures 12105 / 12095, {x, y, w, h} viewfinder then
-        # rear) get the horizon line's box, 680 x 520 round the middle of the picture (viewfinder 400, 300 of its 800 x
-        # 600; rear 450, 300; lv10: tall enough for the line moved by the forward / back tilt and for the portrait
-        # line; lv5..lv9 680 x 224): the camera centres each widget's picture in its box, and redraws the box when the
-        # widget shows or hides. Their stock boxes: the arc's first tick right / left of its middle.
-        0x614329a6: (struct.pack('<8h', 396, 402, 17, 52, 446, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
-        0x614329c6: (struct.pack('<8h', 387, 402, 17, 52, 437, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
-        # #167 lv10: the next two widgets on that side (12096 / 12097, the arc lit 2 / 3 ticks) carry the portrait line:
-        # boxes 340 x 520 (level.s HZ_PW x HZ_PH), the picture's own size, round the middle (a narrower picture sits at
-        # one side of its box, om-emu)
-        0x614329d6: (struct.pack('<8h', 378, 402, 26, 52, 428, 402, 26, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520)),
-        0x614329e6: (struct.pack('<8h', 370, 402, 34, 52, 420, 402, 34, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520))}
+        0x61529fd4: (struct.pack('<II', 0x61529a18, 48), struct.pack('<II', 0x61529a18, 44))}
+
+# #167 lv17 (owner: "I want the default to still be the om one, users can opt into ours"): the level widgets' four
+# layout records, {address: (stock, the line's)}, are no longer patched in the build: levelmenu.s hzc_bxs writes the
+# line's at run time when Grid Settings > Level Gauge is Caduceus (and the stock ones back for Standard).
+LV_BOXES = {
+    # #167 (level.s): the level gauge's two 1-tick widgets (pictures 12105 / 12095, {x, y, w, h} viewfinder then
+    # rear) get the horizon line's box, 680 x 520 round the middle of the picture (viewfinder 400, 300 of its 800 x
+    # 600; rear 450, 300; lv10: tall enough for the line moved by the forward / back tilt and for the portrait
+    # line; lv5..lv9 680 x 224): the camera centres each widget's picture in its box, and redraws the box when the
+    # widget shows or hides. Their stock boxes: the arc's first tick right / left of its middle.
+    0x614329a6: (struct.pack('<8h', 396, 402, 17, 52, 446, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
+    0x614329c6: (struct.pack('<8h', 387, 402, 17, 52, 437, 402, 17, 52), struct.pack('<8h', 60, 40, 680, 520, 110, 40, 680, 520)),
+    # #167 lv10: the next two widgets on that side (12096 / 12097, the arc lit 2 / 3 ticks) carry the portrait line:
+    # boxes 340 x 520 (level.s HZ_PW x HZ_PH), the picture's own size, round the middle (a narrower picture sits at
+    # one side of its box, om-emu)
+    0x614329d6: (struct.pack('<8h', 378, 402, 26, 52, 428, 402, 26, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520)),
+    0x614329e6: (struct.pack('<8h', 370, 402, 34, 52, 420, 402, 34, 52), struct.pack('<8h', 230, 40, 340, 520, 280, 40, 340, 520))}
 # wheel-hsl-view h2: handler words in the Picture Mode screen's key state (block 0x61322da0, 16-byte entries
 # {event, GUI code, 1, handler}): Delete's press and release (stock no handler) and INFO's press (stock 0x610b3ddb).
 KEYW = {}   # picture-mode p3: Delete is the camera's again on the colour wheel (h2..p2: 0x61322f1c / 2c hb_kdel /
@@ -339,10 +346,9 @@ def build(defaults, testfile, out):
     assert lvmax <= 2800, lvmax                   # LV_SLOT in editor.s
     assert all(lvwi + mkicons.LV_GAP + lvdw[a] + mkicons.LV_DGAP + lvdw[c] + mkicons.LV_SGAP + lvst[1] <= 96
                for a in range(10) for c in range(10))
-    lab, gd, gda = mkicons.sat_pictures()             # film test 8: the wheel's Saturation page (gd_sel swaps them in)
+    lab, gd = mkicons.sat_pictures()             # film test 8: the wheel's Saturation page (gd_sel swaps them in)
     slab = mkicons.encode11(bytes(lab.flatten().tolist()), 70, 30)
     sgd = mkicons.encode11(bytes(gd.flatten().tolist()), 175, 50)
-    sagd = mkicons.encode11(bytes(gda.flatten().tolist()), 175, 50)
     hlab, llab = (mkicons.encode11(bytes(a.flatten().tolist()), 70, 30) for a in mkicons.hsl_labels())
     sys.path.insert(0, str(ROOT / 'card'))
     import mklabels                              # #64: the wheel pages' dial labels, encoded here, not on the camera
@@ -350,15 +356,17 @@ def build(defaults, testfile, out):
     wls = [mklabels.encode11(bytes(mklabels.render(mklabels.bitmap(t)).flatten()), 70, 30) for t in mklabels.LABELS[w0:]]
     wls.append(mklabels.encode11(bytes(70 * 30), 70, 30))   # v0.41-a2: XL_BLANK, the Balance step's empty label (xb_vl)
     wls.append(mklabels.encode11(bytes(36 * 24), 36, 24))   # v0.41-a3: the Balance step's empty rear-dial mark (sp_mark)
+    import mkhbar
+    wls.append(mklabels.encode11(bytes(mkhbar.top_swatch().flatten().tolist()), 30, 30))   # the "Color" swatch in the bar swatch's colour (hv_top)
     wl, at = bytearray(), 8 * len(wls)           # wl_tab: u32 offset (from wl_tab), u32 size per label, then the streams
     for s in wls:
         wl += struct.pack('<II', at, len(s)); at += (len(s) + 3) & ~3
     wl += b''.join(s + bytes(-len(s) % 4) for s in wls)
     assert len(wl) % 4 == 0                       # fl_mk copies wl_tab a word at a time (ub_cpy)
-    (out / 'wheel.inc').write_text('.balign 4\nwl_tab:\n' + db(bytes(wl)) + ' .balign 4\nfl_sagd:\n' + db(sagd) + ' .balign 4\n')
+    (out / 'wheel.inc').write_text('.balign 4\nwl_tab:\n' + db(bytes(wl)) + ' .balign 4\n')
     import mkbars                                 # the H / S / L bar and the Split toning bar: one pool (hbar.s, stwheel.s)
     bars = mkbars.inc()
-    assert (mkbars.Hb.PW, mkbars.Hb.PH, mkbars.Hb.PAD) == (790, 91, 5)  # the picture widget's 790 x 91 at y 509 (DATA, 0x61451e50)
+    assert (mkbars.Hb.PW, mkbars.Hb.PH, mkbars.Hb.PAD) == (790, 91, 14)  # the picture widget's 790 x 91 at y 509 (DATA, 0x61451e50)
     # #175: both bars end left of the camera's "Reset [OK Hold]" guide on the wheel screen (its stock layout rects: rear
     # x 604, viewfinder x 524), which the camera draws over the picture (owner's photos, v0.42-t1)
     assert 55 + mkbars.Hb.BARX + mkbars.Hb.W <= 604 - 8 and 5 + mkbars.Hb.BARX + mkbars.Hb.W <= 524 - 8   # 8 px apart
@@ -369,8 +377,8 @@ def build(defaults, testfile, out):
     page = mkrowpage.inc()
     assert int(page.split('.set PG_WORST, ')[1].split()[0]) <= 16384  # hbar.s HB_BUF (its buffers, as the bars')
     (out / 'rowpage.inc').write_text(page)
-    (out / 'wheeldef.inc').write_text(f'.set XL_N, {len(mklabels.LABELS)}\n.set WLL, {len(wl)}\n.set XL_W0, {w0}\n.set SAS, {len(sagd)}\n'
-                                      + f'.set XL_BLANK, {w0 + len(wls) - 2}\n.set XL_MK8, {8 * (len(wls) - 1)}\n'
+    (out / 'wheeldef.inc').write_text(f'.set XL_N, {len(mklabels.LABELS)}\n.set WLL, {len(wl)}\n.set XL_W0, {w0}\n'
+                                      + f'.set XL_BLANK, {w0 + len(wls) - 3}\n.set XL_MK8, {8 * (len(wls) - 2)}\n.set XL_SW, {8 * (len(wls) - 1)}\n'
                                       + ''.join(f'.set XL_{t.upper()}, {mklabels.LABELS.index(t)}\n' for t in ('Sat', 'Lum', 'Hue', 'Tint')))
     fwp, fwi, boxes, dw = mkicons.sp_parts()     # the quick menu's "FILM n" (fl_sp draws it)
     assert fwp.shape[0] == mkicons.SPH == 48 and boxes[0].shape[1] % 2 == 0
@@ -743,8 +751,8 @@ def build(defaults, testfile, out):
         for j in (i, i + 128):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, rgbpics.wheel_argb()[c])
-    # wheel-hsl-view h3: the H / S / L bar writes its colours into the guide plane's palette (GUI layer 1, palette 62:
-    # record 0x614a6bf0 -> 0x614a67f0) at run time (hbar.s hb_spal), at entries 108..120, which nothing else uses
+    # wheel-hsl-view h3: the bars and row pages write their colours into the guide plane's palette (GUI layer 1, palette
+    # 62: record 0x614a6bf0 -> 0x614a67f0) at run time (hvbars.s hv_sw, rowpages.s pg_spal), at entries 108..120, which nothing else uses
     # (0x01010101, not drawn; om-emu: made magenta they changed none of 21 stock screens). Nothing written here.
     import mkhbar
     assert struct.unpack_from('<II', m, o(0x614a6bf0)) == (256, mkhbar.PAL_TABLE)
@@ -1231,7 +1239,7 @@ LV_POPD, LV_POP = 0x6150f7f8, 0x6150acbc
 
 def level_menu_rows(m, o, sy):
     u32 = lambda a, n=1: struct.unpack_from('<%dI' % n, m, o(a))
-    LVB, ST, NC, NS = sy['LVB'], sy['LV_ST0'], sy['LV_NC'], sy['LV_NS']
+    LVB, ST, NC, NS, NG = sy['LVB'], sy['LV_ST0'], sy['LV_NC'], sy['LV_NS'], sy['LV_NG']
 
     def put(name, data):
         a = sy[name]
@@ -1246,16 +1254,25 @@ def level_menu_rows(m, o, sy):
     rows = b''.join(struct.pack('<IHHIIIIIII', LVB + k, 4, ST + k, LV_COND, ch, NC, 0, LV_COND, ch, NC) for k in range(2))
     ch2, S2 = sy['hzc_ch2'], ST + 2 + NC          # lv11: Level Line Shows, its name, then Both / Horizontal / Vertical
     rows += struct.pack('<IHHIIIIIII', LVB + 2, 4, S2, LV_COND, ch2, NS, 0, LV_COND, ch2, NS)
+    ch3, S3 = sy['hzc_ch3'], S2 + 1 + NS          # lv14: Level Gauge, its name, then Standard / Caduceus
+    rows += struct.pack('<IHHIIIIIII', LVB + 3, 4, S3, LV_COND, ch3, NG, 0, LV_COND, ch3, NG)
     put('hzc_items', recs + rows)
     put('hzc_ch', b''.join(struct.pack('<IHHI', v, 4, ST + 2 + v, LV_COND) for v in range(NC)))
     put('hzc_ch2', b''.join(struct.pack('<IHHI', v, 4, S2 + 1 + v, LV_COND) for v in range(NS)))
+    put('hzc_ch3', b''.join(struct.pack('<IHHI', v, 4, S3 + 1 + v, LV_COND) for v in range(NG)))
+    # lv14: the level widgets' four layout records, the line's then the camera's own (LV_BOXES), for hzc_bxs to switch
+    # at run time
+    recs4 = (0x614329a6, 0x614329c6, 0x614329d6, 0x614329e6)
+    for a in recs4:                                # the build leaves them stock (lv17)
+        assert bytes(m[o(a):o(a) + 16]) == LV_BOXES[a][0], f'{a:#x}: not the stock layout record'
+    put('hzc_box', b''.join(LV_BOXES[a][1] for a in recs4) + b''.join(LV_BOXES[a][0] for a in recs4))
     assert u32(LV_ROWE, 3) == (0x124, LV_ROWS, 4) and struct.unpack_from('<4H', m, o(LV_ROWS)) == (1144, 155, 5336, 5337)
-    put('hzc_ord', struct.pack('<7H', 1144, 155, 5336, 5337, LVB, LVB + 1, LVB + 2))
+    put('hzc_ord', struct.pack('<8H', 1144, 155, 5336, 5337, LVB + 3, LVB, LVB + 1, LVB + 2))   # lv14: Level Gauge first
     assert u32(LV_POPD, 4) == (0x124, LV_POP, 2, 0) and u32(LV_POP, 8) == (14, 1144, 0, 1, 14, 155, 0, 1), 'pop-up list'
-    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(3)))
-    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 5)
-    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 7)
-    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 7)
+    put('hzc_pop', bytes(m[o(LV_POP):o(LV_POP) + 32]) + b''.join(struct.pack('<4I', 14, LVB + k, 0, 1) for k in range(4)))
+    struct.pack_into('<II', m, o(LV_POPD) + 4, sy['hzc_pop'], 6)
+    struct.pack_into('<II', m, o(LV_ENT) + 4, sy['hzc_items'], 8)
+    struct.pack_into('<II', m, o(LV_ROWE) + 4, sy['hzc_ord'], 8)
 
 
 def dial_swap_menu(m, o, sy):

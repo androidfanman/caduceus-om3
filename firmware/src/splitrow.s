@@ -41,6 +41,7 @@ sp_case:
  mov ST_IT,d0
 sp_case1:                         /* menu-order: the row pages' case too, d0 = the row (rowpages.s) */
  movhu d0,(hb_item)
+ mov a3,(rt_scr)                  /* the screen, for the Reset guide (rowtitle.s rt_reset) */
  add -4,sp                        /* our call's slot (the screen update's own (0,sp) stays, as pu_hook) */
  call sp_sync,[d2,d3,a2,a3],20
  add 4,sp
@@ -51,11 +52,15 @@ sp_case1:                         /* menu-order: the row pages' case too, d0 = t
  call WH_UPD,[d2,d3,a2,a3],56
  clr d0
  movbu d0,(sp_upd)
- movbu (st_bal),d1                /* p4 (owner, w8 on the camera: on Balance "lets make it show nothing on the wheel"): */
- cmp 0,d1                         /* on the Balance step no camera wheel. The update's 288-byte block (setting 275, */
- beq 1f                           /* published at WH_END): its word +268 = 1 asks the display for the colour wheel */
- mov (8,sp),a0                    /* (0x61135744 -> kind 6); 0, as on a row without one, and the camera's display */
- mov d0,(268,a0)                  /* update draws none (0x60b1ced8 with d0 = 1; camera-tested for the whole row in w3) */
+ movbu (st_bal),d1                /* Balance, and the row pages (rowpages.s), which run on its footing */
+ cmp 0,d1
+ beq 1f
+ movhu (hb_item),d1               /* Balance keeps the camera's wheel: hv_bg (hvbars.s) draws its background alone, */
+ cmp ST_IT,d1                     /* dimmed, under the bars' gradients. The row pages have none: the update's */
+ beq 2f                           /* 288-byte block (setting 275, published at WH_END), its word +268 = 1 asks the */
+ mov (8,sp),a0                    /* display for the colour wheel (0x61135744 -> kind 6); 0, as on a row without */
+ mov d0,(268,a0)                  /* one, and the camera's display update draws none (0x60b1ced8 with d0 = 1) */
+2:
  mov a3,a0                        /* v0.41-a2 (owner: "lets make these happen", Fanatic on Discord): on Balance the */
  add 4756,a0                      /* camera's "Color" and "Tint" values go too. Its wheel record (screen + 4756, */
  movbu d0,(11,a0)                 /* written by WH_UPD): +11 = 0 no front-dial group (mark, "Color", swatch), as the */
@@ -113,14 +118,15 @@ sp_mark:
 sp_whl:
  mov 5397,d0
  movhu d0,(hb_item)
+ mov a3,(rt_scr)
  add -4,sp
  call sp_sync,[d2,d3,a2,a3],20
  add 4,sp
  jmp WH_CASE
 
 /* sp_sync: `call sp_sync,[d2,d3,a2,a3],20` from sp_case / sp_whl / hb_pu, d0 = Picture Mode's current item: with the
- * films in and the wheel used, on this row a page that is not Shadows / Highlights -> Shadows; on any other row
- * Shadows / Highlights -> Saturation. Then that page's guide picture, and the editor just made
+ * films in and the wheel used, on this row a page that is not Shadows / Highlights -> Shadows; arriving on the colour
+ * wheel row (sp_ed set) -> Hue; on any other row Shadows / Highlights -> Saturation. Then that page's guide picture, and the editor just made
  * (sp_ed) re-reads its 12 values, as after a page change by INFO (k_set). sp_ed is good for one update only.
  * Uses d0, d1, a0, a1. */
 sp_sync:
@@ -150,12 +156,22 @@ sp_sync:
  mov 5,d0
  bra 3f
 2:
+ cmp 5397,d2                      /* fix/hsl-start-on-hue (owner: "it should default to H"): arriving on the colour */
+ bne 22f                          /* wheel row (the editor just made, sp_ed: ei_page put it on Saturation) -> Hue, */
+ mov (sp_ed),d1                   /* the first of the bar's H -> S -> L, from either side (Split toning row too) */
+ cmp 0,d1
+ beq 22f
+ cmp 2,d0
+ beq 9f
+ mov 2,d0
+ bra 3f
+22:
  cmp 5,d0
  beq 21f
  cmp 6,d0
  bne 9f
 21:
- clr d0                           /* (the wheel row's editor opens on Saturation anyway, ei_page) */
+ clr d0                           /* another row: Shadows / Highlights -> Saturation */
 3:
  clr d1                           /* w2: arriving on the row or leaving it: not on Balance (stwheel.s) */
 31:

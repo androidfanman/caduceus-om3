@@ -17,14 +17,15 @@
  * change) and sets M's changed byte: the camera saves M itself at the return to shooting and at power-off. We never
  * write flash. Nothing here runs at start-up: hzc_ld is called from the menu answers and from hz_upd when it draws. */
  .set LVB, 0x7d90                 /* our setting ids (clear of screen info's 0x7d00..0x7d5f and peaking's 0x7d80..) */
- .set LV_NROW, 3                  /* lv11: + Level Line Shows (Both / Horizontal / Vertical) */
+ .set LV_NROW, 4                  /* lv11: + Level Line Shows (Both / Horizontal / Vertical); lv14: + Level Gauge */
  .set LV_NC, 8                    /* colours per row */
+ .set LV_NG, 2                    /* lv14: Level Gauge; lv17: 0 Standard (the camera's own gauges, the default; lv18 name), 1 Caduceus (the line) */
  .set LV_NS, 3                    /* lv11: Level Line Shows: 0 Both, 1 Horizontal (the line turns, stays in the middle),
                                    * 2 Vertical (the line stays flat, moves up / down); lv12 names */
  .set LV_ST0, 0x7d10              /* our strings (st_get): the two row names, then the eight colours (after Dial Swap /
                                    * Lowest S/S / Picture Mode's 0x7d00..0x7d04); lv11: then Level Line Shows and its
                                    * three choices */
- .set LV_NST, 2 + LV_NC + 1 + LV_NS
+ .set LV_NST, 2 + LV_NC + 1 + LV_NS + 1 + LV_NG   /* lv14: then Level Gauge and its two */
  .set LV_C, 0x62960620            /* M image 0x62920700 + 0x3FF20 */
  .set LV_U, 0xa2960620
  .set LV_MGC, 0x564c4d4f          /* "OMLV" */
@@ -42,9 +43,16 @@
  .endm
 
 .section .ext15,"ax"               /* lv11: .ext11 is full (the line's 28 KB buffer) */
+ .set HZ_BC, 0xa103ef40           /* lv19: the level's restart note (hz_bcin), uncached: scratch RAM after the SD
+                                   * loader's breadcrumbs (0xa103ef00, 32 B), before 0x6103f000; 52 B */
+ .macro HZN off, reg              /* lv19: a note word and its complement 28 B on (\reg left inverted) */
+ mov \reg,(HZ_BC + \off)
+ not \reg
+ mov \reg,(HZ_BC + \off + 28)
+ .endm
  .balign 4
 hzc_rec:                          /* the record (hzc_ld / hzc_wr); +12 tilted, +13 level, +14 shows (lv11; 0 in older
-                                   * records = Both) */
+                                   * records = Both), +15 the gauge (lv14; lv17: 0 Standard, also in older records, 1 Caduceus) */
  .long 0, 0, 0
  .byte LV_DT, LV_DL, 0, 0
 hzc_ok:                           /* 1 once the record was read this power-on */
@@ -88,9 +96,13 @@ hzc_ld:
  movbu (14,a3),d2
  cmp LV_NS,d2
  bcc 9f
+ movbu (15,a3),d3
+ cmp LV_NG,d3
+ bcc 9f
  movbu d0,(hzc_rec + 12)
  movbu d1,(hzc_rec + 13)
  movbu d2,(hzc_rec + 14)
+ movbu d3,(hzc_rec + 15)
 9:
  ret [d2,d3,a2,a3],20
 
@@ -146,6 +158,10 @@ hzc_put:
  bne 2f
  mov LV_NS,a3
 2:
+ cmp LVB + 3,d2                   /* lv14 */
+ bne 3f
+ mov LV_NG,a3
+3:
  movbu (a2),d0                    /* the value now */
  cmp -1,d3
  bne 1f
@@ -162,6 +178,7 @@ hzc_put:
  movbu d3,(a2)
  mov 0x10000,d0
  mov d0,(hz_q)                    /* the line again, in the new colour / what it shows */
+ call hzc_bxs,[d2,d3,a2,a3],20    /* lv14: the gauge's boxes for the new choice (the camera reads them leaving the menu) */
  call hzc_wr,[d2,d3,a2,a3],20
  bra 9f
 8:
@@ -216,10 +233,15 @@ hzc_sv:
 
 /* hzc_cnt (d0 id -> d0 the number of values), hzc_vbi (d1 index, a1 out or 0 -> d0 the value or -1), hzc_sel (d1 value ->
  * d0 1 when one of ours), hzc_def (a1 out -> (a1) the row's default, d0 0): CALLS, as pk_cnt .. pk_def. */
- .macro LVNV                      /* d0 one of our ids -> d0 its number of values (lv11) */
+ .macro LVNV                      /* d0 one of our ids -> d0 its number of values (lv11, lv14) */
  cmp LVB + 2,d0
  beq 71f
+ cmp LVB + 3,d0
+ beq 73f
  mov LV_NC,d0
+ bra 72f
+73:
+ mov LV_NG,d0
  bra 72f
 71:
  mov LV_NS,d0
@@ -291,6 +313,182 @@ hzc_wdfl:
 
 /* hzc_str <- st_stk's jmp (editor.s: the string getter's chain, its frame, ret [d2],8; d0 the id): our ten strings,
  * else on to minss.s ls_str as before */
+/* hzc_bxs: `call hzc_bxs,[d2,d3,a2,a3],20` (lv14): the four level widgets' layout records (12105, 12095, 12096,
+ * 12097; build.py LV_BOXES) for the gauge chosen: the line's boxes (Caduceus) or the camera's own (Standard; the build
+ * leaves them stock, lv17), when they are
+ * not so already. The camera reads them each time it makes the shooting screen's panel: after power-on (once the
+ * shooting-screen updater has run, hz_upd's first call), leaving the menu or playback, the eye sensor's switch
+ * (om-emu, a read watch on 0x614329ae). A write after that changes nothing until the next one. */
+hzc_bxs:
+ movbu (hzc_rec + 15),d0
+ movbu (hzc_bap),d1
+ cmp d0,d1
+ beq 9f
+ movbu d0,(hzc_bap)
+ mov hzc_box,a0                   /* Caduceus (1): hzc_box; Standard (0): hzc_box + 64 */
+ cmp 0,d0
+ bne 1f
+ add 64,a0
+1:
+ mov 2,d1                         /* lv19: the restart note's stage: writing the boxes */
+ HZN 4,d1
+ mov a0,a3
+ clr d0                           /* lv19 (owner: "sporatic reboots and sometimes the level line doesnt show up"):
+                                   * the 64 B under the firmware lock (LOCK nests; as lg_write, camera-run): another
+                                   * task making the panel never reads a half-written box (the camera's place with
+                                   * the line's size reaches past the screen) */
+ call LOCK,[d2],8
+ mov a3,a0
+ mov d0,a3                        /* LOCK's token (LOCK keeps d3 / a2 / a3) */
+ mov hzc_bat,a2                   /* the four records' addresses */
+ mov 4,d3
+2:
+ mov (a2),a1
+ mov 4,d2
+3:
+ mov (a0),d0                      /* 16 B a record, word by word (the records are 2-aligned: halfwords) */
+ movhu d0,(a1)
+ lsr 16,d0
+ movhu d0,(2,a1)
+ add 4,a0
+ add 4,a1
+ add -1,d2
+ bne 3b
+ add 4,a2
+ add -1,d3
+ bne 2b
+ mov a3,d0
+ call UNLOCK,[d2],8
+ mov 3,d1                         /* lv19: stage 3, the boxes written */
+ HZN 4,d1
+9:
+ ret [d2,d3,a2,a3],20
+
+/* hz_upd (lv19): `call hz_upd,[d2,d3,a2,a3],40` from si_upd / hz_h2, a0 = variable 60's buffer: the restart note
+ * (hz_bcin), level.s hz_upd0 (the update, as up to lv18), then stage 0. */
+hz_upd:
+ mov a0,a2
+ call hz_bcin,[d2,d3,a2,a3],20
+ mov a2,a0
+ call hz_upd0,[d2,d3,a2,a3],40
+ clr d0
+ HZN 4,d0
+ ret [d2,d3,a2,a3],40
+
+/* hz_bcin: `call hz_bcin,[d2,d3,a2,a3],20` (lv19): the level's restart note, 32 B of scratch RAM by the uncached view
+ * (HZ_BC, after the SD loader's own 32 B of breadcrumbs: kept over a restart, not over a power-off, camera-tested
+ * there): +0 'LVB1', +4 the stage (1 in a level update, 2 writing the boxes, 3 the boxes written, 0 none), +8 the
+ * microsecond counter at the last update's start, +12 updates this power-on, +16 widget boxes put right
+ * (hzc_rep), +20 the counter then; +32 .. +51 their complements (lv19 camera: a quick off / on can keep the memory
+ * with some bits lost: 'LVB1' found, the counts damaged). At the first update of a power-on the note found there is
+ * kept in hz_bprev for the LEVEL line ('LVB1' and every complement right: the camera restarted), then a new one
+ * begun. */
+hz_bcin:
+ mov (hz_bcd),d0
+ cmp 0,d0
+ bne 1f
+ mov 1,d0
+ mov d0,(hz_bcd)
+ mov HZ_BC,a0
+ mov hz_bprev,a1
+ mov 13,d1
+2:
+ mov (a0),d0
+ mov d0,(a1)
+ add 4,a0
+ add 4,a1
+ add -1,d1
+ bne 2b
+ mov 0x3142564c,d0                /* 'LVB1' */
+ mov d0,(HZ_BC)
+ clr d0
+ HZN 12,d0
+ clr d0
+ HZN 16,d0
+ clr d0
+ HZN 20,d0
+1:
+ mov 1,d0
+ HZN 4,d0
+ mov (USCLK),d0
+ not d0
+ and 0x7fffffff,d0
+ HZN 8,d0
+ mov (HZ_BC + 12),d0
+ inc d0
+ HZN 12,d0
+ ret [d2,d3,a2,a3],20
+
+/* hzc_rep <- level.s hz_ic's jmp (lv19), for the line's four pictures while hz_on: d1 the id, MDR the picture
+ * lookup's return (retf through it, untouched), d0 / d1 / a0 / a1 free, d2 / d3 / a2 / a3 the caller's. When the
+ * widget sets its picture (0x610db121's call, a3 = the widget + 132: om-emu), its box {x, y, w, h} at +8 is checked:
+ * a panel made before hzc_bxs wrote the records (the camera's own boxes: the line hidden but for a stub, om-emu) or
+ * while it wrote them gets the line's box for the screen it is on (the viewfinder's or the rear's x, y: either set's),
+ * counted (+16 of the note). A box that is neither: the empty picture (nothing drawn), counted in hz_brf. */
+hzc_rep:
+ mov mdr,d0
+ cmp 0x610db128,d0
+ bne 8f
+ mov a3,a0
+ add -132,a0
+ mov (a0),d0
+ cmp 0x6135993c,d0                /* the picture widget's vtable */
+ bne 8f
+ mov hzc_box,a1                   /* the widget's records: 12105 +0, 12095 +16, 12096 +32, 12097 +48 */
+ cmp 12105,d1
+ beq 3f
+ add 16,a1
+ cmp 12095,d1
+ beq 3f
+ add 16,a1
+ cmp 12096,d1
+ beq 3f
+ add 16,a1
+3:
+ mov (8,a0),d0                    /* x, y */
+ mov (64,a1),d1                   /* the viewfinder's: the camera's own, the line's */
+ cmp d0,d1
+ beq 4f
+ mov (a1),d1
+ cmp d0,d1
+ beq 4f
+ add 8,a1                         /* the rear's */
+ mov (64,a1),d1
+ cmp d0,d1
+ beq 4f
+ mov (a1),d1
+ cmp d0,d1
+ beq 4f
+ mov (hz_brf),d0                  /* neither: nothing drawn */
+ inc d0
+ mov d0,(hz_brf)
+ mov hz_eslot,a0
+ retf [],0
+4:
+ mov (12,a0),d0                   /* w, h: the line's already */
+ mov (4,a1),d1
+ cmp d0,d1
+ bne 5f
+ mov (a1),d1
+ mov (8,a0),d0
+ cmp d0,d1
+ beq 8f
+5:
+ mov (a1),d0                      /* the line's box: x, y, then w, h (between the two: the line's place, the small size) */
+ mov d0,(8,a0)
+ mov (4,a1),d0
+ mov d0,(12,a0)
+ mov (HZ_BC + 16),d0
+ inc d0
+ HZN 16,d0
+ mov (USCLK),d0
+ not d0
+ and 0x7fffffff,d0
+ HZN 20,d0
+8:
+ mov hz_slot,a0
+ retf [],0
+
 hzc_str:
  cmp LV_ST0,d0
  bcs 1f
@@ -309,6 +507,7 @@ hzc_str:
 hzc_strs:
  .long hzc_sr0, hzc_sr1, hzc_sc0, hzc_sc1, hzc_sc2, hzc_sc3, hzc_sc4, hzc_sc5, hzc_sc6, hzc_sc7
  .long hzc_sr2, hzc_ss0, hzc_ss1, hzc_ss2
+ .long hzc_sr3, hzc_sg0, hzc_sg1
  .balign 2
 hzc_sr2:                          /* lv11: "Level Line Shows", "Both", lv12: "Horizontal", "Vertical" (owner) */
  .short 76, 101, 118, 101, 108, 32, 76, 105, 110, 101, 32, 83, 104, 111, 119, 115, 0
@@ -318,6 +517,15 @@ hzc_ss1:
  .short 72, 111, 114, 105, 122, 111, 110, 116, 97, 108, 0
 hzc_ss2:
  .short 86, 101, 114, 116, 105, 99, 97, 108, 0
+hzc_sr3:                          /* lv14 (owner: "allow me to choose default level gauges or cadiceus level gauges"):
+                                   * "Level Gauge", lv17 (owner: "I want the default to still be the om one, users
+                                   * can opt into ours"): the camera's own first (0, the default), then "Caduceus"; lv18 (owner): named
+                                   * "Standard" (lv14..lv17 "Camera") */
+ .short 76, 101, 118, 101, 108, 32, 71, 97, 117, 103, 101, 0
+hzc_sg0:
+ .short 83, 116, 97, 110, 100, 97, 114, 100, 0
+hzc_sg1:
+ .short 67, 97, 100, 117, 99, 101, 117, 115, 0
 hzc_sr0:                          /* "Level Color (Tilted)" */
  .short 76, 101, 118, 101, 108, 32, 67, 111, 108, 111, 114, 32, 40, 84, 105, 108, 116, 101, 100, 41, 0
 hzc_sr1:                          /* "Level Color (Level)" */
@@ -339,12 +547,28 @@ hzc_sc6:                          /* "Blue" */
 hzc_sc7:                          /* "Magenta" */
  .short 77, 97, 103, 101, 110, 116, 97, 0
  .balign 4
+hzc_bap:                          /* lv14: the gauge whose boxes are in the records (0xff: none set yet) */
+ .byte 0xff
+ .balign 4
+hz_bcd:                           /* lv19: 1 once hz_bcin has kept the start before's note */
+ .long 0
+hz_bprev:                         /* lv19: the note found at this power-on's first update (52 B) */
+ .space 52
+hz_brf:                           /* lv19: widget boxes neither the camera's nor the line's (the empty picture given) */
+ .long 0
+hzc_bat:                          /* lv14: the records hzc_bxs writes */
+ .long 0x614329a6, 0x614329c6, 0x614329d6, 0x614329e6
+hzc_box:                          /* lv14: build.py: the line's four records, then the camera's own (16 B each:
+                                   * {x, y, w, h} viewfinder, then rear) */
+ .space 128
 hzc_items:                        /* build.py: Grid Settings' item records (36 B: the stock four, then ours) */
  .space 36 * (4 + LV_NROW)
 hzc_ch:                           /* build.py: the colour choices (12 B {u32 value, u16 4, u16 string, u32 cond}) */
  .space 12 * LV_NC
 hzc_ch2:                          /* build.py: lv11 Level Line Shows' three */
  .space 12 * LV_NS
+hzc_ch3:                          /* build.py: lv14 Level Gauge's two */
+ .space 12 * LV_NG
 hzc_ord:                          /* build.py: the page's row list (u16 setting ids) */
  .space 2 * (4 + LV_NROW)
  .balign 4

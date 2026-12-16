@@ -265,30 +265,39 @@ hl_v:                             /* all 24 values -7..7 before any write */
  inc d1
  cmp 24,d1
  bne hl_v
- add -12,sp
+ mov (SEC_READY),d0               /* #172: the hue table is in section 6 (ready since slot_any above; the gate */
+ and 0x20,d0                      /* stays right before the call for static_check's section order) */
+ beq hl_out
+ call ht_get,[],4                 /* a0 = hue_tab */
+ add -16,sp
  mov d2,(0,sp)
  mov d3,(4,sp)
  mov a3,(8,sp)
+ mov a2,(12,sp)
+ mov a0,d3
  mov (12,a2),a0
  add 854,a0                       /* output record 0, hue field (+18) */
  mov hl_lut,a3
+ mov d3,a2                        /* a2 = hue_tab */
  clr d2
 hl_w:
  mov d2,d3
- add 60,d3
+ add 30,d3
  movbu (d3,a3),d0                 /* w = perm[r] (UI sector of record r) */
  movbu (d0,a1),d1
  extb d1
  add 7,d1
+ mov d0,d3
+ asl 4,d3
+ add d3,d1                        /* #172: row w (16 hw), column ui + 7 */
  add d1,d1
- movhu (d1,a3),d1                 /* hue LUT */
+ movhu (d1,a2),d1                 /* hue table */
  movhu d1,(a0)
  add 12,d0
  movbu (d0,a1),d1
  extb d1
  add 7,d1
  add d1,d1
- add 30,d1
  movhu (d1,a3),d1                 /* lightness LUT */
  movhu d1,(4,a0)
  add 24,a0
@@ -298,7 +307,8 @@ hl_w:
  mov (0,sp),d2
  mov (4,sp),d3
  mov (8,sp),a3
- add 12,sp
+ mov (12,sp),a2
+ add 16,sp
 hl_out:
  jmp color_resume
 
@@ -578,13 +588,37 @@ wb_get:
  jmp getter
 
 .balign 2
-hl_lut:                           /* +0: hue raw[ui+7] (15 hw); +30: lightness raw[ui+7]; +60: perm[12] */
- .hword 7000,6000,5000,4000,3000,2000,1000,0,-1000,-2000,-3000,-4000,-5000,-6000,-7000
+hl_lut:                           /* +0: lightness raw[ui+7] (15 hw); +30: perm[12]. Hue: hue_tab (#172, .ext12) */
  .hword -300,-250,-200,-150,-100,-50,-25,0,25,50,100,150,200,250,300
  .byte 0,2,4,6,8,10,1,3,5,7,9,11
 ext1_end:
 
 /* ------------------------------------------------------------------ section-4 tail */
+.section .ext12,"ax"
+.balign 2
+ht_get:                           /* #172: a0 = hue_tab, for hl_pp in section 1 (behind its SEC_READY gate) */
+ mov hue_tab,a0
+ ret [],4
+
+.balign 2
+hue_tab:                          /* #172 even hue steps: raw hue for UI colour w, step ui at (16 w + ui + 7) x 2.
+ * Was -1000 x ui for every colour: on the camera about 28..46 degrees at +-5 by colour (2026-12-15). Each row aims at
+ * 6 degrees a step (30 at the camera's +-5): 6000 / the colour's measured turn per 1000 raw, per direction
+ * (research/hue-steps/hue_table.py MEASURED, test 3's RAW check). Made by hue_table.py --asm; keep HUE_TAB in
+ * tools/test/emu_test.py the same. Column 15 is padding. */
+ .hword 5530,4740,3950,3160,2370,1580,790,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Yellow */
+ .hword 5180,4440,3700,2960,2220,1480,740,0,-680,-1360,-2040,-2720,-3400,-4080,-4760,0   /* Orange */
+ .hword 7210,6180,5150,4120,3090,2060,1030,0,-760,-1520,-2280,-3040,-3800,-4560,-5320,0   /* Orange-red */
+ .hword 7490,6420,5350,4280,3210,2140,1070,0,-1000,-2000,-3000,-4000,-5000,-6000,-7000,0   /* Red */
+ .hword 5530,4740,3950,3160,2370,1580,790,0,-800,-1600,-2400,-3200,-4000,-4800,-5600,0   /* Magenta */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Violet */
+ .hword 4900,4200,3500,2800,2100,1400,700,0,-790,-1580,-2370,-3160,-3950,-4740,-5530,0   /* Blue */
+ .hword 5950,5100,4250,3400,2550,1700,850,0,-820,-1640,-2460,-3280,-4100,-4920,-5740,0   /* Blue-cyan */
+ .hword 6510,5580,4650,3720,2790,1860,930,0,-740,-1480,-2220,-2960,-3700,-4440,-5180,0   /* Cyan */
+ .hword 7560,6480,5400,4320,3240,2160,1080,0,-1080,-2160,-3240,-4320,-5400,-6480,-7560,0   /* Green-cyan */
+ .hword 6370,5460,4550,3640,2730,1820,910,0,-920,-1840,-2760,-3680,-4600,-5520,-6440,0   /* Green */
+ .hword 5950,5100,4250,3400,2550,1700,850,0,-880,-1760,-2640,-3520,-4400,-5280,-6160,0   /* Yellow-green */
+
 .section .ext4,"ax"
 sd_load:                          /* frame 36 */
  mov 1024,d0
@@ -959,6 +993,7 @@ k_set:
  clr d1
  mov (12,sp),d0
  calls (a2)
+ call st_kf,[d2],8                /* the editor's own copies of the cursor follow (stwheel.s) */
 10:
  jmp k_sall                       /* film test 8: on Saturation, all colours */
 /* k_ad: `call k_ad,[a2],8` from ed_info's frame (as k_cur): (24,sp) <- the ALL state. The code block reads the stock
@@ -2756,9 +2791,7 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set SAT_SG, 8 + ((SLS + 3) & ~3)  /* the block: (0) SLS, (4) SGS, (8) the Saturation label, then the guide, the Hue */
 .set SAT_HL, SAT_SG + ((SGS + 3) & ~3)  /* label, the Luminance label, each 4-aligned (as fl_slab.. in films.inc) */
 .set SAT_LL, SAT_HL + ((HLS + 3) & ~3)
-.set SAT_AG, SAT_LL + ((LLS + 3) & ~3)  /* then #64's "Sat. All [INFO]" guide (SDESC), copied from fl_sagd */
-.set SAS4, (SAS + 3) & ~3
-.set SAT_LEN, SAT_AG + SAS4
+.set SAT_LEN, SAT_LL + ((LLS + 3) & ~3)
 .set EOPEN, 689                   /* P+EOPEN: 1 from the wheel's init to its first INFO (film test 10) */
 .set LDESC, 0xa4cf61f8            /* the wheel's "Color" dial label, 70 x 30 */
 .set LSTOCK_P, 0xa4cf5c70
@@ -2767,7 +2800,6 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set SSTOCK_P, 0xa49ece10
 .set SSTOCK_S, 4471
 .set SDESC_W, 180                 /* SDESC's width, the camera's picture */
-.set SAT_GW, 175                  /* our guide's width (P+SATB) */
 .set CC_SLOT, 2000
 .set CC_BLK, 264 + 8 * CC_SLOT     /* + 2 flag bytes: EDITS.BIN to save, skip one capture (film reset) */
 .set ST_N0, 0x7f30                /* ST_N0 + j: film j's cell label "FILM" over its number in the list (1, 2, ...) */
@@ -7074,10 +7106,7 @@ fl_mk:
  mov d0,(4,a0)
  add 8,a0
  mov fl_slab,a1
- mov SAT_AG - 8,d1
- call ub_cpy,[],0                 /* a0 -> the block + SAT_AG */
- mov fl_sagd,a1                   /* #64: "Sat. All [INFO]" sits in .ext13 (no room in this section) */
- mov SAS4,d1
+ mov SAT_LEN - 8,d1
  call ub_cpy,[],0
  mov LV_BLK,d0                    /* film test 9: the shooting screen's "FILM N" block, no pictures yet */
  call malloc,[],4
@@ -8224,8 +8253,8 @@ e_sall:
 /* ed_l / ed_r <- COLOR1-4 editor records +20 / +24 (stock 0x6122471c / 0x61224c1c: left / right, events 0x9008 /
  * 0x900a, which move the colour cursor; the front dial sends them too; CALLS, d0 event, d1 arg, a0 parent): W_SALL, on
  * Saturation with all colours, nothing (that would leave all colours for the hidden single-colour page) -> d0 1. Else
- * on every page but Saturation, a step that lands on all colours (between slices 1 and 12) takes one step more: all
- * colours means nothing there. The dial reaches all colours only from slices 1 and 12, so only 2197 + k says 255. Anything else: registers as at entry, jmp stock. Frame as ed_info: (4) d1, (8) a1,
+ * on every page, a step that lands on all colours (between slices 1 and 12) takes one step more: there is no all
+ * colours choice. The dial reaches all colours only from slices 1 and 12, so only 2197 + k says 255. Anything else: registers as at entry, jmp stock. Frame as ed_info: (4) d1, (8) a1,
  * (12) 2197 + k, (16) value, (20) d0, (24) a0. */
  .macro EDLR stock
  movm [d2,d3,a2,a3],(sp)
@@ -8265,9 +8294,6 @@ e_sall:
  add 2197,d2
  mov d2,(12,sp)
  PVAL 8f
- movbu (AXIS,a2),d0
- cmp 0,d0
- beq 8f                           /* Saturation: all colours stay one step of the dial, as stock */
  mov 2,d3                         /* steps left: on all colours, one more */
 7:
  mov (24,sp),a0
@@ -8318,8 +8344,7 @@ rs_pos:
  jmp rsp_back
 
 /* gd_s0 <- jmp from gd_set's stock-guide path (its frame, `ret [d2,a2],8`), a0 = GDESC, a2 = P, d0 = page: on
- * Saturation (W_SONE: one colour, the camera's "Color All [INFO]") our "Saturation [INFO]" (P+SATB), and without W_SALL
- * our "Sat. All [INFO]" in SDESC; else the camera's. */
+ * Saturation our "Saturation [INFO]" (P+SATB), else the camera's. */
 gd_s0:
  .if W_SALL && W_SONE
  cmp 0,d0
@@ -8333,37 +8358,16 @@ gd_s0:
  mov d1,(12,a0)
  ret [d2,a2],8
 8:
- .elseif !W_SALL                  /* gd_sel puts SDESC back only without W_SALL */
- cmp 0,d0                         /* #64: "Saturation [INFO]" in this descriptor (one colour), "Sat. All [INFO]" */
- bne 8f                           /* in SDESC (all colours, 175 wide as ours) */
+ .elseif !W_SALL
+ cmp 0,d0
+ bne 8f
  mov (SATB,a2),d1
  cmp 0,d1
  beq 8f
- mov d1,d2
  add SAT_SG,d1
  mov d1,(16,a0)
  mov SGS,d1
  mov d1,(12,a0)
- mov SDESC,a0
- movhu (a0),d1
- cmp 14,d1
- bne 7f
- movhu (2,a0),d1
- cmp SDESC_W,d1
- bne 7f
- movhu (4,a0),d1
- cmp 50,d1
- bne 7f
- mov (16,a0),d1
- cmp SSTOCK_P,d1
- bne 7f                           /* someone else's: leave it */
- add SAT_AG,d2
- mov d2,(16,a0)
- mov SAS,d1
- mov d1,(12,a0)
- mov SAT_GW,d1
- movhu d1,(2,a0)
-7:
  ret [d2,a2],8
 8:
  .endif
@@ -8393,30 +8397,18 @@ gd_sel:
  mov d2,(16,a0)
 13:
  .if !W_SALL
- mov (SATB,a2),d1                 /* #64: our pictures in either guide (gd_s0) -> the camera's, so gd_set takes the */
+ mov (SATB,a2),d1                 /* #64: our picture in the guide (gd_s0) -> the camera's, so gd_set takes the */
  cmp 0,d1                         /* guide as stock again */
  beq 15f
  mov GDESC,a0
  mov (16,a0),d2
  sub d1,d2
  cmp SAT_LEN,d2
- bcc 14f
+ bcc 15f
  mov GSTOCK_S,d2
  mov d2,(12,a0)
  mov GSTOCK_P,d2
  mov d2,(16,a0)
-14:
- mov SDESC,a0
- mov (16,a0),d2
- sub d1,d2
- cmp SAT_LEN,d2
- bcc 15f
- mov SSTOCK_S,d2
- mov d2,(12,a0)
- mov SSTOCK_P,d2
- mov d2,(16,a0)
- mov SDESC_W,d2
- movhu d2,(2,a0)
 15:
  .endif
  .if W_SALL
@@ -25052,6 +25044,7 @@ bb_l:
  .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext11) */
  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */
  .include "rowpages.s"            /* menu-order: the row pages (Halation, Film Grain, Corrections, Glow / Clarity), all values at once (ext11) */
+ .include "hvbars.s"              /* hsl-swatches: the two bars' colours painted on Picture Mode's view (ext15, hook at 0x61050bbb) */
  .include "rowtitle.s"            /* #159: the row pages' titles drawn by the camera (DrawText at the picture draw's end; ext16) */
  .include "abkt.s"                /* #114: COLOR 1-4 out of ART BKT (ext6) */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
