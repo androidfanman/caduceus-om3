@@ -23,4 +23,15 @@ record's fields, split toning in half steps, curves, mix, grain strength and siz
 - Channel Swap: R-G 1, G-B 2, B&W 6, B&W Orange 8, B&W Green 10. With a B&W choice the red curve's spare value
   holds the filter; `RgbR` stayed the same across the four Ektachrome shots, so it is not read.
 
-Not checked: LookLab loading these photos, bursts, RAW+JPEG. No stalls or other trouble while saving were reported.
+Second round (2026-12-16, same build, 45 more files):
+
+- Bursts, RAW+JPEG: two sequential bursts with Ektachrome E100 (5 and 8 frames) and three on COLOR 1's own settings
+  (4, 1 and 3 frames). Every JPEG has all fields; the 13 film JPEGs = their photo codes. Every ORF has the camera's
+  2301-byte packet with no `cad:` fields (its packet is the camera's own).
+- Rating in playback: a burst frame rated 2 stars has `xmp:Rating="2"`, the same `cad:` fields as its unrated
+  neighbour, and the packet's tail and end marker intact.
+- Own settings with a hand-set mix (COLOR 1, no film): `Film="0"`, no `Look`, `Mix="4,-7,0,0,0,0"`.
+- Video: two 4K clips (5 s, 22 s) recorded normally.
+
+Full suite on the branch merged with main (8da961e): 435 pass, 0 known, 0 FAIL. Not checked: LookLab loading these
+photos, the merged build on the camera, how saving felt during bursts (timestamps look normal).
