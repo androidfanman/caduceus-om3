@@ -14,22 +14,26 @@
   {
    "name": "Version",
    "kind": "const",
-   "value": "2"
+   "value": "2",
+   "description": "Version of this field set: 2 (the fields below marked v2 are new in it); 1 for photos from the first firmware that wrote these fields (no Body and none of the v2 fields)."
   },
   {
    "name": "Body",
    "kind": "const",
    "value": "OM-3",
-   "since": 2
+   "since": 2,
+   "description": "The camera the values were written by, and so whose steps and ranges they are in: OM-3. Readers for another body clamp or scale with the per-body ranges in docs/xmp-fields.json."
   },
   {
    "name": "Look",
    "kind": "look",
-   "shared": "name"
+   "shared": "name",
+   "description": "Name of the look or film, up to 15 characters. The characters & < > \" ' and anything outside printable ASCII are replaced by _. Omitted when no film was selected."
   },
   {
    "name": "Film",
-   "kind": "film"
+   "kind": "film",
+   "description": "Film number 1 to 20, equal to 5 x (COLOR - 1) + look. 0 when the COLOR slot used its own settings."
   },
   {
    "name": "Hue",
@@ -40,7 +44,8 @@
     "om3": [-5, 5],
     "ep7": [-7, 7]
    },
-   "shared": "hue"
+   "shared": "hue",
+   "description": "Hue shift per color, {range}: 12 comma-separated integers, no spaces, in this color order: Yellow, Orange, Orange-red, Red, Magenta, Violet, Blue, Blue-cyan, Cyan, Green-cyan, Green, Yellow-green."
   },
   {
    "name": "Light",
@@ -51,7 +56,8 @@
     "om3": [-5, 5],
     "ep7": [-7, 7]
    },
-   "shared": "light"
+   "shared": "light",
+   "description": "Lightness shift per color, {range}: 12 comma-separated integers, no spaces, in this color order: Yellow, Orange, Orange-red, Red, Magenta, Violet, Blue, Blue-cyan, Cyan, Green-cyan, Green, Yellow-green."
   },
   {
    "name": "Saturation",
@@ -62,7 +68,8 @@
     "om3": [-5, 5],
     "ep7": [-5, 5]
    },
-   "shared": "sat"
+   "shared": "sat",
+   "description": "Saturation shift per color, {range}: 12 comma-separated integers, no spaces, in this color order: Yellow, Orange, Orange-red, Red, Magenta, Violet, Blue, Blue-cyan, Cyan, Green-cyan, Green, Yellow-green."
   },
   {
    "name": "WbOn",
@@ -70,7 +77,8 @@
    "off": 36,
    "ranges": {
     "om3": [0, 1]
-   }
+   },
+   "description": "Whether the white balance shift is on, {range}: 0 off, 1 on."
   },
   {
    "name": "WbAB",
@@ -80,7 +88,8 @@
     "om3": [-7, 7],
     "ep7": [-7, 7]
    },
-   "shared": "wb.a_b"
+   "shared": "wb.a_b",
+   "description": "White balance shift along the amber-blue axis, {range}."
   },
   {
    "name": "WbGM",
@@ -90,7 +99,8 @@
     "om3": [-7, 7],
     "ep7": [-7, 7]
    },
-   "shared": "wb.g_m"
+   "shared": "wb.g_m",
+   "description": "White balance shift along the green-magenta axis, {range}."
   },
   {
    "name": "Blacks",
@@ -100,7 +110,8 @@
     "om3": [-7, 7],
     "ep7": [-5, 5]
    },
-   "shared": "tone.blacks"
+   "shared": "tone.blacks",
+   "description": "Blacks, {range}."
   },
   {
    "name": "Whites",
@@ -110,7 +121,8 @@
     "om3": [-7, 7],
     "ep7": [-5, 5]
    },
-   "shared": "tone.whites"
+   "shared": "tone.whites",
+   "description": "Whites, {range}."
   },
   {
    "name": "Contrast",
@@ -118,7 +130,8 @@
    "off": 41,
    "ranges": {
     "om3": [-2, 2]
-   }
+   },
+   "description": "Contrast, {range}."
   },
   {
    "name": "Shading",
@@ -126,7 +139,8 @@
    "off": 43,
    "ranges": {
     "om3": [-5, 5]
-   }
+   },
+   "description": "Shading, {range}."
   },
   {
    "name": "Shadows",
@@ -136,7 +150,8 @@
     "om3": [-7, 7],
     "ep7": [-7, 7]
    },
-   "shared": "tone.shadows"
+   "shared": "tone.shadows",
+   "description": "Shadows tone setting, {range}."
   },
   {
    "name": "Midtones",
@@ -146,7 +161,8 @@
     "om3": [-7, 7],
     "ep7": [-7, 7]
    },
-   "shared": "tone.midtones"
+   "shared": "tone.midtones",
+   "description": "Midtones tone setting, {range}."
   },
   {
    "name": "Highlights",
@@ -156,7 +172,8 @@
     "om3": [-7, 7],
     "ep7": [-7, 7]
    },
-   "shared": "tone.highlights"
+   "shared": "tone.highlights",
+   "description": "Highlights tone setting, {range}."
   },
   {
    "name": "GlowClarity",
@@ -164,7 +181,8 @@
    "off": 47,
    "ranges": {
     "om3": [-5, 5]
-   }
+   },
+   "description": "Glow or Clarity, {range}: -5 to -1 is Glow, 1 to 5 is Clarity, 0 is off."
   },
   {
    "name": "Border",
@@ -173,7 +191,8 @@
    "ranges": {
     "om3": [-5, 5]
    },
-   "shared": "border"
+   "shared": "border",
+   "description": "Border around the photo, {range}: minus black, plus white, 0 none."
   },
   {
    "name": "NR",
@@ -181,7 +200,8 @@
    "off": 49,
    "ranges": {
     "om3": [0, 4]
-   }
+   },
+   "description": "Noise reduction, {range}: 0 Camera, 1 Standard, 2 Low, 3 Off, 4 High."
   },
   {
    "name": "VigFix",
@@ -189,7 +209,8 @@
    "off": 50,
    "ranges": {
     "om3": [0, 1]
-   }
+   },
+   "description": "The lens vignetting correction (Shading Compensation) for the look, {range}: 0 keeps the camera's own setting, 1 turns it off."
   },
   {
    "name": "Grain",
@@ -198,7 +219,8 @@
    "ranges": {
     "om3": [0, 3]
    },
-   "shared": "film_grain"
+   "shared": "film_grain",
+   "description": "Film grain, {range}: 0 Off, 1 Low, 2 Medium, 3 High."
   },
   {
    "name": "Sharp",
@@ -206,7 +228,8 @@
    "off": 52,
    "ranges": {
     "om3": [-5, 2]
-   }
+   },
+   "description": "Sharpness, {range}."
   },
   {
    "name": "ShadowColor",
@@ -216,7 +239,8 @@
     "om3": [0, 11],
     "ep7": [0, 11]
    },
-   "shared": "split.sh_color"
+   "shared": "split.sh_color",
+   "description": "Split toning shadow color, {range}, an index into the same color order as Hue."
   },
   {
    "name": "ShadowStrength",
@@ -224,7 +248,8 @@
    "off": 54,
    "ranges": {
     "om3": [0, 10]
-   }
+   },
+   "description": "Split toning shadow strength in half steps, {range} (10 is 5 full steps)."
   },
   {
    "name": "HighlightColor",
@@ -234,7 +259,8 @@
     "om3": [0, 11],
     "ep7": [0, 11]
    },
-   "shared": "split.hl_color"
+   "shared": "split.hl_color",
+   "description": "Split toning highlight color, {range}, an index into the same color order as Hue."
   },
   {
    "name": "HighlightStrength",
@@ -242,7 +268,8 @@
    "off": 56,
    "ranges": {
     "om3": [0, 10]
-   }
+   },
+   "description": "Split toning highlight strength in half steps, {range}."
   },
   {
    "name": "Halation",
@@ -251,7 +278,8 @@
    "ranges": {
     "om3": [-5, 5]
    },
-   "shared": "halation"
+   "shared": "halation",
+   "description": "Halation strength, {range} as read (the camera writes 1 to 5; 0 is off)."
   },
   {
    "name": "ToneBalance",
@@ -260,7 +288,8 @@
    "ranges": {
     "om3": [-5, 5]
    },
-   "shared": "tone_balance"
+   "shared": "tone_balance",
+   "description": "Split toning balance, {range}. Negative values let the shadow color reach further, positive values the highlight color."
   },
   {
    "name": "FilmWbMode",
@@ -268,7 +297,8 @@
    "off": 61,
    "ranges": {
     "om3": [0, 12]
-   }
+   },
+   "description": "The film's white balance mode, {range}: 0 Auto or none, 1 Sunny, 2 Shade, 3 Cloudy, 4 Incandescent, 5 Fluorescent, 6 Underwater, 7 Flash, 8 to 11 One-touch 1 to 4, 12 Custom WB."
   },
   {
    "name": "FilmWbKelvin",
@@ -276,7 +306,8 @@
    "off": 59,
    "ranges": {
     "om3": [2000, 14000]
-   }
+   },
+   "description": "Custom white balance color temperature in Kelvin, {range} in steps of 100. Present only when FilmWbMode is 12."
   },
   {
    "name": "RgbR",
@@ -287,7 +318,8 @@
     "om3": [-7, 7]
    },
    "since": 2,
-   "shared": "rgb.r"
+   "shared": "rgb.r",
+   "description": "Red RGB curve: 5 comma-separated integers, no spaces, {range}: the curve at 0, 25, 50, 75 and 100 % input."
   },
   {
    "name": "RgbG",
@@ -298,7 +330,8 @@
     "om3": [-7, 7]
    },
    "since": 2,
-   "shared": "rgb.g"
+   "shared": "rgb.g",
+   "description": "Green RGB curve: 5 comma-separated integers, no spaces, {range}: the curve at 0, 25, 50, 75 and 100 % input."
   },
   {
    "name": "RgbB",
@@ -309,7 +342,8 @@
     "om3": [-7, 7]
    },
    "since": 2,
-   "shared": "rgb.b"
+   "shared": "rgb.b",
+   "description": "Blue RGB curve: 5 comma-separated integers, no spaces, {range}: the curve at 0, 25, 50, 75 and 100 % input."
   },
   {
    "name": "Mix",
@@ -320,7 +354,8 @@
     "om3": [-7, 7]
    },
    "since": 2,
-   "shared": "mix"
+   "shared": "mix",
+   "description": "Colour mix: 6 comma-separated integers, no spaces, {range}: hue R, strength R, hue G, strength G, hue B, strength B."
   },
   {
    "name": "GrainStrength",
@@ -330,7 +365,8 @@
     "om3": [0, 5]
    },
    "since": 2,
-   "shared": "grain_strength"
+   "shared": "grain_strength",
+   "description": "Film Grain strength, {range}: 1 to 5, 0 off."
   },
   {
    "name": "GrainSize",
@@ -340,7 +376,8 @@
     "om3": [1, 3]
    },
    "since": 2,
-   "shared": "grain_size"
+   "shared": "grain_size",
+   "description": "Grain Size, {range}: 1 Fine, 2 Medium, 3 Coarse (2 when there is no grain)."
   },
   {
    "name": "ChannelSwap",
@@ -350,7 +387,8 @@
     "om3": [0, 10]
    },
    "since": 2,
-   "shared": "swap"
+   "shared": "swap",
+   "description": "Channel Swap, {range}: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 black and white, 7 B&W Yellow, 8 B&W Orange, 9 B&W Red, 10 B&W Green."
   }
  ]
 }

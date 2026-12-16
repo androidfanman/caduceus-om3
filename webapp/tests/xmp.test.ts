@@ -204,6 +204,9 @@ describe('lookFromPhoto', () => {
 
 describe('exiftool config (docs/caduceus-xmp.config)', () => {
   const CFG = join(__dirname, '../../docs/caduceus-xmp.config');
+  it('the config and the RDF are what tools/xmp_docs.py makes from xmp-fields.json', () => {
+    expect(() => execFileSync('python3', [join(__dirname, '../../tools/xmp_docs.py'), '--check'], { stdio: 'pipe' })).not.toThrow();
+  });
   it('names every field of xmp-fields.json and the namespace', () => {
     const cfg = readFileSync(CFG, 'utf8');
     for (const f of fields.fields) expect(cfg, f.name).toMatch(new RegExp(`\\b${f.name}\\b`));

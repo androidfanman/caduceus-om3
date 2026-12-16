@@ -226,7 +226,9 @@ film back as built.
 Version 2 of the look in the photo (2026-12-15, iancw's branch `feature/look-in-photo-xmp-fields-v2`; emulator only
 until the owner's camera test). It keeps every v1 field with its name, place and meaning, says which camera the steps
 are from, and adds what the om3.2 photo code carries (`docs/PHOTO_CODE.md`) and v1 lacked. `docs/xmp-fields.json` is
-still the single source of truth (names, order, record offsets, per-body ranges, `since`); `docs/xmp-golden.json` has
+still the single source of truth (names, order, record offsets, per-body ranges, `since`, each field's `description`
+with `{range}` where its OM-3 range goes). `docs/xmp-namespace-1.rdf` and `docs/caduceus-xmp.config` are made from it by
+`tools/xmp_docs.py` (edit the JSON, then run it; LookLab's tests fail when they are stale). `docs/xmp-golden.json` has
 exact texts (a curves / mix / swap case, a black and white case and the longest text the firmware can write).
 
 What changes from v1:
