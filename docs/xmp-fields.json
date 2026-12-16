@@ -366,7 +366,7 @@
    },
    "since": 2,
    "shared": "grain_strength",
-   "description": "Film Grain strength, {range}: 1 to 5, 0 off."
+   "description": "Film Grain strength, {range}, where 0 means no grain."
   },
   {
    "name": "GrainSize",

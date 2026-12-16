@@ -184,7 +184,7 @@
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/GrainStrength">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
     <rdfs:label>GrainStrength</rdfs:label>
-    <rdfs:comment>v2. Film Grain strength, 0 to 5: 1 to 5, 0 off.</rdfs:comment>
+    <rdfs:comment>v2. Film Grain strength, 0 to 5, where 0 means no grain.</rdfs:comment>
   </rdf:Description>
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/GrainSize">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
