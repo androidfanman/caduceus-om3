@@ -78,7 +78,7 @@
    "ranges": {
     "om3": [0, 1]
    },
-   "description": "Whether the white balance shift is on, {range}: 0 off, 1 on."
+   "description": "Whether the white balance shift is on ({range}): 1 on, 0 off."
   },
   {
    "name": "WbAB",
@@ -210,7 +210,7 @@
    "ranges": {
     "om3": [0, 1]
    },
-   "description": "The lens vignetting correction (Shading Compensation) for the look, {range}: 0 keeps the camera's own setting, 1 turns it off."
+   "description": "The lens vignetting correction (Shading Compensation) for the look ({range}): 1 turns it off, 0 keeps the camera's own setting."
   },
   {
    "name": "Grain",

@@ -44,7 +44,7 @@
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/WbOn">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
     <rdfs:label>WbOn</rdfs:label>
-    <rdfs:comment>Whether the white balance shift is on, 0 to 1: 0 off, 1 on.</rdfs:comment>
+    <rdfs:comment>Whether the white balance shift is on (0 to 1): 1 on, 0 off.</rdfs:comment>
   </rdf:Description>
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/WbAB">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
@@ -109,7 +109,7 @@
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/VigFix">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
     <rdfs:label>VigFix</rdfs:label>
-    <rdfs:comment>The lens vignetting correction (Shading Compensation) for the look, 0 to 1: 0 keeps the camera's own setting, 1 turns it off.</rdfs:comment>
+    <rdfs:comment>The lens vignetting correction (Shading Compensation) for the look (0 to 1): 1 turns it off, 0 keeps the camera's own setting.</rdfs:comment>
   </rdf:Description>
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/Grain">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
