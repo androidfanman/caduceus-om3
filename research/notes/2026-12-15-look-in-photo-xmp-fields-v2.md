@@ -44,7 +44,11 @@ records (88 bytes; v1's six with neutral v2 bytes, a curves / mix / swap case, a
 and the refusals. `look-in-photo-hook-writes-the-look` passes with two new cases written into live[0] and COLOR 1's
 grain level (P + 85): curves with a non-zero spare value that must not be read, mix, GBR swap, the grain byte's own
 strength 4 and Coarse at level 2; B&W Red (filter 3 from the slot's +1) with the level's strength 5 and Medium at
-level 3. Full suite and the `--without` result: in the branch's README banner / report.
+level 3. Full suite on c718c20 (build `/root/om3-work/xv2-b2` in the om3-linux container, package sha256
+042a04c4238794970c49fcb800a3b95be90cf6ba30565f9faac024578e6ff303): **415 pass, 0 known, 0 FAIL, exit 0**, the static
+checks included. `--without` main 45bd7fb's build: both look-in-photo tests `caught`. (The suite's pull request pass
+record was not written: the worktree's git link points to a Mac path the container cannot see. Run the suite from a
+plain checkout before a pull request.)
 
 Camera-only, still open: everything in the JPEG on a real OM-3 (the v1 checks again, plus the new fields after
 editing curves, mix, grain and Channel Swap on the camera, and a black and white COLOR), exiftool with the updated
