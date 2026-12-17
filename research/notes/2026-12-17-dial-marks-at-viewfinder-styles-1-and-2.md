@@ -30,7 +30,8 @@ branch: feature/dial-marks-viewfinder-styles-1-2
   Styles 1, 2 and 3. om-emu has no exposure (always 1/250, ISO 200), so it cannot show that the camera holds the minimum.
 - **Camera test (2026-12-17, the reporter's OM-3, an SD card build with this fix): passed, a brief test.** EVF Styles 1 and
   2 now behave the same as Style 3 and the rear screen.
-- **Not said in the report / not tried:** the speed after the 2 s staying at or above the minimum while Auto ISO has room
-  (om-emu cannot show it); Dial Swap and the lever each; the flashed build. The second updater has two more callers
-  (0x61287cce, 0x6128814f, pages over live view such as the Highlight & Shadow curve): whether the marks fit there was not
-  looked at.
+  The speed goes below the minimum only once Auto ISO is at its upper limit; the viewfinder at Style 1 then blinks the
+  Auto ISO number (the camera's own sign; the ISO's +55 = 3 in 0x61198015).
+- **Not said in the report / not tried:** Dial Swap and the lever each; the flashed build. The second updater has two more
+  callers (0x61287cce, 0x6128814f, pages over live view such as the Highlight & Shadow curve): whether the marks fit there
+  was not looked at.
