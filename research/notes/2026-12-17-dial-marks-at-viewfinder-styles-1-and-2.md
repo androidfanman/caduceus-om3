@@ -32,6 +32,7 @@ branch: feature/dial-marks-viewfinder-styles-1-2
   2 now behave the same as Style 3 and the rear screen.
   The speed goes below the minimum only once Auto ISO is at its upper limit; the viewfinder at Style 1 then blinks the
   Auto ISO number (the camera's own sign; the ISO's +55 = 3 in 0x61198015).
-- **Not said in the report / not tried:** Dial Swap and the lever each; the flashed build. The second updater has two more
+  Works together with Dial Swap (the reporter's way to reach the second dial set, the lever kept for focus / drive).
+- **Not said in the report / not tried:** the flashed build. The second updater has two more
   callers (0x61287cce, 0x6128814f, pages over live view such as the Highlight & Shadow curve): whether the marks fit there
   was not looked at.
