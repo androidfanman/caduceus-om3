@@ -48,10 +48,6 @@
    "addr": "0x60518615",
    "len": 5
   },
-  "hook_crb": {
-   "addr": "0x6006120e",
-   "len": 6
-  },
   "hook_crg": {
    "addr": "0x611cb24d",
    "len": 6
@@ -70,10 +66,6 @@
   },
   "hook_crr": {
    "addr": "0x611133cd",
-   "len": 8
-  },
-  "hook_crs": {
-   "addr": "0x60061183",
    "len": 8
   },
   "hook_cz1": {

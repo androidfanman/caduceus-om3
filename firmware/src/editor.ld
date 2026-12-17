@@ -1,7 +1,5 @@
 SECTIONS {
   .hook_color   0x60518615 : { *(.hook_color) }
-  .hook_crs     0x60061183 : { *(.hook_crs) }   /* crop modes: the settings store write (power-off: M patched in RAM) */
-  .hook_crb     0x6006120e : { *(.hook_crb) }   /* crop modes: the buffer before the write (after a menu) */
   .hook_crg     0x611cb24d : { *(.hook_crg) }   /* crop round 3: the GUI screen spec's ratio byte */
   .hook_crh     0x60dc4bb1 : { *(.hook_crh) }   /* crop round 5: the live histogram's area (Set_Histogram_CalcMode) */
   .hook_crk     0x6111341e : { *(.hook_crk) }   /* crop round 9c: the single frame's info build, after its label code */
@@ -411,9 +409,6 @@ cr_sb_j       = 0x60c28c7b;
 cr_sc_j       = 0x60c2ab68;
 cr_pb_j       = 0x60c66889;
 cr_gv0        = 0x610fd8ef;         /* the GUI getter (d0 id, a0 out) */
-cr_ef         = 0x60060eff;         /* the store write's first call (replayed by cr_sin) */
-cr_sin_back   = 0x6006118b;
-cr_sb_back    = 0x60061214;
 cr_pbk1_back  = 0x61113424;         /* crop round 9b: SimplePlayCommon after mov (2844,sp),d2; mov 78,a0 */
 ex_tag        = 0x6042f92e;         /* #93: the shown photo's Exif tag text (d0 group, d1 tag, a0 copy to / 0, a1 its size) -> a0 */
 cr_pq_back    = 0x60c7c18f;         /* crop round 10: the record-mode lookup after its first three */

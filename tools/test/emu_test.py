@@ -10,7 +10,7 @@ stock firmware (--stock, else $OM3_STOCK, else $OM3_WORK/stock). --repeat N runs
 --without BUILD_DIR (needs --only) runs those tests on a build without the fix and exits 1 if any passes.
 Exit 0 when every test passes, 1 otherwise.
 """
-import argparse, concurrent.futures, datetime, functools, importlib.util, json, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
+import argparse, base64, concurrent.futures, datetime, functools, importlib.util, json, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
 from dataclasses import dataclass, field
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -850,6 +850,8 @@ class Boot:
     hits: object = None                            # fn([(symbol, path at a0)] in run order) -> errors
     tids: bool = False                             # hits get (symbol, path at a0, task id, the HLS_EVENT task's id)
     env: tuple = ()                                # (name, value) pairs added to the driver's environment
+    saved: tuple = ()                              # (offset, hex bytes) the camera's saved store M must hold after
+                                                   # this boot (om-emu's S-NVRAM file, written at power-off)
 
 LEVER_POS2 = (('LEVER0', '2'),)   # the driver starts the Fn lever at position 2
 
@@ -1361,26 +1363,16 @@ def LEVEL_SHOWS(n):
     return 'menu wait ok wait' + ' down wait' * 7 + ' ok wait' + ' down wait' * n + ' ok wait'
 
 
-# #83: where cr_rst read the tag, as the log says it (crop-start-up-restore-photo-only covers the half-press)
-AT_START_UP = 'at start-up'
-
-
-def CROP_LINE(tag, where, then, set_to, after, now):
-    return (rf'^CROP MODES \(crop round \d+\w*\): tag {tag} {where}, Image Aspect then {then}, set to {set_to}, '
-            rf'after {after}, now {now};')
-
-
 def CROP_ASPECT_IS(v):                           # Image Aspect in the camera's settings image (M + 0x2c2) is v
     return f'expect:mem:629209c2={v:02x}'
 
 
 def CROP_NOW(now):
-    return rf'^CROP MODES \(crop round \d+\w*\): .*, now {now};'
+    return rf'^CROP MODES \(built-in \d+\): Image Aspect now {now};'
 
 
-def CROP_SAVES(memory, put_back, tag):           # crop83-3: saves of M from memory, crop put back after, last tag written
-    return (rf'^CROP MODES \(crop round \d+\w*\): .*; saves of M this power-on: from memory {memory} \(crop put back after '
-            rf'{put_back}\), after a menu \d+, last tag written {tag}')
+def CROP_SAVED(v):                               # crop built-in 1: the camera's saved settings hold Image Aspect v (both
+    return ((0x2c2, f'{v:02x}'), (0x32458, f'{v:02x}'))   # copies in store M), as for its own ratios
 
 
 # #97: Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Magnify (two rows up from Off
@@ -1400,17 +1392,9 @@ ZOOM_ROW = '60c154c3'
 
 
 def CROP_ZOOM_MAPPED():                          # #97: zoom table reads given the crop's base (cr_zm), at least one
-    return r'^CROP MODES \(crop round \d+\w*\): .*; zoom reads given the base [1-9]\d*'
+    return r'^CROP MODES \(built-in \d+\): .*; zoom reads given the base [1-9]\d*'
 
 
-def CROP_SET_AGAIN(n):                           # crop83-2: times cr_chk set the crop again after its start-up restore
-    return rf'^CROP MODES \(crop round \d+\w*\): .*\), set again {n};'
-
-
-# crop83-2: the camera putting the crop's base back after the start-up restore, past the settings manager (both copies of
-# Image Aspect in M, as a block copy would); a ratio picked from XPan on the control panel, whose cursor stays on the
-# Image Aspect cell after PICK_ASPECT: n steps along the list (-5 from XPan: 16:9), then OK.
-CROP_BASE_BACK = 'poke:629209c2=03 poke:62952b58=03'
 
 
 # framelines-1: a frame line at a row / column of the shooting screen: that pixel differs from one 10 px inside the
@@ -2436,68 +2420,64 @@ TESTS = {
         Boot(f's1 wait wait {SI_HIDE_MODE} {SI_MASK1} s1 wait wait poweroff'),
         Boot(f'wait wait s1 wait wait {SI_MODE_ON_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
     ],
-    # #83: XPan (Image Aspect 6) is saved as 16:9 with our tag, so the camera's settings never hold a crop; at the GUI's
-    # first state change, where v0.30's early load puts the films in, cr_el puts XPan back: Image Aspect is 6 before
-    # any half-press, and the half-press sets nothing more.
-    'crop-xpan-back-at-start-up': [
-        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),
-        Boot(f'wait wait {CROP_ASPECT_IS(6)} expect:mem:{{cr_on}}=01 s1 wait wait {CROP_ASPECT_IS(6)} poweroff',
-             expect=[CROP_LINE('43520006', AT_START_UP, 3, 6, 6, 6)]),
+    # crop built-in 1 (2026-12-17): the camera saves XPan (Image Aspect 6) as itself, in both of its copies in store M
+    # (until then: 16:9 + our tag, and the crop put back after start-up: #83, #105, xs1), and starts in it with its own
+    # settings load: 6 before any half-press, and after one.
+    'crop-xpan-saved-as-itself': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)], saved=CROP_SAVED(6)),
+        Boot(f'wait wait {CROP_ASPECT_IS(6)} expect:mem:62952b58=06 s1 wait wait {CROP_ASPECT_IS(6)} poweroff',
+             expect=[CROP_NOW(6)], saved=CROP_SAVED(6)),
     ],
-    # crop83-2 (owner's camera, crop83-1: "lasts through 1 power cycle"): several power cycles in a row, with and without a
-    # half-press: XPan is back at every start-up (boots 2..4), then 21:9 (boot 5) and 5:4 (boot 6, 5:4 not 4:3).
+    # crop83-2 / built-in 1: several power cycles in a row, with and without a half-press: XPan kept (boots 2..4), then
+    # 21:9 (boot 5) and 5:4 (boot 6, 5:4 not 4:3), each saved as itself.
     'crop-xpan-21-9-5-4-kept-over-power-cycles': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),
         Boot(f'wait wait {CROP_ASPECT_IS(6)} poweroff'),
         Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait {CROP_ASPECT_IS(6)} poweroff'),
-        Boot(f'wait wait {CROP_ASPECT_IS(6)} poweroff'),
-        Boot(f'wait wait {CROP_ASPECT_IS(6)} {SCP_ASPECT(1)} {CROP_ASPECT_IS(7)} poweroff'),
-        Boot(f'wait wait {CROP_ASPECT_IS(7)} {SCP_ASPECT(-2)} {CROP_ASPECT_IS(5)} poweroff'),
-        Boot(f'wait wait {CROP_ASPECT_IS(5)} s1 wait wait {CROP_ASPECT_IS(5)} poweroff',
-             expect=[CROP_LINE('43520005', AT_START_UP, 1, 5, 5, 5)]),
+        Boot(f'wait wait {CROP_ASPECT_IS(6)} poweroff', saved=CROP_SAVED(6)),
+        Boot(f'wait wait {CROP_ASPECT_IS(6)} {SCP_ASPECT(1)} {CROP_ASPECT_IS(7)} poweroff', saved=CROP_SAVED(7)),
+        Boot(f'wait wait {CROP_ASPECT_IS(7)} {SCP_ASPECT(-2)} {CROP_ASPECT_IS(5)} poweroff', saved=CROP_SAVED(5)),
+        Boot(f'wait wait {CROP_ASPECT_IS(5)} s1 wait wait {CROP_ASPECT_IS(5)} poweroff', expect=[CROP_NOW(5)]),
     ],
-    # crop83-2: the camera's own start-up put the base back after the restore (crop83-1 on the camera: "then 3, set to 6,
-    # after 6, now 3"; om-emu's start-up is over before the restore, so the test does it): the shooting screen's next
-    # updates set XPan again, before any half-press.
-    'crop-kept-when-the-camera-puts-the-base-back': [
-        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),
-        Boot(f'wait wait {CROP_ASPECT_IS(6)} {CROP_BASE_BACK} wait wait wait {CROP_ASPECT_IS(6)} s1 wait wait '
-             f'{CROP_ASPECT_IS(6)} poweroff', expect=[CROP_SET_AGAIN(1)]),
-    ],
-    # #105 (jirimachovec; the owner's camera, v0.40.3): a half-press while the camera still starts ended the start-up
-    # watch (cr_hp cleared cr_rch), so the camera's own start-up putting 16:9 back afterwards left 16:9 for the whole
-    # power-on. Now a shutter event checks once more and the watch goes on: XPan is set again after the half-press.
+    # #105 / xs1 (the owner's camera: XPan set, the shutter half-pressed while the camera starts -> 16:9 for the power-on):
+    # with the crop saved as itself there is nothing to put back, so a half-press as the first thing keeps XPan.
     'crop-kept-after-a-half-press-at-start-up': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),
-        Boot(f's1 wait wait {CROP_ASPECT_IS(6)} {CROP_BASE_BACK} wait wait wait {CROP_ASPECT_IS(6)} s1 wait wait '
-             f'{CROP_ASPECT_IS(6)} poweroff', expect=[CROP_SET_AGAIN(1)]),
+        Boot(f's1 wait wait {CROP_ASPECT_IS(6)} s1 wait wait {CROP_ASPECT_IS(6)} poweroff', expect=[CROP_NOW(6)],
+             saved=CROP_SAVED(6)),
     ],
-    # #105: the watch after the start-up restore now outlasts the first half-press, so it ends at a mode dial turn: C1
-    # assigned with 16:9 (XPan's base), XPan picked in P; after the next start-up and a half-press, a live turn to C1
-    # keeps C1's own 16:9 (a watch still on would take it for the camera's revert and set XPan in C1).
+    # #105: a custom mode keeps its own ratio: C1 assigned with 16:9, XPan picked in P; a live turn to C1 gives C1's 16:9,
+    # and P keeps XPan.
     'crop-custom-mode-ratio-kept-after-start-up': [
         Boot(f's1 wait wait {PICK_ASPECT(1)} s1 wait wait {CROP_ASPECT_IS(3)} {ASSIGN_C1} {SCP_ASPECT(5)} '
              f'{CROP_ASPECT_IS(6)} s1 wait wait poweroff'),
         Boot(f's1 wait wait {CROP_ASPECT_IS(6)} {live_turn(MODE_DIAL_C1)} {CROP_ASPECT_IS(3)} wait wait wait wait wait '
              f'{CROP_ASPECT_IS(3)} s1 wait wait {CROP_ASPECT_IS(3)} poweroff'),
     ],
-    # crop83-2: a ratio the user picks after the start-up restore stays, even the crop's base (16:9 from XPan).
+    # crop built-in 1: a custom mode can hold a crop, as one of the camera's own ratios: XPan picked, C1 assigned with it;
+    # started on C1, the camera is in XPan.
+    'crop-custom-mode-keeps-a-crop': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {CROP_ASPECT_IS(6)} {ASSIGN_C1} s1 wait wait poweroff'),
+        Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait {CROP_ASPECT_IS(6)} poweroff', mode_dial=MODE_DIAL_C1),
+    ],
+    # crop83-2: a ratio the user picks from a crop stays, even the crop's base (16:9 from XPan), and is saved as it is.
     'crop-user-pick-after-start-up-kept': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),
         Boot(f'wait wait {CROP_ASPECT_IS(6)} {SCP_ASPECT(-5)} {CROP_ASPECT_IS(3)} wait wait wait {CROP_ASPECT_IS(3)} '
-             f's1 wait wait {CROP_ASPECT_IS(3)} poweroff', expect=[CROP_SET_AGAIN(0), CROP_NOW(3)]),
+             f's1 wait wait {CROP_ASPECT_IS(3)} poweroff', expect=[CROP_NOW(3)], saved=CROP_SAVED(3)),
     ],
-    # crop round 7b: the two store-write hooks sit in section 1 and their code in section 6, which is copied later while
-    # the camera starts: they wait for the camera's own ready bit for section 6 (0xa32de58c bit 5). With it cleared
-    # (bits for sections 1..5 left), a power-off saves Image Aspect as it is (XPan, 6): no base ratio, no tag.
-    'crop-save-waits-for-section-6': [
-        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poke:a32de58c=1f poweroff', expect=[CROP_NOW(6)]),
-        Boot(f'wait wait {CROP_ASPECT_IS(6)} poweroff'),
+    # crop built-in 1: switched on in video with XPan saved (the movie side has its own ratio rules, which know no crop):
+    # no fault, and the stills ratio is still XPan when the camera comes back to photo. om-emu sets the switch only after
+    # its start-up, so this is the switch's later path, not a cold start in video (camera-only).
+    'crop-saved-crop-through-video': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),
+        Boot('wait wait wait wait poweroff', photo_switch=PHOTO_SWITCH_VIDEO, saved=CROP_SAVED(6)),
+        Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait {CROP_ASPECT_IS(6)} poweroff', expect=[CROP_NOW(6)]),
     ],
-    # crop modes: a stock ratio (16:9) is saved as it is, with no tag, and nothing is set at the first half-press.
+    # crop modes: a stock ratio (16:9) is saved as it is and nothing is set at the first half-press.
     'crop-stock-ratio-left-alone': [
-        Boot(f's1 wait wait {PICK_ASPECT(1)} s1 wait wait poweroff', expect=[CROP_NOW(3)]),
-        Boot('wait wait s1 wait wait poweroff', expect=[CROP_LINE('00000000', AT_START_UP, 0, 0, 0, 3)]),
+        Boot(f's1 wait wait {PICK_ASPECT(1)} s1 wait wait poweroff', expect=[CROP_NOW(3)], saved=CROP_SAVED(3)),
+        Boot(f'wait wait {CROP_ASPECT_IS(3)} s1 wait wait poweroff', expect=[CROP_NOW(3)]),
     ],
     # crop round 2: the live view display set-up's picture area (rear screen, id 6 = XPan: 900 x 332) and the AF point
     # grid (id 6: 16:9's 39 x 19) have rows for the crops. om-emu does not run that code, so this checks the tables.
@@ -4024,6 +4004,12 @@ def run_boot(emu, build, d, i, boot, card, syms, fixtures=None):
                  *((h['step'].split('#')[0], h['d0']) if boot.regs else ()))
                 for h in json.loads((d / f'boot{i}.json').read_text())['hits']]
         errors += [f'boot {i}: {e} (boot{i}.json)' for e in boot.hits(hits)]
+    if boot.saved:
+        m = base64.b64decode(json.loads((d / 'nv.bin').read_text())['M'])
+        for off, want in boot.saved:
+            got = m[off:off + len(want) // 2].hex()
+            if got != want:
+                errors.append(f'boot {i}: saved M + {off:#x}: {got}, not {want} (nv.bin)')
     return nxt, read_log(emu, nxt, d / f'cadlog{i}.txt'), errors, None
 
 
@@ -4459,9 +4445,9 @@ def run_crophist(emu, build, out, card0):
     hw = lambda v: b''.join(x.to_bytes(2, 'little') for x in v).hex()
     def case(name, aspect, area):
         mem = [['B', 'dd'], ['B+1', f"={sym['cr_trim']:#x}-B"], ['B+5', '0000'], ['B+0x400', hw(area)],
-               ['0x629209c2', f'{aspect:02x}'], [f"{sym['cr_on']:#x}", '01']]
+               ['0x629209c2', f'{aspect:02x}']]
         return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 20000, 'mem': mem, 'regs': {'a1': 'B+0x400'},
-                'read': [['B+0x400', 8]], 'restore': [[f"{sym['cr_on']:#x}", '00']]}
+                'read': [['B+0x400', 8]], 'restore': [['0x629209c2', '01']]}
     spec = [case(n, a, area) for n, (a, area, _) in CROPHIST_CASES.items()]
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
     if isinstance(res, str):
@@ -4972,166 +4958,6 @@ def run_hl(emu, build, out, card0):
     return HL, errors
 
 
-# #83: cr_el (gx_map, at a GUI state change while cr_on is 0) runs cr_rst only in a photo mode and once all ten sections
-# are copied; cr_hp (the first shutter event) stays the fallback. om-emu sets the photo / movie switch only after its
-# start-up has passed the GUI's first state change, so a boot started in video cannot show the gate: this calls cr_el and
-# cr_hp directly. The mode as cr_el reads it: the code at the manager's +24 (ss_photo), the switch (UI_PSW) while that
-# code is 0 or before the manager's handle (rc_in) is seen. No tag in M (CR_TG 0): cr_rst only claims cr_on.
-CROPEL = 'crop-start-up-restore-photo-only'   # crop83-2: and cr_chk's limits (CROPCHK_CASES)
-UI_PSW, SECBITS, CR_TG = 0xa32d9d0d, 0xa32de590, 0x6295a6f0
-MC_VIDEO = 10
-# name, function, the code at +24 (None: as the session has it, P), UI_PSW (None: as it is), rc_in 0, SECBITS' low half,
-# cr_on, el_nc -> cr_rst reached, cr_dwh after (where: 1 start-up, 2 a shutter event)
-CROPEL_CASES = [
-    ('start-up, P', 'cr_el', None, None, False, 0x3ff, 0, 0, True, 1),
-    ('start-up, video', 'cr_el', MC_VIDEO, None, False, 0x3ff, 0, 0, False, 0),
-    ('start-up, code 0, movie switch', 'cr_el', 0, 1, False, 0x3ff, 0, 0, False, 0),
-    ('start-up, code 0, S&Q switch', 'cr_el', 0, 0, False, 0x3ff, 0, 0, False, 0),
-    ('start-up, code 0, photo switch', 'cr_el', 0, 2, False, 0x3ff, 0, 0, True, 1),
-    ('start-up, no handle, movie switch', 'cr_el', None, 1, True, 0x3ff, 0, 0, False, 0),
-    ('start-up, no handle, photo switch', 'cr_el', None, 2, True, 0x3ff, 0, 0, True, 1),
-    ('start-up, section 10 not copied', 'cr_el', None, 2, True, 0x1ff, 0, 0, False, 0),
-    ('start-up, already put back', 'cr_el', None, 2, True, 0x3ff, 1, 0, False, 0),
-    ('half-press fallback', 'cr_hp', None, 2, True, 0x3ff, 0, 0, True, 2),
-    ('half-press, already put back at start-up', 'cr_hp', None, 2, True, 0x3ff, 1, 0, False, 0),
-    ('half-press load inside the early load', 'cr_hp', None, 2, True, 0x3ff, 0, 1, False, 0),
-    # #105: a shutter event before the GUI's first state change (cr_gtid still 0): nothing, cr_el restores there and
-    # starts the watch (last: its cr_gtid 0 is not put back)
-    ('half-press while the camera still starts', 'cr_hp', None, 2, True, 0x3ff, 0, 0, False, 0),
-]
-# crop83-2: cr_chk (the shooting screen's updates after a start-up restore, and the first shutter event) with the crop
-# XPan: name, Image Aspect (M + 0x2c2), cr_usr, cr_nre, the code at +24 (None: P) -> sets it again (reaches ar_setv),
-# cr_rch after (1 still keeping, 0 stopped)
-CROPCHK_CASES = [
-    ('keep: XPan in place', 6, 0, 0, None, False, 1),
-    ('keep: 16:9 back', 3, 0, 0, None, True, 1),
-    ('keep: 16:9 back, set 3 times already', 3, 0, 3, None, False, 0),
-    ('keep: 16:9 back, in video', 3, 0, 0, MC_VIDEO, False, 1),
-    ('keep: a ratio picked since', 3, 1, 0, None, False, 0),
-    ('keep: 3:2 now', 2, 0, 0, None, False, 0),
-    ('keep: 16:9 back, the mode dial turned since', 3, 0, 0, None, False, 0),    # #105: a custom mode's own ratio
-]
-
-
-def run_cropel(emu, build, out, card0):
-    """cr_el / cr_hp called as gx_map / nm_ex call them, for each CROPEL_CASES row: whether cr_rst runs, cr_on, cr_dwh."""
-    d = out / CROPEL
-    d.mkdir(parents=True, exist_ok=True)
-    sym = elf_symbols(build / 'p.elf')
-    missing = [n for n in ('cr_el', 'cr_hp', 'cr_rst', 'cr_on', 'cr_dwh', 'rc_in', 'el_nc', 'cr_chk', 'cr_rch', 'cr_crp',
-                           'cr_usr', 'cr_nre', 'cr_gtid') if n not in sym]
-    if missing:
-        return CROPEL, [f'not in this build: {", ".join(missing)}']
-    word = lambda v: v.to_bytes(4, 'little').hex()
-    half = lambda v: v.to_bytes(2, 'little').hex()
-    at = lambda n: f'{sym[n]:#x}'
-    spec = []
-    for name, fn, code, psw, no_handle, secbits, on, nc, _, _ in CROPEL_CASES:
-        mem = [['B', 'dd'], ['B+1', f'={sym[fn]:#x}-B'], ['B+5', 'f014'],      # call fn,[d2,d3,a2,a3],20
-               [f'{CR_TG:#x}', word(0)], [at('cr_on'), f'{on:02x}'], [at('cr_dwh'), '00'], [at('el_nc'), f'{nc:02x}'],
-               [f'{SECBITS:#x}', half(secbits)], [at('cr_rch'), '00']]
-        if code is not None:
-            mem.append([f"W({at('rc_in')})+24", f'{code:02x}'])
-        if psw is not None:
-            mem.append([f'{UI_PSW:#x}', f'{psw:02x}'])
-        if no_handle:
-            mem.append([at('rc_in'), word(0)])
-        if name == 'half-press while the camera still starts':
-            mem.append([at('cr_gtid'), half(0)])
-        spec.append({'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 20000, 'mem': mem, 'count': [at('cr_rst')],
-                     'read': [[at('cr_on'), 1], [at('cr_dwh'), 1]],
-                     'restore': [[f'{SECBITS:#x}', half(0x3ff)], [at('el_nc'), '00']]})
-    setv = int(f"{sym['ar_setv']:#x}" if 'ar_setv' in sym else '0x61085d05', 16)
-    chk = []
-    for name, aspect, usr, nre, code, _, _ in CROPCHK_CASES:    # stopped at ar_setv: the call is not run (SetValue
-        mem = [['B', 'dd'], ['B+1', f"={sym['cr_chk']:#x}-B"], ['B+5', 'f018'],   # waits for the settings task)
-               [at('cr_rch'), '01'], [at('cr_crp'), '06'], [at('cr_usr'), f'{usr:02x}'], [at('cr_nre'), word(nre)],
-               ['0x629209c2', f'{aspect:02x}'], [f"W({at('rc_in')})+24", f'{code if code is not None else 1:02x}']]
-        if 'cr_rmd' in sym:                            # #105: the mode dial (P) and switch (photo) when the watch began
-            turned = name == 'keep: 16:9 back, the mode dial turned since'
-            mem += [[f'{UI_PSW - 1:#x}', '0202'], [at('cr_rmd'), '0702' if turned else '0202']]
-        chk.append({'name': name, 'pc': 'B', 'stop': ['B+7', f'{setv:#x}'], 'max': 20000, 'mem': mem,
-                     'read': [[at('cr_rch'), 1]], 'restore': [['0x629209c2', '03'], [at('cr_rch'), '00'], [at('cr_self'), '00']]})
-    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', chk + spec)    # cr_chk's first: the cr_el cases zero rc_in
-    if isinstance(res, str):
-        return CROPEL, [res]
-    errors = []
-    for name, aspect, usr, nre, code, sets, rch in CROPCHK_CASES:
-        r = res[name]
-        pc = int(r['regs']['pc'], 16)
-        if r['steps'] >= 20000:
-            errors.append(f'{name}: cr_chk did not return (out.json)')
-        elif (pc == setv) != sets:
-            errors.append(f'{name}: {"sets" if pc == setv else "does not set"} the crop again, want {"yes" if sets else "no"}')
-        elif not sets and int(r['mem'][0], 16) != rch:
-            errors.append(f'{name}: cr_rch {int(r["mem"][0], 16)}, want {rch}')
-    for name, fn, code, psw, no_handle, secbits, on, nc, runs, where in CROPEL_CASES:
-        r = res[name]
-        if r['steps'] >= 20000:
-            errors.append(f'{name}: {fn} did not return (out.json)')
-            continue
-        hits = r['count'][0]
-        on_after, where_after = (int(m, 16) for m in r['mem'])
-        if hits != int(runs):
-            errors.append(f'{name}: cr_rst ran {hits} times, want {int(runs)} (out.json)')
-        if on_after != (1 if runs or on else 0):
-            errors.append(f'{name}: cr_on {on_after}, want {1 if runs or on else 0}')
-        if where_after != where:
-            errors.append(f'{name}: cr_dwh {where_after}, want {where}')
-    return CROPEL, errors
-
-
-
-# #124 (2026-11-30, camera): switching on at the viewfinder boot-looped from v0.41-beta2 (#105) on. #105 had moved
-# cr_el's get_tid call above its SECBITS gate, so it ran at GUI state changes while sections 8..10 were still being
-# copied (the viewfinder's start-up reaches the GUI's first state change sooner). om-emu marks every section copied
-# before its GUI starts, so a boot cannot show it: this calls cr_el directly (as gx_map does) with SECBITS' low half
-# set, no crop saved, and counts the calls it makes. Before all ten sections: none (the start-up rule). All in: get_tid
-# once (cr_sv's GUI task), the gate as v0.41-beta.
-CROPEARLY = 'crop-start-up-calls-nothing-before-all-sections'
-GET_TID = 0x6003193e
-# name, SECBITS' low half -> get_tid calls
-CROPEARLY_CASES = [
-    ('sections 1..7 in', 0x07f, 0),
-    ('section 10 not copied', 0x1ff, 0),
-    ('all ten in', 0x3ff, 1),
-]
-
-
-def run_cropearly(emu, build, out, card0):
-    """cr_el called as gx_map calls it, for each CROPEARLY_CASES row: how many times it calls get_tid and cr_rst."""
-    d = out / CROPEARLY
-    d.mkdir(parents=True, exist_ok=True)
-    sym = elf_symbols(build / 'p.elf')
-    missing = [n for n in ('cr_el', 'cr_rst', 'cr_on', 'cr_dwh', 'el_nc') if n not in sym]
-    if missing:
-        return CROPEARLY, [f'not in this build: {", ".join(missing)}']
-    half = lambda v: v.to_bytes(2, 'little').hex()
-    at = lambda n: f'{sym[n]:#x}'
-    spec = [{'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 20000,
-             'mem': [['B', 'dd'], ['B+1', f"={sym['cr_el']:#x}-B"], ['B+5', 'f014'],      # call cr_el,[d2,d3,a2,a3],20
-                     [f'{CR_TG:#x}', '00000000'], [at('cr_on'), '00'], [at('cr_dwh'), '00'], [at('el_nc'), '00'],
-                     [f'{SECBITS:#x}', half(secbits)]],
-             'count': [f'{GET_TID:#x}', at('cr_rst')],
-             'restore': [[f'{SECBITS:#x}', half(0x3ff)], [at('cr_on'), '00']]}
-            for name, secbits, _ in CROPEARLY_CASES]
-    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
-    if isinstance(res, str):
-        return CROPEARLY, [res]
-    errors = []
-    for name, secbits, want in CROPEARLY_CASES:
-        r = res[name]
-        if r['steps'] >= 20000:
-            errors.append(f'{name}: cr_el did not return (out.json)')
-            continue
-        got, rst = r['count']
-        if got != want:
-            errors.append(f'{name} (SECBITS {secbits:#x}): cr_el called get_tid {got} times, want {want}')
-        if secbits != 0x3ff and rst:
-            errors.append(f'{name} (SECBITS {secbits:#x}): cr_el ran cr_rst {rst} times, want 0')
-    return CROPEARLY, errors
-
-
 # Live look (2026-11-18): the camera's development function 0x605196b4, run whole on a fake live-view job (request
 # R+14 0x0030, the RGB stage's curve cache at R+1524 as a live job has it), one pass a case on the same output O. The
 # camera rebuilds O's tone tables only when C+60 asks; lv_ref (from hook_mx, the function's first stage) sets bit 3
@@ -5213,12 +5039,18 @@ def run_livelook(emu, build, out, card0):
     return LIVE, errors
 
 
-# crop83-3: the camera saves M without a callback while it runs too (camera, test 8: two in a power-on), and that write
-# goes out of the RAM image, so cr_sin patches the live Image Aspect to the crop's base; until crop83-3 it stayed there
-# (16:9 on the screen) and the power-off save sealed no tag. Boot 1 sets XPan and calls the camera's own save
-# (0x60061183, a0 = M, a1 = 0) as its store task would: XPan again right after it, the tag written; boot 2 starts in XPan.
+# The photo / movie switch (UI_PSW), the sections-copied bits (SECBITS), a video shooting-mode code: for fnlel below.
+UI_PSW, SECBITS = 0xa32d9d0d, 0xa32de590
+MC_VIDEO = 10
+
+
+# crop83-3 / built-in 1: the camera saves M without a callback while it runs too (camera, crop83-2 test 8: two in a
+# power-on), from the RAM image. Until built-in 1 our hook patched the live Image Aspect to the crop's base for it and
+# put it back after. Now nothing of ours is in that write: boot 1 sets XPan and calls the camera's own save (0x60061183,
+# a0 = M, a1 = 0) as its store task would: XPan stays in both copies, no tag is written (M + 0x39ff0 stays 0), the saved
+# settings hold XPan, and boot 2 starts in it.
 CROPSAVE = 'crop-kept-over-a-save-of-m-while-on'
-STORE_WRITE, CR_MH = 0x60061183, 0xa32bb920
+STORE_WRITE, CR_MH, CR_TG = 0x60061183, 0xa32bb920, 0x6295a6f0
 
 
 def run_cropsave(emu, build, out, card0):
@@ -5232,15 +5064,15 @@ def run_cropsave(emu, build, out, card0):
     nc = (('NCALL', str(d / 'spec.json')), ('NOUT', str(d / 'out.json')))
     name, errors = run_test(CROPSAVE, [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {CROP_ASPECT_IS(6)} ncall wait wait {CROP_ASPECT_IS(6)} '
-             f's1 wait wait {CROP_ASPECT_IS(6)} poweroff', env=nc, expect=[CROP_SAVES(r'\d+', 1, '43520006')]),
-        Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait poweroff', expect=[CROP_LINE('43520006', AT_START_UP, 3, 6, 6, 6)]),
+             f's1 wait wait {CROP_ASPECT_IS(6)} poweroff', env=nc, expect=[CROP_NOW(6)], saved=CROP_SAVED(6)),
+        Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),
     ], emu, build, card0, out)
     if (d / 'out.json').exists():
         o = json.loads((d / 'out.json').read_text())['out'][0]
         if o['steps'] >= 20000000:
             errors.append('the store write did not return (out.json)')
-        elif o['mem'] != ['06', '06', '06005243']:
-            errors.append(f'right after the save: Image Aspect copies and tag {o["mem"]}, want 06, 06, 06005243 (out.json)')
+        elif o['mem'] != ['06', '06', '00000000']:
+            errors.append(f'right after the save: Image Aspect copies and tag {o["mem"]}, want 06, 06, 00000000 (out.json)')
     return CROPSAVE, errors
 
 
@@ -6007,9 +5839,9 @@ def run_hvview(emu, build, out, card0):
     return HVVIEW, errors
 
 
-DIRECT = {HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+DIRECT = {HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
 
 
