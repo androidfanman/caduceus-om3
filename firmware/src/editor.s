@@ -3038,7 +3038,7 @@ st_get:
 4:
  jmp fl_tt
 st_stk:
- jmp hzc_str                       /* #167 lv9: the level colour rows (levelmenu.s hzc_str), then Lowest S/S on a dial: its name (minss.s ls_str), then Dial Swap: its two strings (dialswap.s ds_str), then peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
+ jmp cn_st                         /* COLOR names (colornames.s), then #167 lv9: the level colour rows (levelmenu.s hzc_str), then Lowest S/S on a dial: its name (minss.s ls_str), then Dial Swap: its two strings (dialswap.s ds_str), then peaking from the menu: its four strings (peakmenu.s pk_str), then fv_chk; fwver: "Caduceus" (fwver.s), then crop modes: our labels (crop.s cr_str), then cr_stk */
 cr_stk:
  mov d0,d2
  call str_lang,[],0
@@ -5195,8 +5195,7 @@ pu_hook:
 1:
  call hb_pu,[d2,d3,a2,a3],20      /* gr_upd, after wheel-hsl-view notes the current item (hbar.s) */
  add 4,sp
- mov (0x6037a360),d0
- jmp pu_back
+ jmp cn_pu                        /* COLOR names: the COLOR row's "Name [INFO]", then the two stock steps */
 
 /* pm_ev <- jmp from the Picture Mode handler 0x6125becc (calls: d0 event, d1, a0, a1): on our WB row on COLOR 1-4
  * (gr_flag set by gr_upd), the events that open the WB fine-tune screen from
@@ -8037,11 +8036,7 @@ fl_tt:
  add 16,sp
  jmp fl_str
 8:
- mov (12,sp),d0
- mov (4,sp),d3
- mov (8,sp),a2
- add 16,sp
- jmp st_stk
+ jmp cn_tt                        /* COLOR names: COLOR k's own name, else as stock (st_stk) */
 
 /* fl_pm <- st_get (the string getter's frame: ret [d2],8; d0 = 203, "Picture Mode"): on the Picture Mode screen (GUI
  * state 0x0418: the two bytes at the pointer 0x603713a4) with COLOR k selected, the title of what is selected, as when
@@ -25034,6 +25029,7 @@ bb_l:
 
  .include "playfilm.s"            /* #93: playback labels a photo by the film in its own Exif (ext13) */
  .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide beside Bloom (ext14) */
+ .include "colornames.s"          /* COLOR names: a name of the user's own for COLOR 1-4 (ext16) */
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
  .include "frcard.s"              /* Film Rolls on the card: the loader and the stubs (ext4, ext15) */
  .include "isocard.s"             /* Film ISO: CODE.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */

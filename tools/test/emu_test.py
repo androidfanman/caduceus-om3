@@ -287,6 +287,26 @@ DEBUG_LOG_RELEASES_ONLY = (r'^Written at shutter button event 5 \(a half-press a
 # camera's Off: the row is starred, as the profile is.
 NF_BYTE, NR_ROW_COLOR2, NR_SLOT_COLOR2 = 0x6295942d, 0x7e11, 32 + 64 + 51
 NR_ROW_STAR = lambda star: f'expect:isdef:{{ed_isdef}}:{NR_ROW_COLOR2:x}={0 if star else 1}'
+# COLOR names (2026-12-07, firmware/src/colornames.s): Shooting Menu 1 > Custom Mode > COLOR k (under C1..C5) > the Custom
+# Mode Name keyboard. CN_M is COLOR 1's name in M + 0x3CE00's record, C1_NAME the camera's own name for C1 (M + 8).
+# The keyboard opens on "1"; KB_Q types q, KB_END goes from the q key to End and presses it.
+CN_M, C1_NAME = 0x6295d510, 0x62920708
+CUSTOM_MODE = 'menu wait' + ' right' * 7 + ' wait ok wait'
+NAME_COLOR_1 = f'{CUSTOM_MODE}' + ' down' * 5 + ' wait ok wait'
+KB_Q, KB_END = 'down ok wait', 'down down left wait ok wait wait'
+MENU_OUT = 'menu wait menu wait menu wait s1 wait wait'
+CN_PICTURE_MODE = 'ok wait ok wait'
+TYPE_COLOR_1 = f's1 wait wait {NAME_COLOR_1} {KB_Q} ok wait {KB_END}'     # "qq"
+TITLE_IS_QQ = 'atmem:{cn_ttr}:a0=710071000000 ' + CN_PICTURE_MODE + ' expect:atmem menu wait wait s1 wait wait'
+NO_NAME_SHOWN = 'count:{cn_ttr}:* ' + CN_PICTURE_MODE + ' expect:count:{cn_ttr}=0 menu wait wait s1 wait wait'
+COLOR_NAME_LEAVES_C1 = (f's1 wait wait poke:{C1_NAME:x}=4142 poke:{C1_NAME | 0xa0000000:x}=4142 {NAME_COLOR_1} {KB_Q} {KB_END}'
+                        f' expect:mem:{CN_M:x}=7100 expect:mem:{C1_NAME:x}=414200' + ' up' * 5 + ' wait ok wait down down down ok wait'
+                        + ' delete wait' * 3 + f' {KB_Q} ok wait ok wait {KB_END}'
+                        f' expect:mem:{C1_NAME:x}=71717100 expect:mem:{CN_M:x}=7100 menu wait {MENU_OUT} poweroff')
+
+# ON_FILM puts look 1 on COLOR 1 (P + LIDX): a COLOR with a film, without loading FILM 1's values.
+ON_FILM = 'pokep:712=01'
+
 # Picture Mode's rows on COLOR 1-4 with their item ids, as pm_list (firmware/src/editor.s) lists them: the tests reach a
 # row by its place here. Five rows a page; the Film Roll row (frcard.s) comes after them while a roll is loaded.
 PM_ROWS = {'Picture Mode': 111, 'Highlight & Shadow': 5398,
@@ -3565,6 +3585,51 @@ TESTS = {
     'debug-log-off-writes-no-log': [
         Boot('s1 wait wait s1 wait wait s1 wait wait poweroff', card={'DEBUG.TXT': None}, no_log=True, watch=LOG_GATE,
              hits=card_gate_first_event_only),
+    ],
+    # COLOR names: typed on the camera, Picture Mode's title from then on, also after a power-off.
+    'color-name-is-kept-and-shown': [
+        Boot(f'{TYPE_COLOR_1} expect:mem:{CN_M:x}=71710000 {MENU_OUT} {TITLE_IS_QQ} poweroff'),
+        Boot(f's1 wait wait {TITLE_IS_QQ} poweroff'),
+    ],
+    # The same keyboard edits C1's own name: neither one's touches the other's.
+    'color-name-and-custom-mode-names-stay-apart': [Boot(COLOR_NAME_LEAVES_C1)],
+    'color-name-menu-key-cancels': [
+        Boot(f's1 wait wait {NAME_COLOR_1} {KB_Q} menu wait wait expect:mem:{CN_M:x}=0000 {MENU_OUT} poweroff'),
+    ],
+    'color-name-deleted-gives-the-cameras-title': [
+        Boot(f'{TYPE_COLOR_1} expect:mem:{CN_M:x}=7171 ok wait' + ' delete wait' * 3 +
+             f' down down down left wait ok wait wait expect:mem:{CN_M:x}=0000 {MENU_OUT} {NO_NAME_SHOWN} poweroff'),
+    ],
+    'color-name-gives-way-to-a-film': [
+        Boot(f'{TYPE_COLOR_1} expect:mem:{CN_M:x}=7171 {MENU_OUT} {ON_FILM} {NO_NAME_SHOWN} poweroff'),
+    ],
+    # End while the camera saves its settings (UB_BUSY): the name goes into them at the next shooting-screen update.
+    'color-name-waits-for-the-cameras-own-save': [
+        Boot(f's1 wait wait {NAME_COLOR_1} {KB_Q} down down left wait poke:{{UB_BUSY}}=01 ok wait expect:mem:{CN_M:x}=0000 '
+             f'poke:{{UB_BUSY}}=00 {MENU_OUT} expect:mem:{CN_M:x}=7100 poweroff'),
+    ],
+    # INFO on Picture Mode's COLOR row opens the same keyboard; End and MENU come back to Picture Mode.
+    'color-name-info-on-the-color-row': [
+        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} ok wait atmem:{{cn_ttr}}:a0=710071000000 {KB_END} '
+             f'expect:atmem expect:mem:{CN_M:x}=71710000 {PICTURE_MODE} down wait up wait {PICTURE_MODE} '
+             f's1 wait wait {SHOOTING} poweroff'),
+    ],
+    'color-name-info-menu-key-cancels': [
+        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} menu wait expect:mem:{CN_M:x}=0000 {PICTURE_MODE} '
+             f's1 wait wait {SHOOTING} poweroff'),
+    ],
+    # OK held on End is not Picture Mode's held OK, which resets the COLOR profile (stock 0x611c29ad, RSI_111).
+    'color-name-info-end-held-resets-nothing': [
+        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} down down left wait count:{{RSI_111}}:* hold:ok wait '
+             f'expect:count:{{RSI_111}}=0 expect:mem:{CN_M:x}=7100 {PICTURE_MODE} hold:ok wait '
+             f'expect:count:{{RSI_111}}=1 poweroff'),
+    ],
+    # Only that row of a COLOR without a film: INFO elsewhere is as before, and the "Name [INFO]" hint is not shown.
+    'color-name-info-only-without-a-film': [
+        Boot(f's1 wait wait {CN_PICTURE_MODE} count:{{cn_swap}}:* down wait info wait expect:count:{{cn_swap}}=0 '
+             f'up wait info wait expect:count:{{cn_swap}}=1 menu wait expect:count:{{cn_swap}}=2 poweroff'),
+        Boot(f's1 wait wait {ON_FILM} count:{{cn_swap}}:* count:{{cn_hint}}:* {CN_PICTURE_MODE} info wait '
+             f'expect:count:{{cn_swap}}=0 expect:count:{{cn_hint}}=0 {PICTURE_MODE} poweroff'),
     ],
     'noise-filter-row-follows-the-camera-setting': [
         Boot(NOISE_FILTER_OFF_ROW),

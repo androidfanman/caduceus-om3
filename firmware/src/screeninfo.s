@@ -69,7 +69,7 @@ si_upd:
  movbu (si_pend),d0
  cmp 0,d0
  beq 1f
- call si_wr,[d2,d3,a2,a3],20      /* a tick held back by the camera's own save of M */
+ call cn_rt,[d2,d3,a2,a3],20      /* a tick (or a COLOR name) held back by the camera's own save of M */
 1:
  call si_ld,[d2,d3,a2,a3],20
  mov (SI_FR + 12,sp),a2           /* the updater's `this` */

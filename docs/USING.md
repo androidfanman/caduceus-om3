@@ -34,6 +34,13 @@ From v0.40-alpha Picture Mode stays open 30 s when you leave it alone (8 s befor
 **Quicker:** on the super control panel, select the Picture Mode cell and turn a dial. It steps through COLOR 1–4, then
 FILM 1–20.
 
+## Naming COLOR 1–4
+
+In Picture Mode, on COLOR 1, 2, 3 or 4 without a film, press **INFO** ("Name INFO" above the title). Type a name (up to 12
+characters) and choose **End**; **MENU** leaves it as it was. Picture Mode then shows it in place of "Color Profile 1". A
+film on that COLOR still shows the film's name. Delete all the letters to get the camera's own name back. The same is in
+**Shooting Menu 1 > Custom Mode**, below C1–C5, which keep their own names.
+
 <!-- picture: super control panel with the Picture Mode cell showing a film name -->
 
 ## Changing a film
