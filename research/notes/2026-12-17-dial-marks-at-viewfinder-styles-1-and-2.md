@@ -3,6 +3,7 @@ date: 2026-12-17
 status: camera-tested
 areas: [buttons-dials, screen-info]
 branch: feature/dial-marks-viewfinder-styles-1-2
+issues: [198]
 ---
 
 ## Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (camera-tested)
@@ -28,6 +29,8 @@ branch: feature/dial-marks-viewfinder-styles-1-2
   `lowest-ss-value-shown-at-viewfinder-style-1`, `iso-limit-value-shown-at-viewfinder-style-1`: the number drawn is the
   set one after a step (1/400, ISO 51200), then the camera's own; pass, and caught without the fix. The same numbers at
   Styles 1, 2 and 3. om-emu has no exposure (always 1/250, ISO 200), so it cannot show that the camera holds the minimum.
+- **Related tests only:** 44 (dials, Dial Swap, level gauge, start-up; the six new ones among them), all pass. The full suite
+  was not run on this fix: it has to pass before a PR.
 - **Camera test (2026-12-17, the reporter's OM-3, an SD card build with this fix): passed, a brief test.** EVF Styles 1 and
   2 now behave the same as Style 3 and the rear screen.
   The speed goes below the minimum only once Auto ISO is at its upper limit; the viewfinder at Style 1 then blinks the
