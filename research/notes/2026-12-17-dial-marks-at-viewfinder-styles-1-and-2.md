@@ -1,11 +1,11 @@
 ---
 date: 2026-12-17
-status: emulator
+status: camera-tested
 areas: [buttons-dials, screen-info]
 branch: feature/dial-marks-viewfinder-styles-1-2
 ---
 
-## Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (emulator; camera test pending)
+## Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (camera-tested)
 - **Report (a user's OM-3, SD card build):** with the two on the dials (lever position 2, Dial Swap), the rear screen and
   the viewfinder at EVF Style 3 show the shutter speed / ISO lit with the dial's mark; at Styles 1 and 2 they stay white.
 - **Cause (analysis, then shown in om-emu):**
@@ -28,7 +28,9 @@ branch: feature/dial-marks-viewfinder-styles-1-2
   `lowest-ss-value-shown-at-viewfinder-style-1`, `iso-limit-value-shown-at-viewfinder-style-1`: the number drawn is the
   set one after a step (1/400, ISO 51200), then the camera's own; pass, and caught without the fix. The same numbers at
   Styles 1, 2 and 3. om-emu has no exposure (always 1/250, ISO 200), so it cannot show that the camera holds the minimum.
-- **Camera-only, open:** the look on the real viewfinder at Styles 1 and 2, with the lever and with Dial Swap; the speed
-  shown after the 2 s not slower than the minimum while Auto ISO has room. The second
-  updater has two more callers (0x61287cce, 0x6128814f, pages over live view such as the Highlight & Shadow curve): whether
-  the marks fit there was not looked at.
+- **Camera test (2026-12-17, the reporter's OM-3, an SD card build with this fix): passed, a brief test.** EVF Styles 1 and
+  2 now behave the same as Style 3 and the rear screen.
+- **Not said in the report / not tried:** the speed after the 2 s staying at or above the minimum while Auto ISO has room
+  (om-emu cannot show it); Dial Swap and the lever each; the flashed build. The second updater has two more callers
+  (0x61287cce, 0x6128814f, pages over live view such as the Highlight & Shadow curve): whether the marks fit there was not
+  looked at.
