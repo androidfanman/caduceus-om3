@@ -36,6 +36,10 @@ issues: [198]
   The speed goes below the minimum only once Auto ISO is at its upper limit; the viewfinder at Style 1 then blinks the
   Auto ISO number (the camera's own sign; the ISO's +55 = 3 in 0x61198015).
   Works together with Dial Swap (the reporter's way to reach the second dial set, the lever kept for focus / drive).
+- **Camera test (2026-12-17, the owner's OM-3, SD card build "0.42-beta c1", this fix combined with three other fixes of
+  that day, none sharing its code or hooks): passed.** Owner: "the evf fix for the dials works great!" The camera's debug
+  log: Lowest S/S marked 48, ISO upper limit marked 49; the level gauge 1406 updates, 65 of them from the second updater
+  (so `hz_h2`, and `ls_mk` after it, ran on the camera at Styles 1 / 2).
 - **Not said in the report / not tried:** the flashed build. The second updater has two more
   callers (0x61287cce, 0x6128814f, pages over live view such as the Highlight & Shadow curve): whether the marks fit there
   was not looked at.
