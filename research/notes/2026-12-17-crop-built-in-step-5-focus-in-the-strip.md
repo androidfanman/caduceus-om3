@@ -60,3 +60,18 @@ issues: [204]
 - **Fix cb6:** the AF grids back to the base's (round 2's: XPan / 21:9 39 x 19 / 19 x 9, 5:4 39 x 27 / 19 x 13). The
   strip is kept by the limits and the target screens' area, unchanged. `crop-xpan-display-area-and-af-grid` checks all
   three crops' fine and coarse grids (`--without` cb5: caught). Emulator only until the camera test of cb6.
+- **Camera, cb6 (owner, 2026-12-18):** "still not lined up": the focus lands closer to the centre than the target,
+  both up / down and left / right, in the green box and in the photo. So the grids were not the cause (left / right
+  never changed: 39 columns throughout).
+- **The cause:** the AF module (CPU 0, section 4) keeps its own copy of Image Aspect in its settings block
+  (**0xa33f2c9c**, the getter 0x609b3481; the ratio at +20 = **0xa33f2cb0**, read at (20,a0) by 34 sites in its code:
+  the grid sizes 0x60903e55 / 0x60903e88, areas, points). It is written at 0x609b38e9 / 0x609b3b2b from **0x609b3c1f**:
+  `mov 12417,d0; mov 0,a0; clr d1; call 0x60063380` (Image Aspect), then `cmp 10; mov 3`: the camera's own 17:9 is
+  given as 16:9 there. The crops reached it as 5 / 6 / 7. (Setting 1338 in that code is a log line number, not the
+  setting: a dead end.)
+- **Fix cb7 (`cr_afi`, `.hook_cai` 0x609b3c2c, 6 B, stock `81 15 a5 0a c9 04`, -> .ext4, section 4 to section 4, no
+  gate):** after the read, 5 -> 1, 6 / 7 -> 3, 10 -> 3 as before; back at 0x609b3c34 (`extbu d0; ret [],4`). .ext4
+  1768 / 1776. Log: "; AF ratio given the base N". om-emu runs this code: 0xa33f2cb0 = 3 at XPan / 21:9, 1 at 5:4
+  (`crop-af-module-takes-the-base-ratio`; `--without` cb6: caught), 3 / 1 at 16:9 / 4:3
+  (`crop-af-module-stock-ratios-as-they-are`). The AF grids for 5 / 6 / 7 are no longer read. Emulator only until
+  the camera test of cb7.
