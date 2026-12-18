@@ -1,12 +1,12 @@
 ---
 date: 2026-12-18
-status: emulator
+status: camera-tested
 areas: [crop]
 branch: feature/crop-built-in
 issues: [204]
 ---
 
-## Crop modes built-in, step 6 (cb9): RAW Data Edit offers the crops; the crop named in the photo (emulator only)
+## Crop modes built-in, step 6 (cb9): RAW Data Edit offers the crops; the crop named in the photo (camera-tested, cb9 + cb10)
 - **Owner, 2026-12-17 / 18:** RAW Data Edit offers the crops ("yes"); a tag other apps can read ("Do it"). The phone
   app's live view (crops shown in 4:3's shape) left as it is for now.
 - **RAW Data Edit / JPEG Edit.** Their aspect settings are 510 and 511. Validator records 0x6061c50c / 0x6061c520 have
@@ -50,3 +50,5 @@ issues: [204]
   cases now set Image Aspect apart from the photo's bytes (developed 21:9 / 16:9 at XPan, bytes that differ, no
   block), plus the entry's run (keeps a0) and the hook site's (21:9 at XPan); om-emu does not step the ROM copy
   0x50002909 inside the writer, so the two halves run apart. Caught --without cb9; 45 related pass, static 8 pass.
+- **Camera cb10 (2026-12-18, owner: "test worked!"):** an XPan shot tagged "XPan"; the same RAW developed to 21:9
+  (5184 x 2224) tagged "21:9". Step 6 camera-tested. (A development to 16:9, no tag: emulator only.)
