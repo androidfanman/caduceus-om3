@@ -164,6 +164,14 @@ cr_gvf:
  mov a0,(8,sp)
  call cr_gv0,[d2,d3,a2,a3],28
  mov d0,d2                        /* the getter's result, kept */
+ mov (cr_ebx),d1                  /* built-in 4: the camera's Style 1 / 2 boxes back (4:3, 16:9); cr_fst may */
+ mov d1,(cr_ebt + 2)              /* put a crop's in after this */
+ mov (cr_ebx + 4),d1
+ mov d1,(cr_ebt + 6)
+ mov (cr_ebx + 8),d1
+ mov d1,(cr_ebt + 22)
+ mov (cr_ebx + 12),d1
+ mov d1,(cr_ebt + 26)
  mov (8,sp),a0
  mov (a0),d1
  cmp 5,d1
@@ -194,7 +202,13 @@ cr_gvf:
 /* cr_fst <- 0x6123853c's `ret [d2,d3,a2,a3],52` when cr_gvf sent it here: its caller's registers and sp. The style
  * it wrote -> the crop's (crop.py 4b): rear 16:9 (10) -> XPan 26, 21:9 27; rear 4:3 (8) -> 5:4 29; viewfinder 16:9
  * (16) -> XPan 30, 21:9 31; viewfinder 4:3 (32, no frame; (6916,this) 5) -> 5:4 22; any other style as it is. Back
- * to the caller through MDR (free after a call): d0, d1, a0, a1 as the function left them. */
+ * to the caller through MDR (free after a call): d0, d1, a0, a1 as the function left them.
+ * Crop built-in 4 (camera cb3, viewfinder Style 1 / 2: "it shows the correct ratio, but the outside gridlines are the
+ * 4:3 (for 5:4) and 16:9 for the other two"): there the function writes 2..7, which have no frame lines; the picture's
+ * box comes from them through a second lookup (0x6117d010, table 0x60378140, 6 x {u16 style, i16 x0, y0, x1, y1} in
+ * the viewfinder's 1024 x 768). The table is read from cr_ebt (crop.py 4c); at a crop the style stays 4 / 2 (its box
+ * drawing knows only 2..7: om-emu drew nothing for a style of our own) and cr_fst puts the crop's box in its entry;
+ * cr_gvf puts the camera's own boxes back first, on every pass. */
 cr_fst:
  mov d0,(cr_fsv)
  mov d1,(cr_fsv + 4)
@@ -215,8 +229,16 @@ cr_fst:
  bra 7f
 1:
  cmp 16,d0
- bne 8f
+ bne 1f
  mov 31,d0
+ bra 7f
+1:
+ cmp 4,d0                         /* built-in 4: viewfinder Style 1 / 2's 16:9 box -> 21:9's */
+ bne 8f
+ mov (cr_ebx + 24),d1
+ mov d1,(cr_ebt + 22)
+ mov (cr_ebx + 28),d1
+ mov d1,(cr_ebt + 26)
  bra 7f
 6:
  cmp 10,d0                        /* XPan */
@@ -225,13 +247,29 @@ cr_fst:
  bra 7f
 1:
  cmp 16,d0
- bne 8f
+ bne 1f
  mov 30,d0
+ bra 7f
+1:
+ cmp 4,d0                         /* built-in 4: viewfinder Style 1 / 2's 16:9 box -> XPan's */
+ bne 8f
+ mov (cr_ebx + 16),d1
+ mov d1,(cr_ebt + 22)
+ mov (cr_ebx + 20),d1
+ mov d1,(cr_ebt + 26)
  bra 7f
 5:
  cmp 8,d0                         /* 5:4 */
  bne 1f
  mov 29,d0
+ bra 7f
+1:
+ cmp 2,d0                         /* built-in 4: viewfinder Style 1 / 2's 4:3 box -> 5:4's */
+ bne 1f
+ mov (cr_ebx + 32),d1
+ mov d1,(cr_ebt + 2)
+ mov (cr_ebx + 36),d1
+ mov d1,(cr_ebt + 6)
  bra 7f
 1:
  cmp 32,d0
@@ -468,6 +506,14 @@ cr_d8:
  .long 0, 0, 0
 cr_lst:                           /* the SCP strip's picture list (stock 0x615491c0, 5 x 12 B) + 3 entries */
  .space 8 * 12
+cr_ebx:                           /* built-in 4: viewfinder Style 1 / 2 boxes {x0, y0, x1, y1}: the camera's 4:3, 16:9, then
+                                   * XPan, 21:9, 5:4 (crop.py 4c) */
+ .space 5 * 8
+ .space 2
+cr_ebt:                           /* built-in 4: the camera's Style 1 / 2 box table (stock 0x60378140, 6 x 10 B), read from
+                                   * here; at cr_ebt + 2 so each box is word aligned */
+ .space 6 * 10
+ .balign 4
 cr_spt:                           /* #184: the full Super Control Panel's Image Aspect cell, its value -> label slot
                                    * list (stock 0x615582b4, 5 x {u32 value, u32 slot}) + 5, 6, 7 (crop.py) */
  .space 8 * 8

@@ -12,6 +12,7 @@ New sizes: full sensor width (the larger of the 4:3 and 16:9 widths of that size
 the nearest multiple of 16 (every height the camera makes is one; E-P7 the same). Classes stock leaves 0 stay 0.
 """
 import struct
+from fractions import Fraction
 
 RATIO = {6: 24 / 65, 7: 9 / 21}
 CODE = {6: (24 << 8) | 65, 7: (9 << 8) | 21}         # the {w, h, code} table's (H << 8) | W, as 0x304 = 4:3
@@ -192,6 +193,28 @@ def apply(m, o, sy, log=print):
         e = FT + 20 * (sid - 8)
         assert bytes(m[o(e):o(e) + 20]) == struct.pack('<IIH4hH', sid, 0, 1, 0, 0, 0, 0, 0), sid
         m[o(e):o(e) + 20] = struct.pack('<IIH4hH', sid, 1, 1, *r, 0)
+    # 4c. Crop built-in 4 (camera cb3: in viewfinder Style 1 / 2 the picture's box stayed 16:9's at XPan / 21:9 and
+    # 4:3's at 5:4). In those styles 0x6123853c writes 2..7 (no frame lines) and a second lookup, 0x6117d010, draws
+    # the picture's box from table 0x60378140 (6 x {u16 style, i16 x0, y0, x1, y1}, the viewfinder's 1024 x 768; its
+    # only reader: `add 0x60378140,a1` at 0x6117d036). The table is read from cr_ebt (a copy, in RAM); cr_ebx holds the
+    # boxes cr_gvf / cr_fst write into it: the camera's 4:3 and 16:9, then XPan and 21:9 (16:9's box narrowed, centred,
+    # to the strip's height) and 5:4 (4:3's narrowed to its width).
+    ET = 0x60378140
+    assert [u16(ET + 10 * k) for k in range(6)] == [2, 3, 4, 5, 6, 7]
+    assert bytes(m[o(0x6117d036):o(0x6117d03c)]) == b'\xfc\xd1' + struct.pack('<I', ET)
+    assert sy['cr_ebt'] % 4 == 2
+    def narrowed(lo, hi, share):
+        new = int((hi - lo) * share)
+        lo += (hi - lo - new) // 2
+        return lo, lo + new
+    b43 = struct.unpack_from('<4h', m, o(ET + 2))                     # (52, 2, 972, 691)
+    b169 = struct.unpack_from('<4h', m, o(ET + 10 * 2 + 2))           # (2, 60, 1022, 633)
+    xp, w21, f54 = (narrowed(b169[1], b169[3], Fraction(24, 65) / Fraction(9, 16)),
+                    narrowed(b169[1], b169[3], Fraction(3, 7) / Fraction(9, 16)), narrowed(b43[0], b43[2], Fraction(15, 16)))
+    boxes = [b43, b169, (b169[0], xp[0], b169[2], xp[1]), (b169[0], w21[0], b169[2], w21[1]), (f54[0], b43[1], f54[1], b43[3])]
+    m[o(sy['cr_ebx']):o(sy['cr_ebx']) + 40] = b''.join(struct.pack('<4h', *r) for r in boxes)
+    m[o(sy['cr_ebt']):o(sy['cr_ebt']) + 60] = bytes(m[o(ET):o(ET) + 60])
+    put32(0x6117d038, sy['cr_ebt'])
     # 5. Labels. The SCP strip draws its choices from a 5-entry list (0x615491c0, values 1,3,2,9,4, pictures 472 / 471 /
     # 473 / 475 / 2413; its record holds the pointer at 0x6154a8dc and the count at 0x6154a8e0) -> 8 entries, ours
     # CR_IC0 + 0..2 (firmware/mkicons.py crop_streams, 100 x 76) for 5, 6, 7.

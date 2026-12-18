@@ -2746,6 +2746,22 @@ TESTS = {
              f'{SCP_ASPECT(-1)} s1 wait wait {EVF_FRAME_AT_COL(32)} {EVF_FRAME_AT_COL(993)} '
              f'{SCP_ASPECT(-4)} s1 wait wait {EVF_FRAME_AT_ROW(97)} {EVF_FRAME_AT_ROW(672)} poweroff', env=(('DEVICE', 'evf'),)),
     ],
+    # crop built-in 4 (camera cb3: in viewfinder Style 1 / 2 "the outside gridlines are the 4:3 (for 5:4) and 16:9 for
+    # the other two"): those styles draw no frame lines but a box round the picture, from table 0x60378140 (1024 x 768,
+    # drawn one px up / left of its numbers), now read from cr_ebt. The crop's own: Style 1 XPan rows 157 / 533 and none
+    # at 16:9's 59; 21:9 127 / 563 (the style stays 16:9's: the box still follows); 5:4 columns 80 / 942 and none at
+    # 4:3's 51; 16:9 back at 59 / 632. Style 2 (its own test, from a fresh camera): XPan's rows too.
+    'crop-frame-box-in-viewfinder-style-1': [
+        Boot(f's1 wait wait {EVF_STYLE(1)} {PICK_ASPECT(6)} s1 wait wait eye wait wait {EVF_FRAME_AT_ROW(157)} '
+             f'{EVF_FRAME_AT_ROW(533)} {EVF_NO_FRAME_AT_ROW(59)} {SCP_ASPECT(1)} s1 wait wait {EVF_FRAME_AT_ROW(127)} '
+             f'{EVF_FRAME_AT_ROW(563)} {EVF_NO_FRAME_AT_ROW(59)} {SCP_ASPECT(-2)} s1 wait wait {EVF_FRAME_AT_COL(80)} '
+             f'{EVF_FRAME_AT_COL(942)} expect:pxsame:51,384,63,384 {SCP_ASPECT(-4)} s1 wait wait {EVF_FRAME_AT_ROW(59)} '
+             f'{EVF_FRAME_AT_ROW(632)} poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    'crop-frame-box-in-viewfinder-style-2': [
+        Boot(f's1 wait wait {EVF_STYLE(2)} {PICK_ASPECT(6)} s1 wait wait eye wait wait {EVF_FRAME_AT_ROW(157)} '
+             f'{EVF_FRAME_AT_ROW(533)} {EVF_NO_FRAME_AT_ROW(59)} poweroff', env=(('DEVICE', 'evf'),)),
+    ],
     # framelines-1: video keeps its own frame: with XPan saved, a video boot draws no line at the strip's edge.
     'crop-frame-lines-not-in-video': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {FRAME_AT_ROW(134)} poweroff'),
