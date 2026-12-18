@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (75), buttons-dials (27), code-space (22), crop (35), custom-modes (15), debug-log (7), film-rolls (23), films (58), grain (32), halation (20), looklab (23), menus (66), misc (2), performance (12), releases (82), screen-info (14), shading (5), split-tone (23), start-up (18), tone-colour (76), tooling (9), video (2)
+Areas: borders (20), bugs (75), buttons-dials (27), code-space (22), crop (36), custom-modes (15), debug-log (7), film-rolls (23), films (58), grain (32), halation (20), looklab (23), menus (66), misc (2), performance (12), releases (82), screen-info (14), shading (5), split-tone (23), start-up (18), tone-colour (76), tooling (9), video (2)
 
+- 2026-12-18 emulator crop [Crop modes built-in, step 6 (cb9): RAW Data Edit offers the crops; the crop named in the photo (emulator only)](2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)
 - 2026-12-17 emulator crop,bugs [Subject frames missing at 5:4 / XPan / 21:9: the drawing's ratio compare, fix sf1 (emulator; camera test pending)](2026-12-17-subject-frames-missing-in-the-crop-modes.md)
 - 2026-12-17 camera-tested buttons-dials,screen-info [Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (camera-tested)](2026-12-17-dial-marks-at-viewfinder-styles-1-and-2.md)
 - 2026-12-17 camera-tested crop [Crop modes built-in, step 5 (cb5): the AF area and target kept to the crop's strip (camera-tested, cb8)](2026-12-17-crop-built-in-step-5-focus-in-the-strip.md)
