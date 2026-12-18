@@ -3818,9 +3818,11 @@ TESTS = {
     # menu open and close makes the camera's own 26 reads, as stock on om-emu 88e6502 (with the extra read: 52).
     # #167 lv15: with the driver's fixed wait (SETTLE=0): its settle, which decides when the next key goes in, ends the
     # menu's steps one shooting-screen update later on some builds whose code moved (27 reads; 26 on all of them with
-    # the fixed wait)
+    # the fixed wait). Crop built-in 7 (main merged into feature/crop-built-in, 2026-12-18): 27 there even with the
+    # fixed wait (both parents 26; idle reads the same, a longer menu window 39 vs 38: one more update in the window),
+    # so 26 or 27 (owner: "allow 26 or 27"); the bug this guards against gives 52
     'border-preview-grid-read-asks-only-what-it-needs': [
-        Boot('s1 wait wait count:{gui_get}:6f menu wait wait menu wait wait expect:count:{gui_get}=26 poweroff',
+        Boot('s1 wait wait count:{gui_get}:6f menu wait wait menu wait wait expect:count:{gui_get}=26..27 poweroff',
              env=(('SETTLE', '0'),)),
     ],
     'color-wheel-dial-label-follows-the-page': [
