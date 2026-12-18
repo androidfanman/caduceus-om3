@@ -2548,9 +2548,10 @@ TESTS = {
         Boot(f'wait wait {CROP_ASPECT_IS(3)} s1 wait wait poweroff', expect=[CROP_NOW(3)]),
     ],
     # crop round 2: the live view display set-up's picture area (rear screen, id 6 = XPan: 900 x 332) and the AF point
-    # grid (id 6: 16:9's 39 x 19) have rows for the crops. om-emu does not run that code, so this checks the tables.
+    # grid have rows for the crops; crop built-in 5: XPan's grid is its own strip's, 39 x 13 (round 2: 16:9's 39 x 19).
+    # om-emu does not run that code, so this checks the tables.
     'crop-xpan-display-area-and-af-grid': [
-        Boot('s1 wait wait expect:mem:602ed136=84034c01 expect:mem:60a3cd36=27001300 poweroff'),
+        Boot('s1 wait wait expect:mem:602ed136=84034c01 expect:mem:60a3cd36=27000d00 poweroff'),
     ],
     # crop round 2: at XPan the thirds sit in the strip (rear screen: 16:9 picture y 47..552, XPan strip y 134..465):
     # a vertical line at x 300 inside the strip, none above it; a horizontal one at y 243 (the strip's first third).
