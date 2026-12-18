@@ -1,0 +1,53 @@
+---
+date: 2026-12-17
+status: emulator
+areas: [crop]
+branch: feature/crop-built-in
+issues: [204]
+---
+
+## Crop modes built-in, step 5 (cb5): the AF area and target kept to the crop's strip (emulator only)
+- **Owner, 2026-12-17:** "focus should only cover visible strip just like every other crop mode".
+- **Before (cb4, om-emu):** the AF target screen at XPan / 21:9 showed 16:9's area outline and the Single target moved
+  to 16:9's top row (rear y 63), into the bar; at 5:4 4:3's outline, the target to x 51 (the strip starts at 75).
+- **How the camera keeps a target in its area** (all on the 39 x 27 AF point grid, index = row x 39 + column, centre
+  526): an area table **0x615ee5c0**, 15 x {u8 key, column min, max, row min, max} (key 1 = 4:3 0..38 / 0..26, 2 =
+  3:2 rows 2..24, 3 = 16:9 rows 4..22, 4 = 1:1 columns 5..33, 5 = 3:4 columns 9..29, 6.. combined / smaller areas),
+  read in three places, each by a key of its own:
+  - **0x6129212b** (8 callers: the screens' outline and drawing, the move's reset 0x6119dbf5): the key from the GUI
+    screen spec, which cr_spec (crop round 3) gives the crop's base: 3 / 1.
+  - **0x61291330**, the target's move (the arrow keys, from 0x6119d769): the same spec key at 0x6129136d (or
+    0x612925b1's), an inline search at 0x612913a2.
+  - **0x612926b2** (from 0x6119c350): its key from **0x612925b1**, Image Aspect read as it is: 1, 2, 3, 4, 9 -> 1..5
+    (other cases for settings 34 / 3265 / 822), **anything else -> 0, found nowhere**: the caller then clamps with
+    stale stack bytes.
+  - Then the setting check of the position (1338) **0x603f42e5**: limits from the centre per Image Aspect, x at
+    **0x6035f79c**, y at **0x6035f7c8**, 4 B {i8 max, min} for Single, {max, min} for the larger targets (4:3 x
+    +-19 / +-9, y +-13 / +-6; 16:9 y +-9 / +-4). Ids 5..8: +-19 everywhere (no limit).
+  - And the AF module's own grid windows by id (0x60a3cd1e fine, 0x60a3cd4a coarse; crop round 2 gave the crops their
+    base's).
+- **Dead ends:** limits alone (try 1): the screen still stepped to 16:9's row 4, the check refused it, and the screen
+  reset the target to the far side (looked like a wrap). A note of the spec's true ratio taken in cr_spec was stale:
+  the screen caches its area when it opens (0x611850ad), before a new spec is built. The per-ratio lists at
+  0x615050e4 / 0x615051d4 / 0x615052f4 (trans_cycle_index, 0x6119c928) are the edge cells of an 11 x 11 grid for the
+  "All" cycling, not the target's area.
+- **Fix cb5** (each crop: the window of points inside its strip, centred, as the camera's own 1:1 / 3:4 rows are: a
+  row 144 px of 3888, a column 133 px of 5184): XPan rows 7..19 (39 x 13), 21:9 rows 6..20 (39 x 15), 5:4 columns
+  2..36 (35 x 27).
+  - crop.py: `cr_akt` (.ext12) = the 15 stock rows + 16 XPan, 17 21:9, 18 5:4; the three lookups read it (patch sites
+    0x61292130 via the hook, 0x612926f5:4, 0x612913a4:4) with count 18 (0x61292157, 0x6129272a, 0x612913cb). The AF
+    grids: XPan 39 x 13 / 19 x 7, 21:9 39 x 15 / 19 x 7, 5:4 35 x 27 / 17 x 13. The limits: XPan y +-6 / +-3, 21:9
+    y +-7 / +-3, 5:4 x +-17 / +-8, the other axis as the base's.
+  - crop.s: `cr_akr` (hook 0x6129212f, 6 B, stock `fcdec0e55e61`) and `cr_akm` (hook 0x61291370, 6 B, stock
+    `fccdbe115f61`): key 3 at Image Aspect 6 / 7 -> 16 / 17, key 1 at 5 -> 18 (macro AKMAP; Image Aspect from CR_A1,
+    only with the switch at photo, UI_PSW 2). `cr_akq` (hook 0x612926ad, 5 B, stock `8814dfe020`, the key function's
+    own return): key 0 at 5 / 6 / 7 in photo -> 18 / 16 / 17. The debug log line counts the lookups given a crop's
+    area ("; AF area kept to the crop N").
+- **om-emu, cb5:** the Single target stops at the strip's edge at XPan (rows 138..410 on the rear), 21:9 (113..410),
+  5:4 (columns 110..725), as at 16:9 / 4:3 (no wrap); the outline is the crop's; "All" covers the strip only. Small /
+  Cross / Middle / Large stay in the strip; at an edge part of a zone can be cut off by the outline, as the camera
+  does at 16:9's bottom-left. Video with XPan saved: the same area as video with 4:3 saved.
+- **Tests:** `crop-af-target-kept-to-the-strip` (cb5 pass, `--without` cb4: caught),
+  `crop-af-target-stock-ratios-unchanged`, `crop-af-target-video-keeps-its-area`.
+- **Camera-only:** where the camera actually focuses (om-emu has no AF): the AF module's grid windows decide which
+  points it uses; touch AF; face / eye detection's area; the viewfinder; video on the camera.
