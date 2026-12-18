@@ -602,6 +602,8 @@ cr_t32:                           /* built-in 3: subject frames */
  .asciz "; subject frames kept to the crop "
 cr_t33:                           /* built-in 5: the AF target's area */
  .asciz "; AF area kept to the crop "
+cr_t34:                           /* built-in 5, cb7: the AF module's ratio */
+ .asciz "; AF ratio given the base "
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1
@@ -642,6 +644,9 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGD
  LGS cr_t33                       /* built-in 5 */
  mov (cr_akn),d0
+ LGD
+ LGS cr_t34                       /* built-in 5, cb7 */
+ mov (cr_afn),d0
  LGD
  ret [d2,d3,a2,a3],24
 
@@ -1562,6 +1567,43 @@ cr_zm:                            /* d0 = the ratio -> the one the zoom tables h
  mov d1,(cr_zn)
 9:
  ret [],0
+/* ---- Crop built-in 5, cb7 (2026-12-18, #204): the AF module's own read of Image Aspect. Camera cb5 / cb6 (owner): at
+ * XPan / 21:9 the camera focused closer to the centre than the target, up / down and left / right, the further out
+ * the more. The AF module (CPU 0, section 4) keeps Image Aspect in its settings block (0xa33f2cb0, read at (20,a0) by
+ * its grid, area and point code) through 0x609b3c1f: `mov 12417,d0; call 0x60063380` (Image Aspect), then 17:9 (10) ->
+ * 16:9 (3), so the camera's own 17:9 focuses as 16:9. The crops reached it as themselves (5 / 6 / 7), which its tables
+ * do not know. cr_afi, after that read: 5:4 -> 4:3, XPan / 21:9 -> 16:9, as the camera's 17:9 (the target screens
+ * draw the crops on their base's grid). Section 4 site -> section 4 tail (.ext4): loaded together, no gate. */
+.section .hook_cai,"ax"
+ jmp cr_afi                       /* stock 0x609b3c2c: mov d0,d1; extbu d1; cmp 10,d1; bne +4 */
+ .byte 0xcb
+.section .ext4,"ax"
+cr_afi:                           /* d0 = Image Aspect as read; d1 free (the stock's copy for the compare) */
+ extbu d0
+ cmp 10,d0
+ beq 3f
+ cmp 5,d0
+ bne 1f
+ mov 1,d0                         /* 5:4 -> 4:3 */
+ bra 2f
+1:
+ cmp 6,d0
+ bcs 9f
+ cmp 8,d0
+ bcc 9f
+ mov 3,d0                         /* XPan / 21:9 -> 16:9 */
+2:
+ mov (cr_afn),d1
+ inc d1
+ mov d1,(cr_afn)
+ bra 9f
+3:
+ mov 3,d0                         /* the stock: 17:9 -> 16:9 */
+9:
+ jmp cr_afi_back                  /* 0x609b3c34: extbu d0; ret [],4 */
+ .balign 4
+cr_afn:                           /* AF ratio reads given the crop's base this power-on (debug log) */
+ .long 0
 /* ---- Crop built-in 2 (2026-12-17, #204): Magnify kept inside the crop. adjustZoomFrameLimitPos (0x60c13f91) limits
  * where the magnify frame may go from a rectangle per ratio row (16 B, the four corners {x0, y0, x1, y0, x0, y1, x1,
  * y1} in screen pixels, rows in the CapThr object filled at run time; om-emu, rear screen: 4:3 x 50..850, 16:9's row

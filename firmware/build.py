@@ -39,6 +39,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_cak': (0x6129212f, bytes.fromhex('fcdec0e55e61')),       # crop built-in 5: the AF target's area by key (s7)
          '.hook_caq': (0x612926ad, bytes.fromhex('8814dfe020')),         # crop built-in 5: the AF target step's area key (s7)
          '.hook_cam': (0x61291370, bytes.fromhex('fccdbe115f61')),       # crop built-in 5: the AF target move's area key (s7)
+         '.hook_cai': (0x609b3c2c, bytes.fromhex('8115a50ac904')),       # crop built-in 5, cb7: the AF module's Image Aspect read (s4)
          '.hook_crh': (0x60dc4bb1, bytes.fromhex('cff0fafe00ff')),       # crop round 5: the live histogram's area
          '.hook_crk': (0x6111341e, bytes.fromhex('fab61c0b904e')),       # crop round 9c: SimplePlayCommon after its label code (s7)
          '.hook_crq': (0x60c7c18a, bytes.fromhex('839f394f00')),         # crop round 10: the record-mode lookup, read only (s6)

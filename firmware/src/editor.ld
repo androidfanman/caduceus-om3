@@ -5,6 +5,7 @@ SECTIONS {
   .hook_csf     0x6104279f : { *(.hook_csf) }   /* crop built-in 3: subject frames' clip, after the row pick */
   .hook_cak     0x6129212f : { *(.hook_cak) }   /* crop built-in 5: the AF target's area by key */
   .hook_caq     0x612926ad : { *(.hook_caq) }   /* crop built-in 5: the AF target step's area key */
+  .hook_cai     0x609b3c2c : { *(.hook_cai) }   /* crop built-in 5, cb7: the AF module's Image Aspect read */
   .hook_cam     0x61291370 : { *(.hook_cam) }   /* crop built-in 5: the AF target move's area key */
   .hook_crh     0x60dc4bb1 : { *(.hook_crh) }   /* crop round 5: the live histogram's area (Set_Histogram_CalcMode) */
   .hook_crk     0x6111341e : { *(.hook_crk) }   /* crop round 9c: the single frame's info build, after its label code */
@@ -426,6 +427,7 @@ cr_spec_back  = 0x611cb253;         /* crop round 3: after the screen spec's rat
 cr_sf_back    = 0x61042767;         /* subject frames: after the ratio compare */
 cr_sfr_back   = 0x610427a5;         /* crop built-in 3: subject frames' clip, after the row pick */
 cr_akr_back   = 0x61292135;         /* crop built-in 5: the AF target's area by key */
+cr_afi_back   = 0x609b3c34;         /* crop built-in 5, cb7: the AF module's Image Aspect read */
 cr_akm_back   = 0x61291376;         /* crop built-in 5: the AF target move's area key */
 cr_dhm_back   = 0x60dc4bb7;         /* crop round 5: Set_Histogram_CalcMode after its entry */
 cr_gar        = 0x60c14644;         /* #97: CapThr_ThroughImage::getAspectRatio (Image Aspect as it is; 10 / 1 / 3 in video) */

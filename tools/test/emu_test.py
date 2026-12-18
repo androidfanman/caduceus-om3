@@ -1396,6 +1396,10 @@ def CROP_ZOOM_MAPPED():                          # #97: zoom table reads given t
     return r'^CROP MODES \(built-in \d+\): .*; zoom reads given the base [1-9]\d*'
 
 
+def CROP_AF_BASE():                              # crop built-in 5, cb7: the AF module's Image Aspect reads given the
+    return r'^CROP MODES \(built-in \d+\): .*; AF ratio given the base [1-9]\d*'   # crop's base (cr_afi), at least one
+
+
 def CROP_MAGNIFY(n):                              # crop built-in 2: magnify rows narrowed to the crop (cr_zl); n a regex
     return rf'^CROP MODES \(built-in \d+\): .*; magnify kept to the crop {n}(?!\d)'
 
@@ -2801,6 +2805,19 @@ TESTS = {
         Boot(f's1 wait wait {PICK_ASPECT(1)} s1 wait wait left wait wait' + ' up wait' * 5 +
              f' expect:pxdiff:495,63,495,53 menu wait s1 wait wait {SCP_ASPECT(-1)} s1 wait wait left wait wait' +
              ' right wait' * 8 + ' expect:pxdiff:51,278,45,278 menu wait s1 wait wait poweroff'),
+    ],
+    # crop built-in 5, cb7 (camera cb5 / cb6: at XPan / 21:9 the camera focused closer to the centre than the target):
+    # the AF module's own copy of Image Aspect (0xa33f2cb0, from 0x609b3c1f, which gives the camera's 17:9 as 16:9)
+    # holds the crop's base: XPan / 21:9 3 (16:9), 5:4 1 (4:3), and the debug log counts those reads (cr_afi).
+    'crop-af-module-takes-the-base-ratio': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait expect:mem:a33f2cb0=03 {SCP_ASPECT(1)} s1 wait wait '
+             f'expect:mem:a33f2cb0=03 {SCP_ASPECT(-2)} s1 wait wait expect:mem:a33f2cb0=01 poweroff',
+             expect=[CROP_AF_BASE()]),
+    ],
+    # ... and the camera's own ratios reach it as they are: 4:3 1, 16:9 3.
+    'crop-af-module-stock-ratios-as-they-are': [
+        Boot(f's1 wait wait {PICK_ASPECT(1)} s1 wait wait expect:mem:a33f2cb0=03 {SCP_ASPECT(-1)} s1 wait wait '
+             'expect:mem:a33f2cb0=01 poweroff'),
     ],
     'crop-af-target-video-keeps-its-area': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff'),

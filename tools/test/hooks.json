@@ -88,6 +88,10 @@
    "addr": "0x61291370",
    "len": 6
   },
+  "hook_cai": {
+   "addr": "0x609b3c2c",
+   "len": 6
+  },
   "hook_cz1": {
    "addr": "0x60c15483",
    "len": 5
