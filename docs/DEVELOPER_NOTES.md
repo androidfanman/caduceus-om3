@@ -906,3 +906,21 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
 - LookLab: `webapp/src/xmp.ts` (`cadText`, `findXmp`, `readCad`, `lookFromPhoto`); Open reads the cad: fields of a camera JPEG that has no photo code.
 - Tests: `webapp/tests/xmp.test.ts`; `tools/test/emu_test.py` `look-in-photo-formatter-matches-the-contract`, `look-in-photo-hook-writes-the-look`.
 - Details, limits and the camera-only risks: `research/notes/2026-12-14-look-in-photo-xmp-on-main.md`.
+
+## Crop modes built in (#204, feature/crop-built-in, camera-tested on cb1..cb10)
+
+- Image Aspect (setting 269, M + 0x2c2 = `CR_A1`) saves 5 (5:4), 6 (XPan), 7 (21:9) as itself: the 'CR' tag and its
+  restore (cr_sin / cr_sinr / cr_el / cr_hp / cr_rst / cr_chk / cr_sv, hooks 0x60061183 / 0x6006120e) are gone; a crop
+  saved the old way (16:9 + tag) starts once in 16:9. Allowed by the stills rule map (`cr_rmap`) and 269's validator
+  list (`cr_vlist`, also given to RAW / JPEG Edit's 510 / 511).
+- Lists that only know the stock ratios still get the base ratio through `cr_gv` (5 -> 4:3, 6 / 7 -> 16:9); labels
+  still borrow stock slots (`cr_gvl` + `cr_ic`).
+- Hooks added: `hook_crf` 0x61042760 (#197, by feffef), `hook_czl` 0x60c140a6, `hook_csf` 0x6104279f, `hook_cak`
+  0x6129212f, `hook_cam` 0x61291370, `hook_caq` 0x612926ad, `hook_cai` 0x609b3c2c, `hook_crp` 0x60046a19, `hook_crx`
+  0x60455cfa; patch sites listed in `tools/test/hooks.json`. What each does and why: PR #210 and the
+  `research/notes/2026-12-1[78]-crop-built-in-*` entries; summary `research/notes/areas/crop.md`.
+- The photo's XMP gets `cad:Crop` from the photo-info block's maker-note AspectRatio (+0x1dc6), so RAW Data Edit's
+  developments carry their own crop (`cr_xmp`, .ext15; `docs/FORMATS.md`).
+- Space after it: .ext1 1724 / 1744, .ext4 1768 / 1776, .ext11 64784 / 65536, .ext12 129776 / 131072, .ext15 130416 /
+  135168.
+- Not done: the SD card build of it (the start-up part goes into the flashed loader, owner's choice).
