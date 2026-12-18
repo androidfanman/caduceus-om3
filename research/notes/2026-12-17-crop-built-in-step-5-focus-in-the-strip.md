@@ -1,12 +1,12 @@
 ---
 date: 2026-12-17
-status: emulator
+status: camera-tested
 areas: [crop]
 branch: feature/crop-built-in
 issues: [204]
 ---
 
-## Crop modes built-in, step 5 (cb5): the AF area and target kept to the crop's strip (emulator only)
+## Crop modes built-in, step 5 (cb5): the AF area and target kept to the crop's strip (camera-tested, cb8)
 - **Owner, 2026-12-17:** "focus should only cover visible strip just like every other crop mode".
 - **Before (cb4, om-emu):** the AF target screen at XPan / 21:9 showed 16:9's area outline and the Single target moved
   to 16:9's top row (rear y 63), into the bar; at 5:4 4:3's outline, the target to x 51 (the strip starts at 75).
@@ -94,3 +94,6 @@ issues: [204]
   caught, 6 / 7 row 0). Open: the owner also saw the photo's sharp spot at the green box; if cb8's box is on the
   target and the photo is not, the focus itself has a second cause. cb5 / cb6 / cb7's changes stay (the target kept
   in the strip; the AF module given the base ratio, as the camera's 17:9).
+- **Camera, cb8 (owner, 2026-12-18): passed** ("test worked!"): the green AF box on the target at XPan. Log: "AF
+  ratio given the base 2051; boxes on 16:9's row 61". Step 5 is cb5's area and limits + cb7's AF module ratio + cb8's
+  box row (cb6's grids are cb4's again).
