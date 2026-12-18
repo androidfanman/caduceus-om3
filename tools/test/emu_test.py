@@ -5790,6 +5790,42 @@ def run_artbkt(emu, build, out, card0):
 # a photo mode with the switch on photo and all ten sections in; once live it goes to the missed-move check (fnl_mv)
 # instead. name, the code at +24 (None: P as the session has it), UI_PSW, SECBITS' low half, fnl_live -> reaches
 # (None: neither, else 'fnl_go' / 'fnl_mv'; stopped there, not run)
+ARRD = 'arrow-with-a-removed-function-reads-off'
+ARRD_WIRE = [(50, 'ar_rd'), (51, 'ar_rd'), (52, 'ar_rd'), (53, 'ar_rd'), (47, 'fl_get'), (49, 'fl_get')]
+ARRD_MAP = [(682, 3200), (3428, 3200), (44, 3200), (9, 9), (475, 475), (3200, 3200)]
+
+
+def run_arrd(emu, build, out, card0):
+    """#213: sl_get sends the arrows' ids (50..53) to ar_rd and no other (Fn 47 and 49 go on to fl_get). ar_rd turns a
+    stored Keystone Comp. (682), Flicker Scan (3428) or REC (44) into Off (3200), which an arrow's hold cannot end, and leaves
+    the other values."""
+    d = out / ARRD
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    missing = [n for n in ('sl_get', 'ar_rd', 'ar_rdv', 'ar_rdx', 'fl_get') if n not in sym]
+    if missing:
+        return ARRD, [f'not in this build: {", ".join(missing)}']
+    ends = {sym['ar_rd']: 'ar_rd', sym['fl_get']: 'fl_get'}
+    spec = [{'name': f'wire-{sid}', 'pc': f"{sym['sl_get']:#x}", 'stop': [f'{a:#x}' for a in ends], 'max': 20000,
+             'regs': {'d0': sid, 'a1': 'B+0x100'}} for sid, _ in ARRD_WIRE]
+    spec += [{'name': f'map-{v}', 'pc': f"{sym['ar_rdv']:#x}", 'stop': [f"{sym['ar_rdx']:#x}"], 'max': 20000,
+              'regs': {'d0': v, 'a1': 'B+0x100'}, 'read': [['B+0x100', 4]]} for v, _ in ARRD_MAP]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return ARRD, [res]
+    errors = []
+    for sid, want in ARRD_WIRE:
+        got = ends.get(int(res[f'wire-{sid}']['regs']['pc'], 16))
+        if got != want:
+            errors.append(f'id {sid}: goes to {got or "neither"}, want {want}')
+    for v, want in ARRD_MAP:
+        r = res[f'map-{v}']
+        got = struct.unpack('<I', bytes.fromhex(r['mem'][0]))[0] if r['steps'] < 20000 else None
+        if got != want:
+            errors.append(f'stored {v}: reads {got}, want {want}')
+    return ARRD, errors
+
+
 FNLEL = 'fn-lever-start-up-photo-only'
 FNLEL_CASES = [
     ('photo switch, P', None, 2, 0x3ff, 0, 'fnl_go'),
@@ -6175,7 +6211,7 @@ def run_hvview(emu, build, out, card0):
 
 DIRECT = {HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
 
 

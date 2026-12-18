@@ -817,14 +817,15 @@ def build(defaults, testfile, out):
     vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
     alist, alen = sy['ar_list'], (sy['ar_lend'] - sy['ar_list'])
     codes = list(struct.unpack_from(f'<{alen // 2}H', m, o(alist)))
-    assert len(codes) == 48 and codes[-1] == 3200 and len(set(codes)) == 48
+    assert len(codes) == 45 and codes[-1] == 3200 and len(set(codes)) == 45
+    assert not {682, 3428, 44} & set(codes)                 # a hold ends them / a press does nothing on an arrow (#213)
     FNL, ARL = 0x615685d4, 0x6156855c                       # value labels: the Fn buttons' (50), ▶ / ▼'s (10)
     labs = {}
     for L, n in ((FNL, 50), (ARL, 10)):
         for k in range(n):
             labs.setdefault(u32(L + 12 * k)[0], bytes(m[o(L) + 12 * k:o(L) + 12 * k + 12]))
     lab = b''.join(labs[c] for c in codes)
-    assert len(lab) == 12 * 48 and sy['ar_rows'] - sy['ar_lab'] >= len(lab)
+    assert len(lab) == 12 * len(codes) and sy['ar_rows'] - sy['ar_lab'] >= len(lab)
     m[o(sy['ar_lab']):o(sy['ar_lab']) + len(lab)] = lab
     # validator: ▶ 53 / ▼ 51 in place; ▲ 50 <- 1957's record, ◀ 52 <- 572's (other bodies' buttons)
     for sid, was in ((53, 53), (51, 51), (50, 1957), (52, 572)):
@@ -874,7 +875,7 @@ def build(defaults, testfile, out):
     for r in recs:
         if struct.unpack_from('<I', r)[0] in (53, 51):
             assert struct.unpack_from('<2I', r, 12) == (ARL, 10)
-            struct.pack_into('<2I', r, 12, sy['ar_lab'], 48)
+            struct.pack_into('<2I', r, 12, sy['ar_lab'], len(codes))
     for sid, pic in ((50, 0x7fe0), (52, 0x7fe1)):
         r = bytearray(recs[rs.index(53)])
         struct.pack_into('<I', r, 0, sid)

@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (76), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), tone-colour (90), tooling (12), video (2)
+Areas: borders (21), bugs (76), buttons-dials (28), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (70), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), tone-colour (90), tooling (12), video (2)
 
 - 2026-12-18 camera-tested borders,bugs [Border band only where the live picture shows (camera-tested)](2026-12-18-border-band-only-where-the-live-picture-shows.md)
+- 2026-12-18 camera-tested buttons-dials,menus [Functions that do not work on an arrow: Keystone Comp., Flicker Scan and REC leave the arrow list](2026-12-18-arrow-functions-that-need-a-hold.md)
 - 2026-12-17 camera-tested looklab,tone-colour [WB shift and Color Mix work in the sensor's light: the exports' film maths is within 0.7 to 0.8 of the camera](2026-12-17-wb-shift-and-colour-mix-in-the-sensors-light.md)
 - 2026-12-17 camera-tested tone-colour [The stock 12 colour areas are found: two rings of six, in the table at 0x606ba608](2026-12-17-stock-colour-areas-found.md)
 - 2026-12-17 camera-tested tone-colour,looklab,films [A four-saturation chart and one-setting RAW edits: each setting alone fits, Color Mix fits a new light curve](2026-12-17-saturation-chart-and-single-setting-edits.md)

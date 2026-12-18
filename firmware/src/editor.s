@@ -3426,6 +3426,12 @@ sl_get:
 5:
  jmp dl_get
 6:
+ cmp 50,d0                        /* the arrows' functions (ar_rd) */
+ bcs 4f
+ cmp 53,d0
+ bhi 4f
+ jmp ar_rd
+4:
  cmp 571,d0                       /* v0.27 the Creative Dial rows (dm_get) */
  beq 7f
  cmp 54,d0
@@ -16691,7 +16697,10 @@ dm_sh:
  * validator records of ▶ (53) and ▼ (51) point at ar_list; ▲ (50) and ◀ (52) take the validator / row / picker entries
  * of sids 1957 and 572 (buttons of other OM bodies, not on the OM-3; ▲ as PR #26, camera-tested); the stills row list
  * and item-info records gain ▲ ◀; the ▲ / ◀ rules lose their Direct Function branch; 7 shooting states get the ▲ / ◀
- * release events (as PR #26 for ▲). Based on PR #26 by ryanbughuang (research/upkey, research/BUTTONS.md). */
+ * release events (as PR #26 for ▲). Based on PR #26 by ryanbughuang (research/upkey, research/BUTTONS.md).
+ * Keystone Comp. (682) and Flicker Scan (3428) are not in ar_list: an arrow turns Keystone Comp. on and not off
+ * (#101, #213; the camera's help: "Quit by holding button down"). REC (44) is out too: a press on an arrow starts no
+ * recording (camera-tested, #213). An arrow that has one of the three stored reads Off (ar_rd). */
 .section .ext12,"ax"
 ar_get:                           /* .hook_ag (the dispatcher's value read, frame `call ..,[d2],8`, d0 = the key's sid):
                                    * ▲ (50) / ◀ (52) by the arrow-pad mode (sid 158): Direct Function -> the assigned
@@ -16775,14 +16784,14 @@ ar_l158:                          /* the arrow-pad mode's option labels (build.p
 ar_vp:                            /* the same for the ✥ choice screen's picture list (picker variant 0x61571c48) */
  .space 12 * 3
 ar_list:                          /* the arrows' functions (codes; their names: research/NOTES.md "v0.27 arrow keys") */
- .short 3348, 3349, 3350, 3351, 3456, 44, 22, 9, 84, 6, 3341, 3437, 3428, 157, 3462, 1356, 266, 2136, 682, 1468
+ .short 3348, 3349, 3350, 3351, 3456, 22, 9, 84, 6, 3341, 3437, 157, 3462, 1356, 266, 2136, 1468
  .short 475, 90, 140, 216, 404, 856, 69, 88, 1327, 3450, 1712, 1175, 85, 3297, 567, 1898, 106, 2133, 36, 3408
  .short 452, 1108, 3279, 16, 3265, 3409, 425, 3200
 ar_lend:
  .balign 4
 ar_lab:                           /* value labels {code, string << 16 | type, ptr} for ar_list (build.py, from the Fn
                                    * buttons' and the arrows' label lists) */
- .space 12 * 48
+ .space 12 * 45
 ar_rows:                          /* the stills Button Function rows (build.py) */
  .space 2 * 16
  .balign 4
@@ -16832,6 +16841,34 @@ dl_get:                           /* from sl_get (d0 DL_SID / DL_MSID, a1 -> the
 1:
  mov d0,(a1)
  clr d0
+ rets
+.set AR_KEYST, 682                /* Keystone Comp. */
+.set AR_FLICK, 3428               /* Flicker Scan */
+.set AR_REC, 44                   /* REC */
+ar_rd:                            /* from sl_get (d0 50..53, a1 -> the value; `rets`): a function that needs a hold
+                                   * (AR_KEYST, AR_FLICK) or one that does nothing on an arrow (AR_REC) reads as Off */
+ add -12,sp                       /* (0) call slot, (4) a1, (8) mdr */
+ mov a1,(4,sp)
+ mov mdr,d1
+ mov d1,(8,sp)
+ call sget,[],4
+ mov (8,sp),d1
+ mov d1,mdr
+ mov (4,sp),a1
+ add 12,sp
+ar_rdv:                           /* d0 = the stored value (emu_test enters here) */
+ cmp AR_KEYST,d0
+ beq 1f
+ cmp AR_FLICK,d0
+ beq 1f
+ cmp AR_REC,d0
+ bne 2f
+1:
+ mov 3200,d0
+2:
+ mov d0,(a1)
+ clr d0
+ar_rdx:
  rets
 dl_lv:                            /* live view's Delete press handler (a0, a1 as the state machine passes them): a
                                    * Multiple Exposure frame to delete -> stock; else the button function, as AF-ON */
