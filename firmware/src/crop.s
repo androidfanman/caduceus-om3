@@ -600,6 +600,8 @@ cr_t31:                           /* built-in 2: magnify */
  .asciz "; magnify kept to the crop "
 cr_t32:                           /* built-in 3: subject frames */
  .asciz "; subject frames kept to the crop "
+cr_t33:                           /* built-in 5: the AF target's area */
+ .asciz "; AF area kept to the crop "
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1
@@ -637,6 +639,9 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGD
  LGS cr_t32                       /* built-in 3 */
  mov (cr_sfk),d0
+ LGD
+ LGS cr_t33                       /* built-in 5 */
+ mov (cr_akn),d0
  LGD
  ret [d2,d3,a2,a3],24
 
@@ -861,6 +866,109 @@ cr_spn:                           /* specs mapped this power-on (the log) */
 .section .hook_crg,"ax"
  jmp cr_spec                      /* stock 0x611cb24d: mov (8,sp),a0; mov (a0),d0; movbu d0,(9,a3) */
  .byte 0xcb
+.section .ext12,"ax"
+
+/* ---- Crop built-in 5 (#204; owner 2026-12-17: "focus should only cover visible strip just like every other crop
+ * mode"). The AF target screens take the area the target may move in from 0x6129212b: {u8 key, column min, max, row
+ * min, max} on the 39 x 27 AF point grid, 15 rows at 0x615ee5c0, the key from the GUI spec (1 = 4:3 0..38 / 0..26,
+ * 3 = 16:9 rows 4..22, 4 = 1:1 columns 5..33, ...). cr_spec gives the crops their base's spec, so the key was 4:3's /
+ * 16:9's and the target went into the bars. cr_akr, by Image Aspect as stored (CR_A1; the screen caches its area when it
+ * opens, before a new spec is built) and only with the switch at photo (UI_PSW 2; movies keep their own area): key 3 at
+ * XPan / 21:9 -> 16 / 17, key 1 at 5:4 -> 18, looked up in
+ * cr_akt (the stock rows + the crops', crop.py), whose rows hold only the points inside the strip (as the camera's own
+ * 1:1 / 3:4 rows do): XPan rows 7..19, 21:9 rows 6..20, 5:4 columns 2..36. The loop's count (cmp 15 at 0x61292156)
+ * is 18 (crop.py). crop.py gives the AF module's grid and the target's limits the same windows. */
+ .macro AKMAP                     /* d0 = a key (extbu) -> the crop's own (photo modes, Image Aspect 5 / 6 / 7); uses d1 */
+ movbu (UI_PSW),d1
+ cmp 2,d1
+ bne 9f
+ movbu (CR_A1),d1
+ cmp 3,d0
+ bne 1f
+ cmp 6,d1
+ bne 2f
+ mov 16,d0
+ bra 8f
+2:
+ cmp 7,d1
+ bne 9f
+ mov 17,d0
+ bra 8f
+1:
+ cmp 1,d0
+ bne 9f
+ cmp 5,d1
+ bne 9f
+ mov 18,d0
+8:
+ mov (cr_akn),d1
+ inc d1
+ mov d1,(cr_akn)
+9:
+ .endm
+cr_akr:                           /* jmp from 0x6129212f (d0 = the key, extbu; d1 / a2 free; retf after: no call) */
+ AKMAP
+ mov cr_akt,a2
+ jmp cr_akr_back                  /* 0x61292135: setlb */
+
+/* The target's move itself (0x61291330, the AF target screens' arrow keys) looks the table up a third time (pointer
+ * and count: crop.py), by the spec's key (0x6129136d, cr_spec's base) or 0x612925b1's (cr_akq): cr_akm maps it as
+ * cr_akr does (om-emu: without it the target stepped to 16:9's edge at XPan, which the target's limits then refused,
+ * and the screen reset it to the far side). */
+cr_akm:                           /* jmp from 0x61291370 (d0 = the key, low byte; d1 free) */
+ extbu d0
+ AKMAP
+ mov 0x615f11be,d1                /* the stock: mov 0x615f11be,d1 (a log string) */
+ jmp cr_akm_back                  /* 0x61291376 */
+ .balign 4
+cr_akn:                           /* lookups given a crop's area this power-on (debug log) */
+ .long 0
+cr_akt:                           /* 18 x 5 B: the stock 15 rows, then XPan, 21:9, 5:4 (crop.py) */
+ .space 18*5
+ .balign 4
+.section .hook_cak,"ax"
+ jmp cr_akr                       /* stock 0x6129212f: mov 0x615ee5c0,a2 */
+ .byte 0xcb
+.section .ext12,"ax"
+
+/* The target's step (0x6119c350, the AF target screens' move) clamps the new position to the area from 0x612926b2,
+ * which looks the same table up (pointer and count: crop.py) by a key of its own, 0x612925b1, from Image Aspect read
+ * as it is: 1, 2, 3, 4, 9 -> 1..5 (other cases for the smaller areas), anything else -> 0, found nowhere, so the clamp
+ * took stale stack bytes (om-emu: at XPan the target went past the strip's edge and jumped to the far side). cr_akq:
+ * a key of 0 in a photo mode at 5 / 6 / 7 -> 18 / 16 / 17, the crop's area. */
+cr_akq:                           /* jmp from 0x612926ad (d2 = the key; (8,sp) = Image Aspect, 0x612925d4) */
+ mov d2,d0
+ cmp 0,d0
+ bne 9f
+ movbu (UI_PSW),d1
+ cmp 2,d1
+ bne 9f
+ mov (8,sp),d1
+ cmp 5,d1
+ bne 1f
+ mov 18,d0
+ bra 8f
+1:
+ cmp 6,d1
+ bne 2f
+ mov 16,d0
+ bra 8f
+2:
+ cmp 7,d1
+ bne 9f
+ mov 17,d0
+8:
+ mov (cr_akn),d1
+ inc d1
+ mov d1,(cr_akn)
+9:
+ extbu d0
+ ret [d2,d3,a2],32                /* the stock's own return (0x612926af) */
+.section .hook_cam,"ax"
+ jmp cr_akm                       /* stock 0x61291370: mov 0x615f11be,d1 */
+ .byte 0xcb
+.section .hook_caq,"ax"
+ jmp cr_akq                       /* stock 0x612926ad: mov d2,d0; extbu d0; ret [d2,d3,a2],32 */
 .section .ext12,"ax"
 
 /* ---- Subject frames (camera, v0.41.1: no white face / eye frames in live view at 5:4 / XPan / 21:9; the AF targets

@@ -2777,6 +2777,31 @@ TESTS = {
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait left wait wait main-1 wait '
              'expect:pxdiff:2,300,10,300 expect:pxdiff:506,300,500,300 menu wait s1 wait wait poweroff'),
     ],
+    # crop built-in 5 (#204; owner: "focus should only cover visible strip just like every other crop mode"): the AF
+    # target screen's Single target stops at the strip's edge, as at the camera's own ratios. XPan: 5 x up -> its top
+    # edge at row 138 and none at 16:9's 63 (cb4: the target went on to 63, into the bar), 10 x down -> its top at
+    # 410; back in the screen the target is Small (om-emu): 21:9 up -> its top at 113; 5:4 8 x right (om-emu's right
+    # key moves the target left) -> its left edge at column 110 and none at 4:3's 51.
+    'crop-af-target-kept-to-the-strip': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait left wait wait' + ' up wait' * 5 +
+             ' expect:pxdiff:495,138,495,128 expect:pxsame:495,63,495,73' + ' down wait' * 10 +
+             f' expect:pxdiff:495,410,495,400 expect:pxsame:495,485,495,495 menu wait s1 wait wait {SCP_ASPECT(1)} '
+             's1 wait wait left wait wait' + ' up wait' * 8 + ' expect:pxdiff:580,113,580,103 menu wait s1 wait wait '
+             f'{SCP_ASPECT(-2)} s1 wait wait left wait wait' + ' right wait' * 8 +
+             ' expect:pxdiff:110,165,104,165 expect:pxsame:51,165,61,165 menu wait s1 wait wait poweroff'),
+    ],
+    # crop built-in 5: the camera's own ratios and video keep their areas. 16:9: up -> the target's top at 63; 4:3:
+    # right -> its left edge at 51; video with XPan saved: up -> the same place as video with 4:3 saved (rows 76 / 86).
+    'crop-af-target-stock-ratios-unchanged': [
+        Boot(f's1 wait wait {PICK_ASPECT(1)} s1 wait wait left wait wait' + ' up wait' * 5 +
+             f' expect:pxdiff:495,63,495,53 menu wait s1 wait wait {SCP_ASPECT(-1)} s1 wait wait left wait wait' +
+             ' right wait' * 8 + ' expect:pxdiff:51,278,45,278 menu wait s1 wait wait poweroff'),
+    ],
+    'crop-af-target-video-keeps-its-area': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff'),
+        Boot('wait wait s1 wait wait left wait wait' + ' up wait' * 5 + ' expect:pxdiff:400,76,400,66 menu wait poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO),
+    ],
     # #97: Magnify (Delete = Magnify) at XPan: the live view's zoom area lookup (getZoomArea) finds 16:9's row (a3 2);
     # before, its chain had no row for 5 / 6 / 7 and it gave no area (0), whose limits adjustCoordinates then read from
     # address 0 (camera: black screen, a click, the camera stuck). After a power-off, at 5:4: 4:3's row (a3 0).
