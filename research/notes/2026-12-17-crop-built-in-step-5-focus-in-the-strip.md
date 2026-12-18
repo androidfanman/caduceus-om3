@@ -51,3 +51,12 @@ issues: [204]
   `crop-af-target-stock-ratios-unchanged`, `crop-af-target-video-keeps-its-area`.
 - **Camera-only:** where the camera actually focuses (om-emu has no AF): the AF module's grid windows decide which
   points it uses; touch AF; face / eye detection's area; the viewfinder; video on the camera.
+- **Camera, cb5 (owner, 2026-12-18):** "it mostly worked. in 21:9 and xpan the further away from the center the more
+  offset the focus becomes". The target stayed in the strip, but the camera focused further out than the point, the
+  more so the further from the centre. The AF module spreads its grid over the base ratio's frame (16:9 at XPan /
+  21:9, 4:3 at 5:4, as cr_gv maps the ratio), not over the crop's strip, so cb5's smaller grids made each row a bigger
+  step (XPan 19 / 13 = 1.46 times, 21:9 19 / 15 = 1.27 times; 5:4's columns 39 / 35 = 1.11 times). The camera's own
+  1:1 / 3:4 windows work because those ratios crop the AF frame itself.
+- **Fix cb6:** the AF grids back to the base's (round 2's: XPan / 21:9 39 x 19 / 19 x 9, 5:4 39 x 27 / 19 x 13). The
+  strip is kept by the limits and the target screens' area, unchanged. `crop-xpan-display-area-and-af-grid` checks all
+  three crops' fine and coarse grids (`--without` cb5: caught). Emulator only until the camera test of cb6.
