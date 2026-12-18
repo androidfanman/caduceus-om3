@@ -2,6 +2,7 @@ SECTIONS {
   .hook_color   0x60518615 : { *(.hook_color) }
   .hook_crg     0x611cb24d : { *(.hook_crg) }   /* crop round 3: the GUI screen spec's ratio byte */
   .hook_crf     0x61042760 : { *(.hook_crf) }   /* subject frames in the crop modes: the drawing's ratio compare */
+  .hook_csf     0x6104279f : { *(.hook_csf) }   /* crop built-in 3: subject frames' clip, after the row pick */
   .hook_crh     0x60dc4bb1 : { *(.hook_crh) }   /* crop round 5: the live histogram's area (Set_Histogram_CalcMode) */
   .hook_crk     0x6111341e : { *(.hook_crk) }   /* crop round 9c: the single frame's info build, after its label code */
   .hook_crq     0x60c7c18a : { *(.hook_crq) }   /* crop round 10: the play component's record-mode lookup (reads only) */
@@ -420,6 +421,7 @@ cr_rc_j       = 0x60c0d35f;         /* ratioToConvertSize: mov d0,(4,a1); retf [
 cr_oa_j       = 0x60c14b95;         /* getOutputAspect: mov d0,(16,sp) */
 cr_spec_back  = 0x611cb253;         /* crop round 3: after the screen spec's ratio byte */
 cr_sf_back    = 0x61042767;         /* subject frames: after the ratio compare */
+cr_sfr_back   = 0x610427a5;         /* crop built-in 3: subject frames' clip, after the row pick */
 cr_dhm_back   = 0x60dc4bb7;         /* crop round 5: Set_Histogram_CalcMode after its entry */
 cr_gar        = 0x60c14644;         /* #97: CapThr_ThroughImage::getAspectRatio (Image Aspect as it is; 10 / 1 / 3 in video) */
 cr_za1_back   = 0x60c15488;         /* #97: getZoomArea after its getAspectRatio call */

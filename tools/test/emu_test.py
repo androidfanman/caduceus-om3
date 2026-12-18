@@ -12,6 +12,7 @@ Exit 0 when every test passes, 1 otherwise.
 """
 import argparse, base64, concurrent.futures, datetime, functools, importlib.util, json, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
 from dataclasses import dataclass, field
+from fractions import Fraction
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'firmware'))
@@ -5877,6 +5878,24 @@ SUBJ_CASES = [('4:3', 1, SUBJ_43, '4:3'), ('3:2', 2, SUBJ_32, '3:2'), ('16:9', 3
 SUBJ_SCREENS = {'rear': '01', 'viewfinder': '02'}    # the hand-over's screen byte (+0x31ec)
 SUBJ_FN, SUBJ_RET = 0x6104274d, 0x610427e1
 SUBJ_FACE = (200, 220, 64, 48)                       # centre x, y, w, h in the detection's 640 x 480 picture
+# crop built-in 3 (cr_sfr, .hook_csf): the frames are cut to the crop's strip, not the base ratio's area (camera cb2: at
+# XPan / 21:9 they ran over the bands). A face near the top left corner, past the strips' edges: its frame at 16:9 /
+# 4:3, and at the crops the same frame cut at the strip's edge. The strips: the base row's clip (stock, {x0, y0, x1, y1}
+# at +16 of the screen's rows, 0x612db1e4 rear, 0x612db274 viewfinder) narrowed, centred, to the crop's share of it.
+SUBJ_EDGE = (42, 110, 64, 48)
+SUBJ_EDGE_CASES = [('4:3', 1), ('16:9', 3), ('5:4', 5), ('XPan', 6), ('21:9', 7)]
+SUBJ_CLIP = {'rear': {'16:9': (47, 553), '4:3': (50, 850)}, 'viewfinder': {'16:9': (30, 317), '4:3': (26, 486)}}
+SUBJ_SHARE = {'5:4': ('4:3', Fraction(15, 16)), 'XPan': ('16:9', Fraction(24, 65) / Fraction(9, 16)),
+              '21:9': ('16:9', Fraction(3, 7) / Fraction(9, 16))}
+
+
+def subj_strip(scr, crop):
+    """The crop's strip (low, high edge) on a screen: x for 5:4, y for XPan / 21:9."""
+    base, share = SUBJ_SHARE[crop]
+    lo, hi = SUBJ_CLIP[scr][base]
+    new = int((hi - lo) * share)
+    lo += (hi - lo - new) // 2
+    return lo, lo + new
 
 
 def run_subj(emu, build, out, card0):
@@ -5885,12 +5904,14 @@ def run_subj(emu, build, out, card0):
     d.mkdir(parents=True, exist_ok=True)
     spec = []
     for scr, byte in SUBJ_SCREENS.items():
-        for name, ratio, (w, h), _ in SUBJ_CASES:
+        cases = [(name, ratio, wh, SUBJ_FACE) for name, ratio, wh, _ in SUBJ_CASES]
+        cases += [(f'edge {name}', ratio, SUBJ_43 if ratio != 3 else SUBJ_169, SUBJ_EDGE) for name, ratio in SUBJ_EDGE_CASES]
+        for name, ratio, (w, h), face in cases:
             spec.append({'name': f'{scr} {name}', 'pc': str(SUBJ_FN), 'stop': [str(SUBJ_RET)], 'max': 20000,
                          'mem': [['0xa33ac4d8', '01'], ['0xa33a4a01', f'{w:02x}{h:02x}'], ['0xa33a80a3', '01'],
                                  ['0xa33a80bc', '0000'], ['0xa33ac4f4', '00'], ['0xa33ac4ce', '01'],
                                  ['0xa33ac395', '01'], ['0xa33ac3ae', '00'], ['0xa33ac3c8', '00'],
-                                 ['0xa33ac396', '00' * 16 + struct.pack('<4H', *SUBJ_FACE).hex()],
+                                 ['0xa33ac396', '00' * 16 + struct.pack('<4H', *face).hex()],
                                  ['B+0x1000', '00' * 0x80], ['B+0x41ec', byte + f'{ratio:02x}' + '0000']],
                          'regs': {'a0': 'B+0x100', 'a1': 'B+0x1000'}, 'read': [['B+0x106c', 2], ['B+0x1000', 8]]})
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
@@ -5910,6 +5931,18 @@ def run_subj(emu, build, out, card0):
                 errors.append(f'{scr} {name}: {n} frames, want {int(want is not None)}')
             elif want and place != got[f'{scr} {want}'][1]:
                 errors.append(f"{scr} {name}: frame at {place}, want {want}'s {got[f'{scr} {want}'][1]}")
+        e169, e43 = got[f'{scr} edge 16:9'][1], got[f'{scr} edge 4:3'][1]
+        if e169[1] >= subj_strip(scr, 'XPan')[0] or e43[0] >= subj_strip(scr, '5:4')[0]:
+            errors.append(f'{scr}: the edge face is inside the strips at 16:9 {e169} / 4:3 {e43}: the test shows nothing')
+        for crop in SUBJ_SHARE:
+            n, (x, y, w, h) = got[f'{scr} edge {crop}']
+            lo, hi = subj_strip(scr, crop)
+            if crop == '5:4':
+                want = (lo, e43[1], e43[0] + e43[2] - lo, e43[3])
+            else:
+                want = (e169[0], lo, e169[2], e169[1] + e169[3] - lo)
+            if n != 1 or (x, y, w, h) != want:
+                errors.append(f'{scr} edge {crop}: {n} frames at {(x, y, w, h)}, want 1 at {want} (cut at the strip {lo}..{hi})')
     return SUBJ, errors
 
 

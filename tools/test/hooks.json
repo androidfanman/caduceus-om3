@@ -72,6 +72,10 @@
    "addr": "0x611133cd",
    "len": 8
   },
+  "hook_csf": {
+   "addr": "0x6104279f",
+   "len": 6
+  },
   "hook_cz1": {
    "addr": "0x60c15483",
    "len": 5

@@ -533,7 +533,7 @@ cr_oa7:
 /* The debug log's CROP MODES line (cr_txt from lg_write): Image Aspect now (built-in since step 1: the camera saves
  * and loads the crop itself, nothing to put back), the live view display set-up, and the counters of the remaps. */
 cr_t1:
- .asciz "\r\n\r\nCROP MODES (built-in 2): Image Aspect now "
+ .asciz "\r\n\r\nCROP MODES (built-in 3): Image Aspect now "
 cr_t6:                            /* round 2: the live view display set-up's id and picture area (0xa32dd210, 21a, 21c) */
  .asciz "; display "
 cr_t7:
@@ -552,6 +552,8 @@ cr_t30:                           /* #97 */
  .asciz "; zoom reads given the base "
 cr_t31:                           /* built-in 2: magnify */
  .asciz "; magnify kept to the crop "
+cr_t32:                           /* built-in 3: subject frames */
+ .asciz "; subject frames kept to the crop "
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1
@@ -586,6 +588,9 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGD
  LGS cr_t31                       /* built-in 2 */
  mov (cr_zln),d0
+ LGD
+ LGS cr_t32                       /* built-in 3 */
+ mov (cr_sfk),d0
  LGD
  ret [d2,d3,a2,a3],24
 
@@ -845,6 +850,72 @@ cr_sf:                            /* jmp from 0x61042760 (a2 = the frames, d3 = 
 .section .hook_crf,"ax"
  jmp cr_sf                        /* stock 0x61042760: see cr_sf */
  .byte 0xcb, 0xcb
+.section .ext12,"ax"
+
+/* ---- Subject frames kept inside the crop (crop built-in 3; camera cb2: "the subject frame lines still went beyond the
+ * crop" at 21:9 and XPan). cr_sf hands XPan / 21:9 16:9's row and 5:4 4:3's; each row ends in the clip rectangle the
+ * frames are cut to {x0, y0, x1, y1} at +16 (0x60046a8f -> 0x60046a35), so the frames ran over the bands. cr_sfr, after
+ * the row pick of the frame hand-over: with Image Aspect 5 / 6 / 7 the row is copied to cr_sfw and its clip narrowed,
+ * centred, to the crop's share of it: XPan / 21:9 the height (24/65 and 3/7 of the width, over 16:9's 9/16), 5:4 the
+ * width (15/16 of 4:3's). The same for every screen's row (rear, viewfinder, HDMI). A frame partly outside is cut at
+ * the strip's edge, one wholly outside gets no height, as the stock does at its own ratios' edges. CPU 3, registers
+ * and cr_sfw only. */
+cr_sfr:                           /* jmp from 0x6104279f (d1 = the screen's rows, d0 = the row's offset; d2, d3, a0, a1 free) */
+ add d0,d1                        /* the stock: add d0,d1; mov d1,(12,sp); movhu (16,sp),d3 */
+ mov (8,sp),a0
+ movbu (12781,a0),d2              /* Image Aspect as the drawing has it (+0x31ed) */
+ mov 61440,d3                     /* 5:4: 15 / 16 of 4:3's width, x 65536 */
+ mov 16,d0                        /* the clip's x0 (x1 at +20) */
+ cmp 5,d2
+ beq 2f
+ mov 43018,d3                     /* XPan: (24 / 65) / (9 / 16) x 65536 */
+ mov 18,d0                        /* the clip's y0 (y1 at +22) */
+ cmp 6,d2
+ beq 2f
+ mov 49932,d3                     /* 21:9: (3 / 7) / (9 / 16) x 65536 */
+ cmp 7,d2
+ bne 9f
+2:
+ mov d1,a0                        /* the row, 24 B, to cr_sfw */
+ mov cr_sfw,a1
+ mov 6,d2
+3:
+ mov (a0),d1
+ mov d1,(a1)
+ add 4,a0
+ add 4,a1
+ add -1,d2
+ bne 3b
+ mov cr_sfw,a0
+ add d0,a0                        /* a0 -> the clip's low edge, its high edge at +4 */
+ movhu (a0),d0
+ movhu (4,a0),d2
+ sub d0,d2                        /* d2 = the clip's size */
+ mov d2,d1
+ mul d3,d1
+ lsr 16,d1                        /* d1 = the crop's share */
+ sub d1,d2
+ lsr 1,d2
+ add d2,d0                        /* centred */
+ movhu d0,(a0)
+ add d1,d0
+ movhu d0,(4,a0)
+ mov (cr_sfk),d0
+ inc d0
+ mov d0,(cr_sfk)
+ mov cr_sfw,d1
+9:
+ mov d1,(12,sp)
+ movhu (16,sp),d3
+ jmp cr_sfr_back                  /* 0x610427a5: clr d2 */
+ .balign 4
+cr_sfw:                           /* the row, its clip narrowed to the crop */
+ .space 24
+cr_sfk:                           /* rows narrowed this power-on (debug log) */
+ .long 0
+.section .hook_csf,"ax"
+ jmp cr_sfr                       /* stock 0x6104279f: add d0,d1; mov d1,(12,sp); movhu (16,sp),d3 */
+ .byte 0xcb
 .section .ext12,"ax"
 
 /* ---- Crop round 5: the live histogram (camera, round 3: at XPan "one tall spike at black above a low curve": the
