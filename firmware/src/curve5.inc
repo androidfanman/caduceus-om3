@@ -119,6 +119,11 @@ cv_inf:
  beq 5f
  cmp MX_IT,d2
  beq 2f
+ cmp 111,d2                       /* the COLOR row: its name's keyboard (colornames.s cn_ev) */
+ bne 3f
+ mov 1,d0
+ movbu d0,(cn_want)
+3:
  jmp INF_NO
 2:
  mov (8,sp),a0

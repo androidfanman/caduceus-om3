@@ -130,15 +130,20 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_evl': (0x601f368f, bytes.fromhex('0498dd70e60100c008')),   # #127: the OSD level setter's OSD1 call -> bz_osd1 (OSD1 at full level)
          '.hook_evm': (0x6020dcaa, bytes.fromhex('04988ccd5440c008')),   # #127: the other level write's OSD1 call -> bz_osd2 (OSD1 at full level)
          '.hook_rt': (0x610dabe4, bytes.fromhex('5c249ddd08ae00000004')),   # #159: picture object draw end (mov (36,sp),a0; mov a3,a1; call 0x610e59ef,[],4) -> rt_draw
+         '.hook_cno': (0x611f9f3a, bytes.fromhex('dda84afbfff044')),   # COLOR names (colornames.s): a name keyboard opens
+         '.hook_cnl': (0x611aee2b, bytes.fromhex('fcdf146f5261')),     # ... loads C1's name
+         '.hook_cns': (0x611af1fb, bytes.fromhex('fcdd146f5261')),     # ... saves it
+         '.hook_cnr': (0x612040b9, bytes.fromhex('fac81915c820ca23')),   # ... the Custom Mode page draws a row's value
          '.hook_fv': (0x6120b698, bytes.fromhex('5c14f1dcf050'))}   # border preview: the line lookup's loop end (inc d3; add 68,a1; cmp d1,d3; lcs)   # better grain g1: the grain tile's load -> tg_fill   # ft8: work-list key -> block +136   # ft4: end of combiner 1's set-up -> block +128   # ft3: the combiner set-up's selector call -> block +120   # ft1: still set-up -> code block +112 (grain texture)   # film test 9: the reset keeps the strip's scroll       # v0.23: Blacks / Whites bars top-down          # v0.23: our row title "Vignette Correction"          # v0.23: the bar's dot step   # v0.21 grain: request configuration -> selector
 XB_SRC = HERE / 'src' / 'xblock.s'
 XB_L1, XB_L2 = 0x10000000, 0x12345670          # the code block is linked at both; fields that move = relocations
 ROOT = HERE.parent                               # card files: card/mkguides.py (pictures), card/mklabels.py
 # data words (flash image, patched at build time): stock target -> our symbol
 # peaking from the menu: the facade's GetValue / count / value by index / default / SetValue / selectable words go to
+# colornames.s's cn_get / cn_dfl / cn_sv in front (the COLOR names' ids), then levelmenu.s and peakmenu.s as follows:
 # peakmenu.s's pk_w* first (its two rows' ids there, every other id on to cv_get / sl_cnt / sl_vbi / si_dfl / si_sv /
 # sl_sel as before); #167 lv9: levelmenu.s's lv_w* in front of those (the level colour rows' ids, the rest on to pk_w*)
-WORDS = {0x60e57480: (0x60b86de7, 'hzc_wget'), 0x60e57490: (0x60b86e09, 'hzc_wcnt'), 0x60e57494: (0x60b87031, 'hzc_wvbi'), 0x60e57510: (0x60b86e44, 'hzc_wdfl'), 0x60e57478: (0x60b8781f, 'hzc_wsv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
+WORDS = {0x60e57480: (0x60b86de7, 'cn_get'), 0x60e57490: (0x60b86e09, 'hzc_wcnt'), 0x60e57494: (0x60b87031, 'hzc_wvbi'), 0x60e57510: (0x60b86e44, 'cn_dfl'), 0x60e57478: (0x60b8781f, 'cn_sv'), 0x60e574bc: (0x60b8764c, 'cm_asg'), 0x60e574c4: (0x60b871f3, 'cm_rcl'), 0x60e574c0: (0x60b86aaf, 'cm_rst'),
          0x60e5749c: (0x60b86a01, 'hzc_wsel'),   # v0.23 sliders: the facade answers go through sl_* first (-> ed_get / pf_cnt / pf_vbi / stock)
          **{a + 4: (0x6122393a, 'ed_init') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
          **{a + 44: (0x6122661b, 'ed_info') for a in (0x615adcc4, 0x615adcfc, 0x615add34, 0x615add6c)},
@@ -363,6 +368,10 @@ def build(defaults, testfile, out):
         wl += struct.pack('<II', at, len(s)); at += (len(s) + 3) & ~3
     wl += b''.join(s + bytes(-len(s) % 4) for s in wls)
     assert len(wl) % 4 == 0                       # fl_mk copies wl_tab a word at a time (ub_cpy)
+    hn = [mkicons.encode11(bytes(a.flatten().tolist()), 370, 50) for a in mkicons.name_hints()]   # COLOR names
+    (out / 'namepics.inc').write_text('.balign 8\n' + ''.join(
+        'cn_p%d:\n%s .balign 8\n' % (k, db(b)) for k, b in enumerate(hn)) + ''.join(
+        'cn_d%d:\n .short 14, 370, 50, 8, 0, 0\n .long %d, cn_p%d + 0x40000000, 0\n' % (k, len(b), k) for k, b in enumerate(hn)))
     (out / 'wheel.inc').write_text('.balign 4\nwl_tab:\n' + db(bytes(wl)) + ' .balign 4\n')
     import mkbars                                 # the H / S / L bar and the Split toning bar: one pool (hbar.s, stwheel.s)
     bars = mkbars.inc()
@@ -1070,6 +1079,34 @@ def build(defaults, testfile, out):
         put('si_ord%d' % pg, 'si_ord%d' % (pg + 1) if pg < 2 else 'si_end',
             struct.pack('<4H', *order) + struct.pack('<%dH' % SIK, *(SIB + 32 * pg + k for k in SI_ROWS)))
         struct.pack_into('<2I', m, o(mrec) + 4, sy['si_ord%d' % pg], 4 + SIK)
+    # COLOR names (colornames.s): Custom Mode's C1..C5 page (photo, 0xfa) gets four more rows, COLOR 1..4: its row list,
+    #   OK records ({u32 1, u16 id, u16 0, OK function, 8, screen, 0}) and row records move to copies with ours added;
+    #   C1's Custom Mode Name row gets an OK function too (cn_go4: this is C1's); the C1 keyboard's title -> ST_CNT.
+    CNR, CNS = sy['CN_R'], sy['ST_CN0']
+    C5 = (5214, 5221, 5228, 5235, 5401)
+    rl, ok_, rw = 0x61529764, 0x6150befc, 0x6158cee8
+    for a, want in ((0x6150f1ec, (0xfa, 0, 0, 0, 0, ok_, 5)), (0x6158ee8c, (0, rw, 5)), (0x61578778, (0x122c0004,)),
+                    (0x6150bfbc, (1, 5408, 0, 8, 0x284, 0))):
+        assert u32(a, len(want)) == want, (hex(a), u32(a, len(want)))
+    mr_ = [a for a in range(0x61529ba4, 0x6152a138, 12) if u32(a, 3) == (0xfa, rl, 5)]
+    assert len(mr_) == 1 and struct.unpack_from('<5H', m, o(rl)) == C5
+    assert [struct.unpack_from('<H', m, o(ok_) + 24 * k + 4)[0] for k in range(5)] == list(C5) == [u32(rw + 36 * k)[0] for k in range(5)]
+    put('cn_ids', 'cn_oks', struct.pack('<9H', *C5, *(CNR + k for k in range(4))))
+    put('cn_oks', 'cn_rows', bytes(m[o(ok_):o(ok_) + 24 * 5]) + b''.join(
+        struct.pack('<IHHIIII', 1, CNR + k, 0, sy['cn_go%d' % k], 8, 0x284, 0) for k in range(4)))
+    put('cn_rows', 'cn_ram', bytes(m[o(rw):o(rw) + 36 * 5]) + b''.join(
+        struct.pack('<9I', CNR + k, (CNS + k) << 16 | 4, 0x6158aeb4, 0, 0, 0, 0x6158aeb4, 0, 0) for k in range(4)))
+    struct.pack_into('<2I', m, o(mr_[0]) + 4, sy['cn_ids'], 9)
+    struct.pack_into('<2I', m, o(0x6150f1ec) + 20, sy['cn_oks'], 9)
+    struct.pack_into('<2I', m, o(0x6158ee8c) + 4, sy['cn_rows'], 9)
+    struct.pack_into('<I', m, o(0x6150bfbc) + 8, sy['cn_go4'])
+    struct.pack_into('<I', m, o(0x61578778), sy['ST_CNT'] << 16 | 4)
+    assert u32(0x615d0b64)[0] == 0x6125c7a7, hex(u32(0x615d0b64)[0])   # Picture Mode's Delete handler (slot 165): cn_del
+    struct.pack_into('<I', m, o(0x615d0b64), sy['cn_del'])
+    # ... and Picture Mode's COLOR row: "Reset [OK Hold]"'s touch plate element also draws "Name [INFO]" (colornames.s)
+    for a, want, new in ((0x6146e308, 0x6146e2e2, sy['cn_ir']), (0x6146e338, 0x302, 0x502), (0x6146e33c, 0x6146e298, sy['cn_il'])):
+        assert u32(a)[0] == want, (hex(a), u32(a))
+        struct.pack_into('<I', m, o(a), new)
     a = 0x6139e26c + 16 * 1                                         # picker title icon 1
     assert u32(a, 4) == (0xffff, 7, 7, 1), hex(a)
     struct.pack_into('<I', m, o(a) + 12, DEL_IC)

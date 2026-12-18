@@ -112,6 +112,21 @@ The gate and the digest have unit tests that need no firmware:
 | `crop-magnify-finds-its-zoom-area` | #97: with Delete = Magnify (set in Button Function), Magnify at XPan reaches the live view's zoom area row (getZoomArea 0x60c154c3) with 16:9's row (a3 2), and after a power-off at 5:4 with 4:3's (a3 0); the CROP MODES line counts the reads given the base. The live view itself (black screen, click, stuck) is camera-only |
 | `delete-long-press-runs-the-function-long-press` | #101: with Delete = Keystone Comp. (set in Button Function), a short press opens Keystone and runs no long-press step; held, Delete's long press (0x01000028) goes down the Keystone state's AF-ON long-press entry (0x610a4327) and the camera's Keystone long-press step (0x61083d86) runs once (`count:`). f8 `caught` (the long press found no entry). The arrows' long press is not covered: om-emu posts none for an arrow |
 | `crop-image-aspect-screen-shows-crop-sizes` | #97: Shooting Menu 1 > Image Aspect, after the first half-press, on XPan and on 21:9: the row names (RAW, Large ...) are drawn and the two screens differ (their own names and sizes) |
+| `color-name-is-kept-and-shown` | COLOR names: a name typed for COLOR 1 is Picture Mode's title, also after a power-off |
+| `color-name-and-custom-mode-names-stay-apart` | COLOR names: naming COLOR 1 leaves C1's name, and naming C1 leaves COLOR 1's |
+| `color-name-menu-key-cancels` | COLOR names: MENU in the keyboard keeps nothing |
+| `color-name-deleted-gives-the-cameras-title` | COLOR names: a deleted name gives "Color Profile 1" back |
+| `color-name-gives-way-to-a-film` | COLOR names: a film on COLOR 1 shows its own name |
+| `color-name-waits-for-the-cameras-own-save` | COLOR names: End during the camera's own save of its settings: the name is kept at the next shooting-screen update |
+| `color-name-info-on-the-color-row` | COLOR names: INFO on Picture Mode's COLOR row opens the keyboard, End comes back with the new name shown |
+| `color-name-info-menu-key-cancels` | COLOR names: MENU in that keyboard keeps nothing and comes back to Picture Mode |
+| `color-name-info-delete-key-deletes` | COLOR names: Delete in the keyboard opened with INFO deletes a letter |
+| `color-name-info-half-press-leaves` | COLOR names: a half-press leaves that keyboard for shooting, keeping nothing |
+| `color-name-info-mode-dial-leaves` | COLOR names: a turn of the mode dial leaves that keyboard, as it leaves Picture Mode |
+| `color-name-info-power-switch-leaves` | COLOR names: the power switch with that keyboard up reaches the shutdown screen |
+| `color-name-delete-without-the-keyboard-is-the-cameras` | COLOR names: with no keyboard up, Delete in Picture Mode still goes to the camera's handler |
+| `color-name-info-end-held-resets-nothing` | COLOR names: OK held on that keyboard's End does not reset the COLOR profile |
+| `color-name-info-only-without-a-film` | COLOR names: INFO on another row, or with a film on the COLOR, opens no keyboard; no "Name [INFO]" hint with a film |
 | `noise-filter-row-follows-the-camera-setting` | A COLOR profile without a film, its Noise Filter on Camera: the Noise Filter row has no '*' with the camera's own Noise Filter on Standard or on Off, and gets one when Standard is chosen while the camera is on Off (v0.30 test 13) |
 | `curves-file-kept-in-camera` | v0.30 `CURVES.BIN`: taken at the first half-press, a film picked shows its values, kept over a boot with no file, the same file again changes nothing |
 | `curves-file-new-values-follow-edits-stay` | A new `CURVES.BIN` reaches a film you never changed; a curve changed on the RGB page stays when another file comes |
