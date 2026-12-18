@@ -604,6 +604,8 @@ cr_t33:                           /* built-in 5: the AF target's area */
  .asciz "; AF area kept to the crop "
 cr_t34:                           /* built-in 5, cb7: the AF module's ratio */
  .asciz "; AF ratio given the base "
+cr_t35:                           /* built-in 5, cb8: the boxes' screen row */
+ .asciz "; boxes on 16:9's row "
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1
@@ -647,6 +649,9 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGD
  LGS cr_t34                       /* built-in 5, cb7 */
  mov (cr_afn),d0
+ LGD
+ LGS cr_t35                       /* built-in 5, cb8 */
+ mov (cr_rpn),d0
  LGD
  ret [d2,d3,a2,a3],24
 
@@ -1567,6 +1572,38 @@ cr_zm:                            /* d0 = the ratio -> the one the zoom tables h
  mov d1,(cr_zn)
 9:
  ret [],0
+/* ---- Crop built-in 5, cb8 (2026-12-18, #204): the boxes' screen row. Camera cb7 (owner's video, XPan, Single target
+ * at the strip's top-left corner): the green AF box sat at 8/9 of the target's distance from the centre, both ways,
+ * and the photo's focus with it. 0x60046a03 picks the row of the per-screen frame -> screen tables (0x6036de7c: {w, h,
+ * x / y scale, x0, y0, clip}) by ratio: 1, 3, 2, 4, 9, 10 -> 0..5, anything else 0 (4:3's). At XPan / 21:9 the boxes
+ * drawn through it (0x60046dda's callers; the CPU 3 drawing at 0x6104254e / 0x61042847 / 0x610428d8 / 0x61042ce5)
+ * took 4:3's row (scale 10 / 8, x0 50) on a picture drawn as 16:9 (45 / 32, full width): 8/9 toward the centre. cr_rowp,
+ * the picker's last compares: 6 / 7 -> 1 (16:9's row), as the camera's 17:9 gets 17:9's; 5 stays 0 (4:3's row: 5:4 is
+ * 4:3's height and centre). The subject frames' own call (0x6104278c) gets 3 from cr_sf already. Section 1 site ->
+ * section 1 tail (.ext1): loaded together, no gate. */
+.section .hook_crp,"ax"
+ jmp cr_rowp                      /* stock 0x60046a19: cmp 10,d0; beq 0x60046a2f; bra 0x60046a31 */
+ .byte 0xcb
+.section .ext1,"ax"
+cr_rowp:                          /* d0 = the ratio (extbu), d1 = 0 (the stock's default row); d0 free after */
+ cmp 10,d0
+ beq 1f
+ cmp 6,d0
+ bcs 9f
+ cmp 8,d0
+ bcc 9f
+ mov 1,d1                         /* XPan / 21:9 -> 16:9's row */
+ mov (cr_rpn),d0
+ inc d0
+ mov d0,(cr_rpn)
+ bra 9f
+1:
+ mov 5,d1                         /* the stock: 17:9 -> its row */
+9:
+ jmp cr_rowp_back                 /* 0x60046a31: mov d1,d0; retf [],0 */
+ .balign 4
+cr_rpn:                           /* boxes given 16:9's screen row at XPan / 21:9 this power-on (debug log) */
+ .long 0
 /* ---- Crop built-in 5, cb7 (2026-12-18, #204): the AF module's own read of Image Aspect. Camera cb5 / cb6 (owner): at
  * XPan / 21:9 the camera focused closer to the centre than the target, up / down and left / right, the further out
  * the more. The AF module (CPU 0, section 4) keeps Image Aspect in its settings block (0xa33f2cb0, read at (20,a0) by

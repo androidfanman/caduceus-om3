@@ -6068,7 +6068,34 @@ def run_subj(emu, build, out, card0):
     return SUBJ, errors
 
 
-DIRECT = {SUBJ: run_subj, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+# Crop built-in 5, cb8 (camera cb7: at XPan the green AF box sat at 8/9 of the target's distance from the centre, both
+# ways): the screen-row picker of the boxes' frame -> screen tables (0x60046a03, d0 = the ratio -> d0 = the row) gives
+# XPan / 21:9 16:9's row (1), as the camera gives 17:9 its own (5); 5:4 keeps 4:3's (0), and the camera's ratios
+# theirs. Called directly (its callers draw on a live view om-emu does not have).
+BOXROW = 'crop-box-row-as-the-base'
+BOXROW_FN, BOXROW_RET = 0x60046a03, 0x60046a32          # the picker, its retf
+BOXROW_CASES = {1: 0, 3: 1, 2: 2, 4: 3, 9: 4, 10: 5, 5: 0, 6: 1, 7: 1, 8: 0}
+
+
+def run_boxrow(emu, build, out, card0):
+    d = out / BOXROW
+    d.mkdir(parents=True, exist_ok=True)
+    spec = [{'name': str(r), 'pc': str(BOXROW_FN), 'stop': [str(BOXROW_RET)], 'max': 200, 'regs': {'d0': r}}
+            for r in BOXROW_CASES]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return BOXROW, [res]
+    errors = []
+    for r, want in BOXROW_CASES.items():
+        o = res[str(r)]
+        if o['steps'] >= 200:
+            errors.append(f'ratio {r}: the picker did not return (out.json)')
+        elif int(o['regs']['d0'], 16) != want:
+            errors.append(f"ratio {r}: row {int(o['regs']['d0'], 16)}, want {want}")
+    return BOXROW, errors
+
+
+DIRECT = {SUBJ: run_subj, BOXROW: run_boxrow, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
           ARTBKT: run_artbkt, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
