@@ -394,6 +394,61 @@ TONE_CURVE_STEPS = (HS_ROW + f'{TONE_ON} {HS_TO_RGB} {RGB_ON(0)} info wait {RGB_
                     f'{TONE_ON} poweroff')
 TONE_CURVE_STAR = (HS_ROW + f'expect:noink:{HS_STAR_BOX} {HS_TO_RGB} main+1 wait expect:ink:{HS_STAR_BOX} '
                    f'main-1 wait expect:noink:{HS_STAR_BOX} poweroff')
+# #201: the settings kept in the curves record (cv_ram) count for the COLOR's own '*' and Reset guide, and its reset clears
+# them. COLOR 1's slot is cv_ram + 0x10: the RGB curves (+0, the black and white filter at +1), the mix at +0x12, the flags
+# (Channel Swap in bits 3..5) at +0x18, G (grain strength and size, Halation Radius) at +0x19.
+PM_STAR_BOX, PM_RESET_BOX = '93,84,104,94', '710,400,870,430'
+PM_CHANGED = f'expect:ink:{PM_STAR_BOX} expect:ink:{PM_RESET_BOX}'
+PM_AS_MADE = f'expect:noink:{PM_STAR_BOX} expect:noink:{PM_RESET_BOX}'
+PM_OPEN = 's1 wait wait ok wait ok wait'
+CV_SLOT1 = lambda off, hexes: f'expect:mem:{{cv_ram}}+{0x10 + off:x}={hexes}'
+def PROFILE_STAR(row, change, back):
+    """COLOR 1's '*' and Reset guide with only `change` made on `row`, and both gone after `back`."""
+    there, home = PM_DOWN(row), PM_MOVE(row, 'Picture Mode')
+    return f'{PM_OPEN} {PM_AS_MADE} {there} {change} {home} {PM_CHANGED} {there} {back} {home} {PM_AS_MADE} poweroff'
+COLOR4_STAR = (PM_OPEN + ' right wait' * 3 + f' {PM_AS_MADE} {PM_DOWN("Color Mix")} main+1 wait '
+               f'{PM_MOVE("Color Mix", "Picture Mode")} {PM_CHANGED}' + ' left wait' * 3 + f' {PM_AS_MADE} poweroff')
+COLOR1_LIST_STAR = '143,520,157,530'                # COLOR 1's '*' in the list while FILM 1 is picked
+OWN_STAR_WITH_A_FILM_ON = (f'{PM_OPEN} {PM_DOWN("Color Mix")} main+1 wait {PM_MOVE("Color Mix", "Picture Mode")}'
+                           + ' right wait' * 4 + f' expect:ink:{COLOR1_LIST_STAR} poweroff')
+NO_OWN_STAR_WITH_A_FILM_ON = PM_OPEN + ' right wait' * 4 + f' expect:noink:{COLOR1_LIST_STAR} poweroff'
+PROFILE_RESET = (f'{HS_ROW}{HS_TO_RGB} main+1 wait {PM_MOVE("Highlight & Shadow", "Color Mix")} main+1 wait '
+                 f'down wait{" right wait" * 7} {PM_MOVE("Channel Swap", "Halation")} sub-1 wait down wait sub+1 wait '
+                 f'{PM_MOVE("Film Grain", "Picture Mode")} {PM_CHANGED} hold:ok wait wait {PM_AS_MADE} '
+                 f'{CV_SLOT1(0, "00" * 24)} {CV_SLOT1(0x19, "00")} {PM_DOWN("Channel Swap")} '
+                 f'expect:noink:{STAR_BOX("Channel Swap")} poweroff')
+# One reset for Tone, Red, Green and Blue: every point of every page set, then OK held on the page `infos` INFOs on.
+TONE_ALL = 'main+1 wait ' + (NEXT_PT + 'main+1 wait ') * 4
+TONE_IS = lambda b, sh, mid, hi, w: (f'expect:p:79={b & 255:02x} expect:val:978={sh} expect:val:977={mid} expect:val:976={hi} '
+                                     f'expect:p:80={w & 255:02x}')
+def CURVES_RESET(infos):
+    return (HS_ROW + TONE_ALL + TONE_IS(1, 1, 1, 1, 1) + ' info wait main+1 wait' * 3 + ' info wait' * (infos + 1)
+            + f' expect:ink:{HS_RESET_BOX} hold:ok wait wait {TONE_IS(0, 0, 0, 0, 0)} {CV_SLOT1(0, "00" * 18)} '
+            f'expect:noink:{HS_RESET_BOX} expect:noink:{HS_STAR_BOX} poweroff')
+CURVES_RESET_ONLY_TONE = (HS_ROW + (NEXT_PT + 'main+1 wait ') * 3 + TONE_IS(0, 1, 1, 1, 0) + ' info wait hold:ok wait wait '
+                          f'{TONE_IS(0, 0, 0, 0, 0)} expect:noink:{HS_RESET_BOX} poweroff')
+# A dial turned on Red with OK still held after the reset moves Red's point only, not Tone's.
+CURVES_RESET_THEN_DIAL = (HS_ROW + 'info wait main+1 wait ok:down wait wait wait main+1 wait main+1 wait ok:up wait '
+                          f'{TONE_IS(0, 0, 0, 0, 0)} {CV_SLOT1(0, "02" + "00" * 17)} poweroff')
+# The guide is up on each of the four pages when only another one has a change.
+CURVES_GUIDE_SHARED = (HS_ROW + f'main+1 wait info wait expect:ink:{HS_RESET_BOX} info wait expect:ink:{HS_RESET_BOX} '
+                       f'info wait expect:ink:{HS_RESET_BOX} info wait main-1 wait expect:noink:{HS_RESET_BOX} '
+                       f'info wait main+1 wait info wait info wait info wait expect:ink:{HS_RESET_BOX} poweroff')
+CURVES_RESET_KEEPS = (f'{PM_OPEN} {PM_DOWN("Color Mix")} main+1 wait down wait{" right wait" * 7} '
+                      f'{PM_MOVE("Channel Swap", "Highlight & Shadow")} expect:noink:{HS_STAR_BOX} expect:noink:{HS_RESET_BOX} '
+                      f'main+1 wait expect:ink:{HS_STAR_BOX} hold:ok wait wait {TONE_IS(0, 0, 0, 0, 0)} '
+                      f'expect:noink:{HS_STAR_BOX} {CV_SLOT1(1, "01")} {CV_SLOT1(0x12, "0001")} '
+                      f'{PM_MOVE("Highlight & Shadow", "Channel Swap")} '
+                      f'expect:ink:{STAR_BOX("Channel Swap")} poweroff')
+# FILM 1 with CURVES_F1's built-in curves: no guide as built; a reset on Red after changes on Tone and Red gives the film's.
+def CURVES_RESET_FILM(looks):
+    rec = looks[32:96]
+    built = TONE_IS(_SB(rec[39]), _SB(rec[44]), _SB(rec[45]), _SB(rec[46]), _SB(rec[40]))
+    red = CV_SLOT1(0, '0000010300ff')
+    return (f's1 wait wait {PICK_FILM_1} s1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} {built} {red} '
+            f'expect:noink:{HS_RESET_BOX} info wait expect:noink:{HS_RESET_BOX} info wait info wait info wait '
+            f'{NEXT_PT * 2}main-1 wait info wait main-1 wait expect:ink:{HS_RESET_BOX} hold:ok wait wait {built} {red} '
+            f'expect:noink:{HS_RESET_BOX} expect:noink:{HS_STAR_BOX} poweroff')
 # The RGB pages' background (menu-order): one graph picture for the curve pages (rgbpics.rgb_graph) in the camera's grey
 # graph's place, its two tints set per page (cv_tset): above the diagonal the colour's, below its complement's, as
 # translucent as the camera's grey
@@ -526,8 +581,10 @@ WHEEL_HSL_BAR = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 2)} info wait {HBAR_IS(0, 0
                  f'down wait {STRIP_IS(0, 0, 0, 0, 0, 0)} '
                  f's1 wait expect:mem:{GDESC + 2:x}={U16(175)}{U16(50)} '
                  f'expect:mem:{GDESC + 12:x}={U32(4022)}{U32(0xa49ebe40)} poweroff')
-# hsl-swatches: at Saturation -3 the H and L sliders keep their colours (card/mkhbar.py S_SHOWN_MIN)
-HSL_LOW_SAT = f'{OPEN_WHEEL} info wait main-1 wait main-1 wait main-1 wait {HV_HSL(0, 0, -3, 0, 0)} poweroff'
+# the H and L sliders follow the Saturation down to -5; the swatch keeps the colour it has at H, S, L 0 (card/mkhbar.py
+# hsl_colours)
+HSL_LOW_SAT = (f'{OPEN_WHEEL} info wait {"main-1 wait " * 5}{HV_HSL(0, 0, -5, 0, 0)} '
+               f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SW:x}={U32(mkhbar.sw_argb(mkhbar.hsl_colours(0, 0, 0, 0)))} poweroff')
 # hsl-swatches: the bar's colours (hv_buf, HV_HSL) follow the colour under the cursor and its H / S / L, each step
 WHEEL_BAR_COLOURS = (f'{OPEN_WHEEL} {HV_HSL(0, 0, 0, 0, 2)} info wait {HV_HSL(0, 0, 0, 0, 0)} info wait info wait main+1 wait main+1 wait '
                      f'{HV_HSL(0, 2, 0, 0, 2)} sub-1 wait {HV_HSL(1, 0, 0, 0, 2)} poweroff')
@@ -1069,6 +1126,16 @@ BORDER_FROM_M3 = f'{OPEN_BORDER}' + ' right wait' * 3 + ' expect:p:82=00 menu wa
 BAND_WHITE = 'expect:pxy:60,300,200,255'
 BAND_BLACK = 'expect:pxy:60,300,0,5'
 BAND_OUTLINE = 'expect:pxy:51,300,90,115 expect:pxy:60,300,0,5'
+# #207: the band's left, top and right strips at Border 3, dark on a screen without the band
+BAND_AREA_DARK = 'expect:pxy:60,300,0,60 expect:pxy:300,12,0,60 expect:pxy:835,300,0,60'
+MONITOR_IN_PLACE = 'sw:fw_2403=1 wait wait expect:gui:ID_ST_CA_REQ_DISP'   # the rear super control panel
+MONITOR_SELFIE = 'sw:fw_2403=0 wait wait'                                  # om-emu's start: live view
+TAP_WIFI = 'tap:108:20 wait wait expect:gui:ID_ST_INTERNAL_WIFI_FROM_REC'
+# The Device Connection page of a camera already set up for a phone. om-emu has no Wi-Fi chip to ask for it, so stock code
+# is patched: the icon opens GUI page 159, and its panel 447 opens at live view's own state 0x0108, as on the camera.
+DEVICE_CONNECTION_PAGE = ('poke:6128074b=ca05 poke:6128079f=ca25 poke:612807dd=2c9f00 '   # the page picked: always 159
+                          'poke:6120ff21=2c0108fc836458ce622cbf018501cbcb')                # state 0x0108, then panel 447
+TAP_DEVICE_CONNECTION = f'{DEVICE_CONNECTION_PAGE} tap:108:20 wait wait wait expect:mem:6037e8cc=bf01 expect:mem:62ce5864=0108'
 BAND_NO_INNER = 'expect:pxy:74,300,0,5 expect:pxy:300,24,0,5'  # just inside the shipped line (x 76, y 26)
 BAND_OFF = 'expect:pxsame:60,300,300,300'
 BAND_NO_THIN_LINE = 'expect:pxy:75,300,250,255 expect:pxy:76,300,0,15 expect:pxy:300,25,250,255 expect:pxy:300,26,0,15'
@@ -2304,6 +2371,24 @@ TESTS = {
         Boot(f's1 wait wait {BORDER_TO_3} poweroff'),
         Boot(f'wait wait s1 wait wait {BAND_OFF_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
     ],
+    # #207: no band on a screen without the live picture. The rear super control panel with the monitor in its normal
+    # position is open at live view's own GUI state, and its left grid line drew the band over it.
+    'border-band-not-on-the-rear-control-panel': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {MONITOR_IN_PLACE} {BAND_AREA_DARK} poweroff')],
+    'border-band-back-after-the-rear-control-panel': [
+        Boot(f's1 wait wait {BORDER_TO_3} {MONITOR_IN_PLACE} {MONITOR_SELFIE} {BAND_WHITE} poweroff')],
+    # The reported screen (camera 2026-12-18: a pink band, the menu color's index 6).
+    # No power-off: om-emu's does not end from here, with the Wi-Fi request unanswered.
+    'border-band-not-on-device-connection': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {TAP_DEVICE_CONNECTION} {BAND_AREA_DARK}')],
+    # The first-time page of the same icon, at its own GUI state. The band was never on it: a guard.
+    'border-band-not-on-connection-setup': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {TAP_WIFI} {BAND_AREA_DARK} menu wait wait {BAND_WHITE} poweroff')],
+    'border-band-not-on-playback': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} play wait wait {BAND_AREA_DARK} play wait wait {BAND_WHITE} poweroff')],
+    # The live-view strip of direct settings keeps the band (GUI state 0x0405, panel 491).
+    'border-band-on-the-direct-settings': [
+        Boot(f's1 wait wait {BORDER_TO_3} right wait expect:gui:ID_ST_MENU_DIRECT {BAND_WHITE} poweroff')],
     # the bottom info bar's glyphs stay on top of the band: a bright and a black glyph pixel keep their luma at +3.
     'border-band-under-the-overlay': [Boot(f's1 wait wait {BAND_GLYPHS} {BORDER_TO_3} {BAND_GLYPHS} poweroff')],
     # #127 swatches: the Border row's slider ends in Shading's layout, a black box under '-' and a white one under '+';
@@ -3603,6 +3688,28 @@ TESTS = {
     'five-point-curve-reset-without-a-film-gives-0': [
         Boot(FIVE_POINT_RESET_NO_FILM),
     ],
+    'color-star-and-reset-count-color-mix': [Boot(PROFILE_STAR('Color Mix', 'main+1 wait', 'main-1 wait'))],
+    'color-star-and-reset-count-rgb-curves': [
+        Boot(PROFILE_STAR('Highlight & Shadow', 'info wait main+1 wait', 'info wait main-1 wait')),
+    ],
+    'color-star-and-reset-count-channel-swap': [Boot(PROFILE_STAR('Channel Swap', 'right wait', 'left wait'))],
+    'color-star-and-reset-count-grain-size': [Boot(PROFILE_STAR('Film Grain', 'sub-1 wait', 'sub+1 wait'))],
+    'color-star-and-reset-count-halation-radius': [Boot(PROFILE_STAR('Halation', 'sub-1 wait', 'sub+1 wait'))],
+    'color-star-and-reset-count-color-mix-on-color-4': [Boot(COLOR4_STAR)],
+    'color-own-star-counts-color-mix-while-a-film-is-on': [Boot(OWN_STAR_WITH_A_FILM_ON)],
+    'color-own-star-off-while-a-film-is-on': [Boot(NO_OWN_STAR_WITH_A_FILM_ON)],
+    'color-reset-clears-the-curves-record': [Boot(PROFILE_RESET)],
+    'curves-reset-on-tone-resets-all-curves': [Boot(CURVES_RESET(0))],
+    'curves-reset-on-red-resets-all-curves': [Boot(CURVES_RESET(1))],
+    'curves-reset-on-green-resets-all-curves': [Boot(CURVES_RESET(2))],
+    'curves-reset-on-blue-resets-all-curves': [Boot(CURVES_RESET(3))],
+    'curves-reset-on-red-with-only-tone-changed': [Boot(CURVES_RESET_ONLY_TONE)],
+    'curves-reset-then-a-dial-with-ok-held-leaves-tone': [Boot(CURVES_RESET_THEN_DIAL)],
+    'curves-reset-guide-counts-all-curves': [Boot(CURVES_GUIDE_SHARED)],
+    'curves-reset-keeps-color-mix-and-the-bw-filter': [Boot(CURVES_RESET_KEEPS)],
+    'curves-reset-goes-back-to-the-film': [
+        Boot(CURVES_RESET_FILM(newest_looks().read_bytes()), card={'CURVES.BIN': 'CURVES_F1'}),
+    ],
     'five-point-curve-guide-key-is-the-cameras-size': [
         Boot(FIVE_POINT_GUIDE_KEY),
     ],
@@ -3737,7 +3844,7 @@ TESTS = {
     'color-wheel-hsl-bar-sets-its-own-colours': [
         Boot(WHEEL_BAR_COLOURS),
     ],
-    'hsl-bar-stays-colourful-at-low-saturation': [
+    'hsl-bar-true-at-low-saturation-swatch-at-default': [
         Boot(HSL_LOW_SAT),
     ],
     'color-wheel-info-steps-hue-saturation-luminance': [
@@ -5043,18 +5150,18 @@ def run_wb(emu, build, out, card0):
 # Keep HUE_TAB in sync with hue_tab, HL_LIGHT and HL_PERM with hl_lut in firmware/src/editor.s.
 HL = 'hue-lightness-follows-the-look'
 HUE_TAB = [  # #172: hue raw per UI colour (rows) and step -7..7 (columns), = hue_tab in firmware/src/editor.s
-    [5530, 4740, 3950, 3160, 2370, 1580, 790, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
-    [5180, 4440, 3700, 2960, 2220, 1480, 740, 0, -680, -1360, -2040, -2720, -3400, -4080, -4760],
-    [7210, 6180, 5150, 4120, 3090, 2060, 1030, 0, -760, -1520, -2280, -3040, -3800, -4560, -5320],
-    [7490, 6420, 5350, 4280, 3210, 2140, 1070, 0, -1000, -2000, -3000, -4000, -5000, -6000, -7000],
-    [5530, 4740, 3950, 3160, 2370, 1580, 790, 0, -800, -1600, -2400, -3200, -4000, -4800, -5600],
     [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
-    [4900, 4200, 3500, 2800, 2100, 1400, 700, 0, -790, -1580, -2370, -3160, -3950, -4740, -5530],
-    [5950, 5100, 4250, 3400, 2550, 1700, 850, 0, -820, -1640, -2460, -3280, -4100, -4920, -5740],
-    [6510, 5580, 4650, 3720, 2790, 1860, 930, 0, -740, -1480, -2220, -2960, -3700, -4440, -5180],
-    [7560, 6480, 5400, 4320, 3240, 2160, 1080, 0, -1080, -2160, -3240, -4320, -5400, -6480, -7560],
-    [6370, 5460, 4550, 3640, 2730, 1820, 910, 0, -920, -1840, -2760, -3680, -4600, -5520, -6440],
-    [5950, 5100, 4250, 3400, 2550, 1700, 850, 0, -880, -1760, -2640, -3520, -4400, -5280, -6160],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
+    [6020, 5160, 4300, 3440, 2580, 1720, 860, 0, -860, -1720, -2580, -3440, -4300, -5160, -6020],
 ]
 HL_LIGHT = [-300, -250, -200, -150, -100, -50, -25, 0, 25, 50, 100, 150, 200, 250, 300]
 HL_PERM = [0, 2, 4, 6, 8, 10, 1, 3, 5, 7, 9, 11]

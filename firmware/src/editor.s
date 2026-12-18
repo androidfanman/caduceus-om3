@@ -602,22 +602,22 @@ ht_get:                           /* #172: a0 = hue_tab, for hl_pp in section 1 
 
 .balign 2
 hue_tab:                          /* #172 even hue steps: raw hue for UI colour w, step ui at (16 w + ui + 7) x 2.
- * Was -1000 x ui for every colour: on the camera about 28..46 degrees at +-5 by colour (2026-12-15). Each row aims at
- * 6 degrees a step (30 at the camera's +-5): 6000 / the colour's measured turn per 1000 raw, per direction
- * (research/hue-steps/hue_table.py MEASURED, test 3's RAW check). Made by hue_table.py --asm; keep HUE_TAB in
- * tools/test/emu_test.py the same. Column 15 is padding. */
- .hword 5530,4740,3950,3160,2370,1580,790,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Yellow */
- .hword 5180,4440,3700,2960,2220,1480,740,0,-680,-1360,-2040,-2720,-3400,-4080,-4760,0   /* Orange */
- .hword 7210,6180,5150,4120,3090,2060,1030,0,-760,-1520,-2280,-3040,-3800,-4560,-5320,0   /* Orange-red */
- .hword 7490,6420,5350,4280,3210,2140,1070,0,-1000,-2000,-3000,-4000,-5000,-6000,-7000,0   /* Red */
- .hword 5530,4740,3950,3160,2370,1580,790,0,-800,-1600,-2400,-3200,-4000,-4800,-5600,0   /* Magenta */
+ * The camera turns every colour by the same amount per raw unit, less for a pale colour (2026-12-17,
+ * research/sl-steps/colour_model.py): every row has the same step, 860 raw, 8 degrees for a strong colour (v0.41:
+ * 1000; v0.42-beta: 680..1080 by colour, fitted to patches of uneven strength). Made by research/hue-steps/hue_table.py
+ * --asm; keep HUE_TAB in tools/test/emu_test.py the same. Column 15 is padding. */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Yellow */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Orange */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Orange-red */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Red */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Magenta */
  .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Violet */
- .hword 4900,4200,3500,2800,2100,1400,700,0,-790,-1580,-2370,-3160,-3950,-4740,-5530,0   /* Blue */
- .hword 5950,5100,4250,3400,2550,1700,850,0,-820,-1640,-2460,-3280,-4100,-4920,-5740,0   /* Blue-cyan */
- .hword 6510,5580,4650,3720,2790,1860,930,0,-740,-1480,-2220,-2960,-3700,-4440,-5180,0   /* Cyan */
- .hword 7560,6480,5400,4320,3240,2160,1080,0,-1080,-2160,-3240,-4320,-5400,-6480,-7560,0   /* Green-cyan */
- .hword 6370,5460,4550,3640,2730,1820,910,0,-920,-1840,-2760,-3680,-4600,-5520,-6440,0   /* Green */
- .hword 5950,5100,4250,3400,2550,1700,850,0,-880,-1760,-2640,-3520,-4400,-5280,-6160,0   /* Yellow-green */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Blue */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Blue-cyan */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Cyan */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Green-cyan */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Green */
+ .hword 6020,5160,4300,3440,2580,1720,860,0,-860,-1720,-2580,-3440,-4300,-5160,-6020,0   /* Yellow-green */
 
 .section .ext4,"ax"
 sd_load:                          /* frame 36 */
@@ -1367,25 +1367,19 @@ e_no:
  jmp stock_event
 
 /* ed_pmod <- jmp from 0x6129ba07, stock "COLOR profile changed?" (d0 picture mode 54/55/56/64 = COLOR1/2/3/4; its 18
- * settings at 0x6037ec10/eca0/ed30/edc0, 8-byte entries, id at +4). The same loop as stock but through ed_isdef, so
- * the '*' after COLOR n and the look name also follow Hue, Light and WB. Frame: the caller's call [d2,d3,a2],16. */
+ * settings at 0x6037ec10/eca0/ed30/edc0, 8-byte entries, id at +4). The same loop as stock but through ed_isd0, so
+ * the '*' after COLOR n (anything that differs from the factory defaults) also follows Hue, Light and WB, then the curves
+ * record. Entered only from section 6 (fl_pmod, fl_sw). Frame: the caller's call [d2,d3,a2],16. */
 ed_pmod:
- clr d3                           /* v0.21 lk11: '*' = anything differs from the factory defaults (look or not) */
- mov 0x6037ec10,a2
- cmp 54,d0
- beq 1f
- mov 0x6037eca0,a2
- cmp 55,d0
- beq 1f
- mov 0x6037ed30,a2
- cmp 56,d0
- beq 1f
- mov 0x6037edc0,a2
- cmp 64,d0
- bne 3f
-1:
+ call fl_k,[],0
+ mov d0,d3                        /* k */
+ cmp 0,d0
+ blt 5f
+ mov 144,d1                       /* COLOR k's 18 entries of 8 bytes: their ids */
+ mul d1,d0
+ add 0x6037ec10 + 4,d0
+ mov d0,a2
  clr d2
- inc4 a2
 2:
  mov (a2),d0
  mov d0,d1
@@ -1393,17 +1387,21 @@ ed_pmod:
  cmp 4,d1                         /* (the Sharp slice decides), so it never makes the '*' */
  bcs 4f
  call ed_isd0,[d2,d3,a2],24
- cmp d3,d0
- bne 4f
- mov 1,d3
- bra 3f
+ cmp 0,d0
+ beq 6f
 4:
  inc d2
  add 8,a2
  cmp 18,d2
  bcs 2b
-3:
- mov d3,d0
+ mov d3,d2
+ call ck_k0,[d2,d3,a2,a3],20      /* the curves record */
+ ret [d2,d3,a2],16
+5:
+ clr d0
+ ret [d2,d3,a2],16
+6:
+ mov 1,d0
  ret [d2,d3,a2],16
 
 /* ed_isdef <- the nine calls of stock "is at default" 0x6129bad6 (call [d2,d3,a2],24; d0 id -> d0 1 default, 0 changed).
@@ -23761,7 +23759,29 @@ bl_binit:
  * kept and put back. */
 .set BANDEXTRA, 16
 .set CLR_MINW, 800                /* a layer-0 clear this wide or wider is a whole-screen one (the GUI is 800 wide) */
+.set PNL_NOW, 0x6037e8cc          /* u16: the panel on screen, set by the panel switch 0x61296e8e before its draws */
+.set PNL_LV, 10                   /* the live-view panel, every display style */
+.set PNL_REC, 11                  /* the same while a movie records */
+.set PNL_SCP, 467                 /* the super control panel */
+.set GS_REC, 2                    /* the GUI state's parents (its first byte) whose screens show the live picture, */
+.set GS_MENU_LV, 4
+.set GS_LV_SCP, 3                 /* but for this child of GS_MENU_LV: the super control panel */
 bl_band:
+ mov a0,(bb_a0)
+ mov a1,(bb_a1)
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ calls bz_scr
+ add 4,sp
+ mov (bb_a0),a0
+ cmp 0,d0
+ bne 30f
+ add -4,sp                        /* #207: no live picture on this screen: a band still there goes, the rect as stock */
+ call bz_off,[d2,d3,a2,a3],16
+ add 4,sp
+ mov (bb_a0),a0
+ mov (bb_a1),a1
+ jmp bl_brep
+30:
  mov (24,sp),d0
  cmp BLC_CLR,d0
  bne 20f
@@ -24089,6 +24109,23 @@ bz_old:
  bcs 1b
  bra 7f                           /* the same rect */
 2:
+ calls bz_olc
+7:
+ mov bb_x0,a0
+ mov bz_lst,a1
+ clr d1
+8:
+ mov (d1,a0),d0
+ mov d0,(d1,a1)
+ add 4,d1
+ cmp BZ_RW,d1
+ bcs 8b
+ add 4,sp
+ rets
+
+/* bz_olc <- calls: the band at bz_lst's rect cleared from both layer-0 records. Keeps a2 / a3. */
+bz_olc:
+ add -4,sp
  calls bz_swp                     /* the last rect in place */
  mov (bb_c),d0
  mov d0,(bz_lc)
@@ -24106,19 +24143,69 @@ bz_old:
  mov (bz_lc),d0
  mov d0,(bb_c)
  calls bz_swp                     /* this band's rect back */
-7:
- mov bb_x0,a0
- mov bz_lst,a1
- clr d1
-8:
- mov (d1,a0),d0
- mov d0,(d1,a1)
- add 4,d1
- cmp BZ_RW,d1
- bcs 8b
  add 4,sp
  rets
 
+.section .ext15,"ax"
+/* bz_scr <- calls from bl_band: d0 = 1 when the screen shows the live picture, so the band may be on it, else 0
+ * (#207). The panel first: at live view's own GUI state 0x0108 the camera also opens the rear super control panel and
+ * Device Connection (panel 447), and the band went over both. Live view's first draws can come before the state
+ * changes. Any other panel goes by the state, and the parent of 0x0108 is not enough. Uses a0, d0, d1. */
+bz_scr:
+ movhu (PNL_NOW),d0
+ cmp PNL_LV,d0
+ beq 1f
+ cmp PNL_REC,d0
+ beq 1f
+ cmp PNL_SCP,d0
+ beq 8f
+ mov (0x603713a4),a0
+ cmp 0,a0
+ beq 8f                           /* no GUI yet */
+ movbu (a0),d0
+ cmp GS_REC,d0
+ beq 1f
+ cmp GS_MENU_LV,d0
+ bne 8f
+ movbu (1,a0),d1
+ cmp GS_LV_SCP,d1
+ bne 1f
+8:
+ clr d0
+ rets
+1:
+ mov 1,d0
+ rets
+
+/* bz_off <- call from bl_band at each rect of a screen without the live picture: live view's band and the page's, if
+ * drawn, cleared from both layer-0 records through the RECT port. In its queue the clear follows the band's own
+ * draws and comes before the screen's. */
+bz_off:
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ mov (bz_lst + BZ_RW - 4),d0
+ cmp 0,d0
+ beq 1f
+ clr d0
+ mov d0,(bb_l)
+ calls bz_olc
+ clr d0
+ mov d0,(bz_lst + BZ_RW - 4)      /* none drawn */
+1:
+ mov (bp_b),d0
+ cmp 0,d0
+ beq 2f
+ mov 1,d0
+ mov d0,(bt_on)                   /* through the RECT port */
+ clr d0
+ mov d0,a2
+ call bz_page,[d2,d3,a2,a3],16
+ clr d0
+ mov d0,(bt_on)
+2:
+ add 4,sp
+ ret [d2,d3,a2,a3],16
+
+.section .ext12,"ax"
 /* bz_swp <- calls: bb_x0 .. bb_b and bz_lst change places. */
 bz_swp:
  mov bb_x0,a0
