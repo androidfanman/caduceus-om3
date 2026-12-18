@@ -1617,10 +1617,23 @@ cr_pend2:
  * closing lines, XMP_TAIL), with the namespace first when no look field is there (the Rating's closing quote is then
  * followed by the tail itself); the tail moves right over the blank padding. Nothing when the packet is not one we
  * know (no Rating in its first 600 bytes, no tail before the end marker) or the padding is short. Locals (4) the name
- * (8) a scan point; `ret [d2,d3,a2,a3],28`. */
+ * (8) a scan point; `ret [d2,d3,a2,a3],28`.
+ * cb10 (camera cb9, owner: a RAW shot at XPan developed in RAW Data Edit to 21:9 came out 21:9 but was tagged XPan):
+ * the crop is the photo's own, not Image Aspect's: the photo-info block the camera writes the JPEG's Exif from (its
+ * a0 to 0x60454b84 and to the XMP writer 0x60455cfa; all 3 callers, shooting 0x60558a64 and the edits 0x618e2b90 /
+ * 0x6191eff6, pass the same) holds the maker note's AspectRatio at +0x1dc6 (tag 0x1112, 2 bytes; table entry
+ * 0x6062b8b0, copied by the IFD writer 0x6045523d from a0 + the entry's offset): 5 5 / 6 6 / 7 7 for the crops, as the
+ * photos' maker notes show (5:4 5 5, XPan 6 6, 21:9 7 7). cr_xsv (.ext1) keeps that a0 at the writer's entry (cr_xsp);
+ * both bytes must agree. */
 .section .ext15,"ax"
 cr_xmp:
- movbu (CR_A1),d0
+ mov (cr_xsp),a0                  /* the photo-info block (cb10) */
+ cmp 0,a0
+ beq 90f
+ movbu (0x1dc6,a0),d0             /* the maker note's AspectRatio, 2 bytes */
+ movbu (0x1dc7,a0),d1
+ cmp d0,d1
+ bne 90f
  add -5,d0
  cmp 3,d0
  bcc 90f                          /* not a crop */
@@ -1769,6 +1782,22 @@ cr_xcn:
  .long 0
 cr_xbuf:
  .space 80
+
+/* ---- Crop built-in 6, cb10 (2026-12-18, #204): the photo-info block for cr_xmp. The JPEG's XMP writer 0x60455cfa is
+ * called with a0 = the photo-info block (the same block its caller gave the Exif writer 0x60454b84 just before) and
+ * does not use it (a0 is reused at 0x60455d14). cr_xsv keeps it in cr_xsp, then the two stock instructions. Section 1
+ * site -> section 1 tail (.ext1): loaded together, no gate. Nothing jumps into the site's 5 bytes. */
+.section .hook_crx,"ax"
+ jmp cr_xsv                       /* stock 0x60455cfa: mov 255,d0; movbu d0,(a1) */
+.section .ext1,"ax"
+cr_xsv:
+ mov a0,(cr_xsp)
+ mov 255,d0
+ movbu d0,(a1)
+ jmp cr_xsv_back                  /* 0x60455cff */
+ .balign 4
+cr_xsp:                           /* the photo-info block of the JPEG being written (cr_xmp) */
+ .long 0
 
 /* ---- Crop built-in 5, cb8 (2026-12-18, #204): the boxes' screen row. Camera cb7 (owner's video, XPan, Single target
  * at the strip's top-left corner): the green AF box sat at 8/9 of the target's distance from the centre, both ways,

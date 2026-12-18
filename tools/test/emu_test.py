@@ -5774,6 +5774,7 @@ XMPFMT = 'look-in-photo-formatter-matches-the-contract'
 XMPHOOK = 'look-in-photo-hook-writes-the-look'
 XMP_PACKET, XMP_LEN = 0x62a982e6, 2301
 XMP_RET, XMP_RET_BACK = 0x60455d39, 0x60455d3e     # the writer's hook site (after its packet copy) and the instruction after it
+XMP_ENTRY = 0x60455cfa                             # the writer's entry (a0 = the photo-info block, a1 = the output)
 XMP_END = b'<?xpacket end="w"?>'
 XMP_TAIL = b'/>\n </rdf:RDF>\n</x:xmpmeta>\n'
 SEC_READY_ADDR = 0xa32de58c
@@ -6174,24 +6175,39 @@ def run_cropxmp(emu, build, out, card0):
         base = xmp_stock(look)
         pad = base.index(XMP_END) - (base.index(XMP_TAIL) + len(XMP_TAIL))
         return xmp_stock(look + b' cad:Pad="' + b'x' * (pad - n - 11) + b'"')
-    cases = [('no-look-xpan', 6, xmp_stock(), CROPXMP_NS + ' cad:Crop="XPan"'),
-             ('no-look-5-4', 5, xmp_stock(), CROPXMP_NS + ' cad:Crop="5:4"'),
-             ('look-21-9', 7, xmp_stock(look), look.decode() + ' cad:Crop="21:9"'),
-             ('look-xpan-just-room', 6, tight(16), None),
-             ('stock-16-9', 3, xmp_stock(look), ''),
-             ('stock-4-3', 1, xmp_stock(), ''),
-             ('padding-short', 6, tight(15), ''),
-             ('unbuilt-packet', 6, bytes(XMP_LEN), '')]
+    # (name, the photo-info block's AspectRatio bytes (None: no block), Image Aspect, packet, expected text): the crop
+    # is the photo's own (cb10: a RAW shot at XPan, developed to 21:9, was tagged XPan), never Image Aspect's
+    cases = [('no-look-xpan', '0606', 3, xmp_stock(), CROPXMP_NS + ' cad:Crop="XPan"'),
+             ('no-look-5-4', '0505', 3, xmp_stock(), CROPXMP_NS + ' cad:Crop="5:4"'),
+             ('look-21-9', '0707', 3, xmp_stock(look), look.decode() + ' cad:Crop="21:9"'),
+             ('look-xpan-just-room', '0606', 3, tight(16), None),
+             ('developed-21-9-set-to-xpan', '0707', 6, xmp_stock(), CROPXMP_NS + ' cad:Crop="21:9"'),
+             ('developed-16-9-set-to-xpan', '0303', 6, xmp_stock(look), ''),
+             ('stock-4-3', '0101', 1, xmp_stock(), ''),
+             ('bytes-differ', '0607', 6, xmp_stock(), ''),
+             ('no-photo-info', None, 6, xmp_stock(), ''),
+             ('padding-short', '0606', 6, tight(15), ''),
+             ('unbuilt-packet', '0606', 6, bytes(XMP_LEN), '')]
+    INFO = 'B+0x3000'
+    XSP = f"{sym['cr_xsp']:#x}" if 'cr_xsp' in sym else 'B+0x2ff0'     # (a build before cb10: a spare word)
     spec = []
-    for n, a1, pkt, _ in cases:
+    for n, ar, a1, pkt, _ in cases:
         spec.append({'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 200000,
                      'mem': [['B', 'dd'], ['B+1', f"={sym['cr_xmp']:#x}-B"], ['B+5', 'f01c'], [PKT, pkt.hex()],
-                             [f'{CROPXMP_A1:#x}', f'{a1:02x}']],
+                             [f'{CROPXMP_A1:#x}', f'{a1:02x}'],
+                             [XSP, '00000000' if ar is None else f'={INFO}'],
+                             *([[f'{INFO}+0x1dc6', ar]] if ar else [])],
                      'regs': {'d2': PKT, 'd3': '0x44444444', 'a2': '0x55555555', 'a3': '0x66666666'},
                      'read': [[PKT, XMP_LEN]]})
-    DST = 'B+0x2000'
-    live0 = sym['cv_ram'] + 16
-    spec.append({'name': 'hook-xpan-own-settings', 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'], 'max': 400000,
+    DST = 'B+0x2000'                                                  # the writer's entry as its callers call it
+    live0 = sym['cv_ram'] + 16                                        # (a0 = the photo-info block, a1 = the output):
+    spec.append({'name': 'writer-entry-keeps-the-photo-info', 'pc': f'{XMP_ENTRY:#x}',  # cr_xsv keeps a0, then
+                 'stop': [f'{XMP_ENTRY + 5:#x}'], 'max': 1000,                       # the stock's own first two
+                 'mem': [[DST, '0000'], [f'{INFO}+0x1dc6', '0707'], [XSP, '00000000']],  # (om-emu does not step its
+                 'regs': {'a0': INFO, 'a1': DST, 'd2': '0x22222222'},              # ROM copy: the rest is the hook
+                 'read': [[XSP, 4], [DST, 1]]})                                    # site's run, which follows)
+    spec.append({'name': 'writer-developed-21-9-set-to-xpan', 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'],
+                 'max': 400000,
                  'mem': [[f'{XMP_PACKET:#x}', xmp_stock().hex()], [DST, xmp_stock().hex()], [f'P+{sym["LIDX"]}', '00'],
                          [f"{sym['ex_rk']:#x}", 'ffffffff'], [f'{live0:#x}', bytes(26).hex()], [f'{CROPXMP_A1:#x}', '06']],
                  'regs': {'a0': '0x11111111', 'd2': DST, 'd3': '0x44444444', 'a2': '0x55555555', 'a3': '0x66666666'},
@@ -6201,7 +6217,7 @@ def run_cropxmp(emu, build, out, card0):
         return CROPXMP, [res]
     b = int(json.loads((d / 'out.json').read_text())['B'], 16)
     errors = []
-    for n, a1, pkt, text in cases:
+    for n, _, _, pkt, text in cases:
         r = res[n]
         if r['steps'] >= 200000:
             errors.append(f'{n}: cr_xmp did not return (out.json)')
@@ -6224,17 +6240,23 @@ def run_cropxmp(emu, build, out, card0):
         i = got.index(b'xmp:Rating="') + 14
         if got[:i] != pkt[:i]:
             errors.append(f'{n}: bytes before the fields changed')
-    r = res['hook-xpan-own-settings']
+    n = 'writer-entry-keeps-the-photo-info'
+    r = res[n]
+    kept = int.from_bytes(bytes.fromhex(r['mem'][0]), 'little')
+    if r['steps'] >= 1000 or kept != b + 0x3000 or r['mem'][1] != 'ff' or r['regs']['d0'] != 'ff':
+        errors.append(f"{n}: steps {r['steps']}, kept {kept:#x} (not {b + 0x3000:#x}), output {r['mem'][1]}, d0 {r['regs']['d0']}")
+    n = 'writer-developed-21-9-set-to-xpan'
+    r = res[n]
     if r['steps'] >= 400000:
-        errors.append('hook-xpan-own-settings: the hook did not come back (out.json)')
+        errors.append(f'{n}: the hook did not come back (out.json)')
     else:
         got, master = bytes.fromhex(r['mem'][0]), bytes.fromhex(r['mem'][1])
         text, f = xmp_fields(got)
         if master != xmp_stock():
-            errors.append("hook-xpan-own-settings: the camera's own packet changed")
-        if not xmp_intact(got) or f.get('Crop') != 'XPan' or not text.endswith(' cad:Crop="XPan"') or f.get('Film') != '0' \
+            errors.append(f"{n}: the camera's own packet changed")
+        if not xmp_intact(got) or f.get('Crop') != '21:9' or not text.endswith(' cad:Crop="21:9"') or f.get('Film') != '0' \
                 or text.count('xmlns:cad=') != 1:
-            errors.append(f'hook-xpan-own-settings: {text[:60]!r} .. {text[-40:]!r}')
+            errors.append(f'{n}: {text[:60]!r} .. {text[-40:]!r}')
     return CROPXMP, errors
 
 
