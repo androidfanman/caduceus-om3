@@ -7,11 +7,12 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (75), buttons-dials (27), code-space (22), crop (33), custom-modes (15), debug-log (7), film-rolls (23), films (58), grain (32), halation (20), looklab (23), menus (66), misc (2), performance (12), releases (82), screen-info (13), shading (5), split-tone (23), start-up (18), tone-colour (76), tooling (9), video (2)
+Areas: borders (20), bugs (75), buttons-dials (27), code-space (22), crop (34), custom-modes (15), debug-log (7), film-rolls (23), films (58), grain (32), halation (20), looklab (23), menus (66), misc (2), performance (12), releases (82), screen-info (14), shading (5), split-tone (23), start-up (18), tone-colour (76), tooling (9), video (2)
 
 - 2026-12-17 emulator crop,bugs [Subject frames missing at 5:4 / XPan / 21:9: the drawing's ratio compare, fix sf1 (emulator; camera test pending)](2026-12-17-subject-frames-missing-in-the-crop-modes.md)
 - 2026-12-17 camera-tested buttons-dials,screen-info [Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (camera-tested)](2026-12-17-dial-marks-at-viewfinder-styles-1-and-2.md)
 - 2026-12-17 camera-tested crop,bugs [Crop modes built-in, step 4 (cb2, cb3): subject frames inside the strip, magnify limits (camera-tested)](2026-12-17-crop-built-in-step-4-subject-frames-and-magnify.md)
+- 2026-12-17 camera-tested crop,screen-info [Crop modes built-in, step 3 (cb4): the shooting screen at the crops; viewfinder Style 1 / 2's picture box (camera-tested)](2026-12-17-crop-built-in-step-3-viewfinder-style-box.md)
 - 2026-12-17 emulator crop,start-up [Crop modes built-in, step 1 (cb1): 5:4 / XPan / 21:9 saved as themselves](2026-12-17-crop-built-in-step-1-saved-as-themselves.md)
 - 2026-12-17 camera-tested crop,start-up [Crop modes built-in, step 1 (cb1) on the camera: passed](2026-12-17-crop-built-in-cb1-on-the-camera.md)
 - 2026-12-16 camera-tested tone-colour [#172 H/S/L gradients at 6 degrees a step: camera check passed (SD card build)](2026-12-16-172-hue-gradients-camera-result.md)
