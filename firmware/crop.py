@@ -247,6 +247,26 @@ def apply(m, o, sy, log=print):
         m[o(at):o(at) + len(st)] = st
         struct.pack_into('<6H3I', m, o(sy['cr_d%d' % k]), 14, w, h, 8, 0, 0, len(st), at + 0x40000000, 0)
         at = (at + len(st) + 7) & ~7
+    # Crop built-in 6 (#204; owner: RAW Data Edit offers the crops, "yes"). Its two aspect settings (510, 511: RAW Data
+    # Edit and JPEG Edit) take the value list of 269 (cr_vlist: 1, 3, 2, 4, 9, 5, 6, 7); their validator records are as
+    # 269's ({sid, 0x80, list, 0, count}, 0x6061c50c / 0x6061c520; no rule set has them). The edit menus draw the value
+    # from two picture lists by setting ({0x12, sid, list, count}: 82 x 62 at 0x616462e8 for records 0x61646760 /
+    # 0x61646808, 100 x 76 at 0x61647330 for 0x61647618 / 0x616476c0; 5 x {u32 value, u32 picture}) -> copies with
+    # 5:4 / XPan / 21:9 (82 x 62: CR_IC2 + 0..2, mkicons crop_raw_edit_streams; 100 x 76: the strip's CR_IC0 + 0..2).
+    for vr, sid in ((0x6061c50c, 510), (0x6061c520, 511)):
+        assert (u16(vr), u16(vr + 2), u32(vr + 4), u16(vr + 12)) == (sid, 0x80, 0x60616aa8, 5), hex(vr)
+        put32(vr + 4, sy['cr_vlist']); put16(vr + 12, 8)
+    # (their 82 x 62 pictures are in .ext15, placed after this runs: apply_ext15 below)
+    for lst, recs, pic0, dst in ((0x616462e8, (0x61646760, 0x61646808), sy['CR_IC2'], 'cr_rl0'),
+                                 (0x61647330, (0x61647618, 0x616476c0), sy['CR_IC0'], 'cr_rl1')):
+        ents = [struct.unpack_from('<II', m, o(lst) + 8 * i) for i in range(5)]
+        assert [e[0] for e in ents] == [1, 3, 2, 9, 4], ents
+        ents += [(v, pic0 + k) for k, v in enumerate((5, 6, 7))]
+        m[o(sy[dst]):o(sy[dst]) + 64] = b''.join(struct.pack('<II', *e) for e in ents)
+        for rec, sid in zip(recs, (510, 511)):
+            assert (u32(rec), u32(rec + 4), u32(rec + 8), u32(rec + 12)) == (0x12, sid, lst, 5), hex(rec)
+            put32(rec + 8, sy[dst]); put32(rec + 12, 8)
+    log('crop: RAW Data Edit / JPEG Edit aspect (510, 511): the crops offered, their labels')
     # The Image Aspect menu lists: three {269, 6, list} records (12-B entries {u32 value, u16 type 4, u16 string,
     # u32 cond}: 4:3, 16:9, 3:2, 1:1, 3:4, 17:9) -> 9 entries, + our strings CR_ST0 + 0..2 (st_get chain, crop.s).
     for rec, lst, dst in ((0x6151ff9c, 0x6151c054, 'cr_ml0'), (0x615863a8, 0x61582684, 'cr_ml1'), (0x61596f00, 0x61596820, 'cr_ml2')):
@@ -435,3 +455,21 @@ def size_records(m, o):
             out += b + bytes(24 - len(b))
     assert len(out) == 3 * 266
     return ''.join(' .byte ' + ','.join(f'0x{x:02x}' for x in out[j:j + 16]) + '\n' for j in range(0, len(out), 16))
+
+
+def apply_ext15(m, o, sy, log=print):
+    """Crop built-in 6: RAW Data Edit's 82 x 62 labels (CR_IC2 + 0..2) into .ext15 (build.py calls this once .ext15 is in
+    place): their streams at cr_pay2, descriptors cr_d9..cr_d11."""
+    import mkicons
+    at = sy['cr_pay2']
+    for k, (w, h, st) in enumerate(mkicons.crop_raw_edit_streams()):
+        assert at + len(st) <= sy['cr_pend2'] and at % 8 == 0
+        m[o(at):o(at) + len(st)] = st
+        struct.pack_into('<6H3I', m, o(sy['cr_d%d' % (9 + k)]), 14, w, h, 8, 0, 0, len(st), at + 0x40000000, 0)
+        at = (at + len(st) + 7) & ~7
+    log('crop: RAW Data Edit labels 82 x 62 in .ext15 (%d B)' % (at - sy['cr_pay2']))
+    # Crop built-in 6: cr_xmp writes cad:Crop in the photo's XMP with the contract's namespace (docs/xmp-fields.json).
+    import json, pathlib
+    ns = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'docs' / 'xmp-fields.json').read_text())['namespace']
+    want = f' xmlns:cad="{ns}"'.encode() + b'\0'
+    assert bytes(m[o(sy['cr_xns']):o(sy['cr_xns']) + len(want)]) == want, 'cr_xns is not the XMP namespace'

@@ -589,6 +589,7 @@ def build(defaults, testfile, out):
     assert EXT15[0] + len(b15) <= EXT15[1], len(b15)
     assert set(m[o(EXT15[0]):o(EXT15[1])]) <= {0xff}, 'ext15: the reserve is not free in the image'
     m[o(EXT15[0]):o(EXT15[0]) + len(b15)] = b15
+    crop.apply_ext15(m, o, sy, log=lambda t: print(t, file=sys.stderr))   # crop built-in 6: RAW Data Edit's labels (.ext15)
     import gridlines                     # #104 framing lines: Cross / Ticks in the Displayed Grid lists (after ext15: its list is there)
     gridlines.apply(m, o, sy, log=lambda t: print(t, file=sys.stderr))
     gridlines.place_s4(m, o, blobs['.ext16'], log=lambda t: print(t, file=sys.stderr))   # framing-lines-3: section 4's gap (GX5)

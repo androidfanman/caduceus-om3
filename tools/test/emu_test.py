@@ -6095,7 +6095,150 @@ def run_boxrow(emu, build, out, card0):
     return BOXROW, errors
 
 
-DIRECT = {SUBJ: run_subj, BOXROW: run_boxrow, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+# Crop built-in 6 (#204; owner: RAW Data Edit offers the crops, "yes"): the edit menus' aspect settings 510 / 511 take
+# 269's value list (1, 3, 2, 4, 9, 5, 6, 7) and their two picture lists gain 5:4 / XPan / 21:9, the 82 x 62 list with
+# our labels CR_IC2 + 0..2 (mkicons crop_raw_edit_streams, cr_ent 9..11), the 100 x 76 one with the strip's CR_IC0 +
+# 0..2. om-emu has no RAW photo to edit, so this checks the tables and that the picture lookup answers the labels.
+RAWEDIT = 'crop-raw-edit-offers-the-crops'
+RAWEDIT_VR = (0x6061c50c, 0x6061c520)                    # validator records of 510, 511: +4 the list, +12 the count
+RAWEDIT_PR = (0x61646760, 0x61646808, 0x61647618, 0x616476c0)   # {0x12, sid, list, count}: 82 x 62 twice, 100 x 76 twice
+
+
+def run_rawedit(emu, build, out, card0):
+    d = out / RAWEDIT
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    pics = mkicons.crop_raw_edit_streams()
+    reads = [[f'{a:#x}', 16] for a in RAWEDIT_VR] + [[f'W({a + 4:#x})', 8] for a in RAWEDIT_VR]
+    reads += [[f'{a:#x}', 16] for a in RAWEDIT_PR] + [[f'W({a + 8:#x})', 64] for a in RAWEDIT_PR]
+    spec = [{'name': 'tables', 'pc': 'B', 'stop': ['B+1'], 'max': 10, 'mem': [['B', 'cb']], 'read': reads}]
+    for k in range(3):
+        ent = sym['cr_ent'] + 4 * (9 + k)
+        spec.append({'name': f'pic-{k}', 'pc': 'B', 'stop': ['B+7'], 'max': 2000,
+                     'mem': [['B', 'dd'], ['B+1', f"={sym['ar_ic']:#x}-B"], ['B+5', '0000']],     # call ar_ic,[],0
+                     'regs': {'d0': hex(sym['CR_IC2'] + k)},
+                     'read': [[f'W({ent:#x})', 24], [f'W(W({ent:#x})+16)', len(pics[k][2])]]})
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return RAWEDIT, [res]
+    errors = []
+    mem = [bytes.fromhex(x) for x in res['tables']['mem']]
+    for i, (a, sid) in enumerate(zip(RAWEDIT_VR, (510, 511))):
+        rec, lst = mem[i], mem[2 + i]
+        sd, cnt = struct.unpack_from('<H', rec)[0], struct.unpack_from('<H', rec, 12)[0]
+        if (sd, cnt, lst) != (sid, 8, bytes([1, 3, 2, 4, 9, 5, 6, 7])):
+            errors.append(f'setting {sid}: validator {sd}, {cnt} values {lst.hex()}, not 8 values 0103020409050607')
+    for i, a in enumerate(RAWEDIT_PR):
+        rec, lst = mem[4 + i], mem[8 + i]
+        kind, sid, _, cnt = struct.unpack_from('<4I', rec)
+        ents = [struct.unpack_from('<II', lst, 8 * j) for j in range(8)]
+        base = sym['CR_IC2'] if i < 2 else sym['CR_IC0']
+        if (kind, sid, cnt) != (0x12, 510 + i % 2, 8) or [e[0] for e in ents] != [1, 3, 2, 9, 4, 5, 6, 7] \
+                or [e[1] for e in ents[5:]] != [base, base + 1, base + 2]:
+            errors.append(f'picture record {a:#x}: {kind:#x} {sid} {cnt} {ents}')
+    for k in range(3):
+        r = res[f'pic-{k}']
+        w, h, st = pics[k]
+        if r['steps'] >= 2000:
+            errors.append(f'pic-{k}: the picture lookup did not return (out.json)')
+            continue
+        if int(r['regs']['a0'], 16) != sym['cr_ent'] + 4 * (9 + k):
+            errors.append(f"pic-{k}: the lookup gave {r['regs']['a0']}, not cr_ent entry {9 + k}")
+        desc = bytes.fromhex(r['mem'][0])
+        fmt, dw, dh = struct.unpack_from('<3H', desc)
+        size = struct.unpack_from('<I', desc, 12)[0]
+        if (fmt, dw, dh, size) != (14, w, h, len(st)):
+            errors.append(f'pic-{k}: descriptor {fmt} {dw} x {dh}, {size} B, not 14 {w} x {h}, {len(st)} B')
+        elif r['mem'][1] != st.hex():
+            errors.append(f"pic-{k}: the picture's bytes differ from mkicons' (out.json)")
+    return RAWEDIT, errors
+
+
+# Crop built-in 6 (#204; owner: a tag apps can read, "Do it"): with Image Aspect 5:4 / XPan / 21:9 the JPEG's XMP says
+# which crop it is, cad:Crop="5:4" / "XPan" / "21:9", after the look fields or, with none, after the namespace
+# (crop.s cr_xmp, called from s_xmp after the code block). Direct calls on stock-shaped packets, and one run of the
+# writer's hook (XPan, own settings: the look fields, then the crop). A stock ratio, a packet we don't know or too
+# little padding leave the packet as it was.
+CROPXMP = 'crop-tag-in-the-photo'
+CROPXMP_A1 = 0x629209c2                                   # CR_A1: Image Aspect
+CROPXMP_NS = ' xmlns:cad="https://caduceus.om-recipes.com/ns/1/"'
+
+
+def run_cropxmp(emu, build, out, card0):
+    d = out / CROPXMP
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    PKT = 'B+0x1000'
+    look = (CROPXMP_NS + ' cad:Version="2" cad:Body="OM-3" cad:Film="3"').encode()
+    def tight(n):                                                     # look fields leaving n blanks of padding
+        base = xmp_stock(look)
+        pad = base.index(XMP_END) - (base.index(XMP_TAIL) + len(XMP_TAIL))
+        return xmp_stock(look + b' cad:Pad="' + b'x' * (pad - n - 11) + b'"')
+    cases = [('no-look-xpan', 6, xmp_stock(), CROPXMP_NS + ' cad:Crop="XPan"'),
+             ('no-look-5-4', 5, xmp_stock(), CROPXMP_NS + ' cad:Crop="5:4"'),
+             ('look-21-9', 7, xmp_stock(look), look.decode() + ' cad:Crop="21:9"'),
+             ('look-xpan-just-room', 6, tight(16), None),
+             ('stock-16-9', 3, xmp_stock(look), ''),
+             ('stock-4-3', 1, xmp_stock(), ''),
+             ('padding-short', 6, tight(15), ''),
+             ('unbuilt-packet', 6, bytes(XMP_LEN), '')]
+    spec = []
+    for n, a1, pkt, _ in cases:
+        spec.append({'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 200000,
+                     'mem': [['B', 'dd'], ['B+1', f"={sym['cr_xmp']:#x}-B"], ['B+5', 'f01c'], [PKT, pkt.hex()],
+                             [f'{CROPXMP_A1:#x}', f'{a1:02x}']],
+                     'regs': {'d2': PKT, 'd3': '0x44444444', 'a2': '0x55555555', 'a3': '0x66666666'},
+                     'read': [[PKT, XMP_LEN]]})
+    DST = 'B+0x2000'
+    live0 = sym['cv_ram'] + 16
+    spec.append({'name': 'hook-xpan-own-settings', 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'], 'max': 400000,
+                 'mem': [[f'{XMP_PACKET:#x}', xmp_stock().hex()], [DST, xmp_stock().hex()], [f'P+{sym["LIDX"]}', '00'],
+                         [f"{sym['ex_rk']:#x}", 'ffffffff'], [f'{live0:#x}', bytes(26).hex()], [f'{CROPXMP_A1:#x}', '06']],
+                 'regs': {'a0': '0x11111111', 'd2': DST, 'd3': '0x44444444', 'a2': '0x55555555', 'a3': '0x66666666'},
+                 'read': [[DST, XMP_LEN], [f'{XMP_PACKET:#x}', XMP_LEN]]})
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return CROPXMP, [res]
+    b = int(json.loads((d / 'out.json').read_text())['B'], 16)
+    errors = []
+    for n, a1, pkt, text in cases:
+        r = res[n]
+        if r['steps'] >= 200000:
+            errors.append(f'{n}: cr_xmp did not return (out.json)')
+            continue
+        for k, v in (('d2', b + 0x1000), ('d3', 0x44444444), ('a2', 0x55555555), ('a3', 0x66666666)):
+            if int(r['regs'][k], 16) != v:
+                errors.append(f"{n}: {k} {r['regs'][k]}, not {v:#x}")
+        got = bytes.fromhex(r['mem'][0])
+        if text == '':
+            if got != pkt:
+                errors.append(f'{n}: the packet changed')
+            continue
+        if not xmp_intact(got):
+            errors.append(f'{n}: the packet is not whole (length, end marker, tail or Rating lost)')
+            continue
+        have = xmp_fields(got)[0]
+        want = text if text is not None else xmp_fields(pkt)[0] + ' cad:Crop="XPan"'
+        if have != want:
+            errors.append(f'{n}: text after the Rating {have[-60:]!r}, not {want[-60:]!r}')
+        i = got.index(b'xmp:Rating="') + 14
+        if got[:i] != pkt[:i]:
+            errors.append(f'{n}: bytes before the fields changed')
+    r = res['hook-xpan-own-settings']
+    if r['steps'] >= 400000:
+        errors.append('hook-xpan-own-settings: the hook did not come back (out.json)')
+    else:
+        got, master = bytes.fromhex(r['mem'][0]), bytes.fromhex(r['mem'][1])
+        text, f = xmp_fields(got)
+        if master != xmp_stock():
+            errors.append("hook-xpan-own-settings: the camera's own packet changed")
+        if not xmp_intact(got) or f.get('Crop') != 'XPan' or not text.endswith(' cad:Crop="XPan"') or f.get('Film') != '0' \
+                or text.count('xmlns:cad=') != 1:
+            errors.append(f'hook-xpan-own-settings: {text[:60]!r} .. {text[-40:]!r}')
+    return CROPXMP, errors
+
+
+DIRECT = {SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
           ARTBKT: run_artbkt, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}

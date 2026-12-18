@@ -10865,6 +10865,7 @@ s_xmp:
  mov d2,a0                        /* the packet as copied into this JPEG */
  calls (a1)
 9:
+ call cr_xmp,[d2,d3,a2,a3],28     /* crop built-in 6 (crop.s): cad:Crop="XPan" etc. with a crop set */
  add 16,sp
  mov 2301,a0
  add d2,a0

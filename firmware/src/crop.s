@@ -342,7 +342,17 @@ cr_pho:
  .set CR_IC0, 0x7fc4              /* free: ours are 0x7f70.., 0x7f80..0x7fc3, 0x7fd0..0x7fd8, 0x7fe0..0x7fff */
  .set CR_NIC, 9
  .set CR_ST0, 0x7f68              /* free: our strings are 0x7f00..0x7f09, 0x7f10.., 0x7f30.., 0x7f48..0x7f63 */
+ .set CR_IC2, 0x7d40              /* crop built-in 6: RAW Data Edit's 82 x 62 labels (5:4, XPan, 21:9) -> cr_ent 9..11
+                                   * (no other picture id near: ours are 0x7d00..0x7d03 and 0x7f60..; the camera's end
+                                   * near 20000) */
 cr_ic:                            /* d0 = the id, d1 = its exthu (ar_ic); a0 <- &descriptor word, retf as ar_ic */
+ cmp CR_IC2,d1                    /* crop built-in 6: RAW Data Edit's labels */
+ bcs 0f
+ cmp CR_IC2 + 3,d1
+ bcc 0f
+ add 9 - CR_IC2,d1
+ bra 8f
+0:
  cmp CR_IC0,d1
  bcs 1f
  cmp CR_IC0 + CR_NIC,d1
@@ -476,7 +486,7 @@ cr_s219:
  .short 50, 49, 58, 57, 0         /* "21:9" */
  .balign 4
 cr_ent:
- .long cr_d0, cr_d1, cr_d2, cr_d3, cr_d4, cr_d5, cr_d6, cr_d7, cr_d8
+ .long cr_d0, cr_d1, cr_d2, cr_d3, cr_d4, cr_d5, cr_d6, cr_d7, cr_d8, cr_d9, cr_d10, cr_d11
 cr_d0:                            /* <6H3I> descriptors, filled by crop.py */
  .short 14, 0, 0, 8, 0, 0
  .long 0, 0, 0
@@ -504,6 +514,11 @@ cr_d7:
 cr_d8:
  .short 14, 0, 0, 8, 0, 0
  .long 0, 0, 0
+cr_rl0:                           /* crop built-in 6: RAW Data Edit's two aspect picture lists (stock 0x616462e8 82 x 62,
+                                   * 0x61647330 100 x 76; 5 x {u32 value, u32 picture}) + 5:4, XPan, 21:9 (crop.py) */
+ .space 8 * 8
+cr_rl1:
+ .space 8 * 8
 cr_lst:                           /* the SCP strip's picture list (stock 0x615491c0, 5 x 12 B) + 3 entries */
  .space 8 * 12
 cr_ebx:                           /* built-in 4: viewfinder Style 1 / 2 boxes {x0, y0, x1, y1}: the camera's 4:3, 16:9, then
@@ -606,6 +621,8 @@ cr_t34:                           /* built-in 5, cb7: the AF module's ratio */
  .asciz "; AF ratio given the base "
 cr_t35:                           /* built-in 5, cb8: the boxes' screen row */
  .asciz "; boxes on 16:9's row "
+cr_t36:                           /* built-in 6: photos tagged with their crop (cr_xmp) */
+ .asciz "; photos tagged "
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1
@@ -652,6 +669,9 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGD
  LGS cr_t35                       /* built-in 5, cb8 */
  mov (cr_rpn),d0
+ LGD
+ LGS cr_t36                       /* built-in 6 */
+ mov (cr_xcn),d0
  LGD
  ret [d2,d3,a2,a3],24
 
@@ -1572,6 +1592,184 @@ cr_zm:                            /* d0 = the ratio -> the one the zoom tables h
  mov d1,(cr_zn)
 9:
  ret [],0
+/* ---- Crop built-in 6 (2026-12-18, #204; owner: RAW Data Edit offers the crops, "yes"): its 82 x 62 labels (cr_ic
+ * CR_IC2 + 0..2), here for room (.ext12 is nearly full); section 6 as .ext12, read only by the GUI (section 7). */
+.section .ext15,"ax"
+ .balign 4
+cr_d9:                            /* <6H3I> descriptors, filled by crop.py */
+ .short 14, 0, 0, 8, 0, 0
+ .long 0, 0, 0
+cr_d10:
+ .short 14, 0, 0, 8, 0, 0
+ .long 0, 0, 0
+cr_d11:
+ .short 14, 0, 0, 8, 0, 0
+ .long 0, 0, 0
+ .balign 8
+cr_pay2:                          /* their streams (crop.py) */
+ .space 3712
+cr_pend2:
+/* ---- Crop built-in 6 (2026-12-18, #204; owner: a tag apps can read, "Do it"): the crop in the JPEG's XMP. The camera's
+ * own data names XPan 7:6 (maker note AspectRatio) and 21:9 6:5, so the photo says which crop it is: cad:Crop="5:4" /
+ * "XPan" / "21:9" (docs/FORMATS.md "XMP fields", Crop). `call cr_xmp,[d2,d3,a2,a3],28` from editor.s s_xmp after the
+ * code block's look fields (or with no block), d2 = the packet as copied into this JPEG (2301 B; the camera's own
+ * packet is never changed). With Image Aspect 5 / 6 / 7: the text goes in front of the packet's tail ("/>" and the
+ * closing lines, XMP_TAIL), with the namespace first when no look field is there (the Rating's closing quote is then
+ * followed by the tail itself); the tail moves right over the blank padding. Nothing when the packet is not one we
+ * know (no Rating in its first 600 bytes, no tail before the end marker) or the padding is short. Locals (4) the name
+ * (8) a scan point; `ret [d2,d3,a2,a3],28`. */
+.section .ext15,"ax"
+cr_xmp:
+ movbu (CR_A1),d0
+ add -5,d0
+ cmp 3,d0
+ bcc 90f                          /* not a crop */
+ asl2 d0
+ mov cr_xmn,a0
+ add d0,a0
+ mov (a0),a0
+ mov a0,(4,sp)                    /* the crop's name */
+ clr d3
+1:                                /* xmp:Rating=" in the first 600 bytes */
+ mov d2,a0
+ add d3,a0
+ mov cr_xrat,a1
+ mov 12,d0
+ call cr_meq,[d2],8
+ cmp 1,d0
+ beq 2f
+ inc d3
+ cmp 600,d3
+ bne 1b
+ bra 90f
+2:
+ mov d2,a0
+ add d3,a0
+ movbu (13,a0),d0                 /* its closing quote */
+ cmp 34,d0
+ bne 90f
+ add 14,a0
+ mov a0,a2                        /* ins */
+ mov d2,a3
+ add 2282,a3                      /* the end marker's place (2301 - 19) */
+3:                                /* the tail, first one at or after ins */
+ cmp a3,a0
+ bcc 90f
+ movbu (a0),d0
+ cmp 47,d0
+ bne 4f
+ mov a0,(8,sp)
+ mov cr_xtl,a1
+ mov 28,d0
+ call cr_meq,[d2],8
+ cmp 1,d0
+ beq 5f
+ mov (8,sp),a0
+4:
+ inc a0
+ bra 3b
+5:
+ mov cr_xbuf,a1                   /* the text: (namespace,) cad:Crop="name" */
+ mov (8,sp),a0
+ cmp a0,a2
+ bne 6f                           /* look fields there: their namespace is too */
+ mov cr_xns,a0
+ call cr_cpy,[],0
+6:
+ mov cr_xcrp,a0
+ call cr_cpy,[],0
+ mov (4,sp),a0
+ call cr_cpy,[],0
+ mov 34,d0
+ movbu d0,(a1)
+ inc a1
+ mov a1,d3
+ mov cr_xbuf,d0
+ sub d0,d3                        /* L */
+ mov (8,sp),a2                    /* T */
+ mov a2,a0
+ add 28,a0                        /* after the tail: L blanks needed */
+ mov d3,d1
+7:
+ cmp a3,a0
+ bcc 90f
+ movbu (a0),d0
+ cmp 32,d0
+ bne 90f
+ inc a0
+ add -1,d1
+ bne 7b
+ mov 28,d1                        /* the tail right by L, from its end */
+8:
+ add -1,d1
+ mov a2,a0
+ add d1,a0
+ movbu (a0),d0
+ add d3,a0
+ movbu d0,(a0)
+ cmp 0,d1
+ bne 8b
+ mov cr_xbuf,a1                   /* the text where the tail was */
+9:
+ movbu (a1),d0
+ movbu d0,(a2)
+ inc a1
+ inc a2
+ add -1,d3
+ bne 9b
+ mov (cr_xcn),d0
+ inc d0
+ mov d0,(cr_xcn)
+90:
+ ret [d2,d3,a2,a3],28
+cr_meq:                           /* `call cr_meq,[d2],8`: a0, a1 = texts, d0 = length -> d0 1 when equal, else 0 */
+ mov d0,d2
+1:
+ movbu (a0),d0
+ movbu (a1),d1
+ cmp d1,d0
+ bne 8f
+ inc a0
+ inc a1
+ add -1,d2
+ bne 1b
+ mov 1,d0
+ ret [d2],8
+8:
+ clr d0
+ ret [d2],8
+cr_cpy:                           /* leaf: a0 = NUL-ended text -> appended at a1. Uses d0, a0, a1 */
+ movbu (a0),d0
+ cmp 0,d0
+ beq 9f
+ movbu d0,(a1)
+ inc a0
+ inc a1
+ bra cr_cpy
+9:
+ retf [],0
+cr_xrat:
+ .ascii "xmp:Rating=\""
+cr_xtl:                           /* the packet's tail (the code block's xb_xtail, 28 B) */
+ .ascii "/>\n </rdf:RDF>\n</x:xmpmeta>\n"
+cr_xns:                           /* docs/xmp-fields.json's namespace (crop.py checks it) */
+ .asciz " xmlns:cad=\"https://caduceus.om-recipes.com/ns/1/\""
+cr_xcrp:
+ .asciz " cad:Crop=\""
+cr_xn5:
+ .asciz "5:4"
+cr_xn6:
+ .asciz "XPan"
+cr_xn7:
+ .asciz "21:9"
+ .balign 4
+cr_xmn:
+ .long cr_xn5, cr_xn6, cr_xn7
+cr_xcn:
+ .long 0
+cr_xbuf:
+ .space 80
+
 /* ---- Crop built-in 5, cb8 (2026-12-18, #204): the boxes' screen row. Camera cb7 (owner's video, XPan, Single target
  * at the strip's top-left corner): the green AF box sat at 8/9 of the target's distance from the centre, both ways,
  * and the photo's focus with it. 0x60046a03 picks the row of the per-screen frame -> screen tables (0x6036de7c: {w, h,
