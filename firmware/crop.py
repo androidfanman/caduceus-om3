@@ -306,19 +306,16 @@ def apply(m, o, sy, log=print):
     # (b) The AF point grid by id (the AF module, 0x60903e88: (20,a0) = the id; a 0 x 0 row logs an error and takes the
     # 4:3 grid): {u16 columns, rows}, 39 x 27 points at 4:3 (0x60a3cd1e) and the coarser 19 x 13 (0x60a3cd4a). As the
     # camera's own 17:9 takes 16:9's grid, XPan / 21:9 take 16:9's (as the E-P7's af_dim), 5:4 takes 4:3's.
-    # Crop built-in 5 (#204, owner 2026-12-17: "focus should only cover visible strip just like every other crop
-    # mode"): each crop gets the window of the 39 x 27 grid whose points lie inside its strip, centred, as the camera's
-    # own 1:1 / 3:4 windows do (1:1 29 x 27, the points of x 5..33): XPan 39 x 13 (rows 7..19: 1914 of 3888 px, a row
-    # 144 px), 21:9 39 x 15 (rows 6..20), 5:4 35 x 27 (columns 2..36: 4860 of 5184 px, a column 133 px); the coarse
-    # grid (19 x 13 at 4:3) XPan / 21:9 19 x 7, 5:4 17 x 13. The same windows: the target screens' area (cr_akt, below)
-    # and the target's limits.
-    GRIDS = {0x60a3cd1e: ((39, 27), (39, 19), {5: (35, 27), 6: (39, 13), 7: (39, 15)}),
-             0x60a3cd4a: ((19, 13), (19, 9), {5: (17, 13), 6: (19, 7), 7: (19, 7)})}
-    for t, (r43, r169, new) in GRIDS.items():
+    # Crop built-in 5 (#204): cb5 gave each crop its own window of the grid (XPan 39 x 13, 21:9 39 x 15, 5:4 35 x 27);
+    # camera cb5 (owner 2026-12-18): at XPan / 21:9 "the further away from the center the more offset the focus
+    # becomes": the AF module spreads the grid over its frame, which is the base ratio's (16:9 / 4:3, as cr_gv maps
+    # the ratio), so fewer rows made each row a bigger step. The grids stay the base's; the strip is kept by the
+    # target's limits and the target screens' area below.
+    for t, r43, r169 in ((0x60a3cd1e, (39, 27), (39, 19)), (0x60a3cd4a, (19, 13), (19, 9))):
         rows = [struct.unpack_from('<HH', m, o(t) + 4 * k) for k in range(11)]
         assert rows[0] == (0, 0) and rows[1] == r43 and rows[3] == r169 and rows[10] == r169, (hex(t), rows)
         assert rows[5:9] == [(0, 0)] * 4, (hex(t), rows)
-        for i, v in new.items():
+        for i, v in ((5, r43), (6, r169), (7, r169)):
             struct.pack_into('<HH', m, o(t) + 4 * i, *v)
     # The target's limits from the centre by id (0x603f42e5, photo modes): x at 0x6035f79c, y at 0x6035f7c8, 4 B each
     # {i8 max, min} for the Single target, then for the larger targets (2-point steps): 4:3 x +-19 / +-9, y +-13 / +-6;
@@ -351,7 +348,7 @@ def apply(m, o, sy, log=print):
     assert bytes(m[o(0x612913ca):o(0x612913ca) + 2]) == bytes.fromhex('a50f')
     put32(0x612913a4, sy['cr_akt'])
     m[o(0x612913cb)] = 18
-    log('crop: AF point grids, target limits and target area: the crops\' own windows (XPan 39 x 13, 21:9 39 x 15, 5:4 35 x 27)')
+    log('crop: AF point grids 5:4 as 4:3, XPan / 21:9 as 16:9; target limits and target area: the crops\' strips')
     # c4: the shooting screen's frame boxes (camera c3: live view still showed the 7:6 / 6:5 box). Four (x0, x1, y0, y1)
     # u16 tables by id at stride 8 in api_rec.c's data, one per screen grid (320, 360, 426, 448 x 240): 0x606291b0 read at
     # 0x6043ff17, 0x60629260 / 0x60629208 / 0x606292b8 picked at 0x60438f58 / 8c / 9f (0x60438e62, by screen mode). The id
