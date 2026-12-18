@@ -75,3 +75,22 @@ issues: [204]
   (`crop-af-module-takes-the-base-ratio`; `--without` cb6: caught), 3 / 1 at 16:9 / 4:3
   (`crop-af-module-stock-ratios-as-they-are`). The AF grids for 5 / 6 / 7 are no longer read. Emulator only until
   the camera test of cb7.
+- **Camera, cb7 (owner, 2026-12-18):** "still offset"; at 16:9 the focus is on the target. Log: "AF ratio given the
+  base 1467" (cr_afi ran). The owner's video (XPan, Single at the strip's left edge, then its top-left corner): the
+  green AF box at **0.89 of the target's distance from the centre, both ways** (corner: 297 / 335 across, 106 / 117
+  up, video px): 8/9, 4:3's screen scale over 16:9's.
+- **om-emu, cb7 (memory dumps at the same keys, 16:9 and XPan):** the AF module's point is the same at both (0xa33ca5e4
+  / e8: {x, y} in the detection's 640 x 480 picture, a column 640/39, a row 480/27; at XPan the top row is 7, y 133;
+  at 16:9 row 4, y 80). So the point handed over is right.
+- **The cause:** 0x60046a03 picks the row of the per-screen frame -> screen tables (0x6036de7c; rear rows {900, 600,
+  x / y scale, x0, y0, clip}: 4:3 10/8, x0 50; 16:9 45/32, y0 -37) by ratio: 1, 3, 2, 4, 9, 10 -> 0..5, anything else
+  0, 4:3's. Its callers: 0x60046dda (a section 1 box -> screen helper) and the CPU 3 drawing (0x6104254e, 0x6104278c =
+  the subject frames, which cr_sf already gives 3, 0x61042847, 0x610428d8, 0x61042ce5). At XPan / 21:9 the AF boxes
+  got 4:3's row on a picture drawn as 16:9's: 8/9 toward the centre. 5:4 gets 4:3's row, right for it (the owner saw
+  no offset there).
+- **Fix cb8 (`cr_rowp`, `.hook_crp` 0x60046a19, 6 B, stock `a0 0a c8 14 ca 14`, -> .ext1, section 1 to section 1):**
+  the picker's last compares: 10 -> 5 as before, 6 / 7 -> 1 (16:9's row); 5 and the rest -> 0. Log "; boxes on 16:9's
+  row N". Test `crop-box-row-as-the-base` (the picker called for 1, 3, 2, 4, 9, 10, 5, 6, 7, 8; `--without` cb7:
+  caught, 6 / 7 row 0). Open: the owner also saw the photo's sharp spot at the green box; if cb8's box is on the
+  target and the photo is not, the focus itself has a second cause. cb5 / cb6 / cb7's changes stay (the target kept
+  in the strip; the AF module given the base ratio, as the camera's 17:9).
