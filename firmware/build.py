@@ -1101,6 +1101,8 @@ def build(defaults, testfile, out):
     struct.pack_into('<2I', m, o(0x6158ee8c) + 4, sy['cn_rows'], 9)
     struct.pack_into('<I', m, o(0x6150bfbc) + 8, sy['cn_go4'])
     struct.pack_into('<I', m, o(0x61578778), sy['ST_CNT'] << 16 | 4)
+    assert u32(0x615d0b64)[0] == 0x6125c7a7, hex(u32(0x615d0b64)[0])   # Picture Mode's Delete handler (slot 165): cn_del
+    struct.pack_into('<I', m, o(0x615d0b64), sy['cn_del'])
     # ... and Picture Mode's COLOR row: "Reset [OK Hold]"'s touch plate element also draws "Name [INFO]" (colornames.s)
     for a, want, new in ((0x6146e308, 0x6146e2e2, sy['cn_ir']), (0x6146e338, 0x302, 0x502), (0x6146e33c, 0x6146e298, sy['cn_il'])):
         assert u32(a)[0] == want, (hex(a), u32(a))

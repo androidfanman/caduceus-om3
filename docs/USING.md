@@ -37,7 +37,7 @@ FILM 1–20.
 ## Naming COLOR 1–4
 
 In Picture Mode, on COLOR 1, 2, 3 or 4 without a film, press **INFO** ("Name INFO" above the title). Type a name (up to 12
-characters) and choose **End**; **MENU** leaves it as it was. Picture Mode then shows it in place of "Color Profile 1". A
+characters) and choose **End**; **MENU**, a half-press, the mode dial or the power switch leaves it as it was. Picture Mode then shows it in place of "Color Profile 1". A
 film on that COLOR still shows the film's name. Delete all the letters to get the camera's own name back. The same is in
 **Shooting Menu 1 > Custom Mode**, below C1–C5, which keep their own names.
 

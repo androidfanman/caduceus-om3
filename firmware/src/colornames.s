@@ -441,7 +441,37 @@ cn_ev:
  beq 1f
  cmp 0x9755,d0
  beq 1f
+ cmp 0x9000,d0                    /* what Picture Mode closes on, the keyboard does not know: half-press, */
+ beq 6f
+ cmp 0x9030,d0                    /* mode dial, */
+ beq 6f
+ cmp 0x9734,d0                    /* power switch (the lever and a lens change send it too): 6: */
+ beq 6f
  jmp pm_ev
+6:
+ movm [d2,d3,a2,a3],(sp)
+ add -24,sp                       /* the frame of 1: */
+ mov mdr,d2
+ mov d2,(4,sp)
+ mov d0,(8,sp)
+ mov d1,(12,sp)
+ mov a0,(16,sp)
+ mov a1,(20,sp)
+ clr d2
+ movbu d2,(cn_okd)
+ mov (PM_SCR),a2
+ cmp 0,a2
+ beq 8f
+ mov (a2),a3
+ cmp 0,a3
+ beq 8f
+ mov (a3),a3
+ cmp KB_VT,a3
+ bne 8f
+ mov 18,d0                        /* back to Picture Mode's screen, as MENU does: the camera's own half-press / power-off */
+ mov 111,d1                       /* handling then finds the screen it expects */
+ call cn_swap,[d2,d3,a2,a3],20
+ bra 8f
 0:
  add -4,sp
  mov d0,(sp)
@@ -538,6 +568,53 @@ cn_ev:
  add 24,sp
  movm (sp),[d2,d3,a2,a3]
  jmp pm_ev
+
+/* Delete (0x9016) is not in Picture Mode's own list of events for pm_ev: slot 165 of its handler table (0x615d0b64) is a
+ * handler of its own, 0x6125c7a7, and the keyboard never saw the key. build.py points that slot here. With the keyboard
+ * up, Delete goes to it; its release (0x9017) is in no list of Picture Mode's, and without one the keyboard takes the key
+ * for held and deletes on to the start, so the release follows the press at once: one letter per press, no repeat.
+ * Without the keyboard the camera's handler runs as before. Entered as a handler (d0 event, d1, a0, a1 -> d0). */
+cn_del:
+ movm [d2,d3,a2,a3],(sp)
+ add -24,sp                       /* (0) call slot, (4) MDR, (8) d0, (12) d1, (16) a0, (20) a1 */
+ mov mdr,d2
+ mov d2,(4,sp)
+ mov d0,(8,sp)
+ mov d1,(12,sp)
+ mov a0,(16,sp)
+ mov a1,(20,sp)
+ mov (PM_SCR),a2
+ cmp 0,a2
+ beq 8f
+ mov (a2),a3
+ cmp 0,a3
+ beq 8f
+ mov (a3),a3
+ cmp KB_VT,a3
+ bne 8f
+ mov a1,d1
+ mov a2,a0
+ call scr_ev,[d2,d3,a2,a3],64
+ mov 0x9017,d0
+ mov (20,sp),d1
+ mov a2,a0
+ call scr_ev,[d2,d3,a2,a3],64
+ mov (4,sp),d2
+ mov d2,mdr
+ clr d0
+ add 24,sp
+ movm (sp),[d2,d3,a2,a3]
+ rets
+8:
+ mov (4,sp),d2
+ mov d2,mdr
+ mov (8,sp),d0
+ mov (12,sp),d1
+ mov (16,sp),a0
+ mov (20,sp),a1
+ add 24,sp
+ movm (sp),[d2,d3,a2,a3]
+ jmp pm_del
 
 cn_can:                           /* call cn_can,[d2,d3,a2,a3],20 -> d0 k + 1, 0 when COLOR k has no name to give */
  mov 1,d1

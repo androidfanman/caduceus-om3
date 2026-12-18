@@ -127,6 +127,7 @@ scr_new       = 0x6124f4e5;   /* ... Picture Mode's screen: make (d0 kind, d1 it
 scr_end       = 0x6124f435;
 scr_free      = 0x60dd92c2;
 scr_ev        = 0x6124f6c7;
+pm_del        = 0x6125c7a7;   /* Picture Mode's Delete handler, slot 165 of the table at 0x615d08d0 */
 kb_open       = 0x611ae9e2;   /* COLOR names: the name editor's open (d0 what, a0 editor) */
 kb_lback      = 0x611aee79;
 kb_sback      = 0x611af201;

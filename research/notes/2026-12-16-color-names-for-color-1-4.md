@@ -30,12 +30,24 @@ branch: feature/color-names-main
 - **The hint:** property 12 (screen +4754, 2 B) drives the "Reset [OK Hold]" scene: records 0x6146e304 (the plate) and
   0x6146e35c (the text). The plate's is 370 px wide now with five pictures of ours (`mkicons.name_hints`); `cn_pu` adds 3
   to its byte for "Name [INFO]". "Name [INFO]" alone has no box; DESIGN.md A9 gives hints a thin grey box.
+- **The INFO keyboard sits on Picture Mode's state (found on the camera in the first build, 2026-12-17):** typing and
+  showing a name worked; Delete did nothing, and the power switch and a half-press did not leave. Fixed, emulator only:
+  - A state's keys come from its event table (Picture Mode's descriptor 0x615d17b4: 123 events x 24 sub-states, handler
+    slots at 0x615d08d0, this screen is sub-state 24). Its events go to the handler 0x6125becc (slot 142), except
+    Delete's press 0x9016: slot 165, 0x6125c7a7. That slot now holds `cn_del`. Delete's release 0x9017 is in no list
+    there; with the press alone the keyboard repeats and clears the whole name, so `cn_del` gives it both at once (one
+    letter per press, no repeat while held).
+  - Half-press (0x9000), mode dial (0x9030) and power switch (0x9734; the Fn lever and a lens change send it too)
+    do reach `cn_ev`, and Picture Mode's screen object answers "leave" to them; the keyboard object does not. `cn_ev` swaps back to Picture Mode's screen first (the name typed is
+    dropped, as at MENU; the Custom Mode keyboard drops it at a half-press too).
+  - Testing the power switch: om-emu's `poweroff` token calls the shutdown itself when the key's event makes none in
+    time, and hangs with this keyboard up; `sw:power=1 wait end:gui:ID_ST_BLACK_SCREEN` checks the key's own path.
 - **Against `main` (f281e75, 2026-12-16):** our facade words go in front of `hzc_w*` (level menu), the string chain in front of
   `hzc_str`, the picture ids in front of `ar_ic`. The "film on this COLOR" test is `fl_film` + `fl_has` (Classic COLOR's
   `cl_film` is not here).
 - **Patch sites:** hooks 0x611f9f3a, 0x611aee2b, 0x611af1fb, 0x612040b9; data 0x6146e308, 0x6146e338, 0x6146e33c,
-  0x6150bfc4, 0x6150f200, 0x61529ba8, 0x6157877a, 0x6158ee90. All are menu or Picture Mode paths. The facade and string
+  0x6150bfc4, 0x6150f200, 0x61529ba8, 0x6157877a, 0x6158ee90, 0x615d0b64. All are menu or Picture Mode paths. The facade and string
   chains add two compares to every lookup, also at start-up.
-- **Emulator:** the ten `color-name-*` tests pass; screenshots of the hint, keyboard, title and menu rows look right, also
+- **Emulator:** the fifteen `color-name-*` tests pass; screenshots of the hint, keyboard, title and menu rows look right, also
   with Picture Mode opened from a button. Not checked: the real camera; languages other than English. Build sha256
-  e7d1e79963d2edd1b3c1efdc2fbcd838d1b3878beae97e909700985317c425ad.
+  34a0eabaf8f7e98254b300ed99194c18d386c3261454b8b8ba7543b54bae6460.

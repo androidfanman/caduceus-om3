@@ -3618,6 +3618,29 @@ TESTS = {
         Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} menu wait expect:mem:{CN_M:x}=0000 {PICTURE_MODE} '
              f's1 wait wait {SHOOTING} poweroff'),
     ],
+    # That keyboard sits on Picture Mode's state, so the keys the state treats its own way are covered one by one.
+    # Delete (cn_del): two q typed, one press deletes one, End keeps "q".
+    'color-name-info-delete-key-deletes': [
+        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} ok wait delete wait {KB_END} expect:mem:{CN_M:x}=71000000 '
+             f'{PICTURE_MODE} s1 wait wait {SHOOTING} poweroff'),
+    ],
+    'color-name-info-half-press-leaves': [
+        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} s1 wait wait {SHOOTING} expect:mem:{CN_M:x}=0000 poweroff'),
+    ],
+    'color-name-info-mode-dial-leaves': [
+        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} mode:3 wait wait {SHOOTING} expect:mem:{CN_M:x}=0000 '
+             's1 wait wait poweroff'),
+    ],
+    # The power switch reaches the camera's shutdown screen. The run ends there: om-emu's poweroff token calls the
+    # shutdown itself, past the key's event, and it cannot idle on far past this screen (the RAM log's NAND write).
+    'color-name-info-power-switch-leaves': [
+        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} sw:power=1 wait end:gui:ID_ST_BLACK_SCREEN'),
+    ],
+    # With no keyboard up, Delete in Picture Mode is still the camera's (its handler 0x6125c7a7).
+    'color-name-delete-without-the-keyboard-is-the-cameras': [
+        Boot(f's1 wait wait {CN_PICTURE_MODE} count:6125c7a7:* delete wait expect:count:6125c7a7=1 {PICTURE_MODE} '
+             f's1 wait wait {SHOOTING} poweroff'),
+    ],
     # OK held on End is not Picture Mode's held OK, which resets the COLOR profile (stock 0x611c29ad, RSI_111).
     'color-name-info-end-held-resets-nothing': [
         Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} down down left wait count:{{RSI_111}}:* hold:ok wait '

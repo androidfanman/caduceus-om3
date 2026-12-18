@@ -120,6 +120,11 @@ The gate and the digest have unit tests that need no firmware:
 | `color-name-waits-for-the-cameras-own-save` | COLOR names: End during the camera's own save of its settings: the name is kept at the next shooting-screen update |
 | `color-name-info-on-the-color-row` | COLOR names: INFO on Picture Mode's COLOR row opens the keyboard, End comes back with the new name shown |
 | `color-name-info-menu-key-cancels` | COLOR names: MENU in that keyboard keeps nothing and comes back to Picture Mode |
+| `color-name-info-delete-key-deletes` | COLOR names: Delete in the keyboard opened with INFO deletes a letter |
+| `color-name-info-half-press-leaves` | COLOR names: a half-press leaves that keyboard for shooting, keeping nothing |
+| `color-name-info-mode-dial-leaves` | COLOR names: a turn of the mode dial leaves that keyboard, as it leaves Picture Mode |
+| `color-name-info-power-switch-leaves` | COLOR names: the power switch with that keyboard up reaches the shutdown screen |
+| `color-name-delete-without-the-keyboard-is-the-cameras` | COLOR names: with no keyboard up, Delete in Picture Mode still goes to the camera's handler |
 | `color-name-info-end-held-resets-nothing` | COLOR names: OK held on that keyboard's End does not reset the COLOR profile |
 | `color-name-info-only-without-a-film` | COLOR names: INFO on another row, or with a film on the COLOR, opens no keyboard; no "Name [INFO]" hint with a film |
 | `noise-filter-row-follows-the-camera-setting` | A COLOR profile without a film, its Noise Filter on Camera: the Noise Filter row has no '*' with the camera's own Noise Filter on Standard or on Off, and gets one when Standard is chosen while the camera is on Off (v0.30 test 13) |
