@@ -41,6 +41,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_crr': (0x611133cd, bytes.fromhex('fab4f403fab5f803')),   # crop round 10: SimplePlayCommon's quality lookup (s7)
          '.hook_cz1': (0x60c15483, bytes.fromhex('cdc1f18010')),         # #97: call 0x60c14644,[d2],16 in getZoomArea (s6)
          '.hook_cz2': (0x60c13f97, bytes.fromhex('cdad068010')),         # #97: the same call in adjustZoomFrameLimitPos (s6)
+         '.hook_czl': (0x60c140a6, bytes.fromhex('f8c004f160')),         # crop built-in 2: magnify limits, after adjustZoomFrameLimitPos' row pick (s6)
          '.hook_cz3': (0x611f965a, bytes.fromhex('fcd178725761')),       # #97: add 0x61577278,a1 (Image Aspect screen's records, s7)
          '.hook_shutter': (0x60415216, bytes.fromhex('cd2d01f024')),
          '.hook_set': (0x60b8798b, bytes.fromhex('dd04d90200f044')),

@@ -533,7 +533,7 @@ cr_oa7:
 /* The debug log's CROP MODES line (cr_txt from lg_write): Image Aspect now (built-in since step 1: the camera saves
  * and loads the crop itself, nothing to put back), the live view display set-up, and the counters of the remaps. */
 cr_t1:
- .asciz "\r\n\r\nCROP MODES (built-in 1): Image Aspect now "
+ .asciz "\r\n\r\nCROP MODES (built-in 2): Image Aspect now "
 cr_t6:                            /* round 2: the live view display set-up's id and picture area (0xa32dd210, 21a, 21c) */
  .asciz "; display "
 cr_t7:
@@ -550,6 +550,8 @@ cr_t29:
  .asciz "; frame lines set to the crop "
 cr_t30:                           /* #97 */
  .asciz "; zoom reads given the base "
+cr_t31:                           /* built-in 2: magnify */
+ .asciz "; magnify kept to the crop "
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1
@@ -581,6 +583,9 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGD
  LGS cr_t30                       /* #97 */
  mov (cr_zn),d0
+ LGD
+ LGS cr_t31                       /* built-in 2 */
+ mov (cr_zln),d0
  LGD
  ret [d2,d3,a2,a3],24
 
@@ -1332,6 +1337,99 @@ cr_zm:                            /* d0 = the ratio -> the one the zoom tables h
  mov d1,(cr_zn)
 9:
  ret [],0
+/* ---- Crop built-in 2 (2026-12-17, #204): Magnify kept inside the crop. adjustZoomFrameLimitPos (0x60c13f91) limits
+ * where the magnify frame may go from a rectangle per ratio row (16 B, the four corners {x0, y0, x1, y0, x0, y1, x1,
+ * y1} in screen pixels, rows in the CapThr object filled at run time; om-emu, rear screen: 4:3 x 50..850, 16:9's row
+ * y 61..539). Since #97 the crops get their base's row (cr_zm), so at XPan / 21:9 the frame could go into the bars
+ * above and below the strip, at 5:4 left and right of it. cr_zl, after the row is picked: with the ratio as it is
+ * (getAspectRatio again: 10 / 1 / 3 in video, so photo crops only) 5 / 6 / 7, the row is copied to cr_zb and
+ * narrowed to the crop, centred as the base's: XPan height = width x 24 / 65, 21:9 width x 3 / 7, 5:4 width =
+ * height x 5 / 4 (rear: XPan y 134..465, 21:9 y 107..493, 5:4 x 75..825, the crop frame lines' places). A row already
+ * as narrow is left as it is. Section 6 code into section 6's tail (.ext12): no gate. */
+.section .hook_czl,"ax"
+ jmp cr_zl                        /* stock 0x60c140a6: asl 4,d0; add d0,a0 */
+.section .ext12,"ax"
+cr_zl:                            /* adjustZoomFrameLimitPos' frame: d0 = the row, a0 = the rows, (32,sp) = this;
+                                   * d0 / d1 / d2 / a1 / MDR free here (d2 is written at 0x60c140ab) */
+ asl 4,d0
+ add d0,a0
+ mov a0,(cr_zla)
+ mov (32,sp),a0
+ call cr_gar,[d2],16              /* d0 = Image Aspect as getAspectRatio gives it */
+ mov (cr_zla),a0
+ cmp 5,d0
+ beq 5f
+ mov 24197,d1                     /* 24 / 65 x 65536 */
+ cmp 6,d0
+ beq 6f
+ cmp 7,d0
+ bne 9f
+ mov 28087,d1                     /* 3 / 7 x 65536 */
+6:                                /* XPan / 21:9: the height from the width */
+ movhu (4,a0),d0
+ movhu (a0),d2
+ sub d2,d0
+ mul d1,d0
+ lsr 16,d0                        /* d0 = the strip's height */
+ movhu (2,a0),d1
+ movhu (10,a0),d2
+ add d1,d2
+ sub d0,d2
+ lsr 1,d2                         /* d2 = its top, centred as the row */
+ cmp d1,d2
+ bls 9f                           /* not narrower: as it is */
+ call cr_zlc,[],0
+ movhu d2,(2,a1)
+ movhu d2,(6,a1)
+ add d0,d2
+ movhu d2,(10,a1)
+ movhu d2,(14,a1)
+ bra 8f
+5:                                /* 5:4: the width from the height */
+ movhu (10,a0),d0
+ movhu (2,a0),d2
+ sub d2,d0
+ mov d0,d1
+ lsr 2,d1
+ add d1,d0                        /* d0 = the strip's width */
+ movhu (a0),d1
+ movhu (4,a0),d2
+ add d1,d2
+ sub d0,d2
+ lsr 1,d2                         /* d2 = its left */
+ cmp d1,d2
+ bls 9f
+ call cr_zlc,[],0
+ movhu d2,(a1)
+ movhu d2,(8,a1)
+ add d0,d2
+ movhu d2,(4,a1)
+ movhu d2,(12,a1)
+8:
+ mov a1,a0
+ mov (cr_zln),d1
+ inc d1
+ mov d1,(cr_zln)
+9:
+ jmp cr_zl_back                   /* 0x60c140ab: movhu (a0),d2 */
+cr_zlc:                           /* a1 <- cr_zb, a copy of the row at a0 (d0 / d2 kept, d1 used) */
+ mov cr_zb,a1
+ mov (a0),d1
+ mov d1,(a1)
+ mov (4,a0),d1
+ mov d1,(4,a1)
+ mov (8,a0),d1
+ mov d1,(8,a1)
+ mov (12,a0),d1
+ mov d1,(12,a1)
+ retf [],0
+ .balign 4
+cr_zb:                            /* the crop's row */
+ .space 16
+cr_zla:
+ .long 0
+cr_zln:                           /* rows narrowed to the crop (debug log) */
+ .long 0
 .section .ext14,"ax"
 cr_szr:                           /* jmp from .hook_cz3, the frame of 0x611f9572: a1 = index x 266, d2 = the index,
                                    * (56,sp) = the ratio under the cursor; d0 / d1 / MDR free, a0 kept */

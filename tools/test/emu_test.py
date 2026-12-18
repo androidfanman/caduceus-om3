@@ -1395,6 +1395,14 @@ def CROP_ZOOM_MAPPED():                          # #97: zoom table reads given t
     return r'^CROP MODES \(built-in \d+\): .*; zoom reads given the base [1-9]\d*'
 
 
+def CROP_MAGNIFY(n):                              # crop built-in 2: magnify rows narrowed to the crop (cr_zl); n a regex
+    return rf'^CROP MODES \(built-in \d+\): .*; magnify kept to the crop {n}(?!\d)'
+
+
+def CROP_ZB(x0, y0, x1, y1):                      # cr_zb as cr_zl leaves it: the corners {x0, y0, x1, y0, x0, y1, x1, y1}
+    return struct.pack('<8H', x0, y0, x1, y0, x0, y1, x1, y1).hex()
+
+
 
 
 # framelines-1: a frame line at a row / column of the shooting screen: that pixel differs from one 10 px inside the
@@ -2708,6 +2716,21 @@ TESTS = {
              'expect:hit delete wait s1 wait wait poweroff', expect=[CROP_NOW(6), CROP_ZOOM_MAPPED()]),
         Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait {SCP_ASPECT(-1)} {CROP_ASPECT_IS(5)} s1 wait wait '
              f'hit:{ZOOM_ROW}:a3=0 delete wait expect:hit delete wait s1 wait wait poweroff', expect=[CROP_NOW(5), CROP_ZOOM_MAPPED()]),
+    ],
+    # crop built-in 2 (#204): Magnify keeps its frame inside the crop. adjustZoomFrameLimitPos took the base ratio's
+    # rectangle since #97 (16:9's at XPan / 21:9: the frame could go into the bars); cr_zl narrows it to the strip,
+    # centred: rear screen XPan y 134..466, 21:9 y 107..492, 5:4 x 75..825 (the crop frame lines' places). 4:3 keeps
+    # the camera's own rectangle (nothing narrowed).
+    'crop-magnify-kept-in-the-crop': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {DELETE_MAGNIFY} s1 wait wait delete wait '
+             f'expect:mem:{{cr_zb}}={CROP_ZB(0, 134, 900, 466)} delete wait delete wait s1 wait wait poweroff',
+             expect=[CROP_NOW(6), CROP_MAGNIFY('[1-9]\\d*')]),
+        Boot(f'wait wait s1 wait wait {SCP_ASPECT(1)} s1 wait wait delete wait expect:mem:{{cr_zb}}={CROP_ZB(0, 107, 900, 492)} '
+             'delete wait delete wait s1 wait wait poweroff', expect=[CROP_NOW(7), CROP_MAGNIFY('[1-9]\\d*')]),
+        Boot(f'wait wait s1 wait wait {SCP_ASPECT(-2)} s1 wait wait delete wait expect:mem:{{cr_zb}}={CROP_ZB(75, 0, 825, 600)} '
+             'delete wait delete wait s1 wait wait poweroff', expect=[CROP_NOW(5), CROP_MAGNIFY('[1-9]\\d*')]),
+        Boot(f'wait wait s1 wait wait {SCP_ASPECT(-5)} s1 wait wait delete wait delete wait delete wait s1 wait wait '
+             'poweroff', expect=[CROP_NOW(1), CROP_MAGNIFY('0')]),
     ],
     # #97: the Image Aspect screen on XPan and 21:9 (after the first half-press: their sizes are in the code block)
     # shows the row names (RAW, Large ...) and a screen of its own for each; before, both kept 3:4's name and sizes and

@@ -80,6 +80,10 @@
    "addr": "0x60c13f97",
    "len": 5
   },
+  "hook_czl": {
+   "addr": "0x60c140a6",
+   "len": 5
+  },
   "hook_cz3": {
    "addr": "0x611f965a",
    "len": 6
