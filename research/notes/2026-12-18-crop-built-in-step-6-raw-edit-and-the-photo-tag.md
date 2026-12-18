@@ -37,3 +37,16 @@ issues: [204]
 - **Left as they are:** photo-info aspect code 0x60c04e42 (crops written as 4:3; nothing found that reads it), the
   playback labels (they work through cr_ic; a clean-up for step 7), the live histogram (trimmed since crop round 5;
   checked again on the camera).
+- **Camera cb9 (2026-12-18, owner: "test worked!"):** RAW Data Edit offers the crops and develops them (no freeze);
+  an XPan shot (5184 x 1920) is tagged `cad:Crop="XPan"` (exiftool: Crop XPan); the live histogram at XPan covers the
+  strip (debug log "histogram area 800 x 600, trimmed 5"; cb8's showed 0 x 0). **Wrong:** that RAW developed to 21:9
+  (5184 x 2224, maker note 7 7) was tagged "XPan": cr_xmp read Image Aspect, not the photo's.
+- **cb10 (emulator only):** the crop is the photo's own. The XMP writer 0x60455cfa is called with a0 = the
+  photo-info block its caller gave the Exif writer 0x60454b84 (callers 0x60558a64 shooting, 0x618e2b90 / 0x6191eff6
+  the edits); the IFD writer 0x6045523d copies each tag from a0 + its table entry's offset, and the maker note's
+  AspectRatio (0x1112, 2 bytes; entry 0x6062b8b0, in the ImageProcessing lists 0x6062cb14 / 0x6062d298 / 0x6062d8b4
+  at 0x60454e1a) is at +0x1dc6. Hook .hook_crx at the writer's entry (stock `2c ff 00 f0 51` -> cr_xsv, .ext1, keeps
+  a0 in cr_xsp); cr_xmp reads +0x1dc6 / +0x1dc7, both must be 5 / 6 / 7 and the same. crop-tag-in-the-photo: the
+  cases now set Image Aspect apart from the photo's bytes (developed 21:9 / 16:9 at XPan, bytes that differ, no
+  block), plus the entry's run (keeps a0) and the hook site's (21:9 at XPan); om-emu does not step the ROM copy
+  0x50002909 inside the writer, so the two halves run apart. Caught --without cb9; 45 related pass, static 8 pass.
