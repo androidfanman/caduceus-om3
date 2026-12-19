@@ -266,7 +266,7 @@ camera, and a new page that departs from them needs the owner's word.
 | C3 | Corrections' choices | 112 px cells, centred, the cell the band's full height. | Words spread to the band's ends; the box one row high. | The owner (camera-titles-3) |
 | C4 | Dial signs | One, at the title line's right end. | One per row, at its left: the camera's pictures (B16), ink x 59..100, as far from the edge as each row's `+`. | PR #152 |
 | C5 | Values on two-row pages | Right of the title, a picture. | Beside each row's name. | PR #152 |
-| C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain; under the slider's middle ("* not shown live") on Clarity / Glow, its ends named "Clarity *" and "Glow". | PR #152, the owner (camera-titles-5) |
+| C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain. Clarity / Glow shows in live view and has none, its ends named "Clarity" and "Glow". | PR #152, the owner (camera-titles-5) |
 | C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars, on the title line (B2); the bars 409 px from x 157, ending before the camera's Reset guide (#175), which is drawn again over the band (`rt_reset`). | PR #152, #175 |
 | C8 | The INFO hint's word | Names what INFO switches to. | Names the page showing ("Tone [INFO]"). | PR #152 |
 | C9 | Title after a change | Adds the choice's name. | Does not change. | Not decided |

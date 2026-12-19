@@ -128,6 +128,8 @@ The gate and the digest have unit tests that need no firmware:
 | `mix-and-rgb-dial-step-writes-the-panel-mode-only` | A dial click on the Mix page (both dials) and on the RGB page writes only the H&S panel's mode (2191) through the settings manager, the frame changes, and a click back gives the frame before it (experiment/rgb-cal-speed) |
 | `border-dial-steps-as-contrast` | A rear and a front dial click step the Border row the way they step the camera's Contrast row: rear +1 up, front +1 down (experiment/border-dial-direction) |
 | `glow-dial-steps-as-contrast` | The same for the Glow row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
+| `clarity-and-glow-show-in-live-view` | For each Clarity / Glow value of COLOR 1, called directly: live view's request gets the Soft Focus flag (none at 0, none in video), and the live view combiner is set up with the same two gains as the stills one. What the image processor draws is camera-only |
+| `glow-page-has-no-live-view-note` | The Clarity / Glow page names its slider's ends and has no "not shown live" note |
 | `halation-dial-steps-as-contrast` | The same for the Halation row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
 | `tone-balance-dial-steps-as-contrast` | The same for the Split Tone Balance row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
 | `grain-dial-steps-as-contrast` | The same for the Film Grain row, after Contrast: rear +1 up, front +1 down, and the debug log names the strength it ends on (experiment/perf-040, 2026-11-18) |

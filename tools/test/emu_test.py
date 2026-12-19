@@ -105,6 +105,7 @@ GRAIN_GAINS = {1: (400, 175), 3: (1024, 448), 5: (1536, 672)}   # strength -> te
 # called directly with the camera's ready word (SEC_READY) at 0x1f (sections 1..5) must reach the stock code; at 0x3f
 # (section 6 too) our code. om-emu runs neither live view's set-up nor the load order, so the test calls the sites.
 GATES = 'live-view-gates-wait-for-section-6'
+CLARITY = 'clarity-and-glow-show-in-live-view'
 SEC_READY = 0xa32de58c
 SEC_NOT6, SEC_WITH6, SEC_OMEMU = 0x1f, 0x3f, 0x7f     # SEC_OMEMU: the word as om-emu leaves it (S-BOOTSTAGE)
 MX_SITE, MX_ROW = 0x6051485a, 0x605144ef               # hook_mx; the camera's row scaling it calls
@@ -1299,10 +1300,13 @@ CAM_TITLE = (f's1 wait wait ok wait ok wait {PM_DOWN("Halation")} {CAM_TITLE_IN}
              f'{PM_MOVE("Film Grain", "Color wheel")} expect:noink:330,462,500,500 poweroff')
 # #159 camera-titles-4 (owner's photos of camera-titles-3: "*not live is not the same wording as grain and halation. those
 # say not shown live"; "noise filter/vignette dont seem equal distance from the bottom edge"; Channel Swap's left cell "in the
-# same format/size/text as the other things"): Glow's note "* not shown live" (from x ~559) beside its title (moved left,
-# to x ~252); the pages' two rows fill the band (y 510..599: Vignette's On box down to y 597, camera-titles-3's to 583);
+# same format/size/text as the other things"): the pages' two rows fill the band (y 510..599:
+# Vignette's On box down to y 597, camera-titles-3's to 583);
 # Channel Swap's left cell laid out as the camera's "(icon) ±0" cells (its word right of the icon, x 55..92).
-GLOW_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:370,575,530,590 poweroff')   # camera-titles-5: under the slider
+# Clarity / Glow has no note: live view shows both. Its slider's ends are named "Clarity" (x 138..207) and "Glow"
+# (x 710..762), with nothing between them.
+GLOW_NO_NOTE = (f's1 wait wait ok wait ok wait {PM_DOWN("Glow")} expect:ink:140,575,205,596 expect:ink:712,575,760,596 '
+                'expect:noink:211,576,425,596 expect:noink:475,576,705,596 poweroff')
 ROWS_FILL = f's1 wait wait {OPEN_CORRECTIONS} expect:pxy:650,596,100,125 poweroff'
 SWAP_CELL = f's1 wait wait ok wait ok wait {PM_DOWN("Channel Swap")} expect:ink:80,100,92,120 poweroff'
 # menu-order: Glow / Clarity as a page of one slider, shown + Glow (page 3: step 5 + the value)
@@ -2331,7 +2335,7 @@ TESTS = {
     'row-pages-band-edge-to-edge': [Boot(EDGE_BAND)],
     'row-page-title-and-note-at-the-camera-place': [Boot(CAM_PLACE)],
     'bar-hints-drawn-by-the-camera': [Boot(CAM_HINT)],
-    'glow-note-says-not-shown-live': [Boot(GLOW_NOTE)],
+    'glow-page-has-no-live-view-note': [Boot(GLOW_NO_NOTE)],
     'row-pages-rows-fill-the-band': [Boot(ROWS_FILL)],
     'channel-swap-cell-as-the-camera-cells': [Boot(SWAP_CELL)],
     'row-page-notes-small': [Boot(SMALL_NOTE)],
@@ -5029,6 +5033,53 @@ def run_gates(emu, build, out, card0):
     return GATES, errors
 
 
+COMBINERS = {'stills': (0x60504ecd, 96, 148), 'live': (0x60504f15, 148, 96)}   # set-up, sharp gain's +, blurred gain's +
+COMBINER_END = 0x60504f6a                        # both set-ups' ret
+COLOR_KEY = 11                                   # context +48: the job key of a COLOR development
+SOFT_FOCUS_FLAG = 0x80                           # request +12: the Soft Focus pass
+# slot +49 -> the sharp input's gain (1024 = 1.0); the blurred input's is 1024 - it
+BLEND_GAINS = {0: 1024, 1: 1100, 2: 1180, 3: 1260, 4: 1340, 5: 1420, -1: 942, -2: 881, -3: 819, -4: 748, -5: 666}
+
+
+def run_clarity(emu, build, out, card0):
+    """Clarity (slot +49 1..5) and Glow (-1..-5) of COLOR 1: live view's request gets the stock Soft Focus flag for
+    both, not for 0 and not in video, and the camera's live view combiner is set up with the same gains as the stills
+    one, on the same inputs. What the image processor makes of them is camera-only."""
+    d = out / CLARITY
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    image = 7988                                                 # (context +8) + this: the combiner's register image
+    slot = lambda v: ['P+81', f'{v & 255:02x}']
+    spec = []
+    for v in BLEND_GAINS:
+        for name, (pc, _, _) in COMBINERS.items():
+            spec.append({'name': f'{name}:{v}', 'pc': hex(pc), 'regs': {'a2': 'B+0x200'}, 'stop': [hex(COMBINER_END)],
+                         'max': 20000, 'read': [['B+0x600+96', 8], ['B+0x600+148', 8]],
+                         'mem': [['B', '00' * 0x800], ['B+0x204', '=B+0x400'], ['B+0x208', f'=B+0x600-{image}'],
+                                 ['B+0x230', f'={COLOR_KEY}'], ['B+0x400+10', '0b'], slot(v)]})
+        for name, mode in (('photo', PHOTO_MODE), ('video', VIDEO_MODE)):
+            spec.append({'name': f'{name}:{v}', 'pc': hex(LV_SITE), 'stop': [hex(LV_SKIP), hex(LV_X)], 'max': 20000,
+                         'regs': {'d2': '0', 'a3': 'B', 'a0': 'B+0x200', 'a2': 'B+0x300'}, 'read': [['B+0x300+12', 4]],
+                         'mem': [['B', '00' * 0x800], ['B+0x200', '0b'], [f'{sym["rc_in"]:#x}', '=B+0x400'],
+                                 ['B+0x400+24', f'{mode:02x}'], slot(v)]})
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return CLARITY, [res]
+    pair = lambda g: struct.pack('<HHi', g & 0xffff, g & 0xffff, g).hex()
+    errors = []
+    for v, w in BLEND_GAINS.items():
+        for name, (_, sharp, blurred) in COMBINERS.items():
+            got = dict(zip((96, 148), res[f'{name}:{v}']['mem']))
+            for what, at, gain in (('sharp', sharp, w), ('blurred', blurred, 1024 - w)):
+                if got[at] != pair(gain):
+                    errors.append(f'{name}, value {v}: the {what} gain is {got[at]}, want {gain} (out.json)')
+        for name, want in (('photo', SOFT_FOCUS_FLAG if v else 0), ('video', 0)):
+            got = int.from_bytes(bytes.fromhex(res[f'{name}:{v}']['mem'][0]), 'little')
+            if got != want:
+                errors.append(f'{name} live view, value {v}: request flags {got:#x}, want {want:#x} (out.json)')
+    return CLARITY, errors
+
+
 WB_KEYS = {'A-B': 34041, 'G-M': 38521}           # the capture's WB fine-tune reads (wb_get)
 CALL_REGS_D2_D3 = 0xc0                           # a call's register list [d2,d3]
 
@@ -6315,7 +6366,7 @@ DIRECT = {HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -6373,7 +6424,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -6428,6 +6479,8 @@ def main():
                 return run_cropq(emu, build, d, card0)
             if n == GATES:
                 return run_gates(emu, build, d, card0)
+            if n == CLARITY:
+                return run_clarity(emu, build, d, card0)
             if n == GRAINTILE:
                 return run_graintile(emu, build, d, card0)
             if n == SETTLE:
