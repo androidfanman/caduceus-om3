@@ -129,8 +129,8 @@ PAGES = (
     # sliders (like contrast)"; asked: "Like Contrast + end words"): one Contrast-sized slider over both bars (kinds
     # 'bigt' / 'bigb', the top and bottom halves of big()), its value on the title line as Contrast's, its ends named
     # under it in small letters
-    # renamed Clarity / Glow (was Glow / Clarity): the slider's order, Clarity at its left end, Glow at its right
-    ('Clarity / Glow', None, (('*bigt', False, 'bigt', 11, 5, DG_S, 0), ('*bigb', False, 'bigb', 11, 5, None, 0))),
+    # named in the slider's order: Glow at its left end (-), Clarity at its right (+), as Lightroom's Clarity
+    ('Glow / Clarity', None, (('*bigt', False, 'bigt', 11, 5, DG_S, 0), ('*bigb', False, 'bigb', 11, 5, None, 0))),
 )
 NP = len(PAGES)
 assert TH + 2 * BH == PH and BAND_TOP <= TH and all(s['line_y'] + s['knob'] + 2 < BH for s in SLIDER.values())
@@ -211,7 +211,7 @@ def half(kind):
 
 def big(knob, n=11, dflt=5):
     """2 BH x PW: Glow / Clarity's slider, the camera's Contrast slider's look and size (BIG_*), the knob on step knob
-    (None: none); "Clarity" under the line's left end, "Glow" under its right end"""
+    (None: none); "Glow" under the line's left end, "Clarity" under its right end"""
     out = np.full((2 * BH, PW), GROUND, dtype=np.uint8)
     r0, r1, c0, c1 = BIG_LINE
     out[r0:r1, c0:c1] = LINE
@@ -226,10 +226,10 @@ def big(knob, n=11, dflt=5):
     if knob is not None:
         out[disc(out.shape, xs[knob], BIG_KY + 0.5, BIG_KR + 2)] = 7
         out[disc(out.shape, xs[knob], BIG_KY + 0.5, BIG_KR)] = SLOT0
-    put_text(out, 'Clarity', SMALL_CAP, c0, SMALL_BASE)
-    a, _ = text('Glow', SMALL_CAP)
+    put_text(out, 'Glow', SMALL_CAP, c0, SMALL_BASE)
+    a, _ = text('Clarity', SMALL_CAP)
     ink = np.nonzero((a > 40).any(axis=0))[0]
-    put_text(out, 'Glow', SMALL_CAP, c1 - 1 - ink[-1], SMALL_BASE)
+    put_text(out, 'Clarity', SMALL_CAP, c1 - 1 - ink[-1], SMALL_BASE)
     return out
 
 

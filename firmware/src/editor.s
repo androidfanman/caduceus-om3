@@ -2894,7 +2894,7 @@ cr_stk:
 .balign 2
 abs_str:                          /* v0.25 the WB grid row's title; colour menu (test 7): "WB Compensation" */
  .short 87, 66, 32, 67, 111, 109, 112, 101, 110, 115, 97, 116, 105, 111, 110, 0
-glc_str:                          /* "Glow" (v0.25 owner: + Glow, - Clarity; the row is named for its + side); test 7 "Glow Effect" */
+glc_str:                          /* "Glow"; test 7 "Glow Effect" */
  .short 71, 108, 111, 119, 32, 69, 102, 102, 101, 99, 116, 0
 bdr_str:                          /* borders: "Border" (was "Frame") */
  .short 66, 111, 114, 100, 101, 114, 0
@@ -3190,10 +3190,8 @@ sl_slot:
 87:
  cmp 9,d1
  bne 83f
- movbu (49,a0),d0                 /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot) */
+ movbu (49,a0),d0                 /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot), shown as it is */
  extb d0
- not d0                           /* the row shows it the other way: + Glow, - Clarity (owner) */
- inc d0
  bra 99f
 83:
  cmp 10,d1
@@ -3806,8 +3804,6 @@ sl_set0b:
  blt 7f
  cmp 5,d1
  bgt 7f
- not d1                           /* the row's + Glow / - Clarity -> the slot's - Glow / + Clarity */
- inc d1
  mov d2,a3
  movbu d1,(81,a3)
  jmp s_dirty

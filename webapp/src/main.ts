@@ -2601,14 +2601,14 @@ function renderOm3Editor(l: Look) {
         'Every level is strong: even 1 takes the corners most of the way, and each step adds a little more (measured on an OM-3).',
         'How to use: drag the slider or use − / +; double-click to zero.']),
       (() => {
-        const e = l.effect, v = !e ? 0 : e.type === 'clarity' ? -e.strength : e.strength;
+        const e = l.effect, v = !e ? 0 : e.type === 'clarity' ? e.strength : -e.strength;
         const { inp, out } = slider(-OM3.fx, OM3.fx, v, (x) => {
-          l.effect = x === 0 ? null : x > 0 ? { type: 'bloom', strength: x } : { type: 'clarity', strength: -x };
+          l.effect = x === 0 ? null : x > 0 ? { type: 'clarity', strength: x } : { type: 'bloom', strength: -x };
           fxChanged();
         }, (x) => (x === 0 ? '0' : x > 0 ? `+${x}` : String(x)), 'Glow Effect');
         return withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, pmIcon('glow'), 'Glow Effect'), steps(inp), out), 'Glow Effect', [
-          '+ Glow: a soft, dreamy glow mixed into the photo (the camera\'s Soft Focus), 1 to 5. − Clarity: more local contrast, so textures and mid-tones look crisper, 1 to 5. A film has one or the other.',
-          'How to use: drag right for Glow, left for Clarity; double-click to zero.',
+          '+ Clarity: more local contrast, so textures and mid-tones look crisper, 1 to 5. − Glow: a soft, dreamy glow mixed into the photo (the camera\'s Soft Focus), 1 to 5. A film has one or the other.',
+          'How to use: drag right for Clarity, left for Glow; double-click to zero.',
           fwLine('Firmware v0.20', 'needed.')]);
       })(),
       ...(() => {

@@ -129,10 +129,10 @@ The gate and the digest have unit tests that need no firmware:
 | `border-dial-steps-as-contrast` | A rear and a front dial click step the Border row the way they step the camera's Contrast row: rear +1 up, front +1 down (experiment/border-dial-direction) |
 | `film-reset-keeps-the-colors-own-settings` | OK held on FILM 1's name after a change puts the film back as built, and COLOR 1's own settings stay as they were (#216) |
 | `glow-dial-steps-as-contrast` | The same for the Glow row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
-| `clarity-and-glow-show-in-live-view` | For each Clarity / Glow value of COLOR 1, called directly: live view's request gets the Soft Focus flag (none at 0, none in video), and the live view combiner is set up with the same two gains as the stills one. What the image processor draws is camera-only |
+| `clarity-and-glow-show-in-live-view` | For each Glow / Clarity value of COLOR 1, called directly: live view's request gets the Soft Focus flag (none at 0, none in video), and the live view combiner is set up with the same two gains as the stills one. What the image processor draws is camera-only |
 | `live-view-cost-within-budget` | One development pass per setting (`research/perf/emu_perf.py`): instructions and uncached loads and stores within `COST_BUDGET`, no FLUSH or LOCK, no deeper stack than the stock's, the tone tables kept when nothing changed. Instructions, not time |
 | `live-view-tone-tables-stay-right-over-passes` | Passes in turn on ten outputs, with camera curves, RAM curves, COLOR 1 / 2 and video between them: every table equals the model's, and the tables are bent only when something changed |
-| `glow-page-has-no-live-view-note` | The Clarity / Glow page names its slider's ends and has no "not shown live" note |
+| `glow-page-has-no-live-view-note` | The Glow / Clarity page names its slider's ends and has no "not shown live" note |
 | `halation-dial-steps-as-contrast` | The same for the Halation row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
 | `tone-balance-dial-steps-as-contrast` | The same for the Split Tone Balance row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
 | `grain-dial-steps-as-contrast` | The same for the Film Grain row, after Contrast: rear +1 up, front +1 down, and the debug log names the strength it ends on (experiment/perf-040, 2026-11-18) |
