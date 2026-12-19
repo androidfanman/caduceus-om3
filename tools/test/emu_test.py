@@ -452,6 +452,12 @@ def CURVES_RESET_FILM(looks):
             f'expect:noink:{HS_RESET_BOX} info wait expect:noink:{HS_RESET_BOX} info wait info wait info wait '
             f'{NEXT_PT * 2}main-1 wait info wait main-1 wait expect:ink:{HS_RESET_BOX} hold:ok wait wait {built} {red} '
             f'expect:noink:{HS_RESET_BOX} expect:noink:{HS_STAR_BOX} poweroff')
+# A film reset (OK held on its name) puts back the film as built and leaves the COLOR's own settings alone: COLOR 1 has
+# Clarity 1 of its own, FILM 1 gets Glow 2, its reset gives 0, and COLOR 1 still has Clarity 1 (slot +49, P + 81).
+FILM_RESET_KEEPS_OWN = (f'{PM_OPEN} {PM_DOWN("Glow")} {{clarity}} expect:p:81=01 {PM_MOVE("Glow", "Picture Mode")}' + ' right wait' * 4
+                        + f' expect:p:81=00 {PM_DOWN("Glow")} {{glow}} {{glow}} expect:p:81=fe {PM_MOVE("Glow", "Picture Mode")} '
+                        f'hold:ok wait wait expect:p:81=00' + ' left wait' * 4 + ' expect:p:81=01 poweroff'
+                        ).format(clarity='main-1 wait', glow='main+1 wait')
 # The RGB pages' background (menu-order): one graph picture for the curve pages (rgbpics.rgb_graph) in the camera's grey
 # graph's place, its two tints set per page (cv_tset): above the diagonal the colour's, below its complement's, as
 # translucent as the camera's grey
@@ -3647,6 +3653,7 @@ TESTS = {
     'curves-reset-then-a-dial-with-ok-held-leaves-tone': [Boot(CURVES_RESET_THEN_DIAL)],
     'curves-reset-guide-counts-all-curves': [Boot(CURVES_GUIDE_SHARED)],
     'curves-reset-keeps-color-mix-and-the-bw-filter': [Boot(CURVES_RESET_KEEPS)],
+    'film-reset-keeps-the-colors-own-settings': [Boot(FILM_RESET_KEEPS_OWN)],
     'curves-reset-goes-back-to-the-film': [
         Boot(CURVES_RESET_FILM(newest_looks().read_bytes()), card={'CURVES.BIN': 'CURVES_F1'}),
     ],

@@ -310,9 +310,9 @@ gs_put:
  * same 256 entries from the camera it is copied, else worked out. A table held by a task we came in between, CPU 2 / 3,
  * or an odd address: worked out, not kept. Uses d0..d3, a0..a3 (tone has them saved).
  *   tw_tab + 1088 cpu: +0 busy (bset), +4 valid, +8 the four values, +24 copies made, +32 the camera's table, +544 ours */
- .set TW_STEP, 1088
- .set TW_SRC, 32
- .set TW_LEN, 512
+ .set TWT_STEP, 1088
+ .set TWT_SRC, 32
+ .set TWT_LEN, 512
 tw_go:
  mov (3828,a3),a1
  mov a3,a0
@@ -353,8 +353,8 @@ tw_go:
  bne 2f
  .endr
  mov a2,a3
- add TW_SRC,a3
- mov TW_LEN / 16,d2
+ add TWT_SRC,a3
+ mov TWT_LEN / 16,d2
 11:
  .irp o, 0, 4, 8, 12
  mov (\o,a1),d0
@@ -366,7 +366,7 @@ tw_go:
  add 16,a3
  add -1,d2
  bne 11b
- mov TW_LEN / 16,d2               /* a3 = ours */
+ mov TWT_LEN / 16,d2               /* a3 = ours */
 12:
  .irp o, 0, 4, 8, 12
  mov (\o,a3),d0
@@ -385,8 +385,8 @@ tw_go:
  mov d0,(4,a2)
  mov d3,a1
  mov a2,a3
- add TW_SRC,a3
- mov TW_LEN / 16,d2
+ add TWT_SRC,a3
+ mov TWT_LEN / 16,d2
 21:
  .irp o, 0, 4, 8, 12
  mov (\o,a1),d0
@@ -398,7 +398,7 @@ tw_go:
  add 16,a3
  add -1,d2
  bne 21b
- add -TW_LEN,a0
+ add -TWT_LEN,a0
  bra 5f
 3:
  cmp a0,a1
@@ -408,11 +408,11 @@ tw_go:
  movhu (d1,a1),d0
  movhu d0,(d1,a0)
  add 2,d1
- cmp TW_LEN,d1
+ cmp TWT_LEN,d1
  bne 4b
 5:
  mov a0,a1
- add TW_LEN,a1
+ add TWT_LEN,a1
  clr d3                           /* running max */
 10:
  movhu (a0),d0
@@ -464,8 +464,8 @@ tw_go:
  bne 10b
  cmp 0,a2
  beq 9f
- add -TW_LEN,a0                   /* keep it (a3 = the kept one's place) */
- mov TW_LEN / 16,d2
+ add -TWT_LEN,a0                   /* keep it (a3 = the kept one's place) */
+ mov TWT_LEN / 16,d2
 7:
  .irp o, 0, 4, 8, 12
  mov (\o,a0),d0
@@ -496,6 +496,6 @@ lv_rr:                            /* the entry a new output takes */
  .byte 0
  .balign 64
 tw_tab:
- .space GS_NCPU * TW_STEP
+ .space GS_NCPU * TWT_STEP
 gs_hd:
  .space 4 * 128
