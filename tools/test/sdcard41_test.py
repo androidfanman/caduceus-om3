@@ -221,6 +221,30 @@ def main():
             e.append(f'SDLOAD.TXT: {lines}')
         return e + compare(mem, True, True, vars_ok=True)
 
+    @test('hooks-wait-for-a-page-being-drawn')
+    def _(d):                                   # #216: OK pressed right after power-on restarted the camera (camera)
+        # The GUI task stops in the middle of a page's drawing (its stack 1612 bytes deep, 704 in its main loop): OK
+        # 190 ms after the half-press's release has it there when the hooks are due.
+        card(d / 'c0.omsd', full_files(f41))
+        rc, _, lines, mem = boot(d, 1, d / 'c0.omsd',
+                                 'wait kd:s1 ms:150 ku:s1 ms:190 kd:ok ms:30 ku:ok ms:3500 wait')
+        e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+        if not lines or len(lines) != 1 or not one(lines[0], 'ms for the GUI (stack ', 'hooks in (locked '):
+            e.append(f'SDLOAD.TXT: {lines}')
+        return e + [x for x in compare(mem, True, True, vars_ok=True) if x.startswith('record') and
+                    not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]
+
+    @test('a-full-sd-log-starts-again')
+    def _(d):                                   # #216: the camera's "w" does not cut a file: every start was "start 1"
+        card(d / 'c0.omsd', {**full_files(f41), 'SDLOAD.TXT': (b'C' + b'x' * 98 + b'\n') * 63})
+        rc, c1, l1, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')
+        rc2, _, l2, _ = boot(d, 2, c1, f's1 {WAITS}')
+        l1, l2 = ([x for x in l or [] if x] for l in (l1, l2))
+        e = [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}']
+        if len(l1) != 1 or 'start 1:' not in l1[0] or len(l2) != 2 or 'start 2:' not in l2[1]:
+            e.append(f'SDLOAD.TXT: {l1} then {l2}')
+        return e
+
     @test('renamed-settings-are-found')
     def _(d):                                   # #137, camera 2026-12-13: ▲ / ◀'s Button Function pickers blank
         # The camera files its setting records (validator 0x6061912c, 1712 x 20 B) by sid & 127 at start-up (buckets

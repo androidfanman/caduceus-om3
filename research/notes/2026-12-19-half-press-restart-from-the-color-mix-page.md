@@ -23,5 +23,19 @@ issues: [216]
   so anything drawn again before the next state (0x0008) was the camera's page. `cv_gx` now leaves `cv_on` at 0x0104 and
   turns it off at the state after. The released code has the same fault. Whether it has to do with the restart is open.
 - **Test:** `curve-pages-stay-ours-during-the-half-press`. It fails on `out-perf-12`.
-- **Also seen** (camera, `out-perf-12`): right after switching on, Picture Mode takes a second or two to open, and the
-  down arrow is slow. Not compared with the base yet.
+- **Also seen** (camera, `out-perf-12` and `-14`): right after switching on, Picture Mode hangs briefly as it opens and
+  the down arrow is slow. Not compared with the base yet. One logged power-on (`-14`): the page done 50 ms after the key,
+  one picture 562 ms after a down step.
+- **Two restarts in a row** (camera, `out-perf-14`, SD card build): OK pressed right after switching on, no half-press.
+  No crash note came back: it is printed at a half-press, and a power-off loses it.
+- **A fault found there, in the SD card build's loader** (`firmware/sdcard/v41.s`, also in the released one): it put the
+  hooks in whatever the GUI task was doing, and waited for the shutter button only. While a page opens, the GUI task (168,
+  priority 55 over the loader's 56) stops inside its drawing for 10 to 30 ms at a time in om-emu (its stack 1612 bytes
+  deep, 704 in its main loop), and the loader runs then: the rest of the drawing went on through our hooks. Now it looks
+  at the task's block inside the lock, and tries again 10 ms later, for at most 1 s. om-emu does not restart on the old
+  loader either, so **that this is what restarted the camera is a guess**.
+- **SDLOAD.TXT:** the camera's "w" does not cut a longer file, so once it passed 6000 bytes every start was "start 1"
+  and wrote over the last one's line. The rest is now filled with empty lines.
+- **The crash note is now in SDLOAD.TXT too** (diagnostic), 2 s after the hooks go in, with no half-press.
+- **Tests** (`sdcard41_test.py`): `hooks-wait-for-a-page-being-drawn`, `a-full-sd-log-starts-again`. Both fail on
+  `out-perf-14-sd`.

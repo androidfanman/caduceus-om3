@@ -216,6 +216,9 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   curStep = t + "#" + log.length;
   const m = /^(main|sub)([+-]\d+)$/.exec(t);
   if (t === 'scene:on') { s.scene_input({ liveview: true }); continue; }   // om-emu's stand-in sensor picture in live view (default: blank)
+  // ms:N lets N ms pass; kd:KEY / ku:KEY press and release a key with no time passing (an event at a set moment)
+  if (t.startsWith('ms:')) { s.idle_slice(lab.lab_time() + Number(t.slice(3)) * 1e6); continue; }
+  if (t.startsWith('kd:') || t.startsWith('ku:')) { s.key(t.slice(3), t[1] === 'd' ? 'down' : 'up'); s.camapp.pump(); continue; }
   if (t.startsWith('pset:')) { console.error('pset', pset(PHOTO_VIDEO_SWITCH, parseInt(t.slice(5), 10))); continue; }
   if (t.startsWith('mode:')) { s.switch_input('mode_dial', parseInt(t.slice(5), 10)); if (s.camapp) s.camapp.pump(); continue; }
   // #127: the eye at the viewfinder / away from it; the pixel checks then read that display

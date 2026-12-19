@@ -43,6 +43,12 @@
  .set K_WAITMAX, 60000             /* held longer: no hooks this power-on (stock) */
  .set KEY_S1, 0x100                /* key codes for key_state (0x601780e5: 1 released, 0 held): half-press, full */
  .set KEY_S2, 0x101
+ .set K_GWAITMAX, 1000             /* the GUI task busy longer (ms): the hooks go in all the same */
+ .set KCBS, 0x97f00004             /* the kernel's block of each CPU; +204 its task table (id 1 first) */
+ .set CPUID, 0x8050
+ .set GUI_TID, 168
+ .set GUI_ENTRY, 0x6119a095
+ .set GUI_IDLE, 704                /* its stack in use at its main loop's wait (its drawing waits are deeper: 1612) */
  .set K_FAST, 0x60fe0000           /* three small routines and the nops, written here (uncached) and run through the
                                     * cached view (our own code runs from the heap, uncached: ~50 times slower): +0
                                     * kf_apply (the word table into memory), +0x40 kf_sum, +0x80 kf_refile, +0x180 K_SLEDLEN bytes of nops
@@ -478,6 +484,22 @@ k_main:
  clr d0
  call LOCK,[d2],8
  mov d0,(k_tok)
+ /* never while the GUI task is inside a page's drawing (a menu opened right after power-on): it would go on through
+  * our hooks from the middle of the camera's own code. Looked at in the lock: it cannot start in between */
+ call k_gidle,[],0
+ cmp 0,d0
+ beq 84f
+ mov (k_gwait),d0
+ cmp K_GWAITMAX,d0
+ bcc 84f
+ add 10,d0
+ mov d0,(k_gwait)
+ mov (k_tok),d0
+ call UNLOCK,[d2],8
+ mov 10,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ jmp 82b
+84:
  call FLUSH,[d2,d3],16             /* inside the lock (LOCK nests): nothing cached between it and the words */
  STEP 7
  mov (k_wt),a1                     /* the word table {uncached address, word} x n (the tails' words, then each
@@ -666,6 +688,40 @@ k_quiet:
  mov 1,d0
 7:
  ret [d2,d3,a2,a3],24
+
+/* k_gidle: `call k_gidle,[],0` -> d0 0 = the GUI task waits in its main loop (or is not where it should be: no wait
+ * for it), else its stack in use (kept in k_gdep). Task block: +12 state (4 waits), +14 for what (8 an event flag),
+ * +24 its stack pointer, +76 entry, +84 stack size, +88 stack. Uses d1, a0. */
+k_gidle:
+ mov (CPUID),d0
+ asl2 d0
+ mov KCBS,a0
+ mov (d0,a0),a0
+ mov (204,a0),a0
+ cmp 0,a0
+ beq 8f
+ mov (4 * (GUI_TID - 1),a0),a0
+ cmp 0,a0
+ beq 8f
+ mov (76,a0),d0
+ cmp GUI_ENTRY,d0
+ bne 8f
+ mov (84,a0),d0
+ mov (88,a0),d1
+ add d1,d0
+ mov (24,a0),d1
+ sub d1,d0
+ cmp GUI_IDLE,d0
+ bhi 7f
+ mov (12,a0),d1
+ cmp 0x80004,d1
+ beq 8f
+7:
+ mov d0,(k_gdep)
+ retf [],0
+8:
+ clr d0
+ retf [],0
 
 /* k_mode: `call k_mode,[d2,d3,a2,a3],24`: once: OM3MOD/SDFULL.BIN on the card -> k_full 1. Local (4) the file. */
 k_mode:
@@ -1080,9 +1136,10 @@ k_rdlog:
  clr d0
  mov 2,d1
  call OS_FSEEK,[d2,d3,a2,a3],20
+ mov d2,(k_fsz)
  cmp 0,d2
  beq 31f
- cmp KB_KEEP,d2
+ cmp KB_BUF,d2
  bhi 31f
  mov (4,sp),a1
  mov (k_buf),a0
@@ -1091,6 +1148,27 @@ k_rdlog:
  call OS_FREAD,[d2,d3,a2,a3],24
  cmp d2,d0
  bne 3f
+ mov (k_buf),a0                    /* without the empty lines k_wlog put after a shorter text */
+ add d0,a0
+32:
+ cmp 2,d0
+ bcs 33f
+ add -1,a0
+ movbu (a0),d1
+ cmp 10,d1
+ bne 33f
+ mov a0,a1
+ add -1,a1
+ movbu (a1),d1
+ cmp 10,d1
+ bne 33f
+ add -1,d0
+ bra 32b
+33:
+ cmp KB_KEEP,d0                    /* too long: the file starts again */
+ bls 34f
+ clr d0
+34:
  mov d0,(k_len)
 31:
  mov 1,d0
@@ -1121,7 +1199,9 @@ k_rdlog:
  mov d2,(k_n)
  ret [d2,d3,a2,a3],24
 
-/* k_wlog: `call k_wlog,[d2,d3,a2,a3],24`: k_buf (k_len bytes) as SDLOAD.TXT. Local (4) the file. */
+/* k_wlog: `call k_wlog,[d2,d3,a2,a3],24`: k_buf (k_len bytes) as SDLOAD.TXT. The camera's "w" does not cut a longer
+ * file: empty lines over what is left of it (until then every start after a full file was "start 1", its line lost at
+ * the next one). Local (4) the file. */
 k_wlog:
  mov (k_dbg),d0                    /* no DEBUG.TXT: nothing written */
  cmp 0,d0
@@ -1134,6 +1214,21 @@ k_wlog:
  mov a0,(4,sp)
  mov a0,a1
  mov (k_len),d1
+ mov (k_buf),a0
+ add d1,a0
+ mov (k_fsz),d2
+ cmp KB_BUF,d2
+ bls 1f
+ mov KB_BUF,d2
+1:
+ cmp d2,d1
+ bcc 2f
+ mov 10,d0
+ movbu d0,(a0)
+ inc a0
+ inc d1
+ bra 1b
+2:
  mov (k_buf),a0
  mov 1,d0
  call fwrite,[d2,d3,a2,a3],24
@@ -1238,6 +1333,17 @@ k_line:
  D
  S k_s16
 31:
+ mov (k_gwait),d0                  /* the hooks held back while the GUI task was drawing */
+ cmp 0,d0
+ beq 32f
+ S k_s15
+ mov (k_gwait),d0
+ D
+ S k_s17
+ mov (k_gdep),d0
+ D
+ S k_s18
+32:
  mov (k_res),d0                    /* the result's text */
  cmp 13,d0
  bls 3f
@@ -1479,6 +1585,12 @@ k_qwait:
  .long 0
 k_nheld:
  .long 0
+k_gwait:
+ .long 0
+k_gdep:
+ .long 0
+k_fsz:
+ .long 0
 k_t0:
  .long 0
 k_t1:
@@ -1541,6 +1653,10 @@ k_s15:
  .asciz "waited "
 k_s16:
  .asciz " ms for the shutter button to be released; "
+k_s17:
+ .asciz " ms for the GUI (stack "
+k_s18:
+ .asciz "); "
 k_crlf:
  .asciz " ms\r\n"
 k_eol:
