@@ -285,7 +285,8 @@ st_all:
  add 1252,d0
  mov d0,(4,sp)
  mov a0,a2
- mov cv_pp,a3
+ mov (68,a0),a3                   /* cv_set's area */
+ add GS_CVPP,a3
  mov sp,a1
  add 16,a1
  clr d2
@@ -450,6 +451,7 @@ st_all:
 /* cv_set: `call cv_set,[d2,d3,a2,a3],20`, d0 = COLOR k (0..3) -> d0 = its channels with a point set (bit c); their
  * blocks into cv_pb + 64 c and cv_pp[c] = that block, else 0. Uses d0, d1, a0, a1, MDR. */
 cv_set:
+ mov a0,a3
  mov CV_ESZ,d1
  mul d1,d0
  mov cv_ram + CV_LV,a2
@@ -471,20 +473,21 @@ cv_set:
 3:
  mov d2,d0
  asl 6,d0
- mov cv_pb,a1
+ mov a3,a1
  add d0,a1
  mov a2,a0
  call cv_prm,[d2,d3,a2,a3],64
  mov d2,d0
  asl 6,d0
- add cv_pb,d0
+ add a3,d0
  mov 1,d1
  asl d2,d1
  or d1,d3
 4:
  mov d2,d1
  asl2 d1
- mov cv_pp,a0
+ mov a3,a0
+ add GS_CVPP,a0
  add d1,a0
  mov d0,(a0)
  add 6,a2
@@ -788,12 +791,10 @@ cv_h:                             /* the segments' widths (test 4: 0 / 25 / 50 /
  .long 1024, 1024, 1024, 1024
 cv_inv:                           /* 2^24 / h */
  .long 16384, 16384, 16384, 16384
-cv_pp:
- .long 0, 0, 0
 cv_nw:
  .long 0
-cv_pb:
- .space 3 * 64
+cv_pb:                            /* gs_own's shared area (GS_CV's layout): blocks, pointers, look */
+ .space 256
  .balign 4
 cv_ram:
  .space CV_LEN

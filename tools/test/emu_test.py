@@ -108,6 +108,7 @@ GATES = 'live-view-gates-wait-for-section-6'
 SEC_READY = 0xa32de58c
 SEC_NOT6, SEC_WITH6, SEC_OMEMU = 0x1f, 0x3f, 0x7f     # SEC_OMEMU: the word as om-emu leaves it (S-BOOTSTAGE)
 MX_SITE, MX_ROW = 0x6051485a, 0x605144ef               # hook_mx; the camera's row scaling it calls
+GS_SITE, GS_COPY = 0x60516c89, 0x605169a4                # hook_gs; the camera's curve copier it stands before
 TONE_SITE = 0x605197d7                                 # hook_tone; the stock goes on at TONE_NEXT
 LV_SITE, LV_SKIP, LV_X = 0x6046b8bb, 0x6046b94f, 0x6046b8ee   # hook_lv (a COLOR request); the stock: no flags
 # grain colour g6 (g4's round clumps with full-height colour grain and weaker red-green, 2026-11-19; g4 and g3 before):
@@ -121,7 +122,8 @@ REAR_DIAL = 0x9032                               # the rear dial's event (cv_ev)
 # (name, a1): first no clicks (the value as it is), then a fast turn of 3, then one past the range.
 DIAL_CASES = [('as-is', 0), ('up-3', -3), ('down-20', 20)]
 CV_ESZ = 26                                      # a cv_ram slot (rgbcurves.inc CV_ESZ)
-RGB_STAGE, TONE_NEXT = 0x60516ad9, 0x60518fa4   # the camera's RGB gamma stage; where our tone hook returns to
+DEV_FN, RGB_STAGE_RET = 0x605196b4, 0x60519702   # the camera's development function; its RGB gamma stage's return
+TONE_NEXT = 0x60518fa4                           # where our tone hook returns to
 TABLE_ENTRIES, TABLE_BYTES = 320, 640            # one channel's table at O+1252: 256 + 64 u16
 CV_LIVE, CV_SLOTS = 16, 4 * CV_ESZ               # cv_ram's live[0..3] (rgbcurves.inc CV_LV, CV_ESZ)
 CRC_BYTES = 3336                                 # the curves record's CRC span (CV_MLEN - 12)
@@ -4910,10 +4912,11 @@ def run_dial(emu, build, out, card0):
 
 def engine_job(sym):
     """-> (the fake COLOR job's memory, its tables' read, cv_ram's live[0] address, a look's calls(name, look, mem))"""
-    # The fake COLOR still of research/splittone/probe_test.py: at B the calls (stage, then tone), context C at B+0x200
+    # The fake COLOR still of research/splittone/probe_test.py: at B the development function's call (whole: the stage
+    # leaves gs_c's mark in that function's frame for st_run), stopped after the RGB stage, then at the tone hook's end;
+    # context C at B+0x200
     # (C+4 request R at B+0x400, C+12 output O at B+0x1000, C+48 11), R+8 its id with key 11 (COLOR), R+14 0x1000.
-    job = [['B', 'dd'], ['B+1', f'={RGB_STAGE:#x}-B'], ['B+5', 'f010'],
-           ['B+7', 'dd'], ['B+8', f'={sym["tone"]:#x}-(B+7)'], ['B+12', 'f038'],
+    job = [['B', 'dd'], ['B+1', f'={DEV_FN:#x}-B'], ['B+5', 'f030'],
            ['B+0x200', '00' * 0x100], ['B+0x400', '00' * 0x800], ['B+0x1000', '00' * 0x1000],
            ['B+0x204', '=B+0x400'], ['B+0x20c', '=B+0x1000'], ['B+0x230', '=11'],
            ['B+0x408', '00000b00'], ['B+0x40e', '0010'], ['B+0x400+1660', '40143018' * 2]]
@@ -4923,8 +4926,8 @@ def engine_job(sym):
         slot, balance, curves = look
         cv = bytes(v & 255 for ch in curves for v in ch) + bytes(CV_SLOTS - 18)
         mem = job + [['P+87', slot.hex()], ['P+65', f'{balance & 255:02x}'], [live0, cv.hex()], *extra]
-        base = {'pc': 'B', 'regs': {'a0': 'B+0x200', 'd3': 'B+0x200'}, 'max': 5000000, 'mem': mem, 'read': [tables]}
-        return [{**base, 'name': name + ':stage', 'stop': ['B+7']},
+        base = {'pc': 'B', 'regs': {'a0': 'B+0x200'}, 'max': 5000000, 'mem': mem, 'read': [tables]}
+        return [{**base, 'name': name + ':stage', 'stop': [hex(RGB_STAGE_RET)]},
                 {**base, 'name': name, 'stop': [hex(TONE_NEXT)], 'read': [tables, [f'{sym["st_k"]:#x}', 36]]}]
     return job, tables, live0, calls
 
@@ -4992,8 +4995,8 @@ def run_video(emu, build, out, card0):
 
 
 def run_gates(emu, build, out, card0):
-    """The three live-view gates, called at their hook sites: before section 6 is ready the stock path (and d0 = 11 at
-    lv_skip, as the stock arrives there), once it is ready our code (mx_go, tone, s_lv6)."""
+    """The live-view gates, called at their hook sites: before section 6 is ready the stock path (and d0 = 11 at
+    lv_skip, as the stock arrives there), once it is ready our code (mx_go, tone, s_lv6, gs_c)."""
     d = out / GATES
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
@@ -5003,6 +5006,7 @@ def run_gates(emu, build, out, card0):
         'tone': (TONE_SITE, {'d3': 'B'}, [], TONE_NEXT, sym['tone']),
         'lv': (LV_SITE, {'d2': '0', 'a3': 'B', 'a0': 'B+0x200'}, [['B', '00' * 0x200], ['B+0x200', '0b']], LV_SKIP,
                sym['s_lv6']),
+        'gs': (GS_SITE, {}, [], GS_COPY, sym['gs_c']),
     }
     spec = []
     for name, (pc, regs, mem, stock, ours) in sites.items():
@@ -5303,12 +5307,11 @@ def run_cropearly(emu, build, out, card0):
 # camera rebuilds O's tone tables only when C+60 asks; lv_ref (from hook_mx, the function's first stage) sets bit 3
 # (8) on the pass after a change of a tone input of ours (split toning, Tone Balance, Blacks / Whites, the curves).
 LIVE = 'live-view-tone-tables-follow-a-change'
-DEV_FN = 0x605196b4
 LIVE_TONE = 8
 LIVE_SPLIT_A, LIVE_SPLIT_B = bytes([8, 5, 1, 5]), bytes([3, 2, 1, 5])   # COLOR 1's slot +55..+58
 # name: (pokes before the pass, C+60 before, C+60 after, the tables: 'same' as the last pass, 'new', or None)
 LIVE_CASES = [
-    ('first', [['P+87', LIVE_SPLIT_A.hex()]], 0, 0, 'new'),
+    ('first', [['P+87', LIVE_SPLIT_A.hex()]], 0, LIVE_TONE, 'new'),
     ('unchanged', [], 0, 0, 'same'),
     ('hue-only', [['P+32', '02']], 0, 0, 'same'),
     ('split-toning', [['P+87', LIVE_SPLIT_B.hex()]], 0, LIVE_TONE, 'new'),
@@ -5319,9 +5322,24 @@ LIVE_CASES = [
     ('other-bits-kept', [['P+88', '04']], 0x40, 0x40 | LIVE_TONE, 'new'),
     ('still', [['P+88', '03'], ['B+0x40e', '0010']], 0, 0, None),
     ('live-after-still', [['B+0x40e', '3000']], 0, LIVE_TONE, None),
-    ('video', [['P+88', '01'], ['B+0x300+24', f'{VIDEO_MODE:02x}']], 0, 0, 'same'),
+    ('video', [['P+88', '01'], ['B+0x300+24', f'{VIDEO_MODE:02x}']], 0, LIVE_TONE, 'new'),
+    ('video-split-toning', [['P+88', '05']], 0, 0, 'same'),
+    ('video-blacks', [['P+79', '05']], 0, LIVE_TONE, 'same'),
+    ('video-unchanged', [], 0, 0, 'same'),
 ]
 LIVE_LAST_PHOTO = [['P+88', '03']]       # the look 'live-after-still' built (video's change is not one of ours)
+
+
+def live_job(sym):
+    """-> (cv_ram's live[0] address, the memory of a fake live-view job: run DEV_FN on it at B with a0 = B+0x200)"""
+    live0 = f'{sym["cv_ram"] + CV_LIVE:#x}'
+    job = [['B', 'dd'], ['B+1', f'={DEV_FN:#x}-B'], ['B+5', 'f030'],
+           ['B+0x200', '00' * 0x100], ['B+0x400', '00' * 0x800], ['B+0x1000', '00' * 0x1000],
+           ['B+0x204', '=B+0x400'], ['B+0x20c', '=B+0x1000'], ['B+0x230', '=11'],
+           ['B+0x408', '00000b00'], ['B+0x40e', '3000'], ['B+0x400+1660', '40143018' * 2],
+           ['B+0x400+1524', '=B+0x3000'], ['B+0x3000', '00' * 0x1800],
+           [f'{sym["rc_in"]:#x}', '=B+0x300'], ['B+0x300', '00' * 32], ['B+0x300+24', f'{PHOTO_MODE:02x}']]
+    return live0, job
 
 
 def run_livelook(emu, build, out, card0):
@@ -5332,13 +5350,7 @@ def run_livelook(emu, build, out, card0):
     d = out / LIVE
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
-    live0 = f'{sym["cv_ram"] + CV_LIVE:#x}'
-    job = [['B', 'dd'], ['B+1', f'={DEV_FN:#x}-B'], ['B+5', 'f030'],
-           ['B+0x200', '00' * 0x100], ['B+0x400', '00' * 0x800], ['B+0x1000', '00' * 0x1000],
-           ['B+0x204', '=B+0x400'], ['B+0x20c', '=B+0x1000'], ['B+0x230', '=11'],
-           ['B+0x408', '00000b00'], ['B+0x40e', '3000'], ['B+0x400+1660', '40143018' * 2],
-           ['B+0x400+1524', '=B+0x3000'], ['B+0x3000', '00' * 0x1800],
-           [f'{sym["rc_in"]:#x}', '=B+0x300'], ['B+0x300', '00' * 32], ['B+0x300+24', f'{PHOTO_MODE:02x}']]
+    live0, job = live_job(sym)
     clean = [['P+32', '00'], ['P+65', '00'], ['P+79', '00'], ['P+87', '00000000'], [live0, bytes(CV_SLOTS).hex()]]
     read = [['B+0x1000+1252', 3 * TABLE_BYTES], ['B+0x23c', 4], ['B+0x1000+3828', 4]]
     def case(name, mem, c60):
@@ -5368,15 +5380,136 @@ def run_livelook(emu, build, out, card0):
             errors.append(f'{name}: the tables changed on a pass that should keep them (out.json)')
         if want_t == 'new' and t == last:
             errors.append(f'{name}: the tables were not rebuilt with the new look (out.json)')
-        if name == 'blacks' and word(r['mem'][2]) != base + 0x1000 + 3832:
-            errors.append(f'blacks: O+3828 is {word(r["mem"][2]):#x}, not O+3832: the LUT was not remapped (out.json)')
+        if name in ('blacks', 'video-blacks') and word(r['mem'][2]) != base + 0x1000 + 3832:
+            errors.append(f'{name}: O+3828 is {word(r["mem"][2]):#x}, not O+3832: the LUT was not remapped (out.json)')
         if name == 'fresh-job' and t != built:
             errors.append('fresh-job: a full build of the last look differs from the tables the bit-set pass built '
                           '(out.json)')
-        if want_c60 and want_c60 & LIVE_TONE:
+        if want_c60 and want_c60 & LIVE_TONE and not name.startswith('video'):
             built = t
         last = t
     return LIVE, errors
+
+
+# The tone tables over many live view passes (#216): after each pass an output's tables are the model's for the active
+# COLOR's look and the job's curve. Equal R, G and B curves were bent again on every pass, a change was missed with more
+# than four outputs in turn, and a change of COLOR alone was not seen. A rebuild of a look already built (and only
+# that) goes through the camera's copier with no bend of ours. The copier also takes the curve's parameters (O+188, +192,
+# +452): they stay the camera's. A curve in RAM can change in place, so its tables are never kept.
+LIVETONE = 'live-view-tone-tables-stay-right-over-passes'
+COLOR_NOW = 0x62959978                   # setting 63153, the active COLOR 1..4 (a byte in the settings' RAM image)
+LT_OUTS = 10                             # outputs in turn: more than lv_tab keeps
+LT_NONE, LT_SPLIT = (bytes(4), 0, ((0,) * 6,) * 3), (LIVE_SPLIT_A, 2, ((0,) * 6,) * 3)
+LT_EQUAL = (bytes(4), 0, ((0, 0, 2, 4, 2, 0),) * 3)
+LT_ALL = (LIVE_SPLIT_B, -3, ((0, 0, 2, 4, 2, 0), (1, 0, -3, 4, 2, 0), (0, 0, -7, 7, -7, 7)))
+# R+1568: 0, or a record whose first word is the job's curve (a 16 byte header, 64 + 256 u16 entries)
+LT_REC, LT_RAM = 'B+0x340', 'B+0x4800'
+LT_NEAR = (LT_ALL[0], -4, LT_ALL[2])       # COLOR 2's look but for one step of Tone Balance: the two must not be taken as one
+LT_CURVES = {'normal': None, 'other': '0x6066c4dc', 'ram': LT_RAM, 'ram-2': LT_RAM}
+LT_PARAMS = [[188, 8], [452, 4]]          # the copier's other output, from the curve's header
+
+
+def ram_curve(gain):
+    """A curve of our own, its entries up to 4095 at 1 / gain of the range."""
+    fine, wide = [min(4095, i * gain) for i in range(64)], [min(4095, i * 16 * gain) for i in range(256)]
+    return (bytes(range(gain, gain + 16)) + struct.pack('<320H', *fine, *wide)).hex()
+
+
+LT_RAM_DATA = {'ram': ram_curve(1), 'ram-2': ram_curve(2)}
+
+
+def curve_pokes(curve):
+    if LT_CURVES[curve] is None:
+        return [['B+0x400+1568', '00000000']]
+    data = [[LT_RAM, LT_RAM_DATA[curve]]] if curve in LT_RAM_DATA else []
+    return data + [[LT_REC, '00' * 32], [LT_REC, f'={LT_CURVES[curve]}'], ['B+0x400+1568', f'={LT_REC}']]
+
+
+# name: (the passes' output, the look of COLOR 1 or None (kept), other pokes, C+60 before, bends wanted (None: any))
+LIVETONE_CASES = [
+    ('equal', 0, LT_EQUAL, {}, 0, 1), ('equal-2', 0, None, {}, 0, 0), ('equal-3', 0, None, {}, 0, 0),
+    ('equal-rebuild', 0, None, {}, LIVE_TONE, 0), ('equal-kept', 0, None, {}, 0, 0),
+    ('all', 0, LT_ALL, {}, 0, 1), ('all-kept', 0, None, {}, 0, 0), ('all-rebuild', 0, None, {}, LIVE_TONE, 0),
+    ('other-curve', 0, None, {'curve': 'other'}, 0, 1), ('other-curve-rebuild', 0, None, {}, LIVE_TONE, 0),
+    ('first-curve-again', 0, None, {'curve': 'normal'}, 0, 1),
+    ('ram-curve', 0, None, {'curve': 'ram'}, 0, 1), ('ram-curve-rebuild', 0, None, {}, LIVE_TONE, 1),
+    ('ram-curve-changed', 0, None, {'curve': 'ram-2'}, LIVE_TONE, 1), ('after-ram', 0, None, {'curve': 'normal'}, 0, 0),
+    ('none', 0, LT_NONE, {}, 0, 0), ('split', 0, LT_SPLIT, {}, 0, 1),
+    ('color-2', 0, None, {'color': 2}, 0, 1), ('color-2-kept', 0, None, {}, 0, 0), ('color-1', 0, None, {'color': 1}, 0, 1),
+    ('near', 0, LT_NEAR, {}, 0, 1), ('near-color-2', 0, None, {'color': 2}, 0, 1), ('near-back', 0, None, {'color': 1}, 0, 1),
+    ('video', 0, None, {'video': True}, LIVE_TONE, 0), ('photo-again', 0, None, {'video': False}, LIVE_TONE, 0),
+    *[(f'turn-1-{i}', i, None, {}, 0, 0) for i in range(1, LT_OUTS)],
+    *[(f'turn-2-{i}', i, LT_ALL if i == 0 else None, {}, 0, None) for i in range(LT_OUTS)],
+    *[(f'turn-3-{i}', i, LT_EQUAL if i == 0 else None, {}, 0, None) for i in range(LT_OUTS)],
+]
+LT_COLOR2 = LT_ALL
+
+
+def look_pokes(look, k, live0):
+    slot, balance, curves = look
+    cv = bytes(v & 255 for ch in curves for v in ch)
+    return [[f'P+{87 + 64 * k}', slot.hex()], [f'P+{65 + 64 * k}', f'{balance & 255:02x}'],
+            [hex(int(live0, 16) + k * (CV_SLOTS // 4)), cv.hex()]]
+
+
+def look_tables(base, look, st_k):
+    slot, balance, curves = look
+    k = [[st_k[3 * col + ch] * tone_strength(s8(code)) if col < 12 else 0 for ch in range(3)]
+         for col, code in (slot[0:2], slot[2:4])]
+    return look_model(base, *k, balance, curves)
+
+
+def run_livetone(emu, build, out, card0):
+    d = out / LIVETONE
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    live0, job = live_job(sym)
+    # each output and its curve cache (R+1524) in the stack's free space below B
+    outs = ['B+0x1000'] + [f'B-{0x3000 * i:#x}' for i in range(1, LT_OUTS)]
+    caches = ['B+0x3000'] + [f'{o}+0x1000' for o in outs[1:]]
+    job = job + [[a, '00' * 0x2f00] for a in outs[1:]]
+    zero = look_pokes(LT_NONE, 0, live0) + look_pokes(LT_NONE, 1, live0) + [[hex(COLOR_NOW), '01'], ['P+79', '0000']]
+    def case(name, i, mem, c60):
+        mem = mem + [['B+0x20c', f'={outs[i]}'], ['B+0x400+1524', f'={caches[i]}'],
+                     ['B+0x23c', c60.to_bytes(4, 'little').hex()]]
+        return {'name': name, 'pc': 'B', 'regs': {'a0': 'B+0x200'}, 'max': 5000000, 'mem': mem, 'stop': ['B+7'],
+                'count': [hex(sym['st_all'])], 'read': [[outs[i] + '+1252', 3 * TABLE_BYTES], [f'{sym["st_k"]:#x}', 36],
+                                                          *[[f'{outs[i]}+{a}', n] for a, n in LT_PARAMS]]}
+    spec = [case(f'base-{c}', 0, job + zero + curve_pokes(c), 0) for c in LT_CURVES]
+    look, curve, color, video, wants = LT_NONE, 'normal', 1, False, {}
+    for n, (name, i, new, more, c60, bends) in enumerate(LIVETONE_CASES):
+        mem = job + look_pokes(LT_COLOR2, 1, live0) if n == 0 else []
+        if new:
+            look, mem = new, mem + look_pokes(new, 0, live0)
+        curve, color, video = more.get('curve', curve), more.get('color', color), more.get('video', video)
+        mem = mem + curve_pokes(curve) + [[hex(COLOR_NOW), f'{color:02x}'],
+                     ['B+0x300+24', f'{VIDEO_MODE if video else PHOTO_MODE:02x}']]
+        spec.append(case(name, i, mem, c60))
+        wants[name] = (curve, LT_NONE if video else look if color == 1 else LT_COLOR2, bends)
+    spec.append({'name': 'reset', 'pc': 'B', 'stop': ['B'], 'max': 1, 'mem': zero})
+    res = run_ncall(emu, build, d, card0, 's1 ncall', spec)
+    if isinstance(res, str):
+        return LIVETONE, [res]
+    errors = []
+    base = {c: u16s(res[f'base-{c}']['mem'][0])[:TABLE_ENTRIES] for c in LT_CURVES}
+    params = {c: res[f'base-{c}']['mem'][2:] for c in LT_CURVES}
+    if len({*map(tuple, base.values())}) < len(base) or params['normal'] == params['other']:
+        errors.append('two of the curves are the same: the test shows nothing (out.json)')
+    for name, (curve, want_look, bends) in wants.items():
+        r = res[name]
+        if r['steps'] >= 5000000:
+            errors.append(f'{name}: the development function did not return (out.json)')
+            continue
+        got, want = u16s(r['mem'][0]), look_tables(base[curve], want_look, [s8(b) for b in bytes.fromhex(r['mem'][1])])
+        if got != want:
+            bad = [k for k in range(len(want)) if got[k] != want[k]]
+            errors.append(f'{name}: {len(bad)} table entries differ from the model, the first {bad[0]}: {got[bad[0]]}, '
+                          f'want {want[bad[0]]} (out.json)')
+        if r['mem'][2:] != params[curve]:
+            errors.append(f"{name}: the curve's parameters are {r['mem'][2:]}, want {params[curve]} (out.json)")
+        if bends is not None and r['count'][0] != bends:
+            errors.append(f'{name}: the tables were bent {r["count"][0]} times, want {bends} (out.json)')
+    return LIVETONE, errors
 
 
 # crop83-3: the camera saves M without a callback while it runs too (camera, test 8: two in a power-on), and that write
@@ -6173,7 +6306,7 @@ def run_hvview(emu, build, out, card0):
     return HVVIEW, errors
 
 
-DIRECT = {HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+DIRECT = {HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
           ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
