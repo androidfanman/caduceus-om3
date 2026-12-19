@@ -623,6 +623,8 @@ cr_t35:                           /* built-in 5, cb8: the boxes' screen row */
  .asciz "; boxes on 16:9's row "
 cr_t36:                           /* built-in 6: photos tagged with their crop (cr_xmp) */
  .asciz "; photos tagged "
+cr_t37:                           /* built-in, SD card build: the crop set again once the card code was in (cr_sdr) */
+ .asciz "; set again after a start without our code "
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1
@@ -672,6 +674,9 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGD
  LGS cr_t36                       /* built-in 6 */
  mov (cr_xcn),d0
+ LGD
+ LGS cr_t37                       /* built-in, SD card build */
+ mov (cr_sdn),d0
  LGD
  ret [d2,d3,a2,a3],24
 
@@ -1831,6 +1836,69 @@ cr_rowp:                          /* d0 = the ratio (extbu), d1 = 0 (the stock's
  .balign 4
 cr_rpn:                           /* boxes given 16:9's screen row at XPan / 21:9 this power-on (debug log) */
  .long 0
+/* ---- Crop built-in, the SD card build (2026-12-18, #204; owner: "Yes, do that"). The SD card build flashes only the
+ * loader (and the crops' plain tables, build_sd.py crop.sd_tables); our code comes from the card ~1.7 s after the
+ * start. A start-up with a crop saved runs without it: the AF module takes the crop unmapped (cr_afi not in), the live
+ * view its ratio from the stock jump tables (7:6 / 6:5 for XPan / 21:9). cr_sdr, once per power-on, puts Image Aspect
+ * back through the camera's own setter as the old restore did (cr_rst, camera-tested, v0.40 .. v0.42-beta): the base,
+ * then the crop, so the camera sets live view and focus up again, with our code in. Whether the start ran without our
+ * code: cr_afi has not counted (cr_afn 0), as at a full firmware start it counts the AF module's first read. Photo
+ * modes only (#53: no setting writes while video live view starts), section 7 in (ar_setv, as cr_rst). Called from
+ * gx_map at each GUI state change (GUI task) and from lg_pr at each shutter event, `call cr_sdr,[d2,d3,a2,a3],20`. */
+.section .ext12,"ax"
+cr_sdr:
+ movbu (cr_sdd),d0
+ cmp 0,d0
+ bne 9f
+ movbu (CR_A1),d2
+ cmp 5,d2
+ bcs 8f                           /* no crop: nothing to do this power-on */
+ cmp 8,d2
+ bcc 8f
+ mov (cr_afn),d0
+ cmp 0,d0
+ bne 8f                           /* the AF module took our mapping: a full firmware start */
+ call cr_pho,[],0
+ cmp 0,d0
+ beq 9f                           /* not a photo mode: a later call tries again */
+ mov 3,d1                         /* the base: 5:4 -> 4:3, XPan / 21:9 -> 16:9 */
+ cmp 5,d2
+ bne 1f
+ mov 1,d1
+1:
+ mov 1,d0
+ movbu d0,(cr_sdd)                /* decided (before the setter: a state change it makes calls this again) */
+ mov 269,d0
+ mov (SEC_READY),d3               /* ar_setv is in section 7: not in yet, a later call tries again */
+ and 0x40,d3
+ beq 7f
+ call ar_setv,[d2,a2],20
+ mov 269,d0
+ mov d2,d1                        /* then the crop */
+ mov (SEC_READY),d3
+ and 0x40,d3
+ beq 9f
+ call ar_setv,[d2,a2],20
+ mov (cr_sdn),d0
+ inc d0
+ mov d0,(cr_sdn)
+ bra 9f
+7:
+ clr d0
+ movbu d0,(cr_sdd)
+ bra 9f
+8:
+ mov 1,d0
+ movbu d0,(cr_sdd)
+9:
+ ret [d2,d3,a2,a3],20
+ .balign 4
+cr_sdn:                           /* times set again this power-on (debug log) */
+ .long 0
+cr_sdd:                           /* 1: decided this power-on */
+ .byte 0
+ .balign 4
+
 /* ---- Crop built-in 5, cb7 (2026-12-18, #204): the AF module's own read of Image Aspect. Camera cb5 / cb6 (owner): at
  * XPan / 21:9 the camera focused closer to the centre than the target, up / down and left / right, the further out
  * the more. The AF module (CPU 0, section 4) keeps Image Aspect in its settings block (0xa33f2cb0, read at (20,a0) by

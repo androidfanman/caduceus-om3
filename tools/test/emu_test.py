@@ -2617,6 +2617,14 @@ TESTS = {
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {CROP_ASPECT_IS(6)} {ASSIGN_C1} s1 wait wait poweroff'),
         Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait {CROP_ASPECT_IS(6)} poweroff', mode_dial=MODE_DIAL_C1),
     ],
+    # crop built-in, SD card build (crop.s cr_sdr): after a start without our code the card code sets the crop again
+    # once; a full firmware start (the AF module's read mapped, cr_afn counted) leaves it alone: XPan saved, the full
+    # build started, nothing set again, decided, the crop kept. (The SD start itself: sdcard41_test.py.)
+    'crop-full-start-not-set-again': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),
+        Boot(f'wait wait s1 wait wait expect:mem:{{cr_sdd}}=01 expect:mem:{{cr_sdn}}=00000000 {CROP_ASPECT_IS(6)} '
+             f'poweroff', expect=[CROP_NOW(6)]),
+    ],
     # crop83-2: a ratio the user picks from a crop stays, even the crop's base (16:9 from XPan), and is saved as it is.
     'crop-user-pick-after-start-up-kept': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),

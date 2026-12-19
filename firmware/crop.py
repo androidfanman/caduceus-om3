@@ -473,3 +473,21 @@ def apply_ext15(m, o, sy, log=print):
     ns = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'docs' / 'xmp-fields.json').read_text())['namespace']
     want = f' xmlns:cad="{ns}"'.encode() + b'\0'
     assert bytes(m[o(sy['cr_xns']):o(sy['cr_xns']) + len(want)]) == want, 'cr_xns is not the XMP namespace'
+
+
+
+# Crop built-in, the SD card build (#204; owner, 2026-12-18): the crops' rows of the two tables the camera reads at
+# start-up, flashed with the SD card loader, so a start with a crop saved finds them before the card code is in:
+# the AF init's point grids (without rows it logs 0x0f804001 and takes 4:3's grid) and the live view display set-up's
+# areas, three screens. Plain values indexed by Image Aspect, nothing of ours referred to. The rest of the crops (code
+# in section 6's extension, the lists and switches that refer to it) comes with the card code; crop.s cr_sdr sets
+# the crop again once it is in.
+SD_TABLES = ((0x60a3cd32, 12), (0x60a3cd5e, 12), (0x602ed132, 12), (0x602ed166, 12), (0x602ed19a, 12))
+
+
+def sd_tables(stock, release, base=0x60021020):
+    """-> SD_TABLES, checked: rows 5..7 of each, stock zeros / the release's values as apply() writes them."""
+    for a, n in SD_TABLES:
+        assert stock[a - base:a - base + n] != release[a - base:a - base + n], hex(a)
+        assert all(0 < v < 2048 for v in struct.unpack_from('<6H', release, a - base)), hex(a)
+    return list(SD_TABLES)

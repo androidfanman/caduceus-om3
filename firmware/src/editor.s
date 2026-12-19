@@ -5295,6 +5295,7 @@ gx_map:
  mov d0,(8,sp)
  mov a1,(12,sp)
  call fnl_el,[d2,d3,a2,a3],20
+ call cr_sdr,[d2,d3,a2,a3],20     /* crop built-in, SD card build: the crop set again after a start without our code */
  mov (12,sp),a1
  mov (8,sp),d0
  mov (4,sp),d3
@@ -12012,6 +12013,7 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call ub_try,[d2,d3,a2,a3],36     /* films in camera memory: a block write held back by the camera's own save */
  call el_card,[d2,d3,a2,a3],36
  call ck_card,[d2,d3,a2,a3],24    /* v0.30 test 9: CURVES.BIN, after el_card's films */
+ call cr_sdr,[d2,d3,a2,a3],20     /* crop built-in, SD card build: as at a GUI state change (crop.s) */
  call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
                                    * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
  call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
