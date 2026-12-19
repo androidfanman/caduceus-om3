@@ -749,6 +749,7 @@ def build(defaults, testfile, out):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
     assert sy['CV_PALT'] == PAL + 4 * rgbpics.TINT0 and sy['CV_TINT0'] == rgbpics.TINT0
+    assert sy['CV_PAL0'] == 29 and sy['CV_PAL0'] + sy['CV_PALN'] == rgbpics.WHEEL0 + 3
     for c in range(3):   # menu-order: the Mix wheel's thirds (rgbpics.mix_wheel), each colour's tint, more see-through
         i = rgbpics.WHEEL0 + c
         for j in (i, i + 128):

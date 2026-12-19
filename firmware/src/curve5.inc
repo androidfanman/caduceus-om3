@@ -98,18 +98,34 @@ cv_pu:
  .set GX_HALF, 0x0104
  .set GX_PM, 0x0418                /* Picture Mode; GX_PM_BYTES as the dispatcher keeps it, {parent, child} */
  .set GX_PM_BYTES, 0x1804
+ .set GX_CP, 0x0403                /* the control panel, and its bytes */
+ .set GX_CP_BYTES, 0x0304
+/* SD card build: Picture Mode opened before our code went in is the camera's own page (no films, none of our rows). It is
+ * opened again, once: to the control panel at the first event, back at the next one (the loader sends both). Straight
+ * from 0x0418 to 0x0418 the camera keeps the screen's objects, in the stock places and sizes. The flashed build has had
+ * a state change by then. */
 cv_gx:
- movbu (gx_one),d1                /* SD card build: Picture Mode opened before our code went in is the camera's own page */
- cmp 0,d1                         /* (no films, none of our rows), until the next state change: opened again, once. The */
- bne 3f                           /* flashed build has had a state change by then. */
+ movbu (gx_one),d1
+ cmp 1,d1
+ beq 3f
  mov d0,d1
  exthu d1
  cmp 0,d1
- bne 2f
+ bne 2f                           /* a state change of the camera's own */
  mov (8,sp),a0
  movhu (a0),d1
+ cmp GX_CP_BYTES,d1
+ beq 4f
  cmp GX_PM_BYTES,d1
  bne 3f
+ mov GX_CP,d0
+ mov 2,d1
+ movbu d1,(gx_one)
+ bra 3f
+4:
+ movbu (gx_one),d1
+ cmp 2,d1
+ bne 3f                           /* the control panel the user opened */
  mov GX_PM,d0
 2:
  mov 1,d1
@@ -598,7 +614,7 @@ b5_sd2:                           /* b5_star's d2 around ck_star */
  .long 0
 b5_rec:
  .space 20
-gx_one:                           /* 1: a GUI state change was seen since our code went in (cv_gx) */
+gx_one:                           /* 1: a GUI state change was seen since our code went in; 2: Picture Mode to open again */
  .byte 0
 b5_pg:
  .byte 0

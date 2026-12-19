@@ -50,3 +50,19 @@ issues: [216]
   sends its GUI no event in Picture Mode, where om-emu sends 0x971d. The loader now posts one itself after the hooks are in,
   when Picture Mode is open (`k_wake`: OK's release 0x900d, through 0x610f48c3 and 0x610f48ef, as the camera's own post at
   0x6119a063). The test now asks for that event too. Emulator only so far.
+- **The Color Mix wheel with no blue dot and no tints** (camera, `out-perf-16`, three times after an early open; a photo).
+  Found and shown in om-emu: the camera sends the curve pages' palette (record 0x614a63e0, table 0x614a5fe0) to the screen
+  when the control panel opens. OK before the hooks, Picture Mode after them: the stock palette, where our entries (29, 30,
+  32..36) are unused fillers. Closing and opening the menu sends the patched table. `cv_tset` now sends entries 29..36
+  itself at the first curve page. Test: `a-control-panel-open-before-the-hooks-has-our-colors`.
+- **Opening again was not complete** (om-emu, `out-perf-17`): from 0x0418 straight to 0x0418 the screen number does not
+  change between two draws, so the camera keeps the screen's objects, made from the stock layout (the guide picture at x
+  360, y 528 and not 163, 458). `cv_gx` now goes to the control panel (0x0403) and back at the next event. The loader sends
+  both events, 60 ms apart (`k_wake`). The test now looks at the objects too.
+- **The menu closing after the stock 8 s** in that path (camera, `out-perf-16`) is not seen in om-emu: every key there
+  sets the timer to 30 s, and the page stays open that long. om-emu has no caches. Two faults in the loader's order could
+  leave stock code in use: it let other tasks run before its last FLUSH, and it never wrote 16 to 0x98100008, which the
+  start-up code does after emptying the caches (0x60021046; the other CPUs at + 0x400, 0x800, 0x1000). Both are now done
+  inside the lock, before the instruction cache is emptied. **That this is the cause is a guess**, for the time-out and for
+  the restarts.
+- Emulator only so far (`out-perf-18`).

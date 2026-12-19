@@ -236,22 +236,45 @@ def main():
         return e + [x for x in compare(mem, True, True, vars_ok=True) if x.startswith('record') and
                     not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]
 
-    @test('a-menu-open-before-the-hooks-is-opened-again')
-    def _(d):                                   # #216, camera 2026-12-19: the camera's own Picture Mode until a half-press
-        # Boot 1 puts the films in the camera's memory. Boot 2 opens Picture Mode before the hooks go in: its first GUI
-        # event after them opens the page again, which loads the films (STATE not 0) with no key pressed. The camera
-        # sends none by itself (om-emu does): the loader posts OK's release (the dispatcher's call, 0x610f6014).
-        STATE, looks = 0x62b4dd16, REPO / 'releases/v0.41-beta/LOOKS.BIN'
+    def early(d, tokens, extra=(), watch=None):
+        # Boot 1 puts the films in the camera's memory. Boot 2 releases the half-press and presses OK before the hooks go in.
+        looks = REPO / 'releases/v0.41-beta/LOOKS.BIN'
         card(d / 'c0.omsd', {**full_files(f41), 'LOOKS.BIN': looks.read_bytes(),
                              **{n: (v / n).read_bytes() for n in ('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN')}})
         rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', 's1 wait wait wait wait s1 wait wait s1 wait wait poweroff')
-        rc2, _, _, mem = boot(d, 2, c1, 'wait kd:s1 ms:150 ku:s1 ms:2 kd:ok ms:30 ku:ok ms:20 kd:ok ms:30 ku:ok '
-                              'ms:1000 expect:gui:ID_ST_DIRECT_PICTUREMODE_ART', extra=[(STATE, 2)], watch=0x610f6014)
-        e = [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}']
-        ups = [h for h in json.loads((d / 'boot2.json').read_text())['hits'] if h['d0'] == 0x900d and h['step'].startswith('ms:1000')]
-        if len(ups) != 1:
-            e.append(f'{len(ups)} wake-up events after the hooks, not 1')
-        return e + ([] if len(mem) > 1 and mem[-2:] != b'\0\0' else ["the films are not loaded: still the camera's own page"])
+        rc2, _, _, mem = boot(d, 2, c1, 'wait kd:s1 ms:150 ku:s1 ms:2 kd:ok ms:30 ku:ok ' + tokens, extra=extra, watch=watch)
+        hits = json.loads((d / 'boot2.json').read_text())['hits'] if (d / 'boot2.json').exists() else []
+        return [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}'], mem, hits
+
+    @test('a-menu-open-before-the-hooks-is-opened-again')
+    def _(d):                                   # #216, camera 2026-12-19: the camera's own Picture Mode until a half-press
+        # Picture Mode opened before the hooks go in is opened again after them, through the control panel, which loads
+        # the films (STATE not 0) with no key pressed. The camera sends no event by itself (om-emu does): the loader posts
+        # OK's release twice (the dispatcher's call, 0x610f6014). The page's objects are made new: the guide picture's
+        # (class 0x6135993c, id 967) in our place (build.py), not the camera's x 360.
+        STATE, HEAP = 0x62b4dd16, (0x62b80000, 0x100000)
+        e, mem, hits = early(d, 'ms:20 kd:ok ms:30 ku:ok ms:1000 expect:gui:ID_ST_DIRECT_PICTUREMODE_ART',
+                             extra=[HEAP, (STATE, 2)], watch=0x610f6014)
+        ups = [h for h in hits if h['d0'] == 0x900d and h['step'].startswith('ms:1000')]
+        if len(ups) != 2:
+            e.append(f'{len(ups)} wake-up events after the hooks, not 2')
+        if mem[-2:] in (b'', b'\0\0'):
+            e.append("the films are not loaded: still the camera's own page")
+        heap = mem[-2 - HEAP[1]:-2]
+        xs = [struct.unpack_from('<H', heap, i + 8)[0] for i in range(0, len(heap) - 16, 4)
+              if heap[i:i + 4] == b'\x3c\x99\x35\x61' and struct.unpack_from('<H', heap, i + 6)[0] == 967]
+        if 163 not in xs or 360 in xs:
+            e.append(f"the guide picture's objects at x {xs}: the camera's own screen was kept")
+        return e
+
+    @test('a-control-panel-open-before-the-hooks-has-our-colors')
+    def _(d):                                   # #216, camera 2026-12-19: the Mix wheel with no blue and no tints
+        # The camera sends the curve pages' palette (0x614a5fe0) when the control panel opens, before our colors are in
+        # it: the first curve page sends entries 29..36 itself (GPISetPalette, 0x610f717b).
+        e, _, hits = early(d, 'ms:800 kd:ok ms:30 ku:ok wait down wait', watch=0x610f717b)
+        if not any(h['d0'] == 29 and h['d1'] == 8 and int(h['a1'], 16) == 0x614a5fe0 + 4 * 29 for h in hits):
+            e.append(f"our colors were not sent: {[(h['d0'], h['d1']) for h in hits]}")
+        return e
 
     @test('a-full-sd-log-starts-again')
     def _(d):                                   # #216: the camera's "w" does not cut a file: every start was "start 1"

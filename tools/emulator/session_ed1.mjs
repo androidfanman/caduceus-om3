@@ -45,6 +45,9 @@ if (process.env.CFLUSH_ANY) {
     const o = C.prototype._k_cflush;
     C.prototype._k_cflush = function (hle, r) { try { return o.call(this, hle, r); } catch (e) { if (!String(e.message).startsWith('K-CFLUSH')) throw e; hle.finish(r); } };
   }
+  // CPU 0's cache control word 0x98100008 (v41.s CCR2), which om-emu skips at each CPU's entry: no caches here
+  const { Bus } = await import(EMU + '/src/dev/bus.mjs'), w = Bus.prototype.winregWrite;
+  Bus.prototype.winregWrite = function (off, value, size, dbg) { if (off !== 8 || value !== 16 || size !== 4) w.call(this, off, value, size, dbg); };
 }
 let c0 = cardFromImage(new Uint8Array(fs.readFileSync(CARD)));
 const card = { open: () => c0, save: (x) => { c0 = x; } };
