@@ -90,8 +90,8 @@ code we do not write, fit into scarce space, or test.
   default.
 - **Keep the index current.** In the same PR, add each stock routine, table or picture you call or hook to
   `research/notes/areas/stock-reuse.md`. `notes.py check` fails on a new note that names a stock address the index
-  lacks (or add `stock-index: none` to its header), and `research/tools/check_stock_hooks.py` lists hook sites the
-  index misses.
+  lacks (or add `stock-index: none` to its header), and `research/tools/check_stock_hooks.py` fails on a hook site in
+  `tools/test/hooks.json` that the index's "Patch sites" table lacks.
 - **Record what you reuse.** A stock address is firmware 1.1 only. For each stock routine you call, write the
   address, arguments, return value and what it clobbers in a research note, and check the stock bytes at the hook
   (`static:hook-list`). Do not lean on a side effect you have not noted.

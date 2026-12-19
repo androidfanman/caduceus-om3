@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""List the stock hook sites in tools/test/hooks.json that research/notes/areas/stock-reuse.md does not mention.
-
-Report only (exit 0). With --strict it exits 1 when any site is missing, for use once the index is caught up.
-"""
+"""Fail when tools/test/hooks.json has a stock hook site that research/notes/areas/stock-reuse.md does not mention."""
 import json
 import re
 import sys
@@ -20,7 +17,7 @@ def main():
     for name, addr in missing.items():
         print(f"{addr} {name}")
     print(f"stock hook sites not in the index: {len(missing)} of {len(hooks)}")
-    return 1 if missing and "--strict" in sys.argv else 0
+    return 1 if missing else 0
 
 
 if __name__ == "__main__":
