@@ -1,6 +1,6 @@
 ---
 date: 2026-12-19
-status: emulator only
+status: emulator
 areas: [crop, start-up]
 branch: feature/crop-built-in
 issues: [204, 220]
