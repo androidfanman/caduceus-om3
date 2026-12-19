@@ -113,3 +113,71 @@ cn_s1:
  .asciz "\r\nCRASH NOTE (CPU, cause, error, PSW, PC, SP, D0-3, A0-3, MDR, stack): "
 cn_s2:
  .asciz " "
+
+/* Picture Mode timing (#216, diagnostic): the first TM_N steps since power-on, each {GUI state or key event, when it
+ * started, when the page's update ended (cv_pu), the last picture looked up after it (cv_ic)}, USCLK counts. TMS at
+ * cv_gx / cv_ev, TMP at cv_pu, TMI at cv_ic tm_el: the early load's start and end. */
+ .balign 4
+tm_el:
+ .long 0, 0
+tm_p:
+ .long tm_buf
+tm_buf:
+ .space 16 * TM_N
+tm_end:
+
+/* tm_log: `call tm_log,[d2,d3,a2,a3],20`: "code start update pictures" in ms, start from the first one's. Uses d0, d1,
+ * a0, a1. */
+tm_log:
+ LGS tm_s1
+ mov (tm_el),d0
+ mov (tm_el + 4),d1
+ sub d1,d0
+ call lg_ums,[],0
+ LGD
+ LGS tm_s3
+ mov (tm_buf + 4),d0
+ mov (tm_el),d1
+ sub d1,d0
+ call lg_ums,[],0
+ LGD
+ LGS tm_s2
+ mov tm_buf,a2
+1:
+ mov (8,a2),d0
+ cmp 0,d0
+ beq 9f
+ mov (a2),d0
+ LGD
+ LGS cn_s2
+ mov (tm_buf + 4),d0
+ mov (4,a2),d1
+ sub d1,d0
+ call lg_ums,[],0
+ LGD
+ LGS cn_s2
+ mov (4,a2),d0
+ mov (8,a2),d1
+ sub d1,d0
+ call lg_ums,[],0
+ LGD
+ LGS cn_s2
+ mov (4,a2),d0
+ mov (12,a2),d1
+ sub d1,d0
+ call lg_ums,[],0
+ LGD
+ LGS tm_s4
+ add 16,a2
+ cmp tm_end,a2
+ bcs 1b
+9:
+ ret [d2,d3,a2,a3],20
+tm_s1:
+ .asciz "\r\nPICTURE MODE TIMING (ms): early load took "
+tm_s2:
+ .asciz "; steps (code, start, page done after, last picture after): "
+tm_s3:
+ .asciz ", started after the first step by "
+tm_s4:
+ .asciz "; "

@@ -72,6 +72,7 @@ b5_rd:
 /* cv_pu <- .hook_pu (the screen update's end, (4,sp) -> the current item): the RGB / Mix rows keep cv_on, the H&S row
  * has its page's, any other row -> off; off the H&S row our page ends. Then pu_hook. Uses d0, a0. */
 cv_pu:
+ TMP
  mov (4,sp),a0
  movhu (a0),d0
  cmp 5398,d0
@@ -100,6 +101,9 @@ cv_gx:
  exthu d1
  cmp 0,d1
  beq 1f
+ TMS d1, a0, a1
+ mov d0,d1
+ exthu d1
  cmp GX_HALF,d1
  beq 1f
  mov 0,a1

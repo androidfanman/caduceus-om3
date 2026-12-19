@@ -1086,6 +1086,7 @@ cv_ev:
  mov d1,(12,sp)
  mov a0,(16,sp)
  mov a1,(20,sp)
+ TMS d2, a2, a3
  mov (cv_on),d2
  cmp 0,d2
  bne 1f
@@ -1301,6 +1302,7 @@ cv_rsi:
  .endm
 
 cv_ic:
+ TMI
  mov (cv_on),d1                   /* camera test 4 (owner: "clicking info shows the right things, but the start text */
  cmp 0,d1                         /* is still cut off"): on our curve pages, at every lookup, the guide object known */
  beq 0f                           /* from before grown at once, or looked for in this caller's frame (cv_gear), so */
