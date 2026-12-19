@@ -88,6 +88,10 @@ code we do not write, fit into scarce space, or test.
   graphics or fonts into the repo or the patch (the "No OM firmware" rule above still holds).
 - **Match stock behavior** unless the feature needs otherwise. A difference from stock is a decision to name, not a
   default.
+- **Keep the index current.** In the same PR, add each stock routine, table or picture you call or hook to
+  `research/notes/areas/stock-reuse.md`. `notes.py check` fails on a new note that names a stock address the index
+  lacks (or add `stock-index: none` to its header), and `research/tools/check_stock_hooks.py` lists hook sites the
+  index misses.
 - **Record what you reuse.** A stock address is firmware 1.1 only. For each stock routine you call, write the
   address, arguments, return value and what it clobbers in a research note, and check the stock bytes at the hook
   (`static:hook-list`). Do not lean on a side effect you have not noted.
@@ -148,6 +152,7 @@ or milestone, and before a summary):
 - new findings → a new entry file in `research/notes/`, plus an update to each area summary it names that exists
   (`research/README.md`, "Adding a note"). Never write to `research/NOTES.md`: it is retired. A hook runs
   `research/tools/notes.py check` after each change in `research/notes/`: fix what it reports before going on.
+- stock routines you call or learn about → `research/notes/areas/stock-reuse.md`
 - after you edit `AGENTS.md`, a rules file or a skill: `python3 research/tools/check_doc_paths.py` (fails on a cited path that does not exist)
 - feature status → `docs/FILM_SIMULATION_ROADMAP.md` / `ROADMAP.md`
 - half-done work → the branch README banner and a commit on that branch
