@@ -662,9 +662,9 @@ def bar_tints(build, stock):
 
 VALIDATOR = 0x6061912c                    # 1712 records {u16 sid, u16 128, u32 list, u32 0, u16 bytes, u16 2}
 ARROW_SIDS = (50, 51, 52, 53)
-NOT_ON_ARROWS = (682, 3428, 44)           # Keystone Comp., Flicker Scan (a hold ends them), REC (does nothing on an arrow)
+NOT_ON_ARROWS = (682, 3428, 44)           # Keystone Comp., Flicker Scan (an arrow cannot end them), REC (does nothing)
 KEPT_ON = {47: 'Fn', 570: 'Delete'}       # their lists keep all three
-ARROW_KEPT = (3200, 9, 6, 475)            # Off, WB, ISO, AE BKT
+ARROW_KEPT = (3200, 9, 6, 475, 1356, 266)   # Off, WB, ISO, AE BKT, Focus Stacking, Multiple Exposure
 
 
 def arrow_lists(build, stock):
@@ -683,11 +683,11 @@ def arrow_lists(build, stock):
             if c in NOT_ON_ARROWS:
                 fails.append(f'arrow sid {sid} offers {c}, which does not work on an arrow')
         for c in ARROW_KEPT:
-            if lists.get(sid) and c not in lists[sid]:
+            if sid in lists and c not in lists[sid]:
                 fails.append(f'arrow sid {sid} lost {c}')
     for sid, name in KEPT_ON.items():
         for c in NOT_ON_ARROWS:
-            if lists.get(sid) and c not in lists[sid]:
+            if sid in lists and c not in lists[sid]:
                 fails.append(f'{name} (sid {sid}) lost {c}')
     return fails
 
