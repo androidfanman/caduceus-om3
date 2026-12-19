@@ -106,6 +106,7 @@ GRAIN_GAINS = {1: (400, 175), 3: (1024, 448), 5: (1536, 672)}   # strength -> te
 # (section 6 too) our code. om-emu runs neither live view's set-up nor the load order, so the test calls the sites.
 GATES = 'live-view-gates-wait-for-section-6'
 CLARITY = 'clarity-and-glow-show-in-live-view'
+COST = 'live-view-cost-within-budget'
 SEC_READY = 0xa32de58c
 SEC_NOT6, SEC_WITH6, SEC_OMEMU = 0x1f, 0x3f, 0x7f     # SEC_OMEMU: the word as om-emu leaves it (S-BOOTSTAGE)
 MX_SITE, MX_ROW = 0x6051485a, 0x605144ef               # hook_mx; the camera's row scaling it calls
@@ -5080,6 +5081,49 @@ def run_clarity(emu, build, out, card0):
     return CLARITY, errors
 
 
+# (setting or None for each, pass) -> most instructions, uncached loads, uncached stores of one development pass: about
+# 3 % over the counts of 2026-12-19 (research/perf/emu_perf.py). A higher cost needs a reason, not just a new number.
+COST_BUDGET = {('none', 'same'): (3120, 186, 113), ('none', 'rebuild'): (14180, 228, 1174),
+               (None, 'same'): (3860, 186, 137), (None, 'same2'): (3860, 186, 137),
+               (None, 'rebuild'): (16240, 244, 1332), (None, 'first'): (87900, 1094, 2324)}
+COST_STACK = 364                                 # bytes, the stock's own deepest
+
+
+def run_cost(emu, build, out, card0):
+    """One live view development pass per setting (research/perf/emu_perf.py): instructions, uncached loads and stores
+    within COST_BUDGET, no FLUSH or LOCK, the stack no deeper than the stock's, and the tone tables kept by the passes
+    where nothing changed. Instructions, not time."""
+    sys.path.insert(0, str(REPO / 'research/perf'))
+    import emu_perf
+    d = out / COST
+    d.mkdir(parents=True, exist_ok=True)
+    res = run_ncall(emu, build, d, card0, 's1 ncall', emu_perf.spec(build, elf_symbols(build / 'p.elf')))
+    if isinstance(res, str):
+        return COST, [res]
+    errors, last = [], None
+    for name, r in res.items():
+        if name == 'reset':
+            continue
+        setting, pas = name.split('/')
+        if r['steps'] >= emu_perf.MAX_STEPS:
+            errors.append(f'{name}: the development function did not return (out.json)')
+            continue
+        c, tables = r['cost'], r['mem'][0]
+        got = (r['steps'], c['read'], c['write'])
+        for key in ((setting, pas), (None, pas)):
+            for what, n, most in zip(('instructions', 'uncached loads', 'uncached stores'), got, COST_BUDGET.get(key, ())):
+                if n > most:
+                    errors.append(f'{name}: {n} {what}, the budget is {most} (out.json)')
+        if c['flush'] or c['lock']:
+            errors.append(f'{name}: {c["flush"]} FLUSH, {c["lock"]} LOCK calls, want none (out.json)')
+        if c['stack'] > COST_STACK:
+            errors.append(f'{name}: {c["stack"]} bytes of stack, the stock takes {COST_STACK} (out.json)')
+        if pas != 'first' and tables != last:
+            errors.append(f'{name}: the tone tables changed (out.json)')
+        last = tables
+    return COST, errors
+
+
 WB_KEYS = {'A-B': 34041, 'G-M': 38521}           # the capture's WB fine-tune reads (wb_get)
 CALL_REGS_D2_D3 = 0xc0                           # a call's register list [d2,d3]
 
@@ -6366,7 +6410,7 @@ DIRECT = {HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -6424,7 +6468,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, FRVS, FRLOG, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -6481,6 +6525,8 @@ def main():
                 return run_gates(emu, build, d, card0)
             if n == CLARITY:
                 return run_clarity(emu, build, d, card0)
+            if n == COST:
+                return run_cost(emu, build, d, card0)
             if n == GRAINTILE:
                 return run_graintile(emu, build, d, card0)
             if n == SETTLE:
