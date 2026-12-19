@@ -1,6 +1,6 @@
 ---
 area: crop
-through: 2026-12-18
+through: 2026-12-19
 ---
 
 # Crop modes: 5:4, XPan, 21:9
