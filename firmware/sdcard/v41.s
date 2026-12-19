@@ -48,6 +48,9 @@
  .set CPUID, 0x8050
  .set GUI_TID, 168
  .set GUI_ENTRY, 0x6119a095
+ .set GUI_STATE, 0x603713bc        /* the GUI state after the last event */
+ .set GUI_PM, 0x0418               /* Picture Mode */
+ .set EV_OKUP, 0x900d              /* the GUI event of OK's release (nothing to do with no press before it) */
  .set GUI_IDLE, 704                /* its stack in use at its main loop's wait (its drawing waits are deeper: 1612) */
  .set CN, 0xa103ef80               /* #216 diagnostic: firmware/src/crashnote.s's note, {'CNM1' or + 1, 31 words} */
  .set CN_NEW, 0x314d4e43
@@ -529,6 +532,7 @@ k_main:
  mov d0,(k_lock)
  call FLUSH,[d2,d3],16
  STEP 11
+ call k_wake,[d2,d3,a2,a3],80
  STEP 12
  mov K_HBN,d2                      /* heartbeats: how long the camera kept going after the switch-over */
 85:
@@ -690,6 +694,37 @@ k_quiet:
  mov 1,d0
 7:
  ret [d2,d3,a2,a3],24
+
+/* k_wake: `call k_wake,[d2,d3,a2,a3],80`: Picture Mode open already: one GUI event, so the GUI runs through our hooks
+ * now and cv_gx opens the page again with the films (with no key pressed the camera sends none). As the camera's own
+ * post at 0x6119a063: the message (7 words) built at (36,sp), then passed at (4,sp). */
+k_wake:
+ mov (GUI_STATE),d0
+ cmp GUI_PM,d0
+ bne 9f
+ mov sp,a2
+ add 36,a2
+ mov a2,(4,sp)
+ mov EV_OKUP,d0
+ clr d1
+ mov 0,a0
+ mov a0,a1
+ call gp_build,[d2,d3,a2,a3],44
+ mov (4,sp),a0
+ mov sp,a1
+ add 4,a1
+ mov 7,d1
+1:
+ mov (a0),d0
+ mov d0,(a1)
+ add 4,a0
+ add 4,a1
+ add -1,d1
+ bne 1b
+ clr d0
+ call gp_send,[d2,d3,a2,a3],24
+9:
+ ret [d2,d3,a2,a3],80
 
 /* k_gidle: `call k_gidle,[],0` -> d0 0 = the GUI task waits in its main loop (or is not where it should be: no wait
  * for it), else its stack in use (kept in k_gdep). Task block: +12 state (4 waits), +14 for what (8 an event flag),
@@ -1527,6 +1562,8 @@ k_ids:                             /* {address, first 8 bytes in firmware 1.1} u
  .long OS_FTELL, 0, 0
  .long malloc, 0, 0
  .long key_state, 0, 0
+ .long gp_build, 0, 0
+ .long gp_send, 0, 0
  .long free, 0, 0
  .long LOCK, 0, 0
  .long UNLOCK, 0, 0

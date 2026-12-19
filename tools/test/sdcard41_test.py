@@ -87,9 +87,11 @@ def main():
             t.write_bytes(data)
             node(f'{emu}/bin/card.mjs', 'put', path, t, f'OM3MOD/{name}').check_returncode()
 
-    def boot(d, i, cin, tokens, extra=()):
+    def boot(d, i, cin, tokens, extra=(), watch=None):
         env = {**os.environ, 'OM_EMU_MODEL': 'E147', 'OM_WORKER_ENTRY': workers, 'CFLUSH_ANY': '1', 'NV_FILE': str(d / 'nv.bin'),
                'DUMPMEM': ','.join(f'{x:x}:{n:x}' for x, n in list(ranges) + list(extra)), 'DUMPOUT': str(d / f'mem{i}.bin')}
+        if watch:
+            env['WATCH'] = f'{watch:x}'
         out = d / f'card{i}.omsd'
         r = node(DRIVER, emu, b / 'main-emu.bin', cin, d / f'boot{i}.json', out, tokens, env=env)
         (d / f'boot{i}.log').write_text(r.stdout + r.stderr)
@@ -237,14 +239,18 @@ def main():
     @test('a-menu-open-before-the-hooks-is-opened-again')
     def _(d):                                   # #216, camera 2026-12-19: the camera's own Picture Mode until a half-press
         # Boot 1 puts the films in the camera's memory. Boot 2 opens Picture Mode before the hooks go in: its first GUI
-        # event after them opens the page again, which loads the films (STATE not 0) with no key pressed.
+        # event after them opens the page again, which loads the films (STATE not 0) with no key pressed. The camera
+        # sends none by itself (om-emu does): the loader posts OK's release (the dispatcher's call, 0x610f6014).
         STATE, looks = 0x62b4dd16, REPO / 'releases/v0.41-beta/LOOKS.BIN'
         card(d / 'c0.omsd', {**full_files(f41), 'LOOKS.BIN': looks.read_bytes(),
                              **{n: (v / n).read_bytes() for n in ('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN')}})
         rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', 's1 wait wait wait wait s1 wait wait s1 wait wait poweroff')
         rc2, _, _, mem = boot(d, 2, c1, 'wait kd:s1 ms:150 ku:s1 ms:2 kd:ok ms:30 ku:ok ms:20 kd:ok ms:30 ku:ok '
-                              'ms:1000 expect:gui:ID_ST_DIRECT_PICTUREMODE_ART', extra=[(STATE, 2)])
+                              'ms:1000 expect:gui:ID_ST_DIRECT_PICTUREMODE_ART', extra=[(STATE, 2)], watch=0x610f6014)
         e = [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}']
+        ups = [h for h in json.loads((d / 'boot2.json').read_text())['hits'] if h['d0'] == 0x900d and h['step'].startswith('ms:1000')]
+        if len(ups) != 1:
+            e.append(f'{len(ups)} wake-up events after the hooks, not 1')
         return e + ([] if len(mem) > 1 and mem[-2:] != b'\0\0' else ["the films are not loaded: still the camera's own page"])
 
     @test('a-full-sd-log-starts-again')

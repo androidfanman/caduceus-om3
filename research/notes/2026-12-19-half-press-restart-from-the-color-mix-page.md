@@ -46,3 +46,7 @@ issues: [216]
   closed it. Opened before the hooks went in, the page stays the camera's: the films load at a GUI state change, and there
   was none. Seen in om-emu on that build too. `cv_gx` now opens the page again, once, when no state change was seen since
   our code went in (`gx_one`). Test: `a-menu-open-before-the-hooks-is-opened-again`.
+- **`out-perf-16` on a camera:** the page did open again, but only at the next key (down): with no key pressed the camera
+  sends its GUI no event in Picture Mode, where om-emu sends 0x971d. The loader now posts one itself after the hooks are in,
+  when Picture Mode is open (`k_wake`: OK's release 0x900d, through 0x610f48c3 and 0x610f48ef, as the camera's own post at
+  0x6119a063). The test now asks for that event too. Emulator only so far.
