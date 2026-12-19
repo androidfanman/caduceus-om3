@@ -25,4 +25,4 @@ issues: [204, 214]
 - **Found on cb11 (not fixed here):** that 21:9 development with a film's Border got the band at XPan's edges (about
   152 rows in): `cr_bdc` sizes the painted area from Image Aspect (CR_A1), not the development's aspect (510 / 511).
   So since crop round 7 (2026-11-18), for the stock ratios too; shading uses cr_bdc as well. Owner: "pass the border
-  fix to cad to open as a new issue in github. I will fix it later."
+  fix to cad to open as a new issue in github. I will fix it later." Opened as #214.
