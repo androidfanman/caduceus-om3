@@ -5,12 +5,13 @@ through: 2026-12-18
 
 # Crop modes: 5:4, XPan, 21:9
 
-Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the camera's own hidden ratio, 4864 x 3888), 6 = XPan 65:24 (5184 x 1920) and 7 = 21:9 (5184 x 2224). Since "built in" (branch `feature/crop-built-in`, builds cb1..cb10, #204) the camera saves 5 / 6 / 7 as themselves, like any ratio, and nothing is put back after start-up. Steps 1 to 6 are camera-tested; step 7 (clean-up of the old remaps) is not done. The code is `firmware/src/crop.s` and `firmware/crop.py`. The older releases (v0.40 to v0.42-beta) saved a stock ratio plus a 'CR' tag and restored the crop at start-up; that is gone (see Rules and dead ends).
+Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the camera's own hidden ratio, 4864 x 3888), 6 = XPan 65:24 (5184 x 1920) and 7 = 21:9 (5184 x 2224). Since "built in" (branch `feature/crop-built-in`, builds cb1..cb10, #204) the camera saves 5 / 6 / 7 as themselves, like any ratio, and nothing is put back after start-up. Steps 1 to 7 and the SD card build (cb12 SD) are camera-tested. The code is `firmware/src/crop.s` and `firmware/crop.py`. The older releases (v0.40 to v0.42-beta) saved a stock ratio plus a 'CR' tag and restored the crop at start-up; that is gone (see Rules and dead ends).
 
 ## Now
 - Image Aspect 5 / 6 / 7 is saved as itself, kept over power cycles, custom modes and video. The save / restore code, the 'CR' tag and the two store hooks are removed (camera-tested, [cb1 on the camera](../2026-12-17-crop-built-in-cb1-on-the-camera.md)).
 - The photos are 5:4 4864 x 3888, XPan 5184 x 1920, 21:9 5184 x 2224 (camera-tested, [cb1 on the camera](../2026-12-17-crop-built-in-cb1-on-the-camera.md)).
 - The crops come through the validator list `cr_vlist`, the stills rule map `cr_rmap`, the photo size and display tables, the RAW frame and six live view / playback jump tables (camera-tested, [crop round 5](../2026-11-17-crop-round-5-the-live-histogram-the-display.md)).
+- On the SD card build the crops' start-up tables (the AF point grids' and live view display set-up's rows for 5..7, 60 B) are flashed with the loader; `cr_sdr` sets Image Aspect again once after a start without our code (camera-tested, [SD build](../2026-12-18-crop-built-in-sd-card-build-cb12.md)).
 - The shooting screen's 16 reads of 269 (`GV_SITES`) go through `cr_gv`: a crop is given as the ratio it sits in (5 -> 4:3, 6 / 7 -> 16:9) for the screen's own lookups (camera-tested, [framelines-1](../2026-11-18-framelines-1-the-camera-s-aspect-frame-lines.md)).
 - The label reads (the Super Control Panel cell and the top bar) go through `cr_gvl`, which gives each crop a borrowed slot (5 -> 1:1's, 6 -> 16:9's, 7 -> 3:2's); `cr_ic` then draws our picture there (camera-tested, [crop round 3](../2026-11-17-crop-round-3-the-af-target-reproduced-in-om.md)).
 - The full Super Control Panel's Image Aspect cell has its own list; `cr_spt` adds the three crops, so it names them after a half-press (camera-tested, [#184 on the camera](../2026-12-15-184-full-scp-aspect-camera-result.md)).
@@ -83,7 +84,6 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 - The Version page shows only VERSION's first word: put the step in it ([step 1](../2026-12-17-crop-built-in-step-1-saved-as-themselves.md)).
 
 ## Open
-- The SD card build of the built-in crops is not made yet. What the crops need while the camera starts goes into the flashed part next to the loader's hooks, the rest on the card. `.hook_csf` straddles a 16-byte cache line (0x61042790 / 0x610427a0), and the SD build empties CPU 0's instruction cache only: look at it then ([step 1](../2026-12-17-crop-built-in-step-1-saved-as-themselves.md), [step 4](../2026-12-17-crop-built-in-step-4-subject-frames-and-magnify.md)).
 - A RAW developed in RAW Data Edit to another aspect than Image Aspect gets its Border (and shading) placed for Image Aspect: `cr_bdc` reads CR_A1, not 510 / 511. Since crop round 7, stock ratios too; #214, to fix later (camera-tested, [step 7](../2026-12-18-crop-built-in-step-7-clean-up-and-cb11.md)).
 - The phone app's live view shows a crop in 4:3's shape. Left as it is by the owner ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
 - Photo-info aspect code 0x60c04e42: crops are written as 4:3; nothing found that reads it ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
@@ -119,3 +119,4 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 - `2026-12-17` Built-in step 5 (cb5 .. cb8): the AF area and target kept to the strip; the AF module and the box row given the base. Camera-tested at cb8 ([step 5](../2026-12-17-crop-built-in-step-5-focus-in-the-strip.md)).
 - `2026-12-18` Built-in step 6 (cb9, cb10): RAW Data Edit offers the crops; `cad:Crop` in the photo. Camera-tested ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
 - `2026-12-18` Built-in step 7 (cb11): clean-up, docs, main merged in; full suite 478 pass. Camera-tested ([step 7](../2026-12-18-crop-built-in-step-7-clean-up-and-cb11.md)).
+- `2026-12-18` Built-in on the SD card build (cb12 SD): the crops' start-up tables (60 B) flashed with the loader, `cr_sdr` sets the crop again once after the load. Camera-tested ([SD build](../2026-12-18-crop-built-in-sd-card-build-cb12.md)).
