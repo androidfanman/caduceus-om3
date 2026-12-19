@@ -494,6 +494,7 @@ hz_txt:
 34:
  LGS hz_s34
 32:
+ call cn_log,[d2,d3,a2,a3],20
  LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */
  mov (hz_c),d0
  LGD

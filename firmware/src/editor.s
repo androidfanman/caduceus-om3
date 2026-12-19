@@ -25045,6 +25045,7 @@ bb_l:
 
  .include "fwver.s"               /* our version on the camera's Firmware Version screen (ext13) */
 
+ .include "crashnote.s"            /* #216 diagnostic: where a crash was (ext1, ext15) */
  .include "livetone.s"             /* #216: our tone tables through the camera's copier (ext1, ext15) */
  .include "newfilms.s"            /* #86: a new film set made again in every mode (ext13) */
 
