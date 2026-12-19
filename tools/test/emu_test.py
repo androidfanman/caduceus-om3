@@ -6411,7 +6411,33 @@ def run_hvview(emu, build, out, card0):
     return HVVIEW, errors
 
 
-DIRECT = {HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+MIXHALF = 'curve-pages-stay-ours-during-the-half-press'
+
+
+def run_mixhalf(emu, build, out, card0):
+    """The Color Mix / curve pages' mark (cv_on) at the GUI state changes (cv_gx, run as the camera's own code): kept at
+    the half-press's own state 0x0104, where the page is still on the screen (cleared there, a redraw showed the camera's
+    curve page: camera, 2026-12-19); off at the state after it and at any other; kept at no change (0)."""
+    d = out / MIXHALF
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    on = f"{sym['cv_on']:#x}"
+    want = {'half-press': (0x0104, 2), 'after it': (0x0008, 0), 'shooting screen': (0x0401, 0), 'no change': (0, 2)}
+    spec = [{'name': n, 'pc': f"{sym['cv_gx']:#x}", 'stop': [f"{sym['gx_map']:#x}"], 'max': 100,
+             'mem': [[on, '02000000']], 'regs': {'d0': f'{st:#x}'}, 'read': [[on, 4]], 'restore': [[on, '00000000']]}
+            for n, (st, _) in want.items()]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return MIXHALF, [res]
+    errors = [f'{n}: gx_map not reached' for n in want if res[n]['steps'] >= 100]
+    for n, (st, v) in want.items():
+        got = int.from_bytes(bytes.fromhex(res[n]['mem'][0]), 'little')
+        if got != v:
+            errors.append(f'{n} (state {st:#06x}): cv_on {got}, not {v}')
+    return MIXHALF, errors
+
+
+DIRECT = {MIXHALF: run_mixhalf, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
           ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}

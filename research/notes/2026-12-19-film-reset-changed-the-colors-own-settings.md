@@ -17,5 +17,5 @@ issues: [216]
   saved changes keeps that +1 until it is reset.
 - **Fix:** the names in `livetone.s` are now `TWT_*`. `static:set-names` fails on a name with two values.
   `film-reset-keeps-the-colors-own-settings` fails on the old build and passes on the new one.
-- **Not explained by this:** on the same build, a camera restarted by itself at a half-press after a Color Mix change
-  on COLOR 1 in M. No log was written between. The same steps do not crash om-emu, with or without this branch.
+- **Not explained by this:** a camera restarted at a half-press from the Color Mix page:
+  `2026-12-19-half-press-restart-from-the-color-mix-page.md`.

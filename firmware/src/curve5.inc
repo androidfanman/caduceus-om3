@@ -91,11 +91,16 @@ cv_pu:
 1:
  jmp pu_hook
 
-/* cv_gx <- .hook_gx (d0 = the next GUI state; a0, a1, d1 free): any state change -> off; then gx_map */
+/* cv_gx <- .hook_gx (d0 = the next GUI state; a0, a1, d1 free): any state change -> off; then gx_map. Not at the
+ * half-press's own state (GX_HALF): the page is still on the screen there, and drawn again without cv_on it showed the
+ * camera's curve page. The next state change, which closes the page, turns it off. */
+ .set GX_HALF, 0x0104
 cv_gx:
  mov d0,d1
  exthu d1
  cmp 0,d1
+ beq 1f
+ cmp GX_HALF,d1
  beq 1f
  mov 0,a1
  mov a1,(cv_on)
