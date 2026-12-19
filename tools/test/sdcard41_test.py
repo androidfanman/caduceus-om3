@@ -176,6 +176,27 @@ def main():
             e.append(f'SDLOAD.TXT: {lines}')
         return e + compare(mem, True, False)
 
+    if 'cr_sdr' in vsyms:
+        @test('crop-saved-set-again-after-the-load')
+        def _(d):
+            # crop built-in (#204): XPan picked and saved; the next start runs without our code until the load (the
+            # crops' start-up tables flashed: no AF init error), then crop.s cr_sdr sets Image Aspect again once
+            # (the base, then XPan), so the AF module's read goes through our mapping (cr_afn counts)
+            card(d / 'c0.omsd', full_files(f41))
+            pick = 'ok down down right right' + ' main+1 wait' * 6       # (emu_test.py PICK_ASPECT(6))
+            rc, c1, lines, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} {pick} s1 wait wait expect:mem:629209c2=06 poweroff')
+            e = [] if rc == 0 else [f'start 1 (XPan picked): exit {rc} (boot1.log)']
+            sdn, sdd, afn = (f"{vsyms[k]:x}" for k in ('cr_sdn', 'cr_sdd', 'cr_afn'))
+            rc, _, lines, _ = boot(d, 2, c1, f'wait wait expect:mem:629209c2=06 s1 {WAITS} '
+                                   f'menu wait wait menu wait wait expect:mem:{sdn}=01000000 expect:mem:{sdd}=01 '
+                                   f'expect:mem:629209c2=06 s1 wait wait expect:mem:{sdn}=01000000 poweroff')
+            if rc:
+                e.append(f'start 2 (XPan saved): exit {rc} (boot2.log)')
+            log = (d / 'boot2.log').read_text(errors='replace')
+            if 'AF_N' in log or '0xf804001' in log:
+                e.append('start 2: the AF init error (boot2.log)')
+            return e
+
     def refused(name, files, words, blocks_in, tokens=f's1 {WAITS}'):
         @test(name)
         def _(d):

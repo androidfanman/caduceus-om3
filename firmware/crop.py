@@ -12,6 +12,7 @@ New sizes: full sensor width (the larger of the 4:3 and 16:9 widths of that size
 the nearest multiple of 16 (every height the camera makes is one; E-P7 the same). Classes stock leaves 0 stay 0.
 """
 import struct
+from fractions import Fraction
 
 RATIO = {6: 24 / 65, 7: 9 / 21}
 CODE = {6: (24 << 8) | 65, 7: (9 << 8) | 21}         # the {w, h, code} table's (H << 8) | W, as 0x304 = 4:3
@@ -192,6 +193,28 @@ def apply(m, o, sy, log=print):
         e = FT + 20 * (sid - 8)
         assert bytes(m[o(e):o(e) + 20]) == struct.pack('<IIH4hH', sid, 0, 1, 0, 0, 0, 0, 0), sid
         m[o(e):o(e) + 20] = struct.pack('<IIH4hH', sid, 1, 1, *r, 0)
+    # 4c. Crop built-in 4 (camera cb3: in viewfinder Style 1 / 2 the picture's box stayed 16:9's at XPan / 21:9 and
+    # 4:3's at 5:4). In those styles 0x6123853c writes 2..7 (no frame lines) and a second lookup, 0x6117d010, draws
+    # the picture's box from table 0x60378140 (6 x {u16 style, i16 x0, y0, x1, y1}, the viewfinder's 1024 x 768; its
+    # only reader: `add 0x60378140,a1` at 0x6117d036). The table is read from cr_ebt (a copy, in RAM); cr_ebx holds the
+    # boxes cr_gvf / cr_fst write into it: the camera's 4:3 and 16:9, then XPan and 21:9 (16:9's box narrowed, centred,
+    # to the strip's height) and 5:4 (4:3's narrowed to its width).
+    ET = 0x60378140
+    assert [u16(ET + 10 * k) for k in range(6)] == [2, 3, 4, 5, 6, 7]
+    assert bytes(m[o(0x6117d036):o(0x6117d03c)]) == b'\xfc\xd1' + struct.pack('<I', ET)
+    assert sy['cr_ebt'] % 4 == 2
+    def narrowed(lo, hi, share):
+        new = int((hi - lo) * share)
+        lo += (hi - lo - new) // 2
+        return lo, lo + new
+    b43 = struct.unpack_from('<4h', m, o(ET + 2))                     # (52, 2, 972, 691)
+    b169 = struct.unpack_from('<4h', m, o(ET + 10 * 2 + 2))           # (2, 60, 1022, 633)
+    xp, w21, f54 = (narrowed(b169[1], b169[3], Fraction(24, 65) / Fraction(9, 16)),
+                    narrowed(b169[1], b169[3], Fraction(3, 7) / Fraction(9, 16)), narrowed(b43[0], b43[2], Fraction(15, 16)))
+    boxes = [b43, b169, (b169[0], xp[0], b169[2], xp[1]), (b169[0], w21[0], b169[2], w21[1]), (f54[0], b43[1], f54[1], b43[3])]
+    m[o(sy['cr_ebx']):o(sy['cr_ebx']) + 40] = b''.join(struct.pack('<4h', *r) for r in boxes)
+    m[o(sy['cr_ebt']):o(sy['cr_ebt']) + 60] = bytes(m[o(ET):o(ET) + 60])
+    put32(0x6117d038, sy['cr_ebt'])
     # 5. Labels. The SCP strip draws its choices from a 5-entry list (0x615491c0, values 1,3,2,9,4, pictures 472 / 471 /
     # 473 / 475 / 2413; its record holds the pointer at 0x6154a8dc and the count at 0x6154a8e0) -> 8 entries, ours
     # CR_IC0 + 0..2 (firmware/mkicons.py crop_streams, 100 x 76) for 5, 6, 7.
@@ -224,6 +247,26 @@ def apply(m, o, sy, log=print):
         m[o(at):o(at) + len(st)] = st
         struct.pack_into('<6H3I', m, o(sy['cr_d%d' % k]), 14, w, h, 8, 0, 0, len(st), at + 0x40000000, 0)
         at = (at + len(st) + 7) & ~7
+    # Crop built-in 6 (#204; owner: RAW Data Edit offers the crops, "yes"). Its two aspect settings (510, 511: RAW Data
+    # Edit and JPEG Edit) take the value list of 269 (cr_vlist: 1, 3, 2, 4, 9, 5, 6, 7); their validator records are as
+    # 269's ({sid, 0x80, list, 0, count}, 0x6061c50c / 0x6061c520; no rule set has them). The edit menus draw the value
+    # from two picture lists by setting ({0x12, sid, list, count}: 82 x 62 at 0x616462e8 for records 0x61646760 /
+    # 0x61646808, 100 x 76 at 0x61647330 for 0x61647618 / 0x616476c0; 5 x {u32 value, u32 picture}) -> copies with
+    # 5:4 / XPan / 21:9 (82 x 62: CR_IC2 + 0..2, mkicons crop_raw_edit_streams; 100 x 76: the strip's CR_IC0 + 0..2).
+    for vr, sid in ((0x6061c50c, 510), (0x6061c520, 511)):
+        assert (u16(vr), u16(vr + 2), u32(vr + 4), u16(vr + 12)) == (sid, 0x80, 0x60616aa8, 5), hex(vr)
+        put32(vr + 4, sy['cr_vlist']); put16(vr + 12, 8)
+    # (their 82 x 62 pictures are in .ext15, placed after this runs: apply_ext15 below)
+    for lst, recs, pic0, dst in ((0x616462e8, (0x61646760, 0x61646808), sy['CR_IC2'], 'cr_rl0'),
+                                 (0x61647330, (0x61647618, 0x616476c0), sy['CR_IC0'], 'cr_rl1')):
+        ents = [struct.unpack_from('<II', m, o(lst) + 8 * i) for i in range(5)]
+        assert [e[0] for e in ents] == [1, 3, 2, 9, 4], ents
+        ents += [(v, pic0 + k) for k, v in enumerate((5, 6, 7))]
+        m[o(sy[dst]):o(sy[dst]) + 64] = b''.join(struct.pack('<II', *e) for e in ents)
+        for rec, sid in zip(recs, (510, 511)):
+            assert (u32(rec), u32(rec + 4), u32(rec + 8), u32(rec + 12)) == (0x12, sid, lst, 5), hex(rec)
+            put32(rec + 8, sy[dst]); put32(rec + 12, 8)
+    log('crop: RAW Data Edit / JPEG Edit aspect (510, 511): the crops offered, their labels')
     # The Image Aspect menu lists: three {269, 6, list} records (12-B entries {u32 value, u16 type 4, u16 string,
     # u32 cond}: 4:3, 16:9, 3:2, 1:1, 3:4, 17:9) -> 9 entries, + our strings CR_ST0 + 0..2 (st_get chain, crop.s).
     for rec, lst, dst in ((0x6151ff9c, 0x6151c054, 'cr_ml0'), (0x615863a8, 0x61582684, 'cr_ml1'), (0x61596f00, 0x61596820, 'cr_ml2')):
@@ -283,13 +326,49 @@ def apply(m, o, sy, log=print):
     # (b) The AF point grid by id (the AF module, 0x60903e88: (20,a0) = the id; a 0 x 0 row logs an error and takes the
     # 4:3 grid): {u16 columns, rows}, 39 x 27 points at 4:3 (0x60a3cd1e) and the coarser 19 x 13 (0x60a3cd4a). As the
     # camera's own 17:9 takes 16:9's grid, XPan / 21:9 take 16:9's (as the E-P7's af_dim), 5:4 takes 4:3's.
+    # Crop built-in 5 (#204): cb5 gave each crop its own window of the grid (XPan 39 x 13, 21:9 39 x 15, 5:4 35 x 27);
+    # camera cb5 (owner 2026-12-18): at XPan / 21:9 "the further away from the center the more offset the focus
+    # becomes": the AF module spreads the grid over its frame, which is the base ratio's (16:9 / 4:3, as cr_gv maps
+    # the ratio), so fewer rows made each row a bigger step. The grids stay the base's; the strip is kept by the
+    # target's limits and the target screens' area below.
     for t, r43, r169 in ((0x60a3cd1e, (39, 27), (39, 19)), (0x60a3cd4a, (19, 13), (19, 9))):
         rows = [struct.unpack_from('<HH', m, o(t) + 4 * k) for k in range(11)]
         assert rows[0] == (0, 0) and rows[1] == r43 and rows[3] == r169 and rows[10] == r169, (hex(t), rows)
         assert rows[5:9] == [(0, 0)] * 4, (hex(t), rows)
         for i, v in ((5, r43), (6, r169), (7, r169)):
             struct.pack_into('<HH', m, o(t) + 4 * i, *v)
-    log('crop: AF point grids: 5:4 as 4:3, XPan / 21:9 as 16:9')
+    # The target's limits from the centre by id (0x603f42e5, photo modes): x at 0x6035f79c, y at 0x6035f7c8, 4 B each
+    # {i8 max, min} for the Single target, then for the larger targets (2-point steps): 4:3 x +-19 / +-9, y +-13 / +-6;
+    # 16:9 y +-9 / +-4; 1:1 x +-14 / +-6. Ids 5..8 held +-19 everywhere (no limit). Now XPan y +-6 / +-3, 21:9 y +-7 /
+    # +-3, 5:4 x +-17 / +-8, the other axis as its base's.
+    LX, LY = 0x6035f79c, 0x6035f7c8
+    lim = lambda a, k: tuple(struct.unpack_from('<4b', m, o(a) + 4 * k))
+    assert (lim(LX, 1), lim(LY, 1), lim(LX, 3), lim(LY, 3)) == ((19, -19, 9, -9), (13, -13, 6, -6), (19, -19, 9, -9), (9, -9, 4, -4))
+    assert all(lim(a, k) == (19, -19, 19, -19) for a in (LX, LY) for k in (5, 6, 7))
+    for k, x, y in ((5, (17, -17, 8, -8), lim(LY, 1)), (6, lim(LX, 3), (6, -6, 3, -3)), (7, lim(LX, 3), (7, -7, 3, -3))):
+        struct.pack_into('<4b', m, o(LX) + 4 * k, *x)
+        struct.pack_into('<4b', m, o(LY) + 4 * k, *y)
+    # The target screens' area by key (0x6129212b; crop.s cr_akr): the stock 15 rows, then XPan (16), 21:9 (17), 5:4 (18),
+    # and the loop's count 15 -> 18.
+    AK = 0x615ee5c0
+    ak = [tuple(m[o(AK) + 5 * k:o(AK) + 5 * k + 5]) for k in range(15)]
+    assert ak[0] == (1, 0, 38, 0, 26) and ak[2] == (3, 0, 38, 4, 22) and ak[3] == (4, 5, 33, 0, 26), ak
+    assert [r[0] for r in ak] == list(range(1, 16)), ak
+    assert bytes(m[o(0x61292156):o(0x61292156) + 3]) == bytes.fromhex('aa0fd0'), m[o(0x61292156):o(0x61292156) + 3].hex()
+    akt = b''.join(bytes(r) for r in ak) + bytes([16, 0, 38, 7, 19, 17, 0, 38, 6, 20, 18, 2, 36, 0, 26])
+    m[o(sy['cr_akt']):o(sy['cr_akt']) + len(akt)] = akt
+    m[o(0x61292157)] = 18
+    # The step's own lookup of the same table (0x612926b2; crop.s cr_akq gives it the crops' keys): pointer and count.
+    assert bytes(m[o(0x612926f3):o(0x612926f3) + 6]) == bytes.fromhex('fcdcc0e55e61')
+    assert bytes(m[o(0x61292729):o(0x61292729) + 2]) == bytes.fromhex('aa0f')
+    put32(0x612926f5, sy['cr_akt'])
+    m[o(0x6129272a)] = 18
+    # And the move's (0x61291330; crop.s cr_akm).
+    assert bytes(m[o(0x612913a2):o(0x612913a2) + 6]) == bytes.fromhex('fcdcc0e55e61')
+    assert bytes(m[o(0x612913ca):o(0x612913ca) + 2]) == bytes.fromhex('a50f')
+    put32(0x612913a4, sy['cr_akt'])
+    m[o(0x612913cb)] = 18
+    log('crop: AF point grids 5:4 as 4:3, XPan / 21:9 as 16:9; target limits and target area: the crops\' strips')
     # c4: the shooting screen's frame boxes (camera c3: live view still showed the 7:6 / 6:5 box). Four (x0, x1, y0, y1)
     # u16 tables by id at stride 8 in api_rec.c's data, one per screen grid (320, 360, 426, 448 x 240): 0x606291b0 read at
     # 0x6043ff17, 0x60629260 / 0x60629208 / 0x606292b8 picked at 0x60438f58 / 8c / 9f (0x60438e62, by screen mode). The id
@@ -376,3 +455,39 @@ def size_records(m, o):
             out += b + bytes(24 - len(b))
     assert len(out) == 3 * 266
     return ''.join(' .byte ' + ','.join(f'0x{x:02x}' for x in out[j:j + 16]) + '\n' for j in range(0, len(out), 16))
+
+
+def apply_ext15(m, o, sy, log=print):
+    """Crop built-in 6: RAW Data Edit's 82 x 62 labels (CR_IC2 + 0..2) into .ext15 (build.py calls this once .ext15 is in
+    place): their streams at cr_pay2, descriptors cr_d9..cr_d11."""
+    import mkicons
+    at = sy['cr_pay2']
+    for k, (w, h, st) in enumerate(mkicons.crop_raw_edit_streams()):
+        assert at + len(st) <= sy['cr_pend2'] and at % 8 == 0
+        m[o(at):o(at) + len(st)] = st
+        struct.pack_into('<6H3I', m, o(sy['cr_d%d' % (9 + k)]), 14, w, h, 8, 0, 0, len(st), at + 0x40000000, 0)
+        at = (at + len(st) + 7) & ~7
+    log('crop: RAW Data Edit labels 82 x 62 in .ext15 (%d B)' % (at - sy['cr_pay2']))
+    # Crop built-in 6: cr_xmp writes cad:Crop in the photo's XMP with the contract's namespace (docs/xmp-fields.json).
+    import json, pathlib
+    ns = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'docs' / 'xmp-fields.json').read_text())['namespace']
+    want = f' xmlns:cad="{ns}"'.encode() + b'\0'
+    assert bytes(m[o(sy['cr_xns']):o(sy['cr_xns']) + len(want)]) == want, 'cr_xns is not the XMP namespace'
+
+
+
+# Crop built-in, the SD card build (#204; owner, 2026-12-18): the crops' rows of the two tables the camera reads at
+# start-up, flashed with the SD card loader, so a start with a crop saved finds them before the card code is in:
+# the AF init's point grids (without rows it logs 0x0f804001 and takes 4:3's grid) and the live view display set-up's
+# areas, three screens. Plain values indexed by Image Aspect, nothing of ours referred to. The rest of the crops (code
+# in section 6's extension, the lists and switches that refer to it) comes with the card code; crop.s cr_sdr sets
+# the crop again once it is in.
+SD_TABLES = ((0x60a3cd32, 12), (0x60a3cd5e, 12), (0x602ed132, 12), (0x602ed166, 12), (0x602ed19a, 12))
+
+
+def sd_tables(stock, release, base=0x60021020):
+    """-> SD_TABLES, checked: rows 5..7 of each, stock zeros / the release's values as apply() writes them."""
+    for a, n in SD_TABLES:
+        assert stock[a - base:a - base + n] != release[a - base:a - base + n], hex(a)
+        assert all(0 < v < 2048 for v in struct.unpack_from('<6H', release, a - base)), hex(a)
+    return list(SD_TABLES)

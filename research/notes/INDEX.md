@@ -7,10 +7,14 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (76), buttons-dials (27), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), tone-colour (90), tooling (12), video (2)
+Areas: borders (21), bugs (78), buttons-dials (27), code-space (22), crop (38), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (14), shading (6), split-tone (23), start-up (19), tone-colour (90), tooling (12), video (2)
 
+- 2026-12-18 camera-tested crop [Crop modes built-in, step 7 (cb11): clean-up, main merged, camera-tested](2026-12-18-crop-built-in-step-7-clean-up-and-cb11.md)
+- 2026-12-18 camera-tested crop [Crop modes built-in, step 6 (cb9): RAW Data Edit offers the crops; the crop named in the photo (camera-tested, cb9 + cb10)](2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)
+- 2026-12-18 camera-tested crop,start-up [Crop modes built-in on the SD card build (cb12 SD): start-up tables flashed, camera-tested](2026-12-18-crop-built-in-sd-card-build-cb12.md)
 - 2026-12-18 camera-tested borders,bugs [Border band only where the live picture shows (camera-tested)](2026-12-18-border-band-only-where-the-live-picture-shows.md)
 - 2026-12-17 camera-tested looklab,tone-colour [WB shift and Color Mix work in the sensor's light: the exports' film maths is within 0.7 to 0.8 of the camera](2026-12-17-wb-shift-and-colour-mix-in-the-sensors-light.md)
+- 2026-12-17 emulator crop,bugs [Subject frames missing at 5:4 / XPan / 21:9: the drawing's ratio compare, fix sf1 (emulator; camera test pending)](2026-12-17-subject-frames-missing-in-the-crop-modes.md)
 - 2026-12-17 camera-tested tone-colour [The stock 12 colour areas are found: two rings of six, in the table at 0x606ba608](2026-12-17-stock-colour-areas-found.md)
 - 2026-12-17 camera-tested tone-colour,looklab,films [A four-saturation chart and one-setting RAW edits: each setting alone fits, Color Mix fits a new light curve](2026-12-17-saturation-chart-and-single-setting-edits.md)
 - 2026-12-17 camera-tested menus,tone-colour [Saturation per colour: the camera is far more even than the H/S/L bars showed](2026-12-17-saturation-amounts-per-colour-and-the-bars.md)
@@ -21,6 +25,11 @@ Areas: borders (21), bugs (76), buttons-dials (27), code-space (22), crop (29), 
 - 2026-12-17 camera-tested tone-colour,looklab,menus [Hue, Saturation and Lightness measured on all 12 colors: one strength each, and Hue turns a pale color less](2026-12-17-hsl-strength-on-all-12-colours.md)
 - 2026-12-17 analysis looklab,tone-colour [LookLab's grade fit finds the RGB curves by fitting them alone first](2026-12-17-grade-fit-curves-first.md)
 - 2026-12-17 camera-tested buttons-dials,screen-info [Lowest S/S and ISO-A Upper Limit on a dial: not lit at viewfinder Styles 1 / 2; the second updater (camera-tested)](2026-12-17-dial-marks-at-viewfinder-styles-1-and-2.md)
+- 2026-12-17 camera-tested crop [Crop modes built-in, step 5 (cb5): the AF area and target kept to the crop's strip (camera-tested, cb8)](2026-12-17-crop-built-in-step-5-focus-in-the-strip.md)
+- 2026-12-17 camera-tested crop,bugs [Crop modes built-in, step 4 (cb2, cb3): subject frames inside the strip, magnify limits (camera-tested)](2026-12-17-crop-built-in-step-4-subject-frames-and-magnify.md)
+- 2026-12-17 camera-tested crop,screen-info [Crop modes built-in, step 3 (cb4): the shooting screen at the crops; viewfinder Style 1 / 2's picture box (camera-tested)](2026-12-17-crop-built-in-step-3-viewfinder-style-box.md)
+- 2026-12-17 emulator crop,start-up [Crop modes built-in, step 1 (cb1): 5:4 / XPan / 21:9 saved as themselves](2026-12-17-crop-built-in-step-1-saved-as-themselves.md)
+- 2026-12-17 camera-tested crop,start-up [Crop modes built-in, step 1 (cb1) on the camera: passed](2026-12-17-crop-built-in-cb1-on-the-camera.md)
 - 2026-12-17 analysis tone-colour,tooling [A model that calculates what the camera's and Lightroom's colour sliders do](2026-12-17-colour-model.md)
 - 2026-12-17 camera-tested tone-colour [A colour's Hue effect is a tent that peaks where two areas of the other ring meet](2026-12-17-colour-area-shape-is-a-tent.md)
 - 2026-12-17 camera-tested tone-colour,looklab [The camera's order: light matrix, split toning and RGB curves, tone, the 12 colours, then Cb and Cr limited](2026-12-17-camera-processing-order.md)

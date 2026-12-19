@@ -176,6 +176,16 @@ def main():
         m = bytearray(stock_main)
         sy = loader(a.toolchain, out, m, emu)
         images[emu] = (m, sy)
+    crop_runs = []
+    if a.v041 and (Path(a.v041).parent / 'p.elf').is_file():   # crop built-in (#204): the crops' plain tables flashed
+        rel = Path(a.v041).read_bytes()
+        if 'cr_sdr' in syms_of(a.toolchain, Path(a.v041).parent / 'p.elf'):
+            import crop
+            crop_runs = crop.sd_tables(stock_main, rel)
+            for emu in (False, True):
+                for x, n in crop_runs:
+                    images[emu][0][x - BASE:x - BASE + n] = rel[x - BASE:x - BASE + n]
+            print(f'crop tables flashed: {len(crop_runs)} runs, {sum(n for _, n in crop_runs)} bytes')
     m, sy = images[False]
     (out / 'main-emu.bin').write_bytes(bytes(images[True][0]))
     hdr, trl = mc['hdr'], bytearray(mc['trl'])
@@ -218,6 +228,7 @@ def main():
                core_sha256=hashlib.sha256(core).hexdigest(), core_bytes=len(core),
                main_bytes_changed=len(changed), main_changed_ranges=ranges(changed),
                body=dict(src=Path(a.body).name, **info),
+               crop_tables=[[f'{x:#x}', n] for x, n in crop_runs],
                loader={k: hex(v) for k, v in sy.items() if k.startswith(('sl', 'ext'))},
                loader_emu={k: hex(v) for k, v in images[True][1].items() if k.startswith('sl_')})
     if card41:
