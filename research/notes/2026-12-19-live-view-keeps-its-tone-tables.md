@@ -13,8 +13,8 @@ issues: [216]
   |---|---|---|
   | No settings, nothing changed | 3,399 (841) | 3,025 (414) |
   | All settings, nothing changed | 5,377 (2,326) | 3,745 (747) |
-  | Three different curves, the camera asks for the tables again | 71,239 | 13,817 |
-  | All settings, the camera asks for the tables again | 98,155 | 15,760 |
+  | Three different curves, the camera asks for the tables again | 71,239 | 13,819 |
+  | All settings, the camera asks for the tables again | 98,155 | 15,762 |
 
   Instructions, not time. A camera has not timed it.
 - **How:** the stock gamma stage (0x60516ad9) takes three curve pointers, copies them itself (0x605169a4) and skips the
@@ -31,7 +31,12 @@ issues: [216]
     COLOR's number, in bits the settings do not reach.
   - The fifth live view output and on lost their state, and a change there was missed.
   - Blacks / Whites changed in video showed only at the camera's next rebuild.
-- **Checks:** `research/perf/sweep.py` compares each pass with the old build's fresh tables: 10,779 passes, 783 of them
+- **A look is good for one pass:** `gs_c` clears `lv_ref`'s record when it takes it. Before that, a pass in which
+  `lv_ref` did not run could have found the look of an earlier one. No such pass is known on the camera. The test makes
+  one.
+- **SD card build:** its breadcrumbs are at 0x6103ef00, 64 bytes past `GS_END`. `build.py` now stops a build whose
+  scratch RAM reaches them.
+- **Checks:** `research/perf/sweep.py` compares each pass with the old build's fresh tables: 10,783 passes, 783 of them
   one setting at one value, 0 wrong. The old build against itself: 211 of 1,083 wrong, the bugs above.
 - **Ruled out:** `cv_pb` / `cv_pp` shared between CPUs no longer matters for a kept curve, each CPU has its own set.
 

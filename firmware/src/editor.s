@@ -518,7 +518,6 @@ ext1_end:
 /* ------------------------------------------------------------------ section-4 tail */
 .section .ext12,"ax"
 .balign 2
-.balign 2
 hue_tab:                          /* #172 even hue steps: raw hue for UI colour w, step ui at (16 w + ui + 7) x 2.
  * The camera turns every colour by the same amount per raw unit, less for a pale colour (2026-12-17,
  * research/sl-steps/colour_model.py): every row has the same step, 860 raw, 8 degrees for a strong colour (v0.41:
@@ -10928,9 +10927,9 @@ xm_ext:
  * (key 11, or 12 with +1731 0, as tone); P valid; a strength or a curve set; gs_c's mark (livetone.s): the stage copied
  * one curve three times in this pass (#216: a repeated pass never bends twice, also when R, G and B bend alike).
  * Frame: (0) getter return, (4..28) registers, (32..52) Ks R G B, Kh R G B (st_all reads them, keep in sync), (56)
- * strengths / curves mask, (60) k, (64) d0, (68) cv_set's area, (72) its gs_hd or 0, (88) P, (92) the mark, v0.28 (76) c, (80) f1 = 2^27 / c, (84) f2 = 2047 << 16 / (4095 - c),
- * rgb-curves (96) k, then the COLOR's curved channels (rgbcurves.inc:
- * each entry also gets its channel's curve delta D(t); a COLOR with curves and no split toning runs with K = 0).
+ * strengths / curves mask, (60) k, (64) d0, (68) cv_set's area, (72) its gs_hd or 0, v0.28 (76) c, (80) f1 = 2^27 / c,
+ * (84) f2 = 2047 << 16 / (4095 - c), (88) P, (92) the mark, rgb-curves (96) k, then the COLOR's curved channels
+ * (rgbcurves.inc: each entry also gets its channel's curve delta D(t); a COLOR with curves and no split toning runs with K = 0).
  * Stores: own stack frame, O+1252..O+3171, the area (gs_own), this CPU's set (gs_put). */
 .section .ext11,"ax"
 /* s_lv6: s_lv's body. #68: no Glow / Art Effect flags in video or S&Q (recording, its live view), as mx_photo. */
@@ -11091,7 +11090,7 @@ st_run:
  add 12,a1
  cmp 91,d3                        /* then Highlights: slot +57 / +58 */
  bne 2b
- mov d2,(56,sp)                   /* rgb-curves: COLOR k's curves (blocks, cv_pp), as a mask */
+ mov d2,(56,sp)                   /* rgb-curves: COLOR k's curves (into the area), as a mask */
  mov (96,sp),d0
  mov (68,sp),a0
  call cv_set,[d2,d3,a2,a3],20

@@ -5532,6 +5532,7 @@ LIVETONE_CASES = [
     ('none', 0, LT_NONE, {}, 0, 0), ('split', 0, LT_SPLIT, {}, 0, 1),
     ('color-2', 0, None, {'color': 2}, 0, 1), ('color-2-kept', 0, None, {}, 0, 0), ('color-1', 0, None, {'color': 1}, 0, 1),
     ('near', 0, LT_NEAR, {}, 0, 1), ('near-color-2', 0, None, {'color': 2}, 0, 1), ('near-back', 0, None, {'color': 1}, 0, 1),
+    ('unseen-change', 0, LT_SPLIT, {'films': False}, LIVE_TONE, 1), ('seen-again', 0, None, {'films': True}, 0, 0),
     ('video', 0, None, {'video': True}, LIVE_TONE, 0), ('photo-again', 0, None, {'video': False}, LIVE_TONE, 0),
     *[(f'turn-1-{i}', i, None, {}, 0, 0) for i in range(1, LT_OUTS)],
     *[(f'turn-2-{i}', i, LT_ALL if i == 0 else None, {}, 0, None) for i in range(LT_OUTS)],
@@ -5571,13 +5572,15 @@ def run_livetone(emu, build, out, card0):
                 'count': [hex(sym['st_all'])], 'read': [[outs[i] + '+1252', 3 * TABLE_BYTES], [f'{sym["st_k"]:#x}', 36],
                                                           *[[f'{outs[i]}+{a}', n] for a, n in LT_PARAMS]]}
     spec = [case(f'base-{c}', 0, job + zero + curve_pokes(c), 0) for c in LT_CURVES]
-    look, curve, color, video, wants = LT_NONE, 'normal', 1, False, {}
+    look, curve, color, video, films, wants = LT_NONE, 'normal', 1, False, True, {}
     for n, (name, i, new, more, c60, bends) in enumerate(LIVETONE_CASES):
         mem = job + look_pokes(LT_COLOR2, 1, live0) if n == 0 else []
         if new:
             look, mem = new, mem + look_pokes(new, 0, live0)
         curve, color, video = more.get('curve', curve), more.get('color', color), more.get('video', video)
-        mem = mem + curve_pokes(curve) + [[hex(COLOR_NOW), f'{color:02x}'],
+        films = more.get('films', films)
+        # films False: lv_ref does not run in this pass, and the camera rebuilds the tables on its own
+        mem = mem + curve_pokes(curve) + [[hex(COLOR_NOW), f'{color:02x}'], [f'{sym["cv_ok"]:#x}', f'{films:02x}'],
                      ['B+0x300+24', f'{VIDEO_MODE if video else PHOTO_MODE:02x}']]
         spec.append(case(name, i, mem, c60))
         wants[name] = (curve, LT_NONE if video else look if color == 1 else LT_COLOR2, bends)

@@ -10,7 +10,7 @@
  * scratch RAM (GS_DATA, not loaded: written before gs_hd says valid). Others, and a build met halfway by another task,
  * take the plain way (copy, then st_run).
  *   gs_hd: +0 valid, +4 generation, +8 busy (bset), +12 the base curve, +16 its look (gs_look), +40 hits, +44 builds,
- *   +64 this pass's output O (lv_ref), +68 its look does something, +72 the look. */
+ *   +64 this pass's output O (lv_ref; gs_c clears it), +68 its look does something, +72 the look. */
  .set GS_RET, 0x60519702           /* the stage's return in the development function (its only caller) */
  .set GS_FRAME, 260 + 16           /* the stage's frame and its call's: (GS_FRAME,sp) its return address */
  .set GS_MARK, GS_FRAME + 20
@@ -91,6 +91,8 @@ gs_c:
  mov (36,sp),d1
  cmp d1,d0
  bne 8f
+ clr d0                            /* good for one pass: a pass lv_ref does not see must not find this look */
+ mov d0,(64,a2)
  mov (68,a2),d0
  cmp 0,d0
  bne 3f

@@ -697,7 +697,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
       let own = [], lockAt = -1;
       const prof = cs.cost?.profile ? new Map() : null;   // cost.profile: instructions per pc
       if (cost) {
-        own = cs.cost.own.map((r) => r.map(ev));
+        own = cs.cost.own.map((range) => range.map(ev));
         const lo = r[8] - 0x1000, hi = r[8] + 0x100;   // the call's own stack: cached on the camera, uncached here
         dd.m.setWatchpoints([{ id: 0, lo: 0xa0000000, hi: 0xc0000000, kind: 3, stop: false }], { onLog: (w) => {
           if (w.addr >= lo && w.addr < hi) cost.stackRef++;
@@ -709,8 +709,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
         dd.m.setRegs(r.map((v, i) => (i === 10 ? v & ~0x800 : v))); dd.m.setBreakpoints(stops);
         if (dd.m.cont({ budget: cs.max || 200000 }) === 'paused') { dd.m.halt(); n = cs.max || 200000; }
         dd.m.setBreakpoints([...lab.sim.breakpoints]);
-      } else
-      for (let pc; !stops.includes(pc = dd.m.getRegs()[9] >>> 0) && n < (cs.max || 200000); n++) {
+      } else for (let pc; !stops.includes(pc = dd.m.getRegs()[9] >>> 0) && n < (cs.max || 200000); n++) {
         const i = counts.indexOf(pc); if (i >= 0) hit[i]++;
         if (cost) {
           const depth = r[8] - (dd.m.getRegs()[8] >>> 0); if (depth > cost.stack) { cost.stack = depth; cost.stackPc = pc.toString(16); }

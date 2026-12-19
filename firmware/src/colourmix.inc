@@ -233,30 +233,6 @@ mx_photo:
  clr d0
  ret [],0
 
-/* mx_any: `call mx_any,[d2],8` -> d0 != 0 when any COLOR has a mix. Uses d0, d1, a0, a1. */
-mx_any:
- mov cv_ram + CV_LV + 18,a1
- clr d0
- mov 4,d1
-1:
- mov a1,a0
- movbu (a0),d2
- or d2,d0
- movbu (1,a0),d2
- or d2,d0
- movbu (2,a0),d2
- or d2,d0
- movbu (3,a0),d2
- or d2,d0
- movbu (4,a0),d2
- or d2,d0
- movbu (5,a0),d2
- or d2,d0
- add CV_ESZ,a1
- add -1,d1
- bne 1b
- ret [d2],8
-
 /* mx_lk: `call mx_lk,[],4`, d0 = k -> a0 = live[k]'s six values. mx_zk: `call mx_zk,[d2],8`, d0 = k: COLOR k's
  * mix off (the Mix page's reset, e_rst). Use d0, d1, a0, MDR. */
 mx_lk:
@@ -281,9 +257,10 @@ mx_n:                             /* matrices put in (a count, for om-emu) */
  * tone settings do.
  * `call lv_ref,[d2,d3,a2,a3],28` from mx_go after its gates (section 6 in, the films read, the development function
  * 0x605196b4's call, a COLOR job), a0 = the context C, a1 = the request R, d0 = the active COLOR k (0..3, 4 none),
- * + LV_VIDEO outside the photo modes: only Blacks / Whites counts there, as only that changes video's tables. A fingerprint of k and COLOR k's tone inputs (gs_look: Tone Balance, split toning, the curves, not the
- * mix; Blacks / Whites) is kept per output O (C+12) in lv_tab; when it differs from O's last one, or O is not in the
- * table, C+60 |= LV_TONE. The look also goes to this CPU's record for gs_c (livetone.s), O last. Still development
+ * + LV_VIDEO outside the photo modes: only Blacks / Whites counts there, as only that changes video's tables. A
+ * fingerprint of k and COLOR k's tone inputs (gs_look: Tone Balance, split toning, the curves, not the mix; Blacks /
+ * Whites) is kept per output O (C+12) in lv_tab. When it differs from O's last one, or O is not in the table, C+60 |=
+ * LV_TONE. The look also goes to this CPU's record for gs_c (livetone.s), O last. Still development
  * (R+14 0x1000) builds fresh: left alone. Locals (4) k, (8) the record.
  * Uses d0, d1, a0, a1. Stores: C+60, the record, lv_tab, lv_rr, lv_n. */
  .set LV_TONE, 8
@@ -366,7 +343,7 @@ lv_ref:
  add 8,a0
  add -1,d1
  bne 4b
- movbu (lv_rr + LV_UNC),d0                 /* an output not known: the next entry, round robin, and a build (#216: a change may */
+ movbu (lv_rr + LV_UNC),d0        /* an output not known: the next entry, round robin, and a build (a change may */
  mov d0,d1                        /* have been missed while it was out of the table) */
  inc d1
  and LV_N - 1,d1
@@ -390,7 +367,6 @@ lv_ref:
  mov d0,(lv_n + LV_UNC)
 9:
  ret [d2,d3,a2,a3],28
-
 
 /* ------------------------------------------------------------------ the Mix page (mockup C, owner 2026-11-15)
  * Row MX_IT under the RGB row: the RGB page's machinery (rgbcurves.inc) with cv_on = 2. INFO = the colour (cv_c,

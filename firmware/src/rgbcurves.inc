@@ -35,19 +35,6 @@
 
 .section .ext12,"ax"
 
-/* cv_any: `call cv_any,[d2],8` -> d0 != 0 when any COLOR has a curve point set. Uses d0, d1, a0. */
-cv_any:
- mov cv_ram + CV_LV,a0
- mov CV_ESZ,d1                    /* 4 slots: 4 x CV_ESZ bytes, CV_ESZ words */
- clr d0
-1:
- mov (a0),d2
- or d2,d0
- add 4,a0
- add -1,d1
- bne 1b
- ret [d2],8
-
 /* cv_prm: `call cv_prm,[d2,d3,a2,a3],64`, a0 = a channel's 6 values (s8; its points are values 0, 2, 3, 4, 5), a1 =
  * its 16-word block: Y[5] (offset x CV_STEP), A[4] (+24), B[4] (+44): each segment's Hermite tangent terms h m_i,
  * h m_i+1 (>> 12). Tangents: Catmull-Rom, the mean of the two slopes (until menu-order their harmonic mean), the end
@@ -448,8 +435,9 @@ st_all:
 9:
  ret [d2,d3,a2,a3],132
 
-/* cv_set: `call cv_set,[d2,d3,a2,a3],20`, d0 = COLOR k (0..3) -> d0 = its channels with a point set (bit c); their
- * blocks into cv_pb + 64 c and cv_pp[c] = that block, else 0. Uses d0, d1, a0, a1, MDR. */
+/* cv_set: `call cv_set,[d2,d3,a2,a3],20`, d0 = COLOR k (0..3), a0 = the area (gs_own) -> d0 = its channels with a point
+ * set (bit c); their blocks into the area + 64 c and its pointer c (+GS_CVPP) = that block, else 0. Uses d0, d1, a0,
+ * a1, MDR. */
 cv_set:
  mov a0,a3
  mov CV_ESZ,d1

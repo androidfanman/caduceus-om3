@@ -19,7 +19,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO / 'tools' / 'test'))
 import emu_test as t  # noqa: E402
 
-FLUSH, LOCK, UNLOCK = 0x60070e69, 'LOCK', 'UNLOCK'
+FLUSH = 0x60070e69
 REBUILD = 8
 MAX_STEPS = 5000000
 # COLOR 1's slot (P + 32 + offset) and its curves (LIVE0): setting -> pokes
@@ -60,20 +60,14 @@ def functions(profile, build, sym):
 
 
 def spec(build, sym):
-    live0 = sym['cv_ram'] + t.CV_LIVE
-    at = lambda a: a.replace('LIVE0', hex(live0))
-    job = [['B', 'dd'], ['B+1', f'={t.DEV_FN:#x}-B'], ['B+5', 'f030'],
-           ['B+0x200', '00' * 0x100], ['B+0x400', '00' * 0x800], ['B+0x1000', '00' * 0x1000],
-           ['B+0x204', '=B+0x400'], ['B+0x20c', '=B+0x1000'], ['B+0x230', '=11'],
-           ['B+0x408', '00000b00'], ['B+0x40e', '3000'], ['B+0x400+1660', '40143018' * 2],
-           ['B+0x400+1524', '=B+0x3000'], ['B+0x3000', '00' * 0x1800],
-           [f'{sym["rc_in"]:#x}', '=B+0x300'], ['B+0x300', '00' * 32], ['B+0x300+24', f'{t.PHOTO_MODE:02x}']]
-    clean = [['P+32', '00' * 64], [hex(live0), bytes(t.CV_SLOTS).hex()]]
-    cost = {'own': own_sections(build / 'p.elf'), 'flush': FLUSH, 'lock': sym.get(LOCK, 0), 'unlock': sym.get(UNLOCK, 0)}
+    live0, job = t.live_job(sym)
+    at = lambda a: a.replace('LIVE0', live0)
+    clean = [['P+32', '00' * 64], [live0, bytes(t.CV_SLOTS).hex()]]
+    cost = {'own': own_sections(build / 'p.elf'), 'flush': FLUSH, 'lock': sym['LOCK'], 'unlock': sym['UNLOCK']}
     out = []
     for name, pokes in SETTINGS.items():
-        for k, (pas, mem, c60) in enumerate((('first', job + clean + [[at(a), v] for a, v in pokes], 0),
-                                             ('same', [], 0), ('same2', [], 0), ('rebuild', [], REBUILD))):
+        for pas, mem, c60 in (('first', job + clean + [[at(a), v] for a, v in pokes], 0),
+                              ('same', [], 0), ('same2', [], 0), ('rebuild', [], REBUILD)):
             out.append({'name': f'{name}/{pas}', 'pc': 'B', 'regs': {'a0': 'B+0x200'}, 'max': MAX_STEPS, 'stop': ['B+7'],
                         'mem': mem + [['B+0x23c', struct.pack('<I', c60).hex()]], 'cost': cost,
                         'read': [['B+0x1000+1252', 3 * t.TABLE_BYTES], ['B+0x1000', 0x1000]]})

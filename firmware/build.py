@@ -264,8 +264,9 @@ EXT13 = (0x60f84000, 0x60f98000)           # v0.30 test 10: the debug log, after
 EXT14 = (0x60f98000, 0x60f9c000)           # Halation Radius: its code
 EXT15 = (0x60f9c000, 0x60fbd000)           # fix99-4 (owner, 2026-11-20: "open the space"): 132 KiB (#115: 4 KiB less); its end is section 6's loaded end
 EXT_END = 0x6103f000                       # section 7's start: the end of the camera-proven space (GX2 / GX3 / GX4)
+SD_CRUMBS = 0x6103ef00                     # the SD card build's breadcrumbs (BC in sdcard/v41.s): SCRATCH ends before them
 SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0), ('dg_rix', None, 9 * 894), ('GS_DATA', 'GS_END', 0))   # (start symbol, end symbol or None, size):
-                                           # back to back from EXT15[1] to EXT_END; the camera leaves unloaded RAM there alone (GX3)
+                                           # back to back from EXT15[1] to SD_CRUMBS; the camera leaves unloaded RAM there alone (GX3)
                                             # gentler Shading s1: + 16 KB for the vignette pass and its tables (still inside the reserve)
 EXT3 = (0x6081fe10, 0x6081fffc)            # section-3 tail (FF from 0x6081fe00, end 0x60820000)
 EXT5 = (0x60adb5b0, 0x60adb7f0)            # section-5 tail (FF from 0x60adb5a0, end 0x60adb800)
@@ -1149,7 +1150,7 @@ def build(defaults, testfile, out):
         hi = sy[hi_s] if hi_s else lo + size
         assert sa <= lo < sa + 64 and hi > lo, (lo_s, hex(lo), hex(sa))
         sa = hi
-    assert sa <= EXT_END, hex(sa)
+    assert sa <= SD_CRUMBS, hex(sa)
     assert set(m[o(vf_end):o(EXT_END)]) <= {0xff}, 'the scratch RAM is not free in the firmware image'
     struct.pack_into('<I', m, o(0x60045e9c), vf_end)
     print('BUILT IN: GUIDES, LABELS, TONES at 0x%x..0x%x, loader end word 0x%x' % (EXT12[1], at, vf_end))
