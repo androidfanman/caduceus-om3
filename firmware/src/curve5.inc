@@ -96,7 +96,25 @@ cv_pu:
  * half-press's own state (GX_HALF): the page is still on the screen there, and drawn again without cv_on it showed the
  * camera's curve page. The next state change, which closes the page, turns it off. */
  .set GX_HALF, 0x0104
+ .set GX_PM, 0x0418                /* Picture Mode; GX_PM_BYTES as the dispatcher keeps it, {parent, child} */
+ .set GX_PM_BYTES, 0x1804
 cv_gx:
+ movbu (gx_one),d1                /* SD card build: Picture Mode opened before our code went in is the camera's own page */
+ cmp 0,d1                         /* (no films, none of our rows), until the next state change: opened again, once. The */
+ bne 3f                           /* flashed build has had a state change by then. */
+ mov d0,d1
+ exthu d1
+ cmp 0,d1
+ bne 2f
+ mov (8,sp),a0
+ movhu (a0),d1
+ cmp GX_PM_BYTES,d1
+ bne 3f
+ mov GX_PM,d0
+2:
+ mov 1,d1
+ movbu d1,(gx_one)
+3:
  mov d0,d1
  exthu d1
  cmp 0,d1
@@ -580,6 +598,8 @@ b5_sd2:                           /* b5_star's d2 around ck_star */
  .long 0
 b5_rec:
  .space 20
+gx_one:                           /* 1: a GUI state change was seen since our code went in (cv_gx) */
+ .byte 0
 b5_pg:
  .byte 0
 b5_sh:

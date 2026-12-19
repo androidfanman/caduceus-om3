@@ -234,6 +234,19 @@ def main():
         return e + [x for x in compare(mem, True, True, vars_ok=True) if x.startswith('record') and
                     not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]
 
+    @test('a-menu-open-before-the-hooks-is-opened-again')
+    def _(d):                                   # #216, camera 2026-12-19: the camera's own Picture Mode until a half-press
+        # Boot 1 puts the films in the camera's memory. Boot 2 opens Picture Mode before the hooks go in: its first GUI
+        # event after them opens the page again, which loads the films (STATE not 0) with no key pressed.
+        STATE, looks = 0x62b4dd16, REPO / 'releases/v0.41-beta/LOOKS.BIN'
+        card(d / 'c0.omsd', {**full_files(f41), 'LOOKS.BIN': looks.read_bytes(),
+                             **{n: (v / n).read_bytes() for n in ('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN')}})
+        rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', 's1 wait wait wait wait s1 wait wait s1 wait wait poweroff')
+        rc2, _, _, mem = boot(d, 2, c1, 'wait kd:s1 ms:150 ku:s1 ms:2 kd:ok ms:30 ku:ok ms:20 kd:ok ms:30 ku:ok '
+                              'ms:1000 expect:gui:ID_ST_DIRECT_PICTUREMODE_ART', extra=[(STATE, 2)])
+        e = [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}']
+        return e + ([] if len(mem) > 1 and mem[-2:] != b'\0\0' else ["the films are not loaded: still the camera's own page"])
+
     @test('a-full-sd-log-starts-again')
     def _(d):                                   # #216: the camera's "w" does not cut a file: every start was "start 1"
         card(d / 'c0.omsd', {**full_files(f41), 'SDLOAD.TXT': (b'C' + b'x' * 98 + b'\n') * 63})

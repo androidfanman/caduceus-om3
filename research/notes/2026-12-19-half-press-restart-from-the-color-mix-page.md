@@ -39,3 +39,10 @@ issues: [216]
 - **The crash note is now in SDLOAD.TXT too** (diagnostic), 2 s after the hooks go in, with no half-press.
 - **Tests** (`sdcard41_test.py`): `hooks-wait-for-a-page-being-drawn`, `a-full-sd-log-starts-again`. Both fail on
   `out-perf-14-sd`.
+- **`out-perf-15` on a camera:** nine power-ons, OK pressed at once each time: no restart. In four of the nine the hooks were
+  due while the GUI was drawing (held back 10 to 30 ms, stack 1612 or 992), so the old loader's fault does happen in use.
+  In the others the GUI task was at its idle depth, as in om-emu.
+- **Then the camera's own Picture Mode** (camera, `out-perf-15`, one power-on of the nine): no films, until a half-press
+  closed it. Opened before the hooks went in, the page stays the camera's: the films load at a GUI state change, and there
+  was none. Seen in om-emu on that build too. `cv_gx` now opens the page again, once, when no state change was seen since
+  our code went in (`gx_one`). Test: `a-menu-open-before-the-hooks-is-opened-again`.
