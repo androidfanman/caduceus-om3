@@ -3,7 +3,7 @@ date: 2026-12-18
 status: camera-tested
 areas: [crop]
 branch: feature/crop-built-in
-issues: [204]
+issues: [204, 214]
 ---
 
 ## Crop modes built-in, step 7 (cb11): clean-up, main merged, camera-tested
