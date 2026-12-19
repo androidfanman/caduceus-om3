@@ -73,8 +73,8 @@
    "len": 8
   },
   "hook_csf": {
-   "addr": "0x6104279f",
-   "len": 6
+   "addr": "0x610427a0",
+   "len": 5
   },
   "hook_cak": {
    "addr": "0x6129212f",

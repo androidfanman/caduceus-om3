@@ -8,8 +8,7 @@
  *
  * Start-up: built-in since step 1 (2026-12-17): the camera saves 5 / 6 / 7 as themselves and starts in the crop, as
  * in its own ratios (until then it saved the base + our tag and cr_rst put the crop back: #83, #105, xs1). Left out of
- * c5's
- * build: the c4 / c5 run counters and the 0x6043900f counter hook, the playback label diagnosis, the SetValue hook
+ * c5's build: the c4 / c5 run counters and the 0x6043900f counter hook, the playback label diagnosis, the SetValue hook
  * (cr_set), and c6's AF target lists (c6 was the only build with black screens). */
 
 /* Round 7b (round 7 boot-looped the camera: research/NOTES.md "Crop round 7: the boot loop"). The firmware's sections
@@ -623,8 +622,12 @@ cr_t35:                           /* built-in 5, cb8: the boxes' screen row */
  .asciz "; boxes on 16:9's row "
 cr_t36:                           /* built-in 6: photos tagged with their crop (cr_xmp) */
  .asciz "; photos tagged "
-cr_t37:                           /* built-in, SD card build: the crop set again once the card code was in (cr_sdr) */
- .asciz "; set again after a start without our code "
+cr_t37:                           /* built-in, SD card build (cr_sdr): its decision, CR_SD* */
+ .asciz "; start-up check (1 no crop, 2 full firmware, 3 SD card: set again) "
+cr_t38:
+ .asciz " at Image Aspect "
+cr_t39:
+ .asciz ", set again "
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1
@@ -675,7 +678,13 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t36                       /* built-in 6 */
  mov (cr_xcn),d0
  LGD
- LGS cr_t37                       /* built-in, SD card build */
+ LGS cr_t37                       /* built-in, SD card build: the decision (cr_sdr), Image Aspect then, times set */
+ movbu (cr_sdw),d0
+ LGD
+ LGS cr_t38
+ movbu (cr_sda),d0
+ LGD
+ LGS cr_t39
  mov (cr_sdn),d0
  LGD
  ret [d2,d3,a2,a3],24
@@ -993,10 +1002,21 @@ cr_akq:                           /* jmp from 0x612926ad (d2 = the key; (8,sp) =
  bne 9f
  mov 17,d0
 8:
+ mov (4,sp),d1                    /* setting 34 (0x612925c0, (4,sp)) on: the stock gives its ratios' half-size areas */
+ cmp 0,d1                         /* (keys 8.. : 4:3 8, 16:9 10); a crop takes its base's, which fits inside each */
+ beq 4f                           /* strip (review 2026-12-19: the full strip let the target step out of it) */
+ mov 10,d1                        /* XPan / 21:9: 16:9's */
+ cmp 18,d0
+ bne 3f
+ mov 8,d1                         /* 5:4: 4:3's */
+3:
+ mov d1,d0
+4:
  mov (cr_akn),d1
  inc d1
  mov d1,(cr_akn)
 9:
+cr_akq_r:                         /* (emu_test.py crop-af-target-half-size-area stops here) */
  extbu d0
  ret [d2,d3,a2],32                /* the stock's own return (0x612926af) */
 .section .hook_cam,"ax"
@@ -1049,8 +1069,7 @@ cr_sf:                            /* jmp from 0x61042760 (a2 = the frames, d3 = 
  * width (15/16 of 4:3's). The same for every screen's row (rear, viewfinder, HDMI). A frame partly outside is cut at
  * the strip's edge, one wholly outside gets no height, as the stock does at its own ratios' edges. CPU 3, registers
  * and cr_sfw only. */
-cr_sfr:                           /* jmp from 0x6104279f (d1 = the screen's rows, d0 = the row's offset; d2, d3, a0, a1 free) */
- add d0,d1                        /* the stock: add d0,d1; mov d1,(12,sp); movhu (16,sp),d3 */
+cr_sfr:                           /* jmp from 0x610427a0 (d1 = the row, the stock's add d0,d1 done; d0, d2, d3, a0, a1 free) */
  mov (8,sp),a0
  movbu (12781,a0),d2              /* Image Aspect as the drawing has it (+0x31ed) */
  mov 61440,d3                     /* 5:4: 15 / 16 of 4:3's width, x 65536 */
@@ -1103,8 +1122,8 @@ cr_sfw:                           /* the row, its clip narrowed to the crop */
 cr_sfk:                           /* rows narrowed this power-on (debug log) */
  .long 0
 .section .hook_csf,"ax"
- jmp cr_sfr                       /* stock 0x6104279f: add d0,d1; mov d1,(12,sp); movhu (16,sp),d3 */
- .byte 0xcb
+ jmp cr_sfr                       /* stock 0x610427a0: mov d1,(12,sp); movhu (16,sp),d3 (review: 0x6104279f's jump
+                                   * crossed the cache line at 0x610427a0; one instruction later it sits in one line) */
 .section .ext12,"ax"
 
 /* ---- Crop round 5: the live histogram (camera, round 3: at XPan "one tall spike at black above a low curve": the
@@ -1836,28 +1855,40 @@ cr_rowp:                          /* d0 = the ratio (extbu), d1 = 0 (the stock's
  .balign 4
 cr_rpn:                           /* boxes given 16:9's screen row at XPan / 21:9 this power-on (debug log) */
  .long 0
-/* ---- Crop built-in, the SD card build (2026-12-18, #204; owner: "Yes, do that"). The SD card build flashes only the
- * loader (and the crops' plain tables, build_sd.py crop.sd_tables); our code comes from the card ~1.7 s after the
- * start. A start-up with a crop saved runs without it: the AF module takes the crop unmapped (cr_afi not in), the live
- * view its ratio from the stock jump tables (7:6 / 6:5 for XPan / 21:9). cr_sdr, once per power-on, puts Image Aspect
- * back through the camera's own setter as the old restore did (cr_rst, camera-tested, v0.40 .. v0.42-beta): the base,
- * then the crop, so the camera sets live view and focus up again, with our code in. Whether the start ran without our
- * code: cr_afi has not counted (cr_afn 0), as at a full firmware start it counts the AF module's first read. Photo
- * modes only (#53: no setting writes while video live view starts), section 7 in (ar_setv, as cr_rst). Called from
- * gx_map at each GUI state change (GUI task) and from lg_pr at each shutter event, `call cr_sdr,[d2,d3,a2,a3],20`. */
+/* ---- Crop built-in, the SD card build (2026-12-18, #204; owner: "Yes, do that"; review fixes 2026-12-19). The SD card
+ * build flashes only the loader (and the crops' plain tables, build_sd.py crop.sd_tables); our code comes from the card
+ * ~1.7 s after the start. A start-up with a crop saved runs without it: the AF module takes the crop unmapped (cr_afi
+ * not in), the live view its ratio from the stock jump tables (7:6 / 6:5 for XPan / 21:9). cr_sdr, once per power-on,
+ * puts Image Aspect back through the camera's own setter as the old restore did (cr_rst, camera-tested, v0.40 ..
+ * v0.42-beta): the base, then the crop, so the camera sets live view and focus up again, with our code in. Whether the
+ * start ran without our code: cr_sdl, 0 in the build, set to 1 only by CADUCEUS.BIN's word table (build_sd.py, the
+ * SD card install; review: cr_afn, counting the AF module's reads, also counts on the SD card build once the card code
+ * is in). Not before all ten sections are in (#124, as el_go / fnl_el), photo modes only (#53: no setting writes while
+ * video live view starts), section 7 in (ar_setv, as cr_rst). Called from gx_map at each GUI state change (GUI task)
+ * and from lg_pr at each shutter event, `call cr_sdr,[d2,d3,a2,a3],20`. The decision and Image Aspect then go to the
+ * debug log (cr_sdw / cr_sda). */
+ .set CR_SDNONE, 1                /* cr_sdw: no crop set */
+ .set CR_SDFULL, 2                /*         a full firmware start (cr_sdl 0) */
+ .set CR_SDSET, 3                 /*         an SD card start with a crop: set again */
 .section .ext12,"ax"
 cr_sdr:
  movbu (cr_sdd),d0
  cmp 0,d0
  bne 9f
+ mov (SECBITS),d0                 /* #124: as el_go / fnl_el, nothing before all ten sections are in */
+ and 0x3ff,d0
+ cmp 0x3ff,d0
+ bne 9f
  movbu (CR_A1),d2
+ mov CR_SDNONE,d1
  cmp 5,d2
  bcs 8f                           /* no crop: nothing to do this power-on */
  cmp 8,d2
  bcc 8f
- mov (cr_afn),d0
+ mov CR_SDFULL,d1
+ mov (cr_sdl),d0
  cmp 0,d0
- bne 8f                           /* the AF module took our mapping: a full firmware start */
+ beq 8f                           /* not started from the card: a full firmware start */
  call cr_pho,[],0
  cmp 0,d0
  beq 9f                           /* not a photo mode: a later call tries again */
@@ -1882,12 +1913,17 @@ cr_sdr:
  mov (cr_sdn),d0
  inc d0
  mov d0,(cr_sdn)
+ movbu d2,(cr_sda)
+ mov CR_SDSET,d0
+ movbu d0,(cr_sdw)
  bra 9f
 7:
  clr d0
  movbu d0,(cr_sdd)
  bra 9f
 8:
+ movbu d1,(cr_sdw)
+ movbu d2,(cr_sda)
  mov 1,d0
  movbu d0,(cr_sdd)
 9:
@@ -1895,7 +1931,13 @@ cr_sdr:
  .balign 4
 cr_sdn:                           /* times set again this power-on (debug log) */
  .long 0
+cr_sdl:                           /* 1: started from the SD card (written by CADUCEUS.BIN's word table only) */
+ .long 0
 cr_sdd:                           /* 1: decided this power-on */
+ .byte 0
+cr_sdw:                           /* the decision (CR_SD*), 0 not yet */
+ .byte 0
+cr_sda:                           /* Image Aspect at the decision */
  .byte 0
  .balign 4
 

@@ -648,7 +648,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   else if (t.startsWith('expect:count:')) {
     const [pc, want] = t.slice(13).split('='), c = counts.get(parseInt(pc, 16) >>> 0), got = c ? String(c.n) : 'not counted';
     const [lo, hi = lo] = want.split('..');
-    if (!c || c.n < Number(lo) || c.n > Number(hi)) { console.error(`expect:count ${pc}: ${got}, not ${want}`); process.exit(1); }
+    if (!c || !(c.n >= Number(lo) && c.n <= Number(hi))) { console.error(`expect:count ${pc}: ${got}, not ${want}`); process.exit(1); }
   }
   else if (t === 'strpoke') {
     const dd = Debugger.attach(lab.sim, { lab });

@@ -37,7 +37,8 @@ FW = {                               # firmware 1.1 addresses (editor.ld's, came
     'key_state': 0x601780e5, 'malloc': 0x60024068, 'free': 0x6002409a,
     'OS_FOPEN': 0x608d4d22, 'OS_FREAD': 0x608d4eb7, 'OS_FCLOSE': 0x608d4d2b, 'fwrite': 0x608d4da9,
     'OS_FSEEK': 0x608d4fb1, 'OS_FTELL': 0x608d4f47,
-    'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69}   # editor.ld's (camera-used by v0.41)
+    'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69,   # editor.ld's (camera-used by v0.41)
+    'ar_setv': 0x61085d05}           # editor.ld's: the setter (crop built-in, #204: loader.s sl_crx)
 FB_L1, FB_L2 = 0x10000000, 0x12345670
 MAGIC, ABI, FWID = 0x43334d4f, 0x00200001, 0x01471100
 BODY_MAX = 16384
@@ -177,7 +178,7 @@ def main():
         sy = loader(a.toolchain, out, m, emu)
         images[emu] = (m, sy)
     crop_runs = []
-    if a.v041 and (Path(a.v041).parent / 'p.elf').is_file():   # crop built-in (#204): the crops' plain tables flashed
+    if a.v041:   # crop built-in (#204): the crops' plain tables flashed (syms_of stops the build without p.elf)
         rel = Path(a.v041).read_bytes()
         if 'cr_sdr' in syms_of(a.toolchain, Path(a.v041).parent / 'p.elf'):
             import crop
@@ -208,9 +209,11 @@ def main():
         ver = (Path(a.v041).parent / 'VERSION').read_text().strip() if (Path(a.v041).parent / 'VERSION').is_file() \
             else (HERE.parent / 'VERSION').read_text().strip()
         label = f"{ver} {rbj['package_sha256'][:8]}"
-        card41 = mk41(stock_main, v41, bytes(m), label)
+        rsy = syms_of(a.toolchain, Path(a.v041).parent / 'p.elf')
+        marks = [(rsy['cr_sdl'], 1)] if 'cr_sdl' in rsy else []   # crop built-in (#204): the card code's "from the card"
+        card41 = mk41(stock_main, v41, bytes(m), label, marks)
         (out / 'CADUCEUS.BIN').write_bytes(card41['file'])
-        (out / 'CADUCEUS-emu.BIN').write_bytes(mk41(stock_main, v41, bytes(images[True][0]), label)['file'])   # om-emu only
+        (out / 'CADUCEUS-emu.BIN').write_bytes(mk41(stock_main, v41, bytes(images[True][0]), label, marks)['file'])   # om-emu only
         ids = info['symbols']['k_ids']
         sd = dict(name='Caduceus for OM-3, SD card build', loader_runs=sdc.loader_runs(stock_main, m),
                   loader_main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
@@ -220,6 +223,8 @@ def main():
                   caduceus_label=label, caduceus_sha256=card41['sha256'],
                   release_package_sha256=rbj['package_sha256'], release_main_sha256=rbj['main_sha256'],
                   ok_skip=OKSKIP, caduceus_format=2)
+        if marks:
+            sd['caduceus_marks'] = [[f'{x:#x}', f'{w:#x}'] for x, w in marks]
         assert sdc.fill_core(bytes.fromhex(sd['core_template']), stock_main, sd['core_ids_at'], 14) == core
         assert sdc.loader_main(stock_main, sd['loader_runs']) == m
         (out / 'sd.json').write_text(json.dumps(sd, indent=1) + '\n')
@@ -242,8 +247,8 @@ def main():
 SKIPX = False                        # --skip-crossing-jumps: diagnostic CADUCEUS.BIN without the cache-line-crossing hook jumps
 
 
-def mk41(stock, v41, cam, label):
-    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'), SKIPX, fmt=2)
+def mk41(stock, v41, cam, label, marks=()):
+    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'), SKIPX, fmt=2, marks=marks)
     return dict(file=f, sha256=hashlib.sha256(f).hexdigest(), bytes=len(f), **info)
 
 

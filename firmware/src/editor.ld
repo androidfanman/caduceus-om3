@@ -2,7 +2,7 @@ SECTIONS {
   .hook_color   0x60518615 : { *(.hook_color) }
   .hook_crg     0x611cb24d : { *(.hook_crg) }   /* crop round 3: the GUI screen spec's ratio byte */
   .hook_crf     0x61042760 : { *(.hook_crf) }   /* subject frames in the crop modes: the drawing's ratio compare */
-  .hook_csf     0x6104279f : { *(.hook_csf) }   /* crop built-in 3: subject frames' clip, after the row pick */
+  .hook_csf     0x610427a0 : { *(.hook_csf) }   /* crop built-in 3: subject frames' clip, after the row pick */
   .hook_cak     0x6129212f : { *(.hook_cak) }   /* crop built-in 5: the AF target's area by key */
   .hook_caq     0x612926ad : { *(.hook_caq) }   /* crop built-in 5: the AF target step's area key */
   .hook_cai     0x609b3c2c : { *(.hook_cai) }   /* crop built-in 5, cb7: the AF module's Image Aspect read */

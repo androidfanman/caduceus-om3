@@ -180,15 +180,17 @@ def main():
         @test('crop-saved-set-again-after-the-load')
         def _(d):
             # crop built-in (#204): XPan picked and saved; the next start runs without our code until the load (the
-            # crops' start-up tables flashed: no AF init error), then crop.s cr_sdr sets Image Aspect again once
-            # (the base, then XPan), so the AF module's read goes through our mapping (cr_afn counts)
+            # crops' start-up tables flashed: no AF init error), then crop.s cr_sdr, told by cr_sdl (set by
+            # CADUCEUS.BIN's word table only) that it came from the card, sets Image Aspect again once (the base,
+            # then XPan; its decision 3 at Image Aspect 6), and the AF module holds the base (16:9, 3)
             card(d / 'c0.omsd', full_files(f41))
             pick = 'ok down down right right' + ' main+1 wait' * 6       # (emu_test.py PICK_ASPECT(6))
             rc, c1, lines, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} {pick} s1 wait wait expect:mem:629209c2=06 poweroff')
             e = [] if rc == 0 else [f'start 1 (XPan picked): exit {rc} (boot1.log)']
-            sdn, sdd, afn = (f"{vsyms[k]:x}" for k in ('cr_sdn', 'cr_sdd', 'cr_afn'))
+            sdn, sdw, sda, sdl, afn = (f"{vsyms[k]:x}" for k in ('cr_sdn', 'cr_sdw', 'cr_sda', 'cr_sdl', 'cr_afn'))
             rc, _, lines, _ = boot(d, 2, c1, f'wait wait expect:mem:629209c2=06 s1 {WAITS} '
-                                   f'menu wait wait menu wait wait expect:mem:{sdn}=01000000 expect:mem:{sdd}=01 '
+                                   f'menu wait wait menu wait wait expect:mem:{sdl}=01000000 expect:mem:{sdn}=01000000 '
+                                   f'expect:mem:{sdw}=03 expect:mem:{sda}=06 expect:mem:a33f2cb0=03 '
                                    f'expect:mem:629209c2=06 s1 wait wait expect:mem:{sdn}=01000000 poweroff')
             if rc:
                 e.append(f'start 2 (XPan saved): exit {rc} (boot2.log)')
@@ -196,6 +198,28 @@ def main():
             if 'AF_N' in log or '0xf804001' in log:
                 e.append('start 2: the AF init error (boot2.log)')
             return e
+
+    if 'cr_sdr' in vsyms:
+        def no_code(name, files, waits=f'{WAITS} {WAITS}'):
+            @test(name)
+            def _(d):
+                # crop built-in review (#204, owner 2026-12-19): XPan saved, then a start whose card code puts no
+                # hooks in (loader.s sl_crx): the stock firmware does not know the crops, so Image Aspect goes to 4:3
+                card(d / 'c0.omsd', full_files(f41))
+                pick = 'ok down down right right' + ' main+1 wait' * 6
+                rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} {pick} s1 wait wait expect:mem:629209c2=06 poweroff')
+                e = [] if rc == 0 else [f'start 1 (XPan picked): exit {rc} (boot1.log)']
+                c2 = d / 'c2.omsd'
+                card(c2, files)
+                rc, _, lines, _ = boot(d, 2, c2, f'wait wait expect:mem:629209c2=06 s1 {waits} '
+                                       f'expect:mem:629209c2=01 poweroff')
+                if rc:
+                    e.append(f'start 2: exit {rc}, Image Aspect not 4:3 (boot2.log)')
+                return e
+        # (a load without SDFULL.BIN keeps its task as a memory test and never comes back to the loader: not covered;
+        # the guides say to set a stock ratio before taking SDFULL.BIN off)
+        no_code('crop-saved-no-caduceus-bin-goes-to-4-3', {'CORE.BIN': core, 'DEBUG.TXT': debug})
+        no_code('crop-saved-no-card-files-goes-to-4-3', {'DEBUG.TXT': debug}, ' '.join(['wait'] * 60))
 
     def refused(name, files, words, blocks_in, tokens=f's1 {WAITS}'):
         @test(name)

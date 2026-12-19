@@ -31,11 +31,16 @@ class P:                                   # toolchain and stock identity (set f
     BASE = 0x60021020
     STOCK = None
 
+# Hooks in code that CPU 3 runs (the subject frames' drawing, the boxes' row picker): each jump must sit inside one
+# 16-byte instruction-cache line (checked below; crop built-in review, #204: the SD card build writes the hooks while
+# CPU 3 runs and empties only CPU 0's instruction cache, so a jump across two lines could run half old, half new).
+CPU3_HOOKS = ('.hook_crf', '.hook_csf', '.hook_crp')
+
 LAYOUT = HERE / 'vendor' / 'caduceus-bundles-layout.json'    # Caduceus (Apache-2.0) bundle-table layout
 HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_crg': (0x611cb24d, bytes.fromhex('5c0870f85309')),       # crop round 3: the GUI screen spec's ratio byte
          '.hook_crf': (0x61042760, bytes.fromhex('f04600f89310ad')),     # subject frames at 5:4 / XPan / 21:9: the drawing's ratio compare (s7, CPU 3)
-         '.hook_csf': (0x6104279f, bytes.fromhex('e1460cf8bf10')),       # crop built-in 3: subject frames' clip, after the row pick (s7, CPU 3)
+         '.hook_csf': (0x610427a0, bytes.fromhex('460cf8bf10')),         # crop built-in 3: subject frames' clip, after the row pick (s7, CPU 3; one cache line: review)
          '.hook_cak': (0x6129212f, bytes.fromhex('fcdec0e55e61')),       # crop built-in 5: the AF target's area by key (s7)
          '.hook_caq': (0x612926ad, bytes.fromhex('8814dfe020')),         # crop built-in 5: the AF target step's area key (s7)
          '.hook_cam': (0x61291370, bytes.fromhex('fccdbe115f61')),       # crop built-in 5: the AF target move's area key (s7)
@@ -486,6 +491,9 @@ def build(defaults, testfile, out):
     assert m[o(a):o(a) + len(ctx) // 2].hex() == ctx
     for s, (addr, stock) in HOOKS.items():
         assert bytes(m[o(addr):o(addr) + len(stock)]) == stock and len(blobs[s]) == len(stock), (s, blobs[s].hex())
+    for s in CPU3_HOOKS:                 # one 16-byte cache line each: the SD card build writes them while CPU 3 runs
+        addr, n = HOOKS[s][0], 5 if blobs[s][0] == 0xdc else 4    # and empties only CPU 0's instruction cache (#204)
+        assert blobs[s][0] in (0xdc, 0xcc) and addr // 16 == (addr + n - 1) // 16, (s, hex(addr), 'crosses a cache line')
     nm0 = subprocess.run([P.TC / 'binutils/nm-new', out / 'p.elf'], capture_output=True, text=True).stdout
     sy = {l.split()[2]: int(l.split()[0], 16) for l in nm0.splitlines() if len(l.split()) == 3}
     for a, k in RECORD_KEYS.items():

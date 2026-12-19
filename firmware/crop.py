@@ -488,6 +488,7 @@ SD_TABLES = ((0x60a3cd32, 12), (0x60a3cd5e, 12), (0x602ed132, 12), (0x602ed166, 
 def sd_tables(stock, release, base=0x60021020):
     """-> SD_TABLES, checked: rows 5..7 of each, stock zeros / the release's values as apply() writes them."""
     for a, n in SD_TABLES:
+        assert not any(stock[a - base:a - base + n]), hex(a)               # stock rows: zeros
         assert stock[a - base:a - base + n] != release[a - base:a - base + n], hex(a)
         assert all(0 < v < 2048 for v in struct.unpack_from('<6H', release, a - base)), hex(a)
     return list(SD_TABLES)

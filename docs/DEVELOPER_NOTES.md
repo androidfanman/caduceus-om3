@@ -921,6 +921,12 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   `research/notes/2026-12-1[78]-crop-built-in-*` entries; summary `research/notes/areas/crop.md`.
 - The photo's XMP gets `cad:Crop` from the photo-info block's maker-note AspectRatio (+0x1dc6), so RAW Data Edit's
   developments carry their own crop (`cr_xmp`, .ext15; `docs/FORMATS.md`).
-- Space after it: .ext1 1724 / 1744, .ext4 1768 / 1776, .ext11 64784 / 65536, .ext12 129776 / 131072, .ext15 130416 /
+- Space after it: .ext1 1724 / 1744, .ext4 1768 / 1776, .ext11 64848 / 65536, .ext12 130296 / 131072, .ext15 130536 /
   135168.
-- Not done: the SD card build of it (the start-up part goes into the flashed loader, owner's choice).
+- SD card build (owner's choice: the start-up part in the flashed loader, the rest on the card): `build_sd.py`
+  flashes `crop.SD_TABLES` with the loader (the AF point grids' and the live view display set-up's rows for 5..7,
+  60 B); `cr_sdr` sets the crop again once after the load, told by `cr_sdl`, which only CADUCEUS.BIN's word table sets
+  (sd.json `caduceus_marks`, so `patch.py` makes the same file); started without its card files (no card, no
+  CORE.BIN / CADUCEUS.BIN, a refused load), `loader.s` `sl_crx` sets a crop to 4:3.
+- `build.py` `CPU3_HOOKS`: hooks in code CPU 3 runs must sit inside one 16-byte cache line (the SD card build writes
+  them while CPU 3 runs and empties only CPU 0's instruction cache); `.hook_csf` moved to 0x610427a0 for it.

@@ -2618,11 +2618,12 @@ TESTS = {
         Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait {CROP_ASPECT_IS(6)} poweroff', mode_dial=MODE_DIAL_C1),
     ],
     # crop built-in, SD card build (crop.s cr_sdr): after a start without our code the card code sets the crop again
-    # once; a full firmware start (the AF module's read mapped, cr_afn counted) leaves it alone: XPan saved, the full
-    # build started, nothing set again, decided, the crop kept. (The SD start itself: sdcard41_test.py.)
+    # once; a full firmware start (cr_sdl 0: only CADUCEUS.BIN's word table sets it) leaves it alone: XPan saved, the
+    # full build started, nothing set again, decided "full firmware" (2) at Image Aspect 6, the crop kept. (The SD
+    # start itself: sdcard41_test.py.)
     'crop-full-start-not-set-again': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait poweroff', expect=[CROP_NOW(6)]),
-        Boot(f'wait wait s1 wait wait expect:mem:{{cr_sdd}}=01 expect:mem:{{cr_sdn}}=00000000 {CROP_ASPECT_IS(6)} '
+        Boot(f'wait wait s1 wait wait expect:mem:{{cr_sdw}}=02 expect:mem:{{cr_sda}}=06 expect:mem:{{cr_sdn}}=00000000 {CROP_ASPECT_IS(6)} '
              f'poweroff', expect=[CROP_NOW(6)]),
     ],
     # crop83-2: a ratio the user picks from a crop stays, even the crop's base (16:9 from XPan), and is saved as it is.
@@ -6377,7 +6378,88 @@ def run_cropxmp(emu, build, out, card0):
     return CROPXMP, errors
 
 
-DIRECT = {SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+# Crop built-in review (crombach, 2026-12-19): with setting 34 on (read at 0x612925c0 into (4,sp)) the AF target
+# step's area key (0x612925b1) gives the camera's ratios their half-size areas (4:3 8, 16:9 10); cr_akq gave a crop
+# its full strip (18 / 16 / 17), so the target could step out of the half-size area. Now a crop takes its base's
+# half-size key: 5:4 8, XPan / 21:9 10. Called at the hook (0x612926ad) with the frame the function leaves: d2 = its
+# key (0 for a crop: no case), (4,sp) setting 34, (8,sp) Image Aspect; stopped before cr_akq's return.
+AKHALF = 'crop-af-target-half-size-area'
+AKHALF_SITE = 0x612926ad
+AKHALF_CASES = [   # name, setting 34, Image Aspect, the stock's key, the key wanted
+    ('5-4-half', 1, 5, 0, 8), ('xpan-half', 1, 6, 0, 10), ('21-9-half', 1, 7, 0, 10),
+    ('5-4-full', 0, 5, 0, 18), ('xpan-full', 0, 6, 0, 16), ('21-9-full', 0, 7, 0, 17),
+    ('16-9-half-stock', 1, 3, 10, 10), ('4-3-stock', 0, 1, 1, 1),
+]
+
+
+def run_akhalf(emu, build, out, card0):
+    d = out / AKHALF
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    if 'cr_akq_r' not in sym:
+        return AKHALF, ['not in this build: cr_akq_r']
+    spec = [{'name': n, 'pc': f'{AKHALF_SITE:#x}', 'stop': [f"{sym['cr_akq_r']:#x}"], 'max': 200,
+             'regs': {'d2': str(k), 'sp': 'B+0x300'},
+             'mem': [['B+0x304', s34.to_bytes(4, 'little').hex()], ['B+0x308', ar.to_bytes(4, 'little').hex()]]}
+            for n, s34, ar, k, _ in AKHALF_CASES]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return AKHALF, [res]
+    errors = []
+    for n, s34, ar, k, want in AKHALF_CASES:
+        o = res[n]
+        if o['steps'] >= 200:
+            errors.append(f'{n}: cr_akq did not reach its return (out.json)')
+        elif int(o['regs']['d0'], 16) & 0xff != want:
+            errors.append(f"{n} (setting 34 {s34}, Image Aspect {ar}): key {int(o['regs']['d0'], 16) & 0xff}, want {want}")
+    return AKHALF, errors
+
+
+# #124 (2026-11-30, camera): switching on at the viewfinder boot-looped when crop code ran at GUI state changes while
+# sections 8..10 were still being copied (the viewfinder's start-up reaches the GUI's first state change sooner). The
+# start-up rule (el_go, fnl_el): nothing before all ten sections are in. cr_sdr (the SD card build's crop set again)
+# runs where the removed cr_el ran (gx_map), so this ports that test to it: om-emu marks every section copied before
+# its GUI starts, so cr_sdr is called directly (as gx_map does) with SECBITS' low half set, XPan set, cr_sdl 1 (started
+# from the card), and the setter calls counted: before all ten sections none, all in two (the base, then XPan). The
+# setter itself is stubbed for the call (`ret [d2,a2],20` at its entry, its bytes put back after): in om-emu's
+# direct call it does not come back (the settings task it hands the value to does not run there).
+SDEARLY = 'crop-sd-set-again-nothing-before-all-sections'
+SDEARLY_SETV = 0x61085d05
+SDEARLY_CASES = [('sections 1..7 in', 0x07f, 0), ('section 10 not copied', 0x1ff, 0), ('all ten in', 0x3ff, 2)]
+
+
+def run_sdearly(emu, build, out, card0):
+    d = out / SDEARLY
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    missing = [n for n in ('cr_sdr', 'cr_sdl', 'cr_sdd') if n not in sym]
+    if missing:
+        return SDEARLY, [f'not in this build: {", ".join(missing)}']
+    half = lambda v: v.to_bytes(2, 'little').hex()
+    at = lambda n: f'{sym[n]:#x}'
+    setv = (build / 'main.bin').read_bytes()[SDEARLY_SETV - 0x60021020:SDEARLY_SETV - 0x60021020 + 3].hex()
+    spec = [{'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 200000,
+             'mem': [['B', 'dd'], ['B+1', f"={sym['cr_sdr']:#x}-B"], ['B+5', 'f014'],     # call cr_sdr,[d2,d3,a2,a3],20
+                     ['0x629209c2', '06'], [at('cr_sdl'), '01000000'], [at('cr_sdd'), '00'],
+                     [f'{SECBITS:#x}', half(secbits)], [f'{SDEARLY_SETV:#x}', 'dfa014']],
+             'count': [f'{SDEARLY_SETV:#x}'],
+             'restore': [[f'{SECBITS:#x}', half(0x3ff)], [at('cr_sdl'), '00000000'], [at('cr_sdd'), '00'],
+                         [f'{SDEARLY_SETV:#x}', setv]]}
+            for name, secbits, _ in SDEARLY_CASES]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return SDEARLY, [res]
+    errors = []
+    for name, secbits, want in SDEARLY_CASES:
+        r = res[name]
+        if r['steps'] >= 200000:
+            errors.append(f'{name}: cr_sdr did not return (out.json)')
+        elif r['count'][0] != want:
+            errors.append(f"{name} (SECBITS {secbits:#x}): the setter called {r['count'][0]} times, want {want}")
+    return SDEARLY, errors
+
+
+DIRECT = {SDEARLY: run_sdearly, AKHALF: run_akhalf, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
           ARTBKT: run_artbkt, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
