@@ -33,6 +33,7 @@
  .am33_2
  .set USCLK, 0x98900284
  .set UNC, 0x40000000
+ .set CCR2, 0x98100008             /* CPU 0's second cache control word (the others' 0x400 / 0x800 / 0x1000 on) */
  .set CCR, 0x8070                  /* cache control: bit 0 instructions on, 1 data on, 0x10 / 0x20 empties them */
  .set KB_BUF, 8192                 /* the log text */
  .set KB_KEEP, 6000
@@ -50,6 +51,7 @@
  .set GUI_ENTRY, 0x6119a095
  .set GUI_STATE, 0x603713bc        /* the GUI state after the last event */
  .set GUI_PM, 0x0418               /* Picture Mode */
+ .set K_WAKEMS, 60                /* between the two events that open Picture Mode again */
  .set EV_OKUP, 0x900d              /* the GUI event of OK's release (nothing to do with no press before it) */
  .set GUI_IDLE, 704                /* its stack in use at its main loop's wait (its drawing waits are deeper: 1612) */
  .set CN, 0xa103ef80               /* #216 diagnostic: firmware/src/crashnote.s's note, {'CNM1' or + 1, 31 words} */
@@ -517,6 +519,16 @@ k_main:
  calls (a0)
  call k_refile,[d2,d3,a2,a3],24   /* (still locked) the settings' lookup table follows the renamed records */
  STEP 8
+ call FLUSH,[d2,d3],16             /* (locked) the words' old lines out of the second cache too, before any other task runs */
+ mov (CPUID),d0                    /* and this CPU's word at 0x98100008, as its start-up code writes it (0x60021046) */
+ cmp 0,d0                          /* after emptying the caches. Its meaning is not known; nothing is unwritten now */
+ bne 87f
+ mov CCR2,a0
+ mov 16,d0
+ mov d0,(a0)
+ nop
+ nop
+87:
  call k_icinv,[d2],8
  STEP 9
  mov K_SLED,a0                     /* the nops: no instruction-cache line from before the switch-over stays */
@@ -530,7 +542,6 @@ k_main:
  sub d1,d0
  mov d0,(BC + 28)                  /* how long the lock was held */
  mov d0,(k_lock)
- call FLUSH,[d2,d3],16
  STEP 11
  call k_wake,[d2,d3,a2,a3],80
  STEP 12
@@ -695,13 +706,16 @@ k_quiet:
 7:
  ret [d2,d3,a2,a3],24
 
-/* k_wake: `call k_wake,[d2,d3,a2,a3],80`: Picture Mode open already: one GUI event, so the GUI runs through our hooks
- * now and cv_gx opens the page again with the films (with no key pressed the camera sends none). As the camera's own
- * post at 0x6119a063: the message (7 words) built at (36,sp), then passed at (4,sp). */
+/* k_wake: `call k_wake,[d2,d3,a2,a3],80`: Picture Mode open already: two GUI events, so the GUI runs through our hooks
+ * now and cv_gx opens the page again with the films (with no key pressed the camera sends none): the first to the
+ * control panel, the second, K_WAKEMS later (its screen is up), back. As the camera's own post at 0x6119a063: the
+ * message (7 words) built at (36,sp), then passed at (4,sp). */
 k_wake:
  mov (GUI_STATE),d0
  cmp GUI_PM,d0
  bne 9f
+ mov 2,d3
+2:
  mov sp,a2
  add 36,a2
  mov a2,(4,sp)
@@ -723,6 +737,11 @@ k_wake:
  bne 1b
  clr d0
  call gp_send,[d2,d3,a2,a3],24
+ add -1,d3
+ beq 9f
+ mov K_WAKEMS,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ bra 2b
 9:
  ret [d2,d3,a2,a3],80
 
