@@ -677,6 +677,8 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     dd.m.setRegs(saved); console.log('MALLOC', JSON.stringify(res));
   }
   else if (t === 'ncall') {   // a call's count: PCs, each one's hits before the stop in its result's count
+    // a call's cost {own: [[lo, hi], ...], flush, lock, unlock}: its result's cost has the instructions run in own, the
+    // uncached and bus window loads / stores, the FLUSH calls and the longest LOCK (research/perf/emu_perf.py)
     const spec = JSON.parse(fs.readFileSync(process.env.NCALL, 'utf8')), out = [];
     const dd = Debugger.attach(lab.sim, { lab }); const saved = dd.m.getRegs().slice();
     const st = u16(STATE), P = (POOL + st - 1) >>> 0;
@@ -691,8 +693,30 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
       if (!cs.regs || cs.regs.sp === undefined) r[8] = SP;
       r[9] = ev(cs.pc); dd.m.setRegs(r);
       const stops = (cs.stop || []).map(ev), counts = (cs.count || []).map(ev), hit = counts.map(() => 0); let n = 0;
-      for (let pc; !stops.includes(pc = dd.m.getRegs()[9] >>> 0) && n < (cs.max || 200000); n++) { const i = counts.indexOf(pc); if (i >= 0) hit[i]++; dd.m.step(); }
+      const cost = cs.cost ? { own: 0, stackRef: 0, read: 0, write: 0, readBytes: 0, writeBytes: 0, winRead: 0, winWrite: 0, winBytes: 0, flush: 0, lock: 0, lockMax: 0 } : null;
+      let own = [], lockAt = -1;
+      if (cost) {
+        own = cs.cost.own.map((r) => r.map(ev));
+        const lo = r[8] - 0x1000, hi = r[8] + 0x100;   // the call's own stack: cached on the camera, uncached here
+        dd.m.setWatchpoints([{ id: 0, lo: 0xa0000000, hi: 0xc0000000, kind: 3, stop: false }], { onLog: (w) => {
+          if (w.addr >= lo && w.addr < hi) cost.stackRef++;
+          else if (w.addr >= 0xb8000000) { cost[w.dir === 'r' ? 'winRead' : 'winWrite']++; cost.winBytes += w.size; }
+          else if (w.dir === 'r') { cost.read++; cost.readBytes += w.size; } else { cost.write++; cost.writeBytes += w.size; }
+        } });
+      }
+      for (let pc; !stops.includes(pc = dd.m.getRegs()[9] >>> 0) && n < (cs.max || 200000); n++) {
+        const i = counts.indexOf(pc); if (i >= 0) hit[i]++;
+        if (cost) {
+          for (const [lo, hi] of own) if (pc >= lo && pc < hi) { cost.own++; break; }
+          if (pc === cs.cost.flush) cost.flush++;
+          else if (pc === cs.cost.lock) { cost.lock++; lockAt = n; }
+          else if (pc === cs.cost.unlock && lockAt >= 0) { cost.lockMax = Math.max(cost.lockMax, n - lockAt); lockAt = -1; }
+        }
+        dd.m.step();
+      }
+      if (cost) dd.m.setWatchpoints([]);
       const g = dd.m.getRegs(), o = { name: cs.name, steps: n, regs: {}, mem: [], count: hit };
+      if (cost) o.cost = cost;
       RN.forEach((k, i) => { o.regs[k] = (g[i] >>> 0).toString(16); });
       for (const [a, len] of cs.read || []) { try { o.mem.push(Buffer.from(rd(ev(a), len)).toString('hex')); } catch (e) { o.mem.push('ERR ' + e.message.slice(0, 40)); } }
       for (const [a, hex] of cs.restore || []) dd.write(ev(a), Uint8Array.from(Buffer.from(hex, 'hex')));
