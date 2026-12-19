@@ -62,6 +62,7 @@ AREAS = {
     "releases": r"^v0\.\d|\brelease|test \d+[:a-z ]|-dev test|beta\d*\b|\balpha\b|candidate|fixes2?\b|"
                 r"combined test|r[345]:",
     "tooling": r"\btools?\b|emulator traces|hooks\.json|e-p7|porting|cakelesscoder",
+    "stock-reuse": r"stock reuse|reuse stock|stock routine",
 }
 DATE = re.compile(r"(20\d\d-\d\d-\d\d)")
 FENCE = re.compile(r"^(```|~~~)")

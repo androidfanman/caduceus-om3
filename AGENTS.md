@@ -6,8 +6,12 @@ memory of earlier chats, and say so when something is not written down here.
 ## The project
 
 Open-source firmware patches for the OM SYSTEM OM-3 (firmware 1.1) plus a browser app, LookLab. The owner
-(GitHub `androidfanman`) is not a programmer: explain results in plain words, never ask them to run terminal
-commands, and keep replies short.
+(GitHub `androidfanman`) is not a programmer. When you work with the owner, explain results in plain words, never ask
+them to run terminal commands, and keep replies short. Contributors can run commands: with them, give the command.
+
+"The owner" in this file means `androidfanman` only. Everyone else who works on the code is a contributor or
+maintainer and works through pull requests. Do not call the owner's recipes or decisions a
+contributor's. Send "the owner's call" items to the owner through the contributor or the PR.
 
 | Where | What |
 |---|---|
@@ -22,7 +26,7 @@ commands, and keep replies short.
 | `CHANGELOG.md`, `ROADMAP.md` | Released changes; planned features. |
 | `pages/` | The guide pages on GitHub Pages (install, using, faq, roadmap, changelog; style and renderer in `pages/site/`). They read `docs/INSTALL.md`, `docs/USING.md`, `docs/FAQ.md`, `ROADMAP.md` and `CHANGELOG.md` when opened: edit those files, not the pages. The tour is the site's front page: `index.html` at the root, its pictures in `pages/showcase/img/` (made by `research/showcase/make.sh`); LookLab is `looklab/`. |
 
-Branches (owner, 2026-12-15, from crombach's suggestion in #136): `main` = the newest code; every pull request goes
+Branches (owner, 2026-12-15, from a contributor's suggestion in #136): `main` = the newest code; every pull request goes
 to `main`. Released and safe = the newest full release on the Releases page (its tag), not `main`. `feature/...` =
 work meant to ship (README banner says its status). `experiment/...` = a test that answers a question, not for use.
 No long-lived beta branches (`try/...` was the old way, up to v0.41-beta9).
@@ -66,22 +70,38 @@ No long-lived beta branches (`try/...` was the old way, up to v0.41-beta9).
 
 ## Firmware safety
 
-- **Only proven space for code:** the section tails ext1–ext10 (`firmware/editor.ld`, sizes checked by `build.py`)
-  and the GUIDES.BIN code block (16448 B malloc cap). The empty stretches between sections are NOT loaded on the
-  camera even though the emulator maps them (a sliders test made this mistake: `research/notes/2026-11-07-picture-mode-sliders-research.md`). They become
-  usable only by moving a section's loaded-end word, and only as far as a camera probe has proven (2026-11-07: section 6
-  +64 KiB, 0x60f49800..0x60f59800, `experiment/firmware-space-probe-64k`; see `research/notes/2026-11-07-firmware-space-probe-gx2-64-kib-on-the-camera.md`). The sliders
-  branch's code (`.ext11`) already uses it, from 0x60f49800; put new code after it. **2026-11-10: GX3 proved
-  section 6 +256 KiB more, 0x60f59800..0x60f99800** (`experiment/firmware-space-probe-256k`, camera: 72 passes, 0 bad);
-  a build that uses it must raise the loader's end word to 0x60f99800 as that branch does.
-- **Calling convention:** `call f,[regs],N` writes the return address at `(0,sp)` and overwrites MDR (details in
-  `research/notes/2026-11-07-picture-mode-sliders-research.md`).
+- **Only proven space for code:** the section tails ext1–ext10, the GUIDES.BIN code block and the probed section 6
+  extension (0x60f49800..0x60f99800). Gaps between sections are NOT loaded on the camera. The exact limits, the
+  calling convention and their notes are in `.claude/rules/firmware-safety.md`. Read it before you place code.
 - **Test order (owner, 2026-11-15):** build → emulator where it can show something → the owner's camera test → done.
   **Nothing counts as done until it passes the owner's in-camera test.** The owner flashes; Claude only prepares files.
 
+## Reuse the stock firmware (2026-12-19)
+
+Keep our code slim. The stock firmware is far better tested than ours, so each routine, asset or behavior we reuse is
+code we do not write, fit into scarce space, or test.
+
+- **Look for a stock version first.** Before you write a routine, table, string, icon, font or layout, search the
+  decoded firmware and the notes (`research/notes/areas/stock-reuse.md` first, then `grep` `research/notes/INDEX.md`) for one that does the job. Call it from a hook
+  instead of rewriting it.
+- **It covers everything:** routines (drawing, text, menus, row pages, card and file handling, setting storage), data
+  (tables, strings, translations, setting values) and graphics (icons, pictures, fonts, colors). Draw with stock text
+  and pictures. Add our own only where stock has none (stock has no "±" glyph, see `docs/DESIGN.md`).
+- **Reference, never copy.** Reuse means calling or pointing at the stock address at run time. Never copy stock code,
+  graphics or fonts into the repo or the patch (the "No OM firmware" rule above still holds).
+- **Match stock behavior** unless the feature needs otherwise. A difference from stock is a decision to name, not a
+  default.
+- **Record what you reuse.** A stock address is firmware 1.1 only. For each stock routine you call, write the
+  address, arguments, return value and what it clobbers in a research note, and check the stock bytes at the hook
+  (`static:hook-list`). Do not lean on a side effect you have not noted.
+- **Justify new code.** A pull request that adds a routine, asset or font stock might cover says in its body what
+  stock option you checked and why it did not fit.
+- **Test our side only.** Test the hook and the call, not the stock routine behind it.
+
 ## Delivering to the camera card
 
-- **Ask the owner before writing anything to the card.** Back up what is there that matters (the debug log) first.
+- **Ask the owner before writing anything to the card.** For a routine test build, copy the files and verify sha256.
+  Back up the debug log first only when debugging.
 - Firmware goes in `DCOLYMP/E1479999.BIN` on the card, **never the card root**. Card files go in `OM3MOD/`.
   Flashing: hold OK while turning the camera on.
 - Send files with the file-sending tool, write them to the card through the device bridge when it is connected
@@ -96,7 +116,7 @@ Test versions (alpha, beta, rc) and full releases are made the same way, from `m
 owner's camera test, then a `releases/vX` folder pushed to `main` (owner's OK), which tags that commit and publishes
 the release. A name with `-alpha`, `-beta` or `-rc` is published as a pre-release, never "Latest"; the README "Latest"
 line and the install guide stay on the last full release. A fix for an old release without the newer features: a short
-branch from that release's tag, only then. **One release per version, both builds (owner, 2026-12-15, crombach's
+branch from that release's tag, only then. **One release per version, both builds (owner, 2026-12-15, from a contributor's
 suggestion in #181):** from v0.42 the SD card build is in the same `releases/vX` folder (its `sd.json`; its checksums in
 `SHA256SUMS` under `sd/`, e.g. `sd/DCOLYMP/E1479999.BIN`), one release page and one install zip whose launcher asks
 which build. No more `vX-sd` folders (v0.41.1-sd was the last).
@@ -129,8 +149,11 @@ in twenty minutes.
   and put its pass / known / FAIL lines in the PR body. Open the PR only when it exits 0. A `FAIL` blocks the PR.
   Never add a test to `KNOWN_FAILURES` to get past one. Never run `static_check.py --write-hooks` to get past
   `static:hook-list` or `static:changed-bytes`: review the new hook or patch site for camera harm first,
-  and name it in the PR body. The hook in `.claude/settings.json` (`tools/test/pr_gate.py`) refuses `gh pr create`
+  and name it in the PR body. Add the "stock reuse" line (see "Reuse the stock firmware") to the PR body. The hook in `.claude/settings.json` (`tools/test/pr_gate.py`) refuses `gh pr create`
   until the suite has passed on HEAD with a build of this checkout.
+- **While iterating, run only the tests the change touches** (`emu_test.py BUILD --only NAME`, one name per call, plus
+  the before / after check on the old build). A test build for the card needs only the area's tests and `static:*`.
+  The full suite (about 40 minutes) runs once, before the PR.
 - **Every bug fix and every new feature adds a test** in `tools/test/emu_test.py` in the same branch. One behavior
   per test, checked through the debug log, deterministic.
   - Bug fix: show the test fails on a build without the fix (`emu_test.py BUILD --without OLD_BUILD --only TEST`
