@@ -1,12 +1,12 @@
 ---
 date: 2026-12-19
-status: emulator
+status: camera-tested
 areas: [tone-colour, video, performance]
 branch: feature/imaging-perf
 issues: [216]
 ---
 
-## Live view keeps its finished tone tables, and shows Clarity (emulator only, camera test pending)
+## Live view keeps its finished tone tables, and shows Clarity (camera-tested, SD card build)
 - **Cost of one development pass** (`research/perf/emu_perf.py`, instructions, of them ours in brackets):
 
   | Pass | Before | Now |
@@ -52,5 +52,6 @@ issues: [216]
 - The "* not shown live" note is gone from the Clarity / Glow page.
 - om-emu does not run the image processor. Only a camera shows whether live view draws a negative gain as the photo does.
   If it does not: put the clamp back in `xb_wt` and the flag test back to 0x80 in `xb_lv`, and the note on the page.
-- **Left to do:** the camera test: each setting in live view against the photo, COLOR and film changes, Blacks / Whites in
-  video, Clarity 1..5, autofocus, bursts, start-up.
+- **Camera (`out-perf-21`, SD card build):** Clarity and Glow in the photo look as live view shows them. Film and tone
+  changes show at once. Autofocus and bursts work as normal. Video seemed fine, with no close look.
+- **Not tested on a camera:** the flashed build, Blacks / Whites changed in video, and the time a pass takes.
