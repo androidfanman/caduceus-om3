@@ -63,3 +63,12 @@ flashed loader image.
   XPan, a video session and back, the store differs from the 16:9 run only in those two bytes and two check bytes.
 - To find the trigger: after the reset, flash again and try video at each step (before a crop is set, with XPan set,
   after a power cycle), reading the log the first time it goes black.
+
+**scs1 again after the reset (camera-tested, owner, 2026-12-20): "video worked".** One power-on (Caduceus in at
+1234 ms), started at 4:3 ("start-up check 1 at Image Aspect 1"): a 4K movie at 4:3 (9.0 s), an XPan photo
+(5184 x 1920), a movie with XPan set (6.5 s), a 21:9 photo (5184 x 2224), a movie with 21:9 set (5.5 s). All three
+movies saved and are 3840 x 2160. So scs1's running code does not break video, with or without a crop set.
+- The camera's reset did not clear our blocks: "films block in camera memory at power-on: valid", 7 films with
+  changes, the custom modes' films as before.
+- Not done yet: a switch-off and switch-on with a crop saved, then video (every black-video session on 2026-12-19/20
+  had started with XPan saved).
