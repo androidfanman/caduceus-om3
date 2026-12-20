@@ -41,3 +41,13 @@ the SD card loader of the crop draft with the crops' five table rows flashed (st
 the same rows after its load), the crop draft's card code (nine hooks more than v0.42-beta; not in the start without
 CORE.BIN), the camera's own saved state, and the card. Next check, no flash: scs1 with the card out, then video. A
 picture: the card code. Black: the flashed image or the camera's state, then the official firmware as the check.
+
+**Video with the card out (camera-tested, owner, 2026-12-20, scs1 flashed): "Still black".** No card code runs then
+(no CORE.BIN to load; `sl_crx` does nothing at 4:3), so the crop draft's card code and the card itself are not the
+cause. Left: the flashed loader image, or the camera's own state.
+- The flashed image against the stock (analysis): the loader's hook and task (as v0.42-beta's SD build, plus `sl_crx`),
+  the crops' five table rows (stock zeros; the same rows the flashed builds have had since v0.40), and scs1's start-up
+  kit (ids 6 / 7 only; not in sdw3, which was black too). Nothing there is new to video that a released build lacks.
+- The loader keeps nothing in the camera's saved settings (its breadcrumbs are RAM at 0xa103ef00).
+- Next check: the official firmware 1.1 flashed, then video. Black there too: the camera's saved state (or the
+  camera), not our builds. A picture: the flashed loader image.
