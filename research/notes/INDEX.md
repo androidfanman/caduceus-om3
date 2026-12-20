@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (76), buttons-dials (27), code-space (25), crop (31), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (22), tone-colour (90), tooling (12), video (3)
+Areas: borders (21), bugs (76), buttons-dials (27), code-space (25), crop (31), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (23), tone-colour (90), tooling (12), video (4)
 
+- 2026-12-20 camera-tested start-up,video [SD hold: holding the start-up task breaks video, with or without Caduceus](2026-12-20-sd-build-hold-breaks-video.md)
 - 2026-12-19 emulator start-up,code-space [SD card build: holding the camera until Caduceus is in needs a hook before live view; probe sdt1 measures the start-up first](2026-12-19-sd-build-start-up-timeline-probe.md)
 - 2026-12-19 camera-tested start-up,crop [SD card build start-up timeline on the camera (probe sdt1): live view is up at 0.41-0.49 s, Caduceus in at 1.21-1.29 s](2026-12-19-sd-build-start-up-timeline-camera-result.md)
 - 2026-12-19 emulator start-up,video [SD hold sdw3: photo only, and held through a held shutter button (after sdw2's video hang)](2026-12-19-sd-build-hold-sdw3-photo-only.md)
