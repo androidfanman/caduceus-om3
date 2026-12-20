@@ -49,4 +49,4 @@ in the direct calls: om-emu's stand-in fires only under its scheduler.)
 
 **Camera only:** whether the start-up task may be held for ~1 s (no watchdog, no restart), whether the sections and
 the card finish while it is held, how long the black screen lasts, and the switch-over now coming before live view.
-Package: owner's test-builds `2026-12-19-sd-load-wait-1` (`v0.42-sdw1`).
+Package: owner's test-builds `2026-12-19-sd-load-wait-1` (`v0.42-sdw1`, loader `d3711db6…`, CADUCEUS.BIN `c790b29c…`). SD tests 12 pass, loader tests 11 pass, static 11 pass.
