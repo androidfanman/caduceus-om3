@@ -43,6 +43,11 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Section loader 0x60045ed5, loaded-end word 0x60045e9c. Camera-tested (proven on the camera).
 - OpenVG calls (vgCreatePath 0x617b4958, vgDrawPath 0x617b4b80, vgSetPaint 0x617b4beb, eglSwapBuffers 0x617997b3): arguments unknown. Analysis, not opened in the sweep.
 
+## Start-up
+- Start-up timeline writer 0x60044f21: a0 the event's name (20 bytes copied), `call ..,[a2,a3],12`; count u16 0xa32dd2e4 (stops at 196), records {char name[20]; u32 time} from 0xa32dd2e8; time from 0x60023c05 (microseconds since power-on, 0x7fffffff minus the counter 0x98900284). Analysis; the SD probe sdt1 reads it ([start-up timeline probe](../2026-12-19-sd-build-start-up-timeline-probe.md)).
+- Start-up task 0x60215aa2: "MainStart", waits on 0xa32dd168, then the start-up event flag loop (0x6004cdf8, pattern 511): live view start 0x6021609c ("Flg-ThroughStart"), the display switch 0x60216125 ("Exch-DispDevice"). Analysis (same entry).
+- FastEndCb 0x60217eab (the SD loader's hook), registered with FastRelChkCb 0x60217ee5 by 0x60215e10 through 0x60ae7319 / 0x60ae7354. Camera-tested as a hook site (SD loader sl1).
+
 ## Patch sites
 
 Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 97 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.

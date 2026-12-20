@@ -262,7 +262,34 @@ def main():
         e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
         if lines is not None:
             e.append(f'SDLOAD.TXT written without DEBUG.TXT: {lines}')
+        g = node(f'{emu}/bin/card.mjs', 'get', d / 'card1.omsd', 'OM3MOD/SDBOOT1.TXT', d / 'sdboot1.txt')
+        if g.returncode == 0:
+            e.append('SDBOOT1.TXT written without DEBUG.TXT')
         return e + compare(mem, True, True, vars_ok=True)
+
+    @test('start-up-timeline-written')
+    def _(d):                                   # sd-load-wait probe sdt1 (2026-12-19): the camera's own timeline
+        card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'SDFULL.BIN': full, 'DEBUG.TXT': debug})
+        # om-emu writes no timeline (its start-up is not the camera's): three events poked in before the load, one
+        # with a full 20-byte name (no 0) and a byte that is not text
+        ev = [(b'Flg-ThroughStart', 412345), (b'FastEndCb', 651999), (b'ABCDEFGHIJ\x01LMNOPQRST', 1200000)]
+        blob = struct.pack('<I', len(ev)) + b''.join(nm.ljust(20, b'\0') + struct.pack('<I', t) for nm, t in ev)
+        rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', f'poke:a32dd2e4={blob.hex()} s1 {WAITS}')
+        e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+        g = node(f'{emu}/bin/card.mjs', 'get', c1, 'OM3MOD/SDBOOT1.TXT', d / 'sdboot1.txt')
+        if g.returncode:
+            return e + ['no SDBOOT1.TXT']
+        raw = (d / 'sdboot1.txt').read_bytes()
+        if len(raw) != 6144:
+            e.append(f'SDBOOT1.TXT is {len(raw)} bytes, not 6144')
+        txt = raw.decode('ascii', 'replace').rstrip().split('\r\n')
+        if not txt or not one(txt[0], 'start-up timeline', 'start 1;', 'hooks in at ', 'events 3'):
+            e.append(f'first line: {txt[:1]}')
+        want = ['412 Flg-ThroughStart', '651 FastEndCb', '1200 ABCDEFGHIJ?LMNOPQRST']
+        if txt[1:] != want:
+            e.append(f'events {txt[1:]}, not {want}')
+        return e
+
     if bj.get('loader_ok_skip', True):         # (build.json before 2026-12-12: the OK-skip loader)
         refused('ok-held-skips-the-card', full_files(f41), None, False, f'ok:down s1 wait ok:up {WAITS}')
     else:
