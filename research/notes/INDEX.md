@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (76), buttons-dials (27), code-space (23), crop (29), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (17), tone-colour (90), tooling (12), video (2)
+Areas: borders (21), bugs (76), buttons-dials (27), code-space (23), crop (30), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (13), shading (6), split-tone (23), start-up (18), tone-colour (90), tooling (12), video (2)
 
 - 2026-12-19 emulator start-up,code-space [SD card build: holding the camera until Caduceus is in needs a hook before live view; probe sdt1 measures the start-up first](2026-12-19-sd-build-start-up-timeline-probe.md)
+- 2026-12-19 camera-tested start-up,crop [SD card build start-up timeline on the camera (probe sdt1): live view is up at 0.41-0.49 s, Caduceus in at 1.21-1.29 s](2026-12-19-sd-build-start-up-timeline-camera-result.md)
 - 2026-12-18 camera-tested borders,bugs [Border band only where the live picture shows (camera-tested)](2026-12-18-border-band-only-where-the-live-picture-shows.md)
 - 2026-12-17 camera-tested looklab,tone-colour [WB shift and Color Mix work in the sensor's light: the exports' film maths is within 0.7 to 0.8 of the camera](2026-12-17-wb-shift-and-colour-mix-in-the-sensors-light.md)
 - 2026-12-17 camera-tested tone-colour [The stock 12 colour areas are found: two rings of six, in the table at 0x606ba608](2026-12-17-stock-colour-areas-found.md)
