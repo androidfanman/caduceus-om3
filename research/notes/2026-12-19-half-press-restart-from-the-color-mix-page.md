@@ -65,4 +65,18 @@ issues: [216]
   start-up code does after emptying the caches (0x60021046; the other CPUs at + 0x400, 0x800, 0x1000). Both are now done
   inside the lock, before the instruction cache is emptied. **That this is the cause is a guess**, for the time-out and for
   the restarts.
-- Emulator only so far (`out-perf-18`).
+  `k_icinv` now also waits for the cache to be idle before it empties it, as the stock data cache flush does.
+- **Stock code reused** (firmware 1.1; for the stock-reuse index). What each clobbers is not known beyond the convention, so
+  d0, d1, a0, a1 and MDR are taken as lost:
+  - GPISetPalette 0x610f717b, `calls`: d0 the first entry, d1 how many, a0 a layer object ((72) -> the layer number), a1
+    the ARGB words. It is pointed at the camera's own table 0x614a5fe0. Its stock loader is not called for this: it sends
+    all 256 entries through the screen's layer object, which our page code does not have.
+  - GUI message builder 0x610f48c3, `[d2,d3,a2,a3],44`: d0 the event, d1 its parameter, a0 = a1 = 0, (4,sp) where the 7
+    words go. Sender 0x610f48ef, `[d2,d3,a2,a3],24`: d0 0, the 7 words at (4,sp).
+  - The screens are made and freed by the camera's own state change (dispatcher 0x610f5f88, the next state in d0 at
+    0x610f6016: 0x0403 the control panel, 0x0418 Picture Mode).
+  - FLUSH 0x60070e69, `[d2,d3],16`, no arguments: the data cache written back and emptied, this CPU's. LOCK 0x60075f73 /
+    UNLOCK 0x60075fbc, `[d2],8`.
+- **New code, and why:** `k_icinv`. Every stock access to cache control (0x8070) was looked at: the start-up code and FLUSH
+  only, and FLUSH leaves the instruction cache alone.
+- Emulator only so far (`out-perf-19`).

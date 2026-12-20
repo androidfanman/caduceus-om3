@@ -1150,15 +1150,20 @@ k_check:
 9:
  ret [d2,d3,a2,a3],24
 
-/* k_icinv: `call k_icinv,[d2],8`: this CPU's instruction cache emptied, as the camera's start-up does it (0x30 then 3
- * into cache control: here the instruction bits only, the data cache left on and not emptied) */
+/* k_icinv: `call k_icinv,[d2],8`: this CPU's instruction cache emptied. No stock routine does it while the camera runs;
+ * the steps are FLUSH's for the data cache (0x60070e69): off, wait until it is idle, empty it, on again */
 k_icinv:
  mov CCR,a0
  movhu (a0),d2
- and 0xffcf,d2                     /* the two "empty" bits never written back */
+ and 0xffce,d2                     /* instructions off; the two "empty" bits never written back */
+ movhu d2,(a0)
+ nop
+ setlb
+ movhu (a0),d0
+ btst 4,d0                         /* busy */
+ lne
  mov d2,d0
- and 0xfffe,d0                     /* instructions off */
- or 0x10,d0                        /* and emptied */
+ or 0x10,d0                        /* emptied */
  movhu d0,(a0)
  nop
  nop
