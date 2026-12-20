@@ -30,3 +30,14 @@ crop saved as itself has no camera result on any build, flashed or SD card (cb12
 **Not known:** whether video works on scs1 with a stock ratio (4:3 / 16:9) saved (the next check, no flash needed);
 whether the flashed crop draft (cb13) has the same black video with XPan saved; which stock code takes Image Aspect 6
 in video.
+
+**Video with 4:3 saved (camera-tested, owner, 2026-12-20, scs1): "Still black".** The debug log of that power-on:
+Image Aspect 1, the crop check "1 no crop". So a crop saved as itself is not the cause either. (The start without
+CORE.BIN on sdw3 was also at 4:3: the loader's `sl_crx` sets 4:3 when no card code comes.)
+
+**Where it stands (analysis):** the last camera result with video working is 2026-12-16 (a 4K movie on a flashed
+build of main). Since then no build on the camera has a video result until sdw2. What the black-video builds share:
+the SD card loader of the crop draft with the crops' five table rows flashed (stock zeros there; v0.42-beta writes
+the same rows after its load), the crop draft's card code (nine hooks more than v0.42-beta; not in the start without
+CORE.BIN), the camera's own saved state, and the card. Next check, no flash: scs1 with the card out, then video. A
+picture: the card code. Black: the flashed image or the camera's state, then the official firmware as the check.
