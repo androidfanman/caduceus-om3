@@ -300,21 +300,27 @@ def main():
             # waiting cases) at the 10 ms sleep without reaching it.
             card(d / 'c0.omsd', {})
             TH, LV, DLY, RET = 0x60215b60, 0x6021609c, int(bj['loader_emu'].get('sdl_dly_tsk', '0x60031581'), 16), 0x60215b65
-            mk = lambda name, site, ready, made, st, tries, stop: {
+            OV = se.get('sl_over')
+            mk = lambda name, site, ready, made, st, tries, stop, over='00': {
                 'name': name, 'pc': se['sl_th'], 'stop': [LV, DLY, se['sl_hook']], 'max': 400000,
                 'count': [0x60024068, se['sl_hook'], 0x60070e69],
                 'regs': {'d2': '0x22222222', 'd3': '0x33333333', 'a2': '0x44444444', 'a3': '0x55555555'},
                 'mem': [[f'{fl:#x}', 'dfc010'], [f'{TH:#x}', site], ['0xa32de58c', ready],
-                        [f"{se['sl_made']:#x}", made], [f"{se['sl_st']:#x}", st], [f"{se['sl_try']:#x}", tries]],
+                        [f"{se['sl_made']:#x}", made], [f"{se['sl_st']:#x}", st], [f"{se['sl_try']:#x}", tries]]
+                       + ([[f'{OV:#x}', over]] if OV else []),
                 'read': [['SP', 4], [f"{se['sl_made']:#x}", 1]],
                 'restore': [[f'{fl:#x}', img[fl - BASE:fl + 3 - BASE].hex()], [f'{TH:#x}', 'dc'], [f"{se['sl_made']:#x}", '00'], [f"{se['sl_st']:#x}", '00000000'],
-                            [f"{se['sl_try']:#x}", '00000000']], '_stop': stop}
+                            [f"{se['sl_try']:#x}", '00000000']] + ([[f'{OV:#x}', '00']] if OV else []),
+                '_stop': stop}
             le = lambda v: struct.pack('<I', v).hex()
             # FLUSH (0x60070e69) runs as om-emu's stand-in only under its scheduler, not in ncall's single steps: there
             # it returns at once (`ret [d2,d3],16`, its callers' call), counted, and is put back after each case
             fl = 0x60070e69
             cases = [mk('hooks-in', 'cd', 'ff030000', '01', le(11), le(1), LV),          # the stock call is back
-                     mk('loader-ended', 'dc', 'ff030000', '01', le(12), le(1), LV),      # ST_BACK, no hooks
+                     mk('loader-ended', 'dc', 'ff030000', '01', le(12), le(1), LV, '01'),  # ST_BACK, no hooks
+                     # sdw1 on the camera let go here: ST_BADHDR (5) .. ST_BADSUM (10) are also passed through while
+                     # CORE.BIN is read and checked; only sl_over says the task ended
+                     mk('checking-core-bin-waits', 'dc', 'ff030000', '01', le(5), le(1), DLY),
                      mk('no-card', 'dc', 'ff030000', '01', le(2), le(2), LV),            # the first open failed
                      mk('running-waits', 'dc', 'ff030000', '01', le(11), le(1), DLY),    # the body running: wait
                      mk('makes-the-task', 'dc', 'ff030000', '00', le(0), le(0), se['sl_hook']),  # section 6 ready, no task

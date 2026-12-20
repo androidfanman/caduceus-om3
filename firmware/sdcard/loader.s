@@ -162,7 +162,7 @@ sl_task:
  call sdl_dly_tsk,[d2,a2,a3],16
  add -1,d2
  bne 1b
- jmp sl_end                        /* never all in: nothing (the section-4 tail may not be loaded) */
+ jmp sl_end0                       /* never all in: nothing (the section-4 tail may not be loaded) */
 2:
  movbu (sl_done),d0
  cmp 0,d0
@@ -170,7 +170,7 @@ sl_task:
  mov (sl_xtra),d0                  /* a second task this power-on: counted, nothing else */
  inc d0
  mov d0,(sl_xtra)
- jmp sl_end
+ jmp sl_end0                       /* (not sl_end: the first task may still be loading) */
 3:
  mov 1,d0
  movbu d0,(sl_done)
@@ -291,7 +291,10 @@ sl_task:
  mov ST_BACK,d0
 sl_set:
  mov d0,(sl_st)
-sl_end:
+sl_end:                            /* the card looked at, Caduceus not put in (sl_st says why): the hold lets go */
+ mov 1,d0
+ movbu d0,(sl_over)
+sl_end0:
  call sdl_ext_tsk,[a2],8
  ret [],40
 sl_close:                          /* the file open, no block yet (sl_st says why) */
@@ -324,8 +327,10 @@ sl_free:                           /* the file closed, the block taken (sl_st sa
  *  - once section 6 is ready (ready word bit 0x20, after its constructors; sections 1..6 copied in order, so .ext4 is
  *    the loader's and the heap allocator in section 6 works) and the task is not made yet: makes the task SLOAD
  *    through sl_hook, as FastEndCb would (FastEndCb only comes after live view, from the start-up flow);
- *  - lets go when the loader ends without hooks (any state but "running", or a second open try: no card or no
- *    CORE.BIN), and at HOLD_MAX after power-on whatever happens (then the start goes on as before this hold).
+ *  - lets go when the loader ends without hooks (sl_over, set where its task ends; sdw1 read the states 3..10 as
+ *    that, but the task passes through them while it checks CORE.BIN, so it let go ~0.15 s early: camera, sdw1), or
+ *    at its second open try (no card or no CORE.BIN), and at HOLD_MAX after power-on whatever happens (then the start
+ *    goes on as before this hold).
  * Without the card the hold ends ~1 s after the first failed open (about 2 s after power-on). */
  .set TH_RET, 0x60215b65           /* after the start-up task's live view call */
  .set TH_LV, 0x6021609c            /* its live view start */
@@ -429,18 +434,15 @@ slw_c1:                            /* call sl_hook,[d2,d3,a2,a3],32 (the 32-bit 
  .long sl_hook - slw_c1
  .byte 0xf0, 32
 2:
+ movbu (sl_over),d0                /* the loader ended without hooks (sdw1 read sl_st 3..10 as that: they are also */
+ cmp 0,d0                          /* passed through while CORE.BIN is checked, so it let go ~0.15 s early, camera) */
+ bne 8f
  mov (sl_st),d0
  cmp ST_CARD,d0
- bne 3f
+ bne 5f
  mov (sl_try),d0
  cmp 2,d0
  bcc 8f                            /* the first open failed */
- bra 5f
-3:
- cmp ST_OKHELD,d0
- bcs 5f                            /* 0: the task not running yet */
- cmp ST_RUN,d0
- bne 8f                            /* the loader ended without hooks */
 5:
  mov 10,d0
 slw_c2:                            /* call sdl_dly_tsk,[d2,a2,a3],16 */
@@ -505,5 +507,7 @@ sl_made:
  .byte 0                           /* +56 the hook made the task */
 sl_done:
  .byte 0                           /* +57 the task looked at the card */
+sl_over:
+ .byte 0                           /* +58 the task ended without Caduceus in (the hold, sdw2) */
  .balign 4
 sl4_end:
