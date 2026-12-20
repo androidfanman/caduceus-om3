@@ -46,6 +46,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 ## Start-up
 - Start-up timeline writer 0x60044f21: a0 the event's name (20 bytes copied), `call ..,[a2,a3],12`; count u16 0xa32dd2e4 (stops at 196), records {char name[20]; u32 time} from 0xa32dd2e8; time from 0x60023c05 (microseconds since power-on, 0x7fffffff minus the counter 0x98900284). Analysis; the SD probe sdt1 reads it ([start-up timeline probe](../2026-12-19-sd-build-start-up-timeline-probe.md)).
 - Start-up task 0x60215aa2: "MainStart", waits on 0xa32dd168, then the start-up event flag loop (0x6004cdf8, pattern 511): live view start 0x6021609c ("Flg-ThroughStart"), the display switch 0x60216125 ("Exch-DispDevice"). Analysis (same entry).
+- Section ready word 0xa32de58c: bit id - 1 once a section's constructors ran (0x60046064). Camera-tested as a gate (crop `SEC_READY`, ar_setv). The SD hold waits for bit 0x20 (section 6) before it makes the loader task ([hold build](../2026-12-19-sd-build-hold-sdw1.md)).
+- Cache write-back FLUSH 0x60070e69: `call ..,[d2,d3],16`. Camera-tested (v0.41 SD switch-over). dly_tsk 0x60031581: d0 ms, `call ..,[d2,a2,a3],16`. Camera-tested (SD loader). malloc gives uncached heap blocks (0xa2...), seen in om-emu (hold build).
 - FastEndCb 0x60217eab (the SD loader's hook), registered with FastRelChkCb 0x60217ee5 by 0x60215e10 through 0x60ae7319 / 0x60ae7354. Camera-tested as a hook site (SD loader sl1).
 
 ## Patch sites
@@ -58,6 +60,8 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x6006120e | hook_crb | Stock: mov 0xa373d280,d3 (in the rule setup, after 0x60061214 clears d0). | cr_g2 is the crop mode counterpart of cr_g1. | crop.s |
 | 0x601f368f | hook_evl | The OSD level setter 0x601f3639 makes its OSD1 call: clr d1, mov a2,a0, call 0x60211d01. | bz_osd1 sets OSD1 to full level 128 so the black band is not see-through. | editor.s |
 | 0x6020dcaa | hook_evm | The camera's other OSD level write 0x6020dc80 makes its OSD1 call: clr d1, mov a2,a0, mov d3,d0, call 0x60211d01. | bz_osd2 sets OSD1 to full level 128, as bz_osd1 does. | editor.s |
+| 0x60215b60 | hook_th (SD loader) | The start-up task's live view start: call 0x6021609c,[],4 ("Flg-ThroughStart"), then 0x60215b65. | sl_th parks the start-up task (waiter in a heap block) until CADUCEUS.BIN's records put the stock call back, then makes the call by hand. SD card build only; emulator only (direct calls), camera test pending. | firmware/sdcard/loader.s |
+| 0x60217eab | hook_fe (SD loader) | FastEndCb's first two instructions: movm [a2],(sp), add -4,sp. | sl_fe makes the loader task SLOAD (when the hold has not). SD card build only. Camera-tested. | firmware/sdcard/loader.s |
 | 0x603c8038 | hook_nr1 | Calls the stills Noise Filter getter (0x9719): call getter, 12 byte frame. | s_nr lets the code block answer the value, else stock getter. | editor.s |
 | 0x603e767f | hook_sh | Calls the Sharpness getter (0x8119, capture +37648). | s_nr lets the code block answer the value, else stock getter. | editor.s |
 | 0x603e7891 | hook_nr2 | Calls the noise filter getter at capture +37674. | s_nr lets the code block answer the value, else stock getter. | editor.s |

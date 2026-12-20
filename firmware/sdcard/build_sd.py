@@ -30,6 +30,7 @@ EXT1 = (0x6031e920, 0x6031eff0)     # section-1 tail (FF from 0x6031e910, end 0x
 EXT4 = (0x60a8f100, 0x60a8f7f0)     # section-4 tail (FF from 0x60a8f088, end 0x60a8f800)
 SITE = (0x60217eab, bytes.fromhex('cf20f8fefc'))        # FastEndCb: movm [a2],(sp); add -4,sp
 SITE_EMU = (0x60415216, bytes.fromhex('cd2d01f024'))    # the shutter handler: call trig,[d2,d3,a2,a3],36
+SITE_TH = (0x60215b60, bytes.fromhex('cd3c050004'))     # the hold: the start-up task's live view call, call 0x6021609c,[],4
 FW = {                               # firmware 1.1 addresses (editor.ld's, camera-used, and loader.s's notes)
     'fe_back': 0x60217eb0, 'trig': 0x60415343, 'trig_resume': 0x6041521b,
     'sdl_heap_alloc': 0x60dd92e0, 'sdl_heap_tag': 0x60de941d, 'sdl_task_create': 0x6004da3f,
@@ -65,20 +66,23 @@ def loader(t, out, m, emu):
     site, stock = SITE_EMU if emu else SITE
     o = lambda a: a - BASE
     assert bytes(m[o(site):o(site) + 5]) == stock, ('hook site', hex(site))
+    assert bytes(m[o(SITE_TH[0]):o(SITE_TH[0]) + 5]) == SITE_TH[1], 'hold hook site'
     lds = out / f'loader{tag}.ld'
-    lds.write_text('SECTIONS {\n  .hook_fe 0x%x : { *(.hook_fe) }\n  .ext1 0x%x : { *(.ext1) }\n'
-                   '  .ext4 0x%x : { *(.ext4) }\n  /DISCARD/ : { *(.text) *(.data) *(.bss) }\n}\n' % (site, EXT1[0], EXT4[0]))
+    lds.write_text('SECTIONS {\n  .hook_fe 0x%x : { *(.hook_fe) }\n  .hook_th 0x%x : { *(.hook_th) }\n'
+                   '  .ext1 0x%x : { *(.ext1) }\n  .ext4 0x%x : { *(.ext4) }\n'
+                   '  /DISCARD/ : { *(.text) *(.data) *(.bss) }\n}\n' % (site, SITE_TH[0], EXT1[0], EXT4[0]))
     run(tc(t, 'as'), *(['--defsym', 'EMU=1'] if emu else []), *(['--defsym', 'OKSKIP=1'] if OKSKIP else []),
         '-o', out / f'loader{tag}.o', HERE / 'loader.s')
     run(tc(t, 'ld'), '-T', lds, *[f'--defsym={k}={v:#x}' for k, v in FW.items()], '-o', out / f'loader{tag}.elf',
         out / f'loader{tag}.o')
     sy = syms_of(t, out / f'loader{tag}.elf')
-    for sec, lo, hi in (('.hook_fe', site, site + 5), ('.ext1', *EXT1), ('.ext4', *EXT4)):
+    for sec, lo, hi in (('.hook_fe', site, site + 5), ('.hook_th', SITE_TH[0], SITE_TH[0] + 5), ('.ext1', *EXT1),
+                        ('.ext4', *EXT4)):
         b = out / f'{sec[1:]}{tag}.bin'
         run(tc(t, 'objcopy'), '-O', 'binary', '-j', sec, out / f'loader{tag}.elf', b)
         blob = b.read_bytes()
         assert lo + len(blob) <= hi, (sec, len(blob), hi - lo)
-        if sec != '.hook_fe':
+        if not sec.startswith('.hook'):
             assert set(m[o(lo):o(lo) + len(blob)]) <= {0xff}, (sec, 'not free in the stock image')
         else:
             assert len(blob) == 5 and blob[0] == 0xdc, ('the hook must be one 5-byte jmp', blob.hex())

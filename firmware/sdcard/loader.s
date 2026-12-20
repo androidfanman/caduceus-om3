@@ -68,9 +68,11 @@
  and 0x7fffffff,\reg
  .endm
 
-/* ------------------------------------------------------------------ the hook */
+/* ------------------------------------------------------------------ the hooks */
  .section .hook_fe,"ax"
  jmp sl_fe
+ .section .hook_th,"ax"            /* the hold (below): the start-up task's live view call */
+ jmp sl_th
 
 /* ------------------------------------------------------------------ section-1 tail: read and run only */
  .section .ext1,"ax"
@@ -302,6 +304,161 @@ sl_free:                           /* the file closed, the block taken (sl_st sa
  clr d0
  mov d0,(sl_blk)
  jmp sl_end
+
+/* ------------------------------------------------------------------ the hold (sd-load-wait sdw1, 2026-12-19)
+ * Owner, 2026-12-19: "Build the hold": the camera's screen and buttons wait until Caduceus is in (crombach, #210:
+ * live view came up stretched with XPan saved, because the camera set it up before our code was there).
+ * Camera-measured (probe sdt1, 8 starts): the start-up task 0x60215aa2 starts live view at 0.18 s (viewfinder) /
+ * 0.21 s (rear screen) through `call 0x6021609c,[],4` at 0x60215b60 ("Flg-ThroughStart"); the picture is up at
+ * 0.41..0.49 s; FastEndCb comes after that (0.63..0.70 s); Caduceus is in at 1.21..1.29 s.
+ * The hook at 0x60215b60 (`jmp sl_th` over that call) parks the start-up task until Caduceus is in, then makes the
+ * camera's own call. While it waits, nothing of it may run from .ext1: the switch-over writes the release's .ext1
+ * over this code. So sl_th copies the waiter (slw) into a heap block and jumps there; the waiter's far calls are
+ * PC-relative and are moved by the copy's distance (slw_fx). Neither the waiter nor sl_th ever leaves a return
+ * address in .ext1: the camera's call is made by hand (the CALL semantics, om-emu's ISA spec 4.10: mem32[SP] = ret,
+ * MDR = ret, SP -= imm8) with 0x60215b65, the instruction after the hooked call, as its return address.
+ * The waiter, every 10 ms:
+ *  - lets go when the hook's first byte (uncached) is no longer 0xdc: CADUCEUS.BIN's records put the stock call back
+ *    there in the switch-over (the camera image differs from the release at the hook, as at FastEndCb), so this is
+ *    "Caduceus is in". Nothing of the loader's (.ext4) is read or written after that: it is the release's then;
+ *  - once section 6 is ready (ready word bit 0x20, after its constructors; sections 1..6 copied in order, so .ext4 is
+ *    the loader's and the heap allocator in section 6 works) and the task is not made yet: makes the task SLOAD
+ *    through sl_hook, as FastEndCb would (FastEndCb only comes after live view, from the start-up flow);
+ *  - lets go when the loader ends without hooks (any state but "running", or a second open try: no card or no
+ *    CORE.BIN), and at HOLD_MAX after power-on whatever happens (then the start goes on as before this hold).
+ * Without the card the hold ends ~1 s after the first failed open (about 2 s after power-on). */
+ .set TH_RET, 0x60215b65           /* after the start-up task's live view call */
+ .set TH_LV, 0x6021609c            /* its live view start */
+ .set TH_SITE, 0xa0215b60          /* the hook's first byte, uncached: 0xdc ours, 0xcd stock */
+ .set READY, 0xa32de58c            /* bit id - 1 once a section's constructors ran (0x60046064) */
+ .set HOLD_MAX, 4000000            /* microseconds after power-on */
+
+ .macro THCALL                     /* `call TH_LV,[],4` as at 0x60215b60, returning to TH_RET */
+ mov TH_RET,d0
+ mov d0,(0,sp)
+ mov d0,mdr
+ add -4,sp
+ mov TH_LV,a0
+ jmp (a0)
+ .endm
+
+/* sl_th: the hook's target, in the start-up task, sp as at the hooked call. Frame: (0) call slot, (4..19) d2, d3,
+ * a2, a3 (the start-up loop keeps values in them across the call), (20) spare. */
+sl_th:
+ add -24,sp
+ mov d2,(4,sp)
+ mov d3,(8,sp)
+ mov a2,(12,sp)
+ mov a3,(16,sp)
+ NOW d0
+ cmp HOLD_MAX,d0
+ bcc sl_thx                        /* a later pass: no hold */
+ mov slw_end - slw,d0
+ call malloc,[],4
+ cmp 0,a0
+ beq sl_thx
+ mov a0,a2                         /* a2 = the block */
+ mov slw,a1
+ mov slw_end - slw,d1
+1:
+ movbu (a1),d0
+ movbu d0,(a0)
+ inc a0
+ inc a1
+ add -1,d1
+ bne 1b
+ mov slw,d3                        /* the far calls' displacements grow by slw - block */
+ sub a2,d3
+ mov slw_fx,a3
+2:
+ mov (a3),d0
+ cmp 0,d0
+ beq 4f
+ mov a2,a0
+ add d0,a0
+ movbu (3,a0),d1
+ asl 8,d1
+ movbu (2,a0),d0
+ or d0,d1
+ asl 8,d1
+ movbu (1,a0),d0
+ or d0,d1
+ asl 8,d1
+ movbu (a0),d0
+ or d0,d1
+ add d3,d1
+ movbu d1,(a0)
+ lsr 8,d1
+ movbu d1,(1,a0)
+ lsr 8,d1
+ movbu d1,(2,a0)
+ lsr 8,d1
+ movbu d1,(3,a0)
+ add 4,a3
+ bra 2b
+4:
+ call FLUSH,[d2,d3],16             /* the copy out of the data cache before it runs */
+ mov a2,a0
+ jmp (a0)                          /* the waiter, with this frame */
+sl_thx:
+ mov (4,sp),d2
+ mov (8,sp),d3
+ mov (12,sp),a2
+ mov (16,sp),a3
+ add 24,sp
+ THCALL
+
+/* slw: the waiter (copied to the heap; position-free but for the two far calls, listed in slw_fx). sl_th's frame. */
+ .balign 4
+slw:
+1:
+ NOW d0
+ cmp HOLD_MAX,d0
+ bcc 8f
+ movbu (TH_SITE),d0
+ cmp 0xdc,d0
+ bne 8f                            /* the stock call is back: Caduceus is in */
+ mov (READY),d0
+ btst 0x20,d0
+ beq 5f
+ movbu (sl_made),d0
+ cmp 0,d0
+ bne 2f
+slw_c1:                            /* call sl_hook,[d2,d3,a2,a3],32 (the 32-bit form, moved by the copy) */
+ .byte 0xdd
+ .long sl_hook - slw_c1
+ .byte 0xf0, 32
+2:
+ mov (sl_st),d0
+ cmp ST_CARD,d0
+ bne 3f
+ mov (sl_try),d0
+ cmp 2,d0
+ bcc 8f                            /* the first open failed */
+ bra 5f
+3:
+ cmp ST_OKHELD,d0
+ bcs 5f                            /* 0: the task not running yet */
+ cmp ST_RUN,d0
+ bne 8f                            /* the loader ended without hooks */
+5:
+ mov 10,d0
+slw_c2:                            /* call sdl_dly_tsk,[d2,a2,a3],16 */
+ .byte 0xdd
+ .long sdl_dly_tsk - slw_c2
+ .byte 0xb0, 16
+ bra 1b
+8:
+ mov (4,sp),d2
+ mov (8,sp),d3
+ mov (12,sp),a2
+ mov (16,sp),a3
+ add 24,sp
+ THCALL
+ .balign 4
+slw_end:
+slw_fx:                            /* the far calls' 32-bit fields, as offsets in the block; 0 ends */
+ .long slw_c1 + 1 - slw, slw_c2 + 1 - slw, 0
 
 sl_name:
  .asciz "SLOAD"

@@ -290,6 +290,67 @@ def main():
             e.append(f'events {txt[1:]}, not {want}')
         return e
 
+    if 'sl_th' in se:
+        @test('hold-lets-go-and-starts-live-view')
+        def _(d):                               # sd-load-wait sdw1 (owner, 2026-12-19: "Build the hold")
+            # om-emu does not run the start-up task's live view call (0x60215b60), so the hold is called directly
+            # (ncall), as that call would reach it: sp as at the call, d2 / d3 / a2 / a3 the start-up loop's.
+            # Each case must end at the camera's live view start 0x6021609c entered as `call 0x6021609c,[],4` from
+            # 0x60215b60 (return 0x60215b65 at (SP), MDR the same, sp 4 lower, the four registers kept), or (the
+            # waiting cases) at the 10 ms sleep without reaching it.
+            card(d / 'c0.omsd', {})
+            TH, LV, DLY, RET = 0x60215b60, 0x6021609c, int(bj['loader_emu'].get('sdl_dly_tsk', '0x60031581'), 16), 0x60215b65
+            mk = lambda name, site, ready, made, st, tries, stop: {
+                'name': name, 'pc': se['sl_th'], 'stop': [LV, DLY, se['sl_hook']], 'max': 400000,
+                'count': [0x60024068, se['sl_hook'], 0x60070e69],
+                'regs': {'d2': '0x22222222', 'd3': '0x33333333', 'a2': '0x44444444', 'a3': '0x55555555'},
+                'mem': [[f'{fl:#x}', 'dfc010'], [f'{TH:#x}', site], ['0xa32de58c', ready],
+                        [f"{se['sl_made']:#x}", made], [f"{se['sl_st']:#x}", st], [f"{se['sl_try']:#x}", tries]],
+                'read': [['SP', 4], [f"{se['sl_made']:#x}", 1]],
+                'restore': [[f'{fl:#x}', img[fl - BASE:fl + 3 - BASE].hex()], [f'{TH:#x}', 'dc'], [f"{se['sl_made']:#x}", '00'], [f"{se['sl_st']:#x}", '00000000'],
+                            [f"{se['sl_try']:#x}", '00000000']], '_stop': stop}
+            le = lambda v: struct.pack('<I', v).hex()
+            # FLUSH (0x60070e69) runs as om-emu's stand-in only under its scheduler, not in ncall's single steps: there
+            # it returns at once (`ret [d2,d3],16`, its callers' call), counted, and is put back after each case
+            fl = 0x60070e69
+            cases = [mk('hooks-in', 'cd', 'ff030000', '01', le(11), le(1), LV),          # the stock call is back
+                     mk('loader-ended', 'dc', 'ff030000', '01', le(12), le(1), LV),      # ST_BACK, no hooks
+                     mk('no-card', 'dc', 'ff030000', '01', le(2), le(2), LV),            # the first open failed
+                     mk('running-waits', 'dc', 'ff030000', '01', le(11), le(1), DLY),    # the body running: wait
+                     mk('makes-the-task', 'dc', 'ff030000', '00', le(0), le(0), se['sl_hook']),  # section 6 ready, no task
+                     mk('section-6-not-ready', 'dc', '1f000000', '00', le(0), le(0), DLY)]
+            spec = [{k: v for k, v in c.items() if k != '_stop'} for c in cases]
+            (d / 'spec.json').write_text(json.dumps(spec))
+            env = {**os.environ, 'OM_EMU_MODEL': 'E147', 'NCALL': str(d / 'spec.json'), 'NOUT': str(d / 'out.json'),
+                   'NV_FILE': str(d / 'nv.bin'), 'OM_WORKER_ENTRY': workers, 'CFLUSH_ANY': '1'}
+            r = node(DRIVER, emu, b / 'main-emu.bin', d / 'c0.omsd', d / 'boot.json', d / 'c1.omsd', 'ncall', env=env)
+            (d / 'boot.log').write_text(r.stdout + r.stderr)
+            if r.returncode or not (d / 'out.json').exists():
+                return [f'driver exit {r.returncode}, no ncall result (boot.log)']
+            res = {o['name']: o for o in json.loads((d / 'out.json').read_text())['out']}
+            e = []
+            for c in cases:
+                o = res[c['name']]
+                g = {k: int(v, 16) for k, v in o['regs'].items()}
+                nm, nh, nf = o['count']
+                if g['pc'] != c['_stop']:
+                    e.append(f"{c['name']}: stopped at {g['pc']:#x} after {o['steps']} steps, not {c['_stop']:#x}")
+                    continue
+                if nm != 1 or nf != 1:
+                    e.append(f"{c['name']}: malloc {nm}, FLUSH {nf} (the hold path not taken: om-emu past HOLD_MAX?)")
+                if c['_stop'] == LV:
+                    kept = (g['d2'], g['d3'], g['a2'], g['a3']) == (0x22222222, 0x33333333, 0x44444444, 0x55555555)
+                    if int.from_bytes(bytes.fromhex(o['mem'][0]), 'little') != RET:
+                        e.append(f"{c['name']}: (SP) {o['mem'][0]}, not the return {RET:#x}")
+                    if g['mdr'] != RET or not kept:
+                        e.append(f"{c['name']}: mdr {g['mdr']:#x}, d2/d3/a2/a3 {g['d2']:#x}/{g['d3']:#x}/"
+                                 f"{g['a2']:#x}/{g['a3']:#x}")
+                    if nh:
+                        e.append(f"{c['name']}: made the task ({nh})")
+                elif nh:                         # (reaching sl_hook stops the makes-the-task case before it runs)
+                    e.append(f"{c['name']}: sl_hook reached {nh} times")
+            return e
+
     if bj.get('loader_ok_skip', True):         # (build.json before 2026-12-12: the OK-skip loader)
         refused('ok-held-skips-the-card', full_files(f41), None, False, f'ok:down s1 wait ok:up {WAITS}')
     else:

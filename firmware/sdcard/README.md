@@ -33,3 +33,11 @@ the loader firmware, `CORE.BIN` (its table of the firmware functions' first byte
 and `CADUCEUS.BIN` (from the release's main block, which patch.py makes from `patch.json`). A release publishes only
 `releases/vX/sd.json`: the loader's own bytes, CORE.BIN with that table zeroed, and the sha256 of every file, which
 patch.py checks. `build_sd.py --v041` writes `sd.json`; `static_check.py release-rebuild` runs `patch.py --sd` too.
+
+## The hold (sdw1, feature/sd-load-wait)
+
+`loader.s` also hooks the start-up task's live view call (0x60215b60): the task waits, from a heap copy of a small
+waiter, until CADUCEUS.BIN's switch-over has put the stock call back (Caduceus in), the loader ended without hooks, the
+first CORE.BIN open failed, or 4 s after power-on, and makes the loader task itself once section 6 is ready. So live
+view and the buttons start with Caduceus already in, about 1 s later than without the hold. Details:
+`research/notes/2026-12-19-sd-build-hold-sdw1.md`. Test: `sdcard41_test.py` `hold-lets-go-and-starts-live-view`.
