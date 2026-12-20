@@ -329,14 +329,18 @@ sl_free:                           /* the file closed, the block taken (sl_st sa
  *    through sl_hook, as FastEndCb would (FastEndCb only comes after live view, from the start-up flow);
  *  - lets go when the loader ends without hooks (sl_over, set where its task ends; sdw1 read the states 3..10 as
  *    that, but the task passes through them while it checks CORE.BIN, so it let go ~0.15 s early: camera, sdw1), or
- *    at its second open try (no card or no CORE.BIN), and at HOLD_MAX after power-on whatever happens (then the start
- *    goes on as before this hold).
+ *    at its second open try (no card or no CORE.BIN), and at HOLD_MAX after power-on (HOLD_LONG while the body runs:
+ *    it waits for a held shutter button), whatever happens (then the start goes on as before this hold).
+ * Photo only (sdw3): with the photo / movie / S&Q switch elsewhere there is no hold at all (sl_psw records it).
  * Without the card the hold ends ~1 s after the first failed open (about 2 s after power-on). */
  .set TH_RET, 0x60215b65           /* after the start-up task's live view call */
  .set TH_LV, 0x6021609c            /* its live view start */
  .set TH_SITE, 0xa0215b60          /* the hook's first byte, uncached: 0xdc ours, 0xcd stock */
  .set READY, 0xa32de58c            /* bit id - 1 once a section's constructors ran (0x60046064) */
  .set HOLD_MAX, 4000000            /* microseconds after power-on */
+ .set HOLD_LONG, 10000000          /* ... while the body runs (it waits for a held shutter button: sdw2 let go at
+                                    * 4 s there, live view came up without Caduceus, 16:9 kept with XPan saved) */
+ .set UI_PSW, 0xa32d9d0d           /* the photo / movie / S&Q switch byte, 2 = photo (editor.s UI_PSW) */
 
  .macro THCALL                     /* `call TH_LV,[],4` as at 0x60215b60, returning to TH_RET */
  mov TH_RET,d0
@@ -355,6 +359,11 @@ sl_th:
  mov d3,(8,sp)
  mov a2,(12,sp)
  mov a3,(16,sp)
+ movbu (UI_PSW),d0                /* photo only: with the switch on movie or S&Q the camera starts video live view */
+ inc d0                            /* from this call's other path, and holding it broke that (sdw2, camera: black */
+ movbu d0,(sl_psw)                 /* screen, a movie stuck "saving", a battery pull); the start goes on as before */
+ cmp 3,d0
+ bne sl_thx
  NOW d0
  cmp HOLD_MAX,d0
  bcc sl_thx                        /* a later pass: no hold */
@@ -418,8 +427,14 @@ sl_thx:
 slw:
 1:
  NOW d0
- cmp HOLD_MAX,d0
+ cmp HOLD_LONG,d0
  bcc 8f
+ cmp HOLD_MAX,d0
+ bcs 0f
+ mov (sl_st),d1                    /* past HOLD_MAX only while the body runs (a held shutter button) */
+ cmp ST_RUN,d1
+ bne 8f
+0:
  movbu (TH_SITE),d0
  cmp 0xdc,d0
  bne 8f                            /* the stock call is back: Caduceus is in */
@@ -509,5 +524,7 @@ sl_done:
  .byte 0                           /* +57 the task looked at the card */
 sl_over:
  .byte 0                           /* +58 the task ended without Caduceus in (the hold, sdw2) */
+sl_psw:
+ .byte 0                           /* +59 the photo / movie / S&Q switch + 1 when the hold was reached (0 not; sdw3) */
  .balign 4
 sl4_end:

@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-11-16
+through: 2026-12-19
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -17,6 +17,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - A movie started with a button mapped to recording while the switch is at photo (mode code 0, switch 2) also looked stock (camera-tested, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - A video clip can still show dark corners from the film's own camera settings, which are left to video (camera-tested, [#72](../2026-11-16-72-scrolling-the-films-in-the-picture-mode.md)).
 - Mode code 10 means video and S&Q in om-emu. On the camera B reads code 0 and the switch gives photo, so B keeps its looks (analysis, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
+- SD card build: holding the camera's start until Caduceus is in (sdw2) broke video: black screen, a movie stuck "saving", a battery pull (camera-tested). sdw3 holds only with the photo / movie / S&Q switch on photo (emulator, [SD hold sdw3](../2026-12-19-sd-build-hold-sdw3-photo-only.md)).
 
 ## Code and addresses
 | What | Where | Status | Entry |

@@ -301,16 +301,18 @@ def main():
             card(d / 'c0.omsd', {})
             TH, LV, DLY, RET = 0x60215b60, 0x6021609c, int(bj['loader_emu'].get('sdl_dly_tsk', '0x60031581'), 16), 0x60215b65
             OV = se.get('sl_over')
-            mk = lambda name, site, ready, made, st, tries, stop, over='00': {
+            PSW = se.get('sl_psw')                # sdw3: photo only (the switch byte 0xa32d9d0d, 2 = photo)
+            mk = lambda name, site, ready, made, st, tries, stop, over='00', psw='02': {
                 'name': name, 'pc': se['sl_th'], 'stop': [LV, DLY, se['sl_hook']], 'max': 400000,
                 'count': [0x60024068, se['sl_hook'], 0x60070e69],
                 'regs': {'d2': '0x22222222', 'd3': '0x33333333', 'a2': '0x44444444', 'a3': '0x55555555'},
                 'mem': [[f'{fl:#x}', 'dfc010'], [f'{TH:#x}', site], ['0xa32de58c', ready],
                         [f"{se['sl_made']:#x}", made], [f"{se['sl_st']:#x}", st], [f"{se['sl_try']:#x}", tries]]
-                       + ([[f'{OV:#x}', over]] if OV else []),
-                'read': [['SP', 4], [f"{se['sl_made']:#x}", 1]],
+                       + ([[f'{OV:#x}', over]] if OV else []) + ([['0xa32d9d0d', psw]] if PSW else []),
+                'read': [['SP', 4], [f"{se['sl_made']:#x}", 1]] + ([[f'{PSW:#x}', 1]] if PSW else []),
                 'restore': [[f'{fl:#x}', img[fl - BASE:fl + 3 - BASE].hex()], [f'{TH:#x}', 'dc'], [f"{se['sl_made']:#x}", '00'], [f"{se['sl_st']:#x}", '00000000'],
-                            [f"{se['sl_try']:#x}", '00000000']] + ([[f'{OV:#x}', '00']] if OV else []),
+                            [f"{se['sl_try']:#x}", '00000000']] + ([[f'{OV:#x}', '00']] if OV else [])
+                           + ([[f'{PSW:#x}', '00'], ['0xa32d9d0d', '02']] if PSW else []),
                 '_stop': stop}
             le = lambda v: struct.pack('<I', v).hex()
             # FLUSH (0x60070e69) runs as om-emu's stand-in only under its scheduler, not in ncall's single steps: there
@@ -325,6 +327,9 @@ def main():
                      mk('running-waits', 'dc', 'ff030000', '01', le(11), le(1), DLY),    # the body running: wait
                      mk('makes-the-task', 'dc', 'ff030000', '00', le(0), le(0), se['sl_hook']),  # section 6 ready, no task
                      mk('section-6-not-ready', 'dc', '1f000000', '00', le(0), le(0), DLY)]
+            if PSW:                              # sdw2 on the camera: a movie start held went black and a movie hung
+                cases += [mk('movie-no-hold', 'dc', '1f000000', '00', le(0), le(0), LV, psw='01'),
+                          mk('s-and-q-no-hold', 'dc', '1f000000', '00', le(0), le(0), LV, psw='03')]
             spec = [{k: v for k, v in c.items() if k != '_stop'} for c in cases]
             (d / 'spec.json').write_text(json.dumps(spec))
             env = {**os.environ, 'OM_EMU_MODEL': 'E147', 'NCALL': str(d / 'spec.json'), 'NOUT': str(d / 'out.json'),
@@ -342,8 +347,11 @@ def main():
                 if g['pc'] != c['_stop']:
                     e.append(f"{c['name']}: stopped at {g['pc']:#x} after {o['steps']} steps, not {c['_stop']:#x}")
                     continue
-                if nm != 1 or nf != 1:
-                    e.append(f"{c['name']}: malloc {nm}, FLUSH {nf} (the hold path not taken: om-emu past HOLD_MAX?)")
+                held = not c['name'].endswith('-no-hold')
+                if (nm, nf) != ((1, 1) if held else (0, 0)):
+                    e.append(f"{c['name']}: malloc {nm}, FLUSH {nf} (held {held}; om-emu past HOLD_MAX?)")
+                if PSW and o['mem'][-1] != '%02x' % (int(c['mem'][-1][1], 16) + 1):
+                    e.append(f"{c['name']}: sl_psw {o['mem'][-1]}")
                 if c['_stop'] == LV:
                     kept = (g['d2'], g['d3'], g['a2'], g['a3']) == (0x22222222, 0x33333333, 0x44444444, 0x55555555)
                     if int.from_bytes(bytes.fromhex(o['mem'][0]), 'little') != RET:

@@ -1170,6 +1170,9 @@ k_boot:
  S k_b2
  mov (k_t4),d0
  call k_ms,[d2,d3,a2],32
+ S k_b4
+ movbu (k_li + 59),d0              /* the loader's sl_psw (sdw3): the switch + 1 at the hold, 0 not reached */
+ D
  S k_b3
  movhu (BT_N),d0
  D
@@ -1618,8 +1621,10 @@ k_b1:
  .asciz "Caduceus SD start-up timeline (the camera's own record, ms from power-on), start "
 k_b2:
  .asciz "; hooks in at "
+k_b4:
+ .asciz " ms; switch + 1 at the hold (3 photo, 0 not reached) "
 k_b3:
- .asciz " ms; events "
+ .asciz "; events "
 k_rmode:
  .asciz "r"
 k_wmode:
