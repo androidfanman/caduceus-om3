@@ -44,7 +44,7 @@ live view at the crop, all of it confined to ids 6 / 7, which the stock menus ca
 **Tests (emulator only):** `sdcard41_test.py` `crop-start-live-view-ratio-before-and-after-the-load`: the three
 switches called directly for ids 1..9, before the load and after it: 6 -> 65 : 24, 7 -> 21 : 9, the others as the
 stock (1:1 is 6 : 6 there, 7:5 kept), the cases' bytes as flashed before and stock after. It fails on cb13 SD's image.
-sdcard41_test 14 pass; static_check 11 pass. The full suite: not run (before a pull request).
+sdcard41_test 14 pass; static_check 11 pass. The full suite on 2bf45462: 481 pass, 0 known, 0 FAIL.
 
 **Not known (camera-only):** whether the two ratio switches and the rows are all the stock start needs for an XPan
 picture from the first frame (om-emu shows no live picture); what a photo taken before the card code is in looks
