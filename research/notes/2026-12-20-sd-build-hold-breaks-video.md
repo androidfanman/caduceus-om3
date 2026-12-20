@@ -15,6 +15,10 @@ conditions with every build that had black video: the crop draft's loader image 
 Aspect 6). So the hold is not shown to be the cause, and the cause is open. The record is the note "SD card build
 scs1 on the camera" on that branch. The hold stays dropped: scs1 gets the crops right at switch-on without it.
 
+**Settled (2026-12-20):** video was black on the official firmware too, and a full reset of the camera brought it
+back (owner). The black video was the camera's saved state, not the hold's code running. What wrote that state is
+not known.
+
 **sdw3 on the camera (camera-tested, owner, 2026-12-19/20):**
 - A held photo start that put Caduceus in (XPan restored, see the sdw3 note's results) left video broken: switching
   the mode switch to video with the camera on gave a black screen (no recording tried).
