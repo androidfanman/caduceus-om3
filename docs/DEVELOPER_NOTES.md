@@ -928,5 +928,12 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   60 B); `cr_sdr` sets the crop again once after the load, told by `cr_sdl`, which only CADUCEUS.BIN's word table sets
   (sd.json `caduceus_marks`, so `patch.py` makes the same file); started without its card files (no card, no
   CORE.BIN / CADUCEUS.BIN, a refused load), `loader.s` `sl_crx` sets a crop to 4:3.
+- SD card build, the start-up with XPan / 21:9 saved (2026-12-20): the stock start lays live view out ~0.8 s before
+  the card code is in, and setting Image Aspect again after the load does not make the camera lay it out again
+  (camera: a stretched picture). So the loader image also carries the ids 6 / 7 rows of the size tables (`crop.py`
+  `sd_start_runs`, 89 runs, 800 B, from the release image) and the live view's ratio: the id 6 / 7 cases of the three
+  stock w : h switches (ratioToConvertSize 0x60c0d338, getOutputAspect 0x60c14b6b, the histogram's 0x60bf2d01) changed
+  in place to 65 : 24 and 21 : 9 (`SD_START_CODE`, 12 bytes differ, no code of ours). The card code's records put the
+  stock bytes back as they point the jump tables at its stubs. Emulator only so far.
 - `build.py` `CPU3_HOOKS`: hooks in code CPU 3 runs must sit inside one 16-byte cache line (the SD card build writes
   them while CPU 3 runs and empties only CPU 0's instruction cache); `.hook_csf` moved to 0x610427a0 for it.

@@ -87,9 +87,10 @@ def main():
             t.write_bytes(data)
             node(f'{emu}/bin/card.mjs', 'put', path, t, f'OM3MOD/{name}').check_returncode()
 
-    def boot(d, i, cin, tokens, extra=()):
+    def boot(d, i, cin, tokens, extra=(), more_env=None):
         env = {**os.environ, 'OM_EMU_MODEL': 'E147', 'OM_WORKER_ENTRY': workers, 'CFLUSH_ANY': '1', 'NV_FILE': str(d / 'nv.bin'),
-               'DUMPMEM': ','.join(f'{x:x}:{n:x}' for x, n in list(ranges) + list(extra)), 'DUMPOUT': str(d / f'mem{i}.bin')}
+               'DUMPMEM': ','.join(f'{x:x}:{n:x}' for x, n in list(ranges) + list(extra)), 'DUMPOUT': str(d / f'mem{i}.bin'),
+               **(more_env or {})}
         out = d / f'card{i}.omsd'
         r = node(DRIVER, emu, b / 'main-emu.bin', cin, d / f'boot{i}.json', out, tokens, env=env)
         (d / f'boot{i}.log').write_text(r.stdout + r.stderr)
@@ -220,6 +221,41 @@ def main():
         # the guides say to set a stock ratio before taking SDFULL.BIN off)
         no_code('crop-saved-no-caduceus-bin-goes-to-4-3', {'CORE.BIN': core, 'DEBUG.TXT': debug})
         no_code('crop-saved-no-card-files-goes-to-4-3', {'DEBUG.TXT': debug}, ' '.join(['wait'] * 60))
+
+    if bj.get('crop_start_code'):
+        @test('crop-start-live-view-ratio-before-and-after-the-load')
+        def _(d):
+            # 2026-12-20 (camera, cb13 SD: live view stretched at a start with XPan saved): the stock start lays live
+            # view out before the card code is in. The flashed image's three w : h switches give XPan 65 : 24 and
+            # 21:9 21 : 9 for ids 6 / 7 already (crop.py SD_START_CODE: the stock cases' immediates, no code of ours),
+            # the other ids as the stock; after the load the same answers come from the card code's stubs, and the
+            # cases hold the stock bytes again. Called directly: the switch of each, id in d0 (1:1 is 6 : 6 in the stock).
+            card(d / 'c0.omsd', full_files(f41))
+            want = {1: (4, 3), 2: (3, 2), 3: (16, 9), 4: (6, 6), 5: (5, 4), 6: (65, 24), 7: (21, 9), 8: (7, 5), 9: (3, 4)}
+            fns = (('ratioToConvertSize', 0x60c0d30b, 0x60c0d362, {'a1': 'B'}, 'B'),
+                   ('getOutputAspect', 0x60c14b3f, 0x60c14b97, {}, 'SP+12'),
+                   ('histogram', 0x60bf2cd2, 0x60bf2d2d, {}, 'SP+24'))
+            spec = [dict(name=f'{fn} {i}', pc=pc, stop=[stop], regs={'d0': i, **regs}, mem=[[rd, 'ee' * 8]], read=[[rd, 8]],
+                         max=200) for fn, pc, stop, regs, rd in fns for i in want]
+            (d / 'ncall.json').write_text(json.dumps(spec))
+            code = [(int(x, 16), nb) for x, nb in bj['crop_start_code']]
+            before = ' '.join(f'expect:mem:{x:x}={nb}' for x, nb in code)
+            after = ' '.join(f'expect:mem:{x:x}={v41[x - BASE:x - BASE + len(nb) // 2].hex()}' for x, nb in code)
+            rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f'wait wait {before} ncall s1 {WAITS} {after} ncall poweroff',
+                                     more_env={'NCALL': str(d / 'ncall.json'), 'NOUT': str(d / 'nout.txt'), 'NAPPEND': '1'})
+            e = [] if rc == 0 else [f'exit {rc}: the cases\' bytes before / after the load (boot1.log)']
+            if not lines or 'hooks in' not in lines[0]:
+                e.append(f'SDLOAD.TXT: {lines}')
+            recs2 = [json.loads(l) for l in (d / 'nout.txt').read_text().splitlines()] if (d / 'nout.txt').exists() else []
+            if len(recs2) != 2:
+                return e + [f'{len(recs2)} direct-call records, not 2 (boot1.log)']
+            for when, rec in zip(('before the load', 'after the load'), recs2):
+                for o_ in rec['out']:
+                    fn, i = o_['name'].split()
+                    got = struct.unpack('<II', bytes.fromhex(o_['mem'][0])) if not o_['mem'][0].startswith('ERR') else None
+                    if got != want[int(i)]:
+                        e.append(f'{when}: {fn} id {i} gave {got}, not {want[int(i)]}')
+            return e + compare(mem, True, True, vars_ok=True)
 
     def refused(name, files, words, blocks_in, tokens=f's1 {WAITS}'):
         @test(name)

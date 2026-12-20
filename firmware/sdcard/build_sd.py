@@ -177,7 +177,7 @@ def main():
         m = bytearray(stock_main)
         sy = loader(a.toolchain, out, m, emu)
         images[emu] = (m, sy)
-    crop_runs = []
+    crop_runs, start_runs, start_code = [], [], []
     if a.v041:   # crop built-in (#204): the crops' plain tables flashed (syms_of stops the build without p.elf)
         rel = Path(a.v041).read_bytes()
         if 'cr_sdr' in syms_of(a.toolchain, Path(a.v041).parent / 'p.elf'):
@@ -187,6 +187,18 @@ def main():
                 for x, n in crop_runs:
                     images[emu][0][x - BASE:x - BASE + n] = rel[x - BASE:x - BASE + n]
             print(f'crop tables flashed: {len(crop_runs)} runs, {sum(n for _, n in crop_runs)} bytes')
+            # the start-up with XPan / 21:9 saved (2026-12-20): the ids' size rows and the live view's ratio, so the
+            # stock start lays live view out at the crop before the card code is in (crop.py, "The SD card build's
+            # start-up")
+            start_runs, start_code = crop.sd_start_runs(stock_main, rel), crop.sd_start_code(stock_main, rel)
+            for emu in (False, True):
+                mm = images[emu][0]
+                for x, n in start_runs:
+                    mm[x - BASE:x - BASE + n] = rel[x - BASE:x - BASE + n]
+                for x, nb in start_code:
+                    mm[x - BASE:x - BASE + len(nb)] = nb
+            print(f'crop start-up flashed: {len(start_runs)} table runs, {sum(n for _, n in start_runs)} bytes; '
+                  f'{len(start_code)} live view ratio cases, {sum(len(nb) for _, nb in start_code)} bytes')
     m, sy = images[False]
     (out / 'main-emu.bin').write_bytes(bytes(images[True][0]))
     hdr, trl = mc['hdr'], bytearray(mc['trl'])
@@ -234,6 +246,8 @@ def main():
                main_bytes_changed=len(changed), main_changed_ranges=ranges(changed),
                body=dict(src=Path(a.body).name, **info),
                crop_tables=[[f'{x:#x}', n] for x, n in crop_runs],
+               crop_start_tables=[[f'{x:#x}', n] for x, n in start_runs],
+               crop_start_code=[[f'{x:#x}', nb.hex()] for x, nb in start_code],
                loader={k: hex(v) for k, v in sy.items() if k.startswith(('sl', 'ext'))},
                loader_emu={k: hex(v) for k, v in images[True][1].items() if k.startswith('sl_')})
     if card41:

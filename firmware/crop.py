@@ -22,6 +22,14 @@ def h16(w, ratio):
     return int(round(w * ratio / 16)) * 16
 
 
+# The c3 tables (apply(), "every other table with one row per ratio"): the address of each one's id 1 row.
+WH4 = (0x603864f8, 0x60386520, 0x60386548, 0x60386570, 0x60386598, 0x60386604, 0x6038662c, 0x60386654, 0x6038667c,
+       0x603866a4, 0x603866cc, 0x606c9c20)
+WHC6 = (0x606c970e, 0x606c99a2, 0x606c99e4)
+IDWH8 = (0x6036b50c, 0x6036b564, 0x6036b5b4, 0x60e97c08, 0x60e97c58, 0x60e97ca8, 0x60e97cf8, 0x60e97d98, 0x60e97e38,
+         0x60e97fc8, 0x60e98018, 0x60e98068)
+
+
 def apply(m, o, sy, log=print):
     u16 = lambda a: struct.unpack_from('<H', m, o(a))[0]
     u32 = lambda a: struct.unpack_from('<I', m, o(a))[0]
@@ -111,11 +119,6 @@ def apply(m, o, sy, log=print):
     # scan of the whole block for 9 rows (ids 1..9) shaped 4:3, 3:2, 16:9, 1:1, 5:4, 7:6, 6:5, 7:5, 3:4 (as the E-P7's
     # scan_tables.py; research/NOTES.md "Crop modes c2 on the camera"). Rows 6 / 7 -> full width of the class, height
     # to 16, as above. Formats: (w, h) pairs, (w, h, code) triples, {u16 id, 0, w, h} lists. Addresses = the id 1 row.
-    WH4 = (0x603864f8, 0x60386520, 0x60386548, 0x60386570, 0x60386598, 0x60386604, 0x6038662c, 0x60386654, 0x6038667c,
-           0x603866a4, 0x603866cc, 0x606c9c20)
-    WHC6 = (0x606c970e, 0x606c99a2, 0x606c99e4)
-    IDWH8 = (0x6036b50c, 0x6036b564, 0x6036b5b4, 0x60e97c08, 0x60e97c58, 0x60e97ca8, 0x60e97cf8, 0x60e97d98, 0x60e97e38,
-             0x60e97fc8, 0x60e98018, 0x60e98068)
     nt = 0
     for t, stride, wo in [(t, 4, 0) for t in WH4] + [(t, 6, 0) for t in WHC6] + [(t, 8, 4) for t in IDWH8]:
         rows = [struct.unpack_from('<2H', m, o(t) + stride * k + wo) for k in range(9)]
@@ -492,3 +495,77 @@ def sd_tables(stock, release, base=0x60021020):
         assert stock[a - base:a - base + n] != release[a - base:a - base + n], hex(a)
         assert all(0 < v < 2048 for v in struct.unpack_from('<6H', release, a - base)), hex(a)
     return list(SD_TABLES)
+
+
+# The SD card build's start-up (2026-12-20; owner: "Yes, build it"). The camera starts live view ~0.2 s after power-on
+# and the card code is in at ~1.2 s, so a start with XPan / 21:9 saved ran the stock idea of ids 6 / 7 (7:6 / 6:5) into
+# the crop's display area: a stretched picture, and setting Image Aspect again after the load did not make the camera
+# lay live view out again (camera, 2026-12-19). So the flashed loader image also carries what the stock code needs to
+# start live view at the crop itself, all of it confined to ids 6 / 7 (which the stock menus cannot pick):
+#   sd_start_runs(): the ids' rows of the size tables apply() rewrites (photo sizes, recorded sizes, the c3 tables,
+#     the rec-view arrays) and their entries of two jump tables that apply() points at other stock cases (RAW
+#     AspectFrame, the wide / tall split). Copied from the release image: plain values, the card code finds them as its
+#     own image has them.
+#   SD_START_CODE: the live view's ratio. The three stock switches that give w : h by id (ratioToConvertSize,
+#     getOutputAspect, and the histogram's at 0x60bf2cc8) hold 7 : 6 and 6 : 5 as immediates in their id 6 / 7 cases;
+#     the full build points the jump tables at stubs in section 6's extension, which a stock start does not load. Here
+#     the cases themselves are changed, no code of ours: id 6 `mov 7 / mov 6` -> `mov 65 / mov 24`; id 7
+#     `mov 6,d0; bra (the 7:5 case's tail)` -> `mov 21,d0; bra (the 16:9 case's tail: store, mov 9,d0)`. The card code
+#     puts the stock bytes back in the same locked pass that points the jump tables at its stubs (CADUCEUS.BIN's
+#     records are made against the loader image).
+SD_START_CODE = (   # (address, stock bytes, new bytes)
+    (0x60c0d338, '8007618006ca22', '8041618018ca22'),       # ratioToConvertSize, id 6: 65 -> (a1), 24 -> the join
+    (0x60c0d33f, '8006ca04', '8015cae9'),                   #   id 7: 21, bra 0x60c0d32a (mov d0,(a1); mov 9,d0; join)
+    (0x60c14b6b, '8007420c8006ca24', '8041420c8018ca24'),   # getOutputAspect, id 6: 65 -> (12,sp), 24
+    (0x60c14b73, '8006ca04', '8015ca14'),                   #   id 7: 21, bra 0x60c14b89 (mov d0,(12,sp); mov 9,d0)
+    (0x60bf2d01, '800742188006ca24', '804142188018ca24'),   # the histogram's ratio, id 6: 65 -> (24,sp), 24
+    (0x60bf2d09, '8006ca04', '8015ca14'),                   #   id 7: 21, bra 0x60bf2d1f (mov d0,(24,sp); mov 9,d0)
+)
+SD_START_TAILS = ((0x60c0d32a, '618009ca32'), (0x60c14b89, '420c8009ca08'), (0x60bf2d1f, '42188009ca08'))
+
+
+def sd_start_runs(stock, release, base=0x60021020):
+    """-> [(address, length)]: the id 6 / 7 rows and entries the SD card loader image takes from the release image.
+    Every run: checked to differ from stock only by sizes (u16 values) or by the two jump tables' stock case addresses."""
+    o = lambda a: a - base
+    u32 = lambda b, a: struct.unpack_from('<I', b, o(a))[0]
+    sizes = [(0x606e60c0 + 48 * 5, 96), (0x606e6270 + 48 * 5, 96),          # photo sizes W / H, ids 6 and 7
+             (0x60663af4 + 36, 12), (0x60e97f28 + 40, 16)]                  # {w, h, code}; {id, 0, w, h}
+    k = 0
+    while u32(stock, 0x60f15360 + 8 * k):                                   # the recorded-size lists, as apply()
+        a, by = u32(stock, 0x60f15360 + 8 * k), {}
+        while u32(stock, a) != 128:
+            by[u32(stock, a)] = a
+            a += 12
+        if 6 in by:
+            sizes += [(by[6] + 4, 8), (by[7] + 4, 8)]
+        k += 1
+    assert k == 20, k
+    sizes += [(t + 4 * 5, 8) for t in WH4] + [(t + 6 * 5, 12) for t in WHC6] + [(t + 8 * 5 + 4, 4) for t in IDWH8] + \
+             [(t + 8 * 6 + 4, 4) for t in IDWH8]
+    for t in (0x606e6420, 0x606e6444):                                      # the rec-view arrays W[9], H[9]
+        sizes += [(t + 2 * 5, 4), (t + 18 + 2 * 5, 4)]
+    for a, n in sizes:
+        assert n % 2 == 0 and all(v < 16384 for v in struct.unpack_from(f'<{n // 2}H', release, o(a))), hex(a)
+    jumps = [(0x606e5fbc + 20, 8, (0x605580c8, 0x605580c8)),                # RAW AspectFrame: the width-limited case
+             (0x60e90610 + 24, 8, (0x60c0e163, 0x60c0e163))]                # the wide / tall split: wide
+    for a, n, want in jumps:
+        assert struct.unpack_from('<2I', release, o(a)) == want, hex(a)
+    runs = sorted(sizes + [(a, n) for a, n, _ in jumps])
+    assert all(a + n <= b for (a, n), (b, _) in zip(runs, runs[1:])), 'runs overlap'
+    assert any(stock[o(a):o(a) + n] != release[o(a):o(a) + n] for a, n in runs)
+    return runs
+
+
+def sd_start_code(stock, release, base=0x60021020):
+    """-> [(address, new bytes)]: SD_START_CODE, checked against the stock image (the release keeps the stock bytes
+    there: its jump tables go to its own stubs instead)."""
+    o = lambda a: a - base
+    for a, tail in SD_START_TAILS:                                          # the 16:9 cases' tails the id 7 cases join
+        assert stock[o(a):o(a) + len(tail) // 2] == bytes.fromhex(tail), hex(a)
+    out = []
+    for a, old, new in SD_START_CODE:
+        old, new = bytes.fromhex(old), bytes.fromhex(new)
+        assert len(old) == len(new) and stock[o(a):o(a) + len(old)] == old == release[o(a):o(a) + len(old)], hex(a)
+        out.append((a, new))
+    return out
