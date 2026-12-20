@@ -51,3 +51,15 @@ cause. Left: the flashed loader image, or the camera's own state.
 - The loader keeps nothing in the camera's saved settings (its breadcrumbs are RAM at 0xa103ef00).
 - Next check: the official firmware 1.1 flashed, then video. Black there too: the camera's saved state (or the
   camera), not our builds. A picture: the flashed loader image.
+
+**The official firmware, then a reset (camera-tested, owner, 2026-12-20):** the official firmware 1.1 flashed:
+"still black video". Then, still on 1.1: "I got video back by reseting the whole camera". **So the black video was the
+camera's own saved state, not code that was running:** not the hold, not a saved crop, not the card code, not the
+flashed loader image.
+- Which saved value it was, and what wrote it, is not known: the reset cleared it before it was read. First seen on
+  sdw2 (2026-12-19), the first video try on the camera since 2026-12-16; that session ended with a movie stuck at
+  "saving" and a battery pull.
+- om-emu (analysis, this build): Image Aspect has two copies in the saved store and no third one for video; after
+  XPan, a video session and back, the store differs from the 16:9 run only in those two bytes and two check bytes.
+- To find the trigger: after the reset, flash again and try video at each step (before a crop is set, with XPan set,
+  after a power cycle), reading the log the first time it goes black.
