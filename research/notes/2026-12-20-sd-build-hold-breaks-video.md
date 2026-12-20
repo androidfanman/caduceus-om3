@@ -8,6 +8,13 @@ stock-index: none
 
 ## SD hold: holding the start-up task breaks video, with or without Caduceus
 
+**Correction (2026-12-20, later the same day):** the conclusion below is not shown. Build scs1 (branch
+`feature/sd-crop-start`), which has no hold, has the same black video on the camera (owner: "video is still broken.
+still black screen and still unable to record and save video"). The start without CORE.BIN below shared the other
+conditions with every build that had black video: the crop draft's loader image and a crop saved as itself (Image
+Aspect 6). So the hold is not shown to be the cause, and the cause is open. The record is the note "SD card build
+scs1 on the camera" on that branch. The hold stays dropped: scs1 gets the crops right at switch-on without it.
+
 **sdw3 on the camera (camera-tested, owner, 2026-12-19/20):**
 - A held photo start that put Caduceus in (XPan restored, see the sdw3 note's results) left video broken: switching
   the mode switch to video with the camera on gave a black screen (no recording tried).
