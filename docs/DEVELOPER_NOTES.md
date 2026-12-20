@@ -935,6 +935,6 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   stock w : h switches (ratioToConvertSize 0x60c0d338, getOutputAspect 0x60c14b6b, the histogram's 0x60bf2d01) changed
   in place to 65 : 24 and 21 : 9 (`SD_START_CODE`, 12 bytes differ, no code of ours). The card code's records put the
   stock bytes back as they point the jump tables at its stubs. Camera-tested (scs1, 2026-12-20): the crops are right
-  at switch-on. Open: video is black with a crop saved as itself (cause not known yet).
+  at switch-on, and video works with a crop set and after a start with a crop saved.
 - `build.py` `CPU3_HOOKS`: hooks in code CPU 3 runs must sit inside one 16-byte cache line (the SD card build writes
   them while CPU 3 runs and empties only CPU 0's instruction cache); `.hook_csf` moved to 0x610427a0 for it.

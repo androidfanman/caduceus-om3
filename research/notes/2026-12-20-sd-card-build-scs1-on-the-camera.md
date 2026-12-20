@@ -72,3 +72,13 @@ movies saved and are 3840 x 2160. So scs1's running code does not break video, w
   changes, the custom modes' films as before.
 - Not done yet: a switch-off and switch-on with a crop saved, then video (every black-video session on 2026-12-19/20
   had started with XPan saved).
+
+**A start with a crop saved, then video (camera-tested, owner, 2026-12-20): "video still works. xpan and 21:9 are
+still saved".** The card's log: a second start with 21:9 saved ("start-up check 3 at Image Aspect 7, set again 1";
+CORE.BIN at its second try, 2617 ms; Caduceus in at 2798 ms), "no restart seen", Image Aspect then 6. No movie was
+recorded in that power-on (the owner's word for the picture), and a start with the switch already on video is not in
+the log.
+- **So after the reset the black video did not come back** in any case tried on scs1: 4:3, XPan set, 21:9 set, and a
+  start with a crop saved. What put the camera's saved state wrong on 2026-12-19 stays not known.
+- The load's time varies a lot (Caduceus in at 1.2 to 2.8 s over today's starts; CORE.BIN sometimes only at the
+  second try). With the start-up kit the picture no longer depends on it.
