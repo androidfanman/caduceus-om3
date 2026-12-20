@@ -172,7 +172,99 @@ tm_log:
  cmp tm_end,a2
  bcs 1b
 9:
+ LGS tm_s5
+ mov tm_x,a2
+1:
+ mov (4,a2),d0
+ cmp 0,d0
+ beq 9f
+ mov (a2),d0
+ LGD
+ .irp o, 4, 8, 12, 16, 20, 24
+ LGS cn_s2
+ mov (\o,a2),d0
+ .if \o == 12 || \o == 24
+ mov d0,d1
+ mov (tm_buf + 4),d0
+ sub d1,d0
+ call lg_ums,[],0
+ .endif
+ LGD
+ .endr
+ LGS tm_s4
+ add 28,a2
+ cmp tm_x + 28 * TM_XN,a2
+ bcs 1b
+9:
  ret [d2,d3,a2,a3],20
+/* tm_scan: `call tm_scan,[],0` (cv_gx: the dispatcher's frame, d0 = the next state, kept): while Picture Mode is open, its
+ * idle timer (id 500 in the camera's table of 10) as last set; when the state changes: {next state, event, its value,
+ * when, the timer's ms, its start on the timers' clock, when it was first seen}. Uses d1, a0, a1. */
+ .set TM_XN, 6
+ .set TMR_TAB, 0x6036f984
+tm_scan:
+ mov (8,sp),a0
+ movhu (a0),d1
+ cmp 0x1804,d1
+ bne 9f
+ mov d0,a1
+ mov TMR_TAB,a0
+1:
+ movbu (a0),d0
+ cmp 0,d0
+ beq 2f
+ movhu (20,a0),d0
+ cmp 500,d0
+ bne 2f
+ mov (24,a0),d0
+ mov d0,(tm_t5)
+ mov (4,a0),d0
+ mov (tm_t5 + 4),d1
+ cmp d1,d0
+ beq 3f
+ mov d0,(tm_t5 + 4)
+ mov (USCLK),d0
+ mov d0,(tm_t5 + 8)
+ bra 3f
+2:
+ add 28,a0
+ cmp TMR_TAB + 280,a0
+ bcs 1b
+3:
+ mov a1,d0
+ exthu d0
+ cmp 0,d0
+ beq 8f
+ mov (tm_xp),a0
+ cmp tm_x + 28 * TM_XN,a0
+ bcc 8f
+ mov d0,(a0)
+ mov (16,sp),d0
+ mov d0,(4,a0)
+ mov (20,sp),d0
+ mov d0,(8,a0)
+ mov (USCLK),d0
+ mov d0,(12,a0)
+ .irp o, 0, 4, 8
+ mov (tm_t5 + \o),d0
+ mov d0,(16 + \o,a0)
+ .endr
+ add 28,a0
+ mov a0,(tm_xp)
+8:
+ mov a1,d0
+9:
+ ret [],0
+ .balign 4
+tm_xp:
+ .long tm_x
+tm_t5:
+ .space 12
+tm_x:
+ .space 28 * TM_XN
+tm_s5:
+ .asciz "\r\nPICTURE MODE LEFT (to, event, value, ms, idle timer ms, its start, seen at ms): "
+ .balign 4
 tm_s1:
  .asciz "\r\nPICTURE MODE TIMING (ms): early load took "
 tm_s2:

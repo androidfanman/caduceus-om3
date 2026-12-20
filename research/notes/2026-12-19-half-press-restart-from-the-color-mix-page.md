@@ -57,8 +57,15 @@ issues: [216]
   itself at the first curve page. Test: `a-control-panel-open-before-the-hooks-has-our-colors`.
 - **Opening again was not complete** (om-emu, `out-perf-17`): from 0x0418 straight to 0x0418 the screen number does not
   change between two draws, so the camera keeps the screen's objects, made from the stock layout (the guide picture at x
-  360, y 528 and not 163, 458). `cv_gx` now goes to the control panel (0x0403) and back at the next event. The loader sends
-  both events, 60 ms apart (`k_wake`). The test now looks at the objects too.
+  360, y 528 and not 163, 458). `out-perf-17` to `-19` went to the control panel (0x0403) and back, with two events.
+- **The control panel flashed** in that switch (camera, `out-perf-19`). Now the page opens again in one step, with one event.
+  Picture Mode's update (0x611d02a9) shows its panel only when the panel asked for last (u16 0x6037a360, read at 0x611d04ec)
+  is not its own, 500. `cv_pu`, our hook there, clears that number once after `cv_gx` opened the page again. The stock code
+  then shows the panel anew itself (ShowPanelEx 0x61296e8e, at 0x611d05a2), and the swap (0x611208f8) frees the old one.
+  - Clearing the number in `cv_gx` is too early: the screen's constructor (0x611c76db) sets it to the panel on the screen.
+  - om-emu, `out-perf-21`: 500 is the only panel asked for, and the page and the Color Mix wheel are the same pixel for
+    pixel as after a normal opening. The old guide objects (x 360) stay in freed memory until the next opening uses it.
+  - The page stays open for more than 24 s and closes before 33 s, as after a normal opening.
 - **The menu closing after the stock 8 s** in that path (camera, `out-perf-16`) is not seen in om-emu: every key there
   sets the timer to 30 s, and the page stays open that long. om-emu has no caches. Two faults in the loader's order could
   leave stock code in use: it let other tasks run before its last FLUSH, and it never wrote 16 to 0x98100008, which the
@@ -79,4 +86,7 @@ issues: [216]
     UNLOCK 0x60075fbc, `[d2],8`.
 - **New code, and why:** `k_icinv`. Every stock access to cache control (0x8070) was looked at: the start-up code and FLUSH
   only, and FLUSH leaves the instruction cache alone.
-- Emulator only so far (`out-perf-19`).
+- **Why the page still closes early after the switch** (camera, `out-perf-19`) is open. The next debug log has a line for it
+  (diagnostic, `tm_scan`): PICTURE MODE LEFT, with the next state, the event, and the idle timer's length. 8000 there means
+  stock code still ran. 30000 means something else closed the page.
+- Emulator only so far (`out-perf-21`).

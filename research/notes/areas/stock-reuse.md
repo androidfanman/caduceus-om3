@@ -46,6 +46,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - GPISetPalette 0x610f717b: d0 the first entry, d1 how many, a0 a layer object ((72) gives the layer number), a1 the ARGB words, `calls`. The curve pages' 256 entries are at 0x614a5fe0, their record at 0x614a63e0. Emulator ([menu before the hooks](../2026-12-19-half-press-restart-from-the-color-mix-page.md)).
 - GUI message builder 0x610f48c3: `call ..,[d2,d3,a2,a3],44`, d0 the event, d1 its parameter, a0 = a1 = 0, (4,sp) where the 7 words go. Sender 0x610f48ef: `call ..,[d2,d3,a2,a3],24`, d0 0, the 7 words at (4,sp). Emulator (same entry).
 - GUI state dispatcher 0x610f5f88: the next state in d0 at 0x610f6016 (0x0403 the control panel, 0x0418 Picture Mode). It frees and makes the screens. Emulator (same entry).
+- Panel asked for last, u16 0x6037a360: cleared at 0x611d04ec, Picture Mode's update shows its panel (500) anew through ShowPanelEx 0x61296e8e (d0 the panel, d1 1; we do not call it). The screen's constructor 0x611c76db sets the number to the panel on the screen. Emulator (same entry).
 - Data cache write back and empty 0x60070e69: `call ..,[d2,d3],16`, no arguments, this CPU only. It leaves the instruction cache alone, and no stock routine empties that after start-up. Emulator (same entry).
 - LOCK 0x60075f73 / UNLOCK 0x60075fbc: `call ..,[d2],8`. Emulator (same entry).
 
@@ -118,7 +119,7 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x611c7922 | hook_blk | inc d3, add 68,a1, cmp d1,d3, lcs (grid line loop tail). | bl_tail computes the band's rects and colors in the first empty slots. | editor.s |
 | 0x611cb24d | hook_crg | mov (8,sp),a0, mov (a0),d0, movbu d0,(9,a3) (store the ratio into the spec). | cr_spec maps a crop ratio to its base ratio so layouts and AF target draw. | crop.s |
 | 0x611cb433 | hook_bgb | The grid builder 0x611cb359 calls 0x610fd8ef,[d2,d3,a2,a3],28 (line color read). | bl_gv returns our band colors. | editor.s |
-| 0x611d04ec | hook_pu | Picture Mode update: mov (0x6037a360),d0. | cv_pu keeps the rgb-curves and mix rows on, then pu_hook. | editor.s |
+| 0x611d04ec | hook_pu | Picture Mode update: mov (0x6037a360),d0. | cv_pu keeps the rgb-curves and mix rows on, shows the panel anew after cv_gx opened the page again, then pu_hook. | editor.s |
 | 0x611d059c | hook_pe | The Picture Mode update's end: mov (12,sp),d0, cmp 0,d0, bne 0x611d05b2. | gr_end gives the holder its bottom bar back after the new row's values publish. | editor.s |
 | 0x611d07a4 | hook_pg | Left column window: 2 pages of 5 rows max. | pg_fix pages of 5 rows, as many as needed. | editor.s |
 | 0x611d0be0 | hook_arw | Scroll arrows: up on page 2, down on page 1. | pg_arw shows the arrows for more than two pages. | editor.s |

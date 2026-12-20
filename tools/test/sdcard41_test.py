@@ -91,7 +91,7 @@ def main():
         env = {**os.environ, 'OM_EMU_MODEL': 'E147', 'OM_WORKER_ENTRY': workers, 'CFLUSH_ANY': '1', 'NV_FILE': str(d / 'nv.bin'),
                'DUMPMEM': ','.join(f'{x:x}:{n:x}' for x, n in list(ranges) + list(extra)), 'DUMPOUT': str(d / f'mem{i}.bin')}
         if watch:
-            env['WATCH'] = f'{watch:x}'
+            env['WATCH'] = ','.join(f'{a:x}' for a in watch)
         out = d / f'card{i}.omsd'
         r = node(DRIVER, emu, b / 'main-emu.bin', cin, d / f'boot{i}.json', out, tokens, env=env)
         (d / f'boot{i}.log').write_text(r.stdout + r.stderr)
@@ -248,22 +248,28 @@ def main():
 
     @test('a-menu-open-before-the-hooks-is-opened-again')
     def _(d):                                   # #216, camera 2026-12-19: the camera's own Picture Mode until a half-press
-        # Picture Mode opened before the hooks go in is opened again after them, through the control panel, which loads
-        # the films (STATE not 0) with no key pressed. The camera sends no event by itself (om-emu does): the loader posts
-        # OK's release twice (the dispatcher's call, 0x610f6014). The page's objects are made new: the guide picture's
-        # (class 0x6135993c, id 967) in our place (build.py), not the camera's x 360.
+        # Picture Mode opened before the hooks go in is opened again after them, which loads the films (STATE not 0) with
+        # no key pressed. The camera sends no event by itself (om-emu does): the loader posts OK's release (the
+        # dispatcher's call, 0x610f6014). The page's objects are made new: the guide picture's (class 0x6135993c, id 967)
+        # in our place, x 163 (build.py). No other panel shows in between: the only one asked for
+        # (ShowPanelEx, 0x61296e8e) is Picture Mode's, 500 (camera, build 19: the control panel, 467, flashed).
+        # It stays open past the camera's own 8 s (build.py PM_IDLE_SITES).
         STATE, HEAP = 0x62b4dd16, (0x62b80000, 0x100000)
-        e, mem, hits = early(d, 'ms:20 kd:ok ms:30 ku:ok ms:1000 expect:gui:ID_ST_DIRECT_PICTUREMODE_ART',
-                             extra=[HEAP, (STATE, 2)], watch=0x610f6014)
-        ups = [h for h in hits if h['d0'] == 0x900d and h['step'].startswith('ms:1000')]
-        if len(ups) != 2:
-            e.append(f'{len(ups)} wake-up events after the hooks, not 2')
+        e, mem, hits = early(d, 'ms:20 kd:ok ms:30 ku:ok ms:1000 ms:9000 expect:gui:ID_ST_DIRECT_PICTUREMODE_ART',
+                             extra=[HEAP, (STATE, 2)], watch=(0x610f6014, 0x61296e8e))
+        late = [h for h in hits if h['step'].startswith('ms:1000')]
+        ups = [h for h in late if h['pc'] == '610f6014' and h['d0'] == 0x900d]
+        panels = [h['d0'] for h in late if h['pc'] == '61296e8e']
+        if len(ups) != 1:
+            e.append(f'{len(ups)} wake-up events after the hooks, not 1')
+        if panels != [500]:
+            e.append(f'panels shown after the hooks: {panels}, not Picture Mode (500) once')
         if mem[-2:] in (b'', b'\0\0'):
             e.append("the films are not loaded: still the camera's own page")
         heap = mem[-2 - HEAP[1]:-2]
         xs = [struct.unpack_from('<H', heap, i + 8)[0] for i in range(0, len(heap) - 16, 4)
               if heap[i:i + 4] == b'\x3c\x99\x35\x61' and struct.unpack_from('<H', heap, i + 6)[0] == 967]
-        if 163 not in xs or 360 in xs:
+        if 163 not in xs:                      # x 360 may still be in freed memory: the old panel's
             e.append(f"the guide picture's objects at x {xs}: the camera's own screen was kept")
         return e
 
@@ -271,7 +277,7 @@ def main():
     def _(d):                                   # #216, camera 2026-12-19: the Mix wheel with no blue and no tints
         # The camera sends the curve pages' palette (0x614a5fe0) when the control panel opens, before our colors are in
         # it: the first curve page sends entries 29..36 itself (GPISetPalette, 0x610f717b).
-        e, _, hits = early(d, 'ms:800 kd:ok ms:30 ku:ok wait down wait', watch=0x610f717b)
+        e, _, hits = early(d, 'ms:800 kd:ok ms:30 ku:ok wait down wait', watch=(0x610f717b,))
         if not any(h['d0'] == 29 and h['d1'] == 8 and int(h['a1'], 16) == 0x614a5fe0 + 4 * 29 for h in hits):
             e.append(f"our colors were not sent: {[(h['d0'], h['d1']) for h in hits]}")
         return e

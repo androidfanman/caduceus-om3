@@ -73,6 +73,14 @@ b5_rd:
  * has its page's, any other row -> off; off the H&S row our page ends. Then pu_hook. Uses d0, a0. */
 cv_pu:
  TMP
+ movbu (gx_one),d0                /* the page opened again (cv_gx): its panel too */
+ cmp 2,d0
+ bne 2f
+ mov 1,d0
+ movbu d0,(gx_one)
+ clr d0
+ mov d0,(PNL_ASK)
+2:
  mov (4,sp),a0
  movhu (a0),d0
  cmp 5398,d0
@@ -98,37 +106,31 @@ cv_pu:
  .set GX_HALF, 0x0104
  .set GX_PM, 0x0418                /* Picture Mode; GX_PM_BYTES as the dispatcher keeps it, {parent, child} */
  .set GX_PM_BYTES, 0x1804
- .set GX_CP, 0x0403                /* the control panel, and its bytes */
- .set GX_CP_BYTES, 0x0304
+ .set PNL_ASK, 0x6037a360          /* the panel the GUI asked for last; Picture Mode's update (0x611d04ec) shows its own */
 /* SD card build: Picture Mode opened before our code went in is the camera's own page (no films, none of our rows). It is
- * opened again, once: to the control panel at the first event, back at the next one (the loader sends both). Straight
- * from 0x0418 to 0x0418 the camera keeps the screen's objects, in the stock places and sizes. The flashed build has had
- * a state change by then. */
+ * opened again, once, at the next event (the loader sends one). The camera would keep the screen's objects, in the stock
+ * places and sizes, as its panel is up already: cv_pu clears PNL_ASK (set anew when the page is made) just before the
+ * page's update looks at it, so that shows the panel anew (ShowPanelEx 0x61296e8e). The flashed build has had a state
+ * change by then. */
 cv_gx:
+ call tm_scan,[],0                /* #216 diagnostic */
  movbu (gx_one),d1
- cmp 1,d1
- beq 3f
+ cmp 0,d1
+ bne 3f
  mov d0,d1
  exthu d1
  cmp 0,d1
  bne 2f                           /* a state change of the camera's own */
  mov (8,sp),a0
  movhu (a0),d1
- cmp GX_CP_BYTES,d1
- beq 4f
  cmp GX_PM_BYTES,d1
  bne 3f
- mov GX_CP,d0
- mov 2,d1
- movbu d1,(gx_one)
- bra 3f
-4:
- movbu (gx_one),d1
- cmp 2,d1
- bne 3f                           /* the control panel the user opened */
  mov GX_PM,d0
+ mov 2,d1
+ bra 4f
 2:
  mov 1,d1
+4:
  movbu d1,(gx_one)
 3:
  mov d0,d1
@@ -614,7 +616,7 @@ b5_sd2:                           /* b5_star's d2 around ck_star */
  .long 0
 b5_rec:
  .space 20
-gx_one:                           /* 1: a GUI state change was seen since our code went in; 2: Picture Mode to open again */
+gx_one:                           /* 1: a GUI state change was seen since our code went in; 2: and Picture Mode's panel is to be made anew */
  .byte 0
 b5_pg:
  .byte 0
