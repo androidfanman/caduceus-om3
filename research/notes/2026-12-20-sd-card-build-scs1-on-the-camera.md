@@ -1,0 +1,32 @@
+---
+date: 2026-12-20
+status: camera-tested
+areas: [crop, start-up, video]
+branch: feature/sd-crop-start
+issues: [204]
+---
+
+## SD card build scs1 on the camera: the crops right at switch-on, video still black
+
+Build scs1 (feda9371; [first frame](2026-12-20-sd-card-build-the-crop-at-the-first-frame.md)), flashed by the owner.
+
+**Camera-tested (owner, 2026-12-20):** "the photo and crop modes work well, but video is still broken. still black
+screen and still unable to record and save video".
+- The crops at switch-on work with the start-up kit and no hold (the owner's steps: XPan at the rear screen and the
+  viewfinder, an XPan photo, 21:9). From the card: 5184 x 1920 (XPan) and 5184 x 2224 (21:9) photos; the debug log's
+  crop line: "start-up check 3 at Image Aspect 6, set again 1", Image Aspect now 7, photos tagged 1.
+- The load (SDLOAD.TXT, four starts on scs1): the hook at 509-682 ms, Caduceus in at 1290, 1730, 1306 and 2062 ms
+  (the last: CORE.BIN at its second try, 1883 ms). Locked 1.6-2.6 ms.
+- **Video:** black screen in video, and a recording does not save, as on sdw2 / sdw3.
+
+**What this changes (analysis):** scs1 has no hold, so the hold (sdw1-sdw3) is not shown to be what breaks video; the
+[hold note](2026-12-20-sd-build-hold-breaks-video.md) on `feature/sd-load-wait` drew that from a start with no card
+code, which shares the same other conditions. What every build with black video had (sdw2, sdw3, sdw3 without
+CORE.BIN, scs1): the crop draft's loader image and **a crop saved as itself** (Image Aspect 6 in the store). Up to
+v0.42-beta a crop was saved as its base (16:9), and the SD build sl2 recorded video on the camera then. Video with a
+crop saved as itself has no camera result on any build, flashed or SD card (cb12 SD's video step was optional;
+`crop-saved-crop-through-video` passes in om-emu, which shows no picture).
+
+**Not known:** whether video works on scs1 with a stock ratio (4:3 / 16:9) saved (the next check, no flash needed);
+whether the flashed crop draft (cb13) has the same black video with XPan saved; which stock code takes Image Aspect 6
+in video.

@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-11-16
+through: 2026-12-20
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -38,6 +38,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - The Glow gate has no om-emu test, because the live view request path is camera-only ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 
 ## Open
+- SD card builds with a crop saved as itself (Image Aspect 6, the crop built-in draft): video is black and a recording does not save, on sdw2, sdw3 and scs1 (camera-tested). The cause is not known: not shown for the flashed crop draft, nor with a stock ratio saved ([scs1 on the camera](../2026-12-20-sd-card-build-scs1-on-the-camera.md)).
 - Why a movie started from the photo position gets no look is not known. The camera may change the mode code while recording, or the frames may not reach `st_run` / `s_lv6` as a COLOR job. That is a guess, and no recording flag is needed for now ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - B reads code 0 on the camera and 62 in om-emu, so om-emu would count B as video in `mx_photo` (analysis, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 

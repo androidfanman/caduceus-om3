@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (78), buttons-dials (27), code-space (22), crop (40), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (14), shading (6), split-tone (23), start-up (21), tone-colour (90), tooling (12), video (2)
+Areas: borders (21), bugs (78), buttons-dials (27), code-space (22), crop (41), custom-modes (15), debug-log (7), film-rolls (23), films (61), grain (33), halation (20), looklab (31), menus (69), misc (2), performance (12), releases (82), screen-info (14), shading (6), split-tone (23), start-up (22), tone-colour (90), tooling (12), video (3)
 
 - 2026-12-20 emulator crop,start-up [SD card build: XPan / 21:9 at the first live view frame (the start-up kit in the flashed loader image, scs1)](2026-12-20-sd-card-build-the-crop-at-the-first-frame.md)
+- 2026-12-20 camera-tested crop,start-up,video [SD card build scs1 on the camera: the crops right at switch-on, video still black](2026-12-20-sd-card-build-scs1-on-the-camera.md)
 - 2026-12-19 camera-tested crop,start-up [Crop modes built-in: crombach's review of PR #210 (cb13 SD), camera-tested](2026-12-19-crop-built-in-review-fixes-cb13.md)
 - 2026-12-18 camera-tested crop [Crop modes built-in, step 7 (cb11): clean-up, main merged, camera-tested](2026-12-18-crop-built-in-step-7-clean-up-and-cb11.md)
 - 2026-12-18 camera-tested crop [Crop modes built-in, step 6 (cb9): RAW Data Edit offers the crops; the crop named in the photo (camera-tested, cb9 + cb10)](2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)
