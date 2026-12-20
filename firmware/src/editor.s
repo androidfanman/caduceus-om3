@@ -37,7 +37,6 @@
  */
  .include "screeninfo.inc"        /* screen info: ids, SICHK */
  .include "peakmenu.inc"          /* peaking from the menu: its ids, PKCHK (peakmenu.s) */
- .include "tmmacro.s"               /* #216 diagnostic */
 .section .hook_color,"ax"
  jmp hl_pp
 .section .hook_shutter,"ax"
@@ -5124,11 +5123,7 @@ gx_map:
  mov d3,(4,sp)
  mov d0,(8,sp)
  mov a1,(12,sp)
- mov (USCLK),d0                   /* #216 diagnostic: how long the early load takes */
- mov d0,(tm_el)
  call el_go,[d2,d3,a2,a3],36      /* L1: the films from the camera's memory, before the shooting screen draws */
- mov (USCLK),d0
- mov d0,(tm_el + 4)
  mov (12,sp),a1
  mov (8,sp),d0
  mov (4,sp),d3
@@ -13455,8 +13450,6 @@ lg_sum:
  mov lg_t3c,a0
 175:
  call lg_s,[],0
- call cn_log,[d2,d3,a2,a3],20     /* #216 diagnostic: first, so a full log never cuts it off */
- call tm_log,[d2,d3,a2,a3],20
  LGS tg_l1                        /* better grain g1: our grain tiles */
  mov (tg_n),d0
  LGD
@@ -25052,7 +25045,6 @@ bb_l:
 
  .include "fwver.s"               /* our version on the camera's Firmware Version screen (ext13) */
 
- .include "crashnote.s"            /* #216 diagnostic: where a crash was (ext1, ext15) */
  .include "livetone.s"             /* #216: our tone tables through the camera's copier (ext1, ext15) */
  .include "newfilms.s"            /* #86: a new film set made again in every mode (ext13) */
 

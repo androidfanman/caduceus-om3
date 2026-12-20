@@ -36,7 +36,7 @@ issues: [216]
   loader either, so **that this is what restarted the camera is a guess**.
 - **SDLOAD.TXT:** the camera's "w" does not cut a longer file, so once it passed 6000 bytes every start was "start 1"
   and wrote over the last one's line. The rest is now filled with empty lines.
-- **The crash note is now in SDLOAD.TXT too** (diagnostic), 2 s after the hooks go in, with no half-press.
+- **The crash note was in SDLOAD.TXT too** (diagnostic), 2 s after the hooks went in, with no half-press.
 - **Tests** (`sdcard41_test.py`): `hooks-wait-for-a-page-being-drawn`, `a-full-sd-log-starts-again`. Both fail on
   `out-perf-14-sd`.
 - **`out-perf-15` on a camera:** nine power-ons, OK pressed at once each time: no restart. In four of the nine the hooks were
@@ -86,7 +86,8 @@ issues: [216]
     UNLOCK 0x60075fbc, `[d2],8`.
 - **New code, and why:** `k_icinv`. Every stock access to cache control (0x8070) was looked at: the start-up code and FLUSH
   only, and FLUSH leaves the instruction cache alone.
-- **Why the page still closes early after the switch** (camera, `out-perf-19`) is open. The next debug log has a line for it
-  (diagnostic, `tm_scan`): PICTURE MODE LEFT, with the next state, the event, and the idle timer's length. 8000 there means
-  stock code still ran. 30000 means something else closed the page.
-- Emulator only so far (`out-perf-21`).
+- **`out-perf-21` on a camera:** no restart, no curve page flash and no early close. The old menu did not come up in that
+  session, so the switch itself and its time-out have not been seen on a camera in this build.
+- **Why the page closed early after the switch** (camera, `out-perf-19`) was not found.
+- **The diagnostics are out again:** the crash note (`.hook_nmi`), the Picture Mode timing and `tm_scan` (which state,
+  event and idle timer closed Picture Mode). They are in commit c258c4d: `firmware/src/crashnote.s`, `tmmacro.s`, `v41.s`.

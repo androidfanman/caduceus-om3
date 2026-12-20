@@ -53,8 +53,6 @@
  .set GUI_PM, 0x0418               /* Picture Mode */
  .set EV_OKUP, 0x900d              /* the GUI event of OK's release (nothing to do with no press before it) */
  .set GUI_IDLE, 704                /* its stack in use at its main loop's wait (its drawing waits are deeper: 1612) */
- .set CN, 0xa103ef80               /* #216 diagnostic: firmware/src/crashnote.s's note, {'CNM1' or + 1, 31 words} */
- .set CN_NEW, 0x314d4e43
  .set K_FAST, 0x60fe0000           /* three small routines and the nops, written here (uncached) and run through the
                                     * cached view (our own code runs from the heap, uncached: ~50 times slower): +0
                                     * kf_apply (the word table into memory), +0x40 kf_sum, +0x80 kf_refile, +0x180 K_SLEDLEN bytes of nops
@@ -1349,27 +1347,6 @@ k_line:
  D
  S k_p6
 21:
- mov (CN),d0                       /* #216 diagnostic: where the camera stopped before a restart */
- cmp CN_NEW,d0
- beq 22f
- cmp CN_NEW + 1,d0
- bne 24f
-22:
- S k_cn1
- mov CN + 4,d0
- mov d0,(k_cnp)
-23:
- S k_cn2
- mov (k_cnp),a0
- mov (a0),d0
- add 4,a0
- mov a0,(k_cnp)
- D
- mov (k_cnp),d0
- cmp CN + 128,d0
- bcs 23b
- S k_cn3
-24:
  S k_s3
  MSI 16
  S k_s4
@@ -1666,8 +1643,6 @@ k_gdep:
  .long 0
 k_fsz:
  .long 0
-k_cnp:
- .long 0
 k_t0:
  .long 0
 k_t1:
@@ -1734,12 +1709,6 @@ k_s17:
  .asciz " ms for the GUI (stack "
 k_s18:
  .asciz "); "
-k_cn1:
- .asciz " (CRASH NOTE"
-k_cn2:
- .asciz " "
-k_cn3:
- .asciz ")"
 k_crlf:
  .asciz " ms\r\n"
 k_eol:

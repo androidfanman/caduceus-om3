@@ -72,7 +72,6 @@ b5_rd:
 /* cv_pu <- .hook_pu (the screen update's end, (4,sp) -> the current item): the RGB / Mix rows keep cv_on, the H&S row
  * has its page's, any other row -> off; off the H&S row our page ends. Then pu_hook. Uses d0, a0. */
 cv_pu:
- TMP
  movbu (gx_one),d0                /* the page opened again (cv_gx): its panel too */
  cmp 2,d0
  bne 2f
@@ -113,7 +112,6 @@ cv_pu:
  * page's update looks at it, so that shows the panel anew (ShowPanelEx 0x61296e8e). The flashed build has had a state
  * change by then. */
 cv_gx:
- call tm_scan,[],0                /* #216 diagnostic */
  movbu (gx_one),d1
  cmp 0,d1
  bne 3f
@@ -137,9 +135,6 @@ cv_gx:
  exthu d1
  cmp 0,d1
  beq 1f
- TMS d1, a0, a1
- mov d0,d1
- exthu d1
  cmp GX_HALF,d1
  beq 1f
  mov 0,a1
