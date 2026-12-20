@@ -169,8 +169,8 @@ camera had them from the start ([#204](https://github.com/androidfanman/caduceus
 - **Switching on:** the camera saves the crop as its own setting, so it is there at every switch-on, in custom modes
   too. A crop saved by an older build starts once in 16:9: set it again.
 - **Before you flash the stock firmware, set Image Aspect to a stock ratio** (4:3, 16:9, ...), in each custom mode
-  too. The stock firmware doesn't know the crops: with one saved, its ratio label is blank until you pick a ratio
-  again. The SD card build has the crops too; started without its card files it sets a crop to 4:3 itself. Before you
+  too. The stock firmware doesn't know the crops: with XPan saved, its ratio label is blank and photos come out in its
+  hidden 7:6 shape (4544 x 3888) until you pick a ratio again; focus works. The SD card build has the crops too; started without its card files it sets a crop to 4:3 itself. Before you
   take `SDFULL.BIN` off the card, set a stock ratio.
 - The phone app's live view shows a crop in 4:3's shape. Photos only. LookLab previews the crops.
 

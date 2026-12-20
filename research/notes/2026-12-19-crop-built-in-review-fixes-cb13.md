@@ -39,3 +39,7 @@ issues: [204, 220]
   the crop 638, boxes on 16:9's row 103, 4 photos tagged. Photos XPan 5184 x 1920, 21:9 5184 x 2224, 5:4 4864 x 3888,
   each tagged. The 21:9 start at the viewfinder: no log kept (one per power-on), no problem reported. Card out, XPan
   set: owner: "Yes, went to 4:3" (`sl_crx` from the loader's own task works on the camera).
+- **Stock firmware 1.1 with XPan saved (review #17, camera 2026-12-19):** the photo is 4544 x 3888, maker note
+  AspectRatio 6: the stock firmware shoots id 6 as its own hidden 7:6 ratio. Owner: the ratio label blank, autofocus
+  working; after picking 4:3 in Shooting Menu 1 the label back and autofocus working ("yes everything worked").
+  USING.md says so; the flash-back steps set 4:3 first.
