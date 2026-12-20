@@ -1,12 +1,12 @@
 ---
 date: 2026-12-19
-status: emulator
+status: camera-tested
 areas: [crop, start-up]
 branch: feature/crop-built-in
 issues: [204, 220]
 ---
 
-## Crop modes built-in: crombach's review of PR #210 (cb13 SD)
+## Crop modes built-in: crombach's review of PR #210 (cb13 SD), camera-tested
 - **Owner, 2026-12-19:** "Yes, go ahead" to fixing review groups 1 and 2 and cad's picks for group 3 (17 comments by
   crombach, written with a Claude review; the claims checked in the code held). Commit 57492116.
 - **Cache line (#1, #14):** `.hook_csf` at 0x6104279f put its jump across the line at 0x610427a0; the SD card build
@@ -34,3 +34,8 @@ issues: [204, 220]
 - **Results:** full suite 481 pass, 0 known, 0 FAIL; SD tests 13 pass; static 11. Package cb13 SD
   (`E1479999` a2a8a5f1…); camera retest per the review: a start with each crop saved, rear screen and viewfinder,
   Subject Detection on, the debug log after each; a start without the card.
+- **Camera (cb13 SD, 2026-12-19):** a start with 5:4 saved and one with XPan saved each log "start-up check 3" (SD card:
+  set again) at Image Aspect 5 / 6, set again 1 (cb12 SD's log had said 0); the XPan power-on: subject frames kept to
+  the crop 638, boxes on 16:9's row 103, 4 photos tagged. Photos XPan 5184 x 1920, 21:9 5184 x 2224, 5:4 4864 x 3888,
+  each tagged. The 21:9 start at the viewfinder: no log kept (one per power-on), no problem reported. Card out, XPan
+  set: owner: "Yes, went to 4:3" (`sl_crx` from the loader's own task works on the camera).
