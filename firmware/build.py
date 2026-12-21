@@ -49,6 +49,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_crx': (0x60455cfa, bytes.fromhex('2cff00f051')),         # crop built-in 6, cb10: the XMP writer's entry, the photo-info block (s1)
          '.hook_crh': (0x60dc4bb1, bytes.fromhex('cff0fafe00ff')),       # crop round 5: the live histogram's area
          '.hook_crk': (0x6111341e, bytes.fromhex('fab61c0b904e')),       # crop round 9c: SimplePlayCommon after its label code (s7)
+         '.hook_crl': (0x611509c2, bytes.fromhex('dd1ea21300a00c')),   # crop built-in review: the playback ratio label's choice (call 0x6128abe0,[d2,a2],12; s7)
          '.hook_crq': (0x60c7c18a, bytes.fromhex('839f394f00')),         # crop round 10: the record-mode lookup, read only (s6)
          '.hook_crr': (0x611133cd, bytes.fromhex('fab4f403fab5f803')),   # crop round 10: SimplePlayCommon's quality lookup (s7)
          '.hook_cz1': (0x60c15483, bytes.fromhex('cdc1f18010')),         # #97: call 0x60c14644,[d2],16 in getZoomArea (s6)

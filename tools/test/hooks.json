@@ -64,6 +64,10 @@
    "addr": "0x6111341e",
    "len": 6
   },
+  "hook_crl": {
+   "addr": "0x611509c2",
+   "len": 7
+  },
   "hook_crq": {
    "addr": "0x60c7c18a",
    "len": 5

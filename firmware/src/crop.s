@@ -628,6 +628,10 @@ cr_t38:
  .asciz " at Image Aspect "
 cr_t39:
  .asciz ", set again "
+cr_t40:                           /* review (crombach: XPan stretched at an SD card start): when the check ran */
+ .asciz ", checked at (ms after switch-on) "
+cr_t41:                           /* review (crombach: the label of the photo before): cr_lbs */
+ .asciz "; playback labels drawn again "
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1
@@ -686,6 +690,12 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGD
  LGS cr_t39
  mov (cr_sdn),d0
+ LGD
+ LGS cr_t40
+ mov (cr_sdt),d0
+ LGD
+ LGS cr_t41
+ mov (cr_lbn),d0
  LGD
  ret [d2,d3,a2,a3],24
 
@@ -1414,6 +1424,52 @@ cr_pbk1:                          /* jmp from 0x6111341e (d0 = the stock code; a
  .byte 0xcb
 .section .ext12,"ax"
 
+.section .hook_crl,"ax"
+ call cr_lbs,[d2,a2],12           /* stock 0x611509c2: call 0x6128abe0,[d2,a2],12 (the ratio label's choice) */
+.section .ext12,"ax"
+
+/* ---- Crop built-in review (crombach, 2026-12-20): stepping in playback from an XPan photo to a 21:9 one (or from a
+ * 16:9 photo to a crop, a 4:3 one to 5:4, and back) left the ratio label of the photo before. The label widget's
+ * choice is the photo info's ratio code - 1 (0x611509bc), and both crops of a pair have the same code (XPan / 21:9
+ * 16:9's, 5:4 4:3's: cr_pbk1). The choice setter (0x6128abe0, scw_set) does nothing when the choice is the one the
+ * widget holds, so the widget was not drawn again and cr_ic was not asked for the new photo's picture. cr_lbs: when
+ * the photo's crop shape (cr_pbk) differs from the one last set here, it sets another choice first, then the photo's,
+ * so the widget draws again (the same way as fl_scw, the Picture Mode cell after a film change, editor.s). Section 7
+ * site -> section 6's extension (.ext12), loaded before it, as .hook_crk. */
+ .balign 4
+cr_lbn:                           /* times the label was made to draw again (debug log) */
+ .long 0
+cr_lbp:                           /* cr_pbk when the label's choice was last set */
+ .byte 0
+cr_lbs:                           /* a0 = the label widget, d0 = its choice; the call's frame as scw_set's own */
+ movbu (cr_pbk),d1
+ mov d1,a1
+ movbu (cr_lbp),d1
+ cmp a1,d1
+ beq 9f
+ mov a1,d1
+ movbu d1,(cr_lbp)
+ mov (cr_lbn),d1
+ inc d1
+ mov d1,(cr_lbn)
+ add -12,sp
+ mov a0,(4,sp)
+ mov d0,(8,sp)
+ mov d0,d1                        /* another choice: 1 for 0, else 0 (both on every list) */
+ clr d0
+ cmp 0,d1
+ bne 1f
+ mov 1,d0
+1:
+ call scw_set,[d2,a2],12
+ mov (4,sp),a0
+ mov (8,sp),d0
+ add 12,sp
+ mov (sp),d1                      /* MDR = our caller's return address again (the nested call overwrote it) */
+ mov d1,mdr
+9:
+ jmp scw_set
+
 
 /* ---- Crop round 10: the playback quality label (2026-11-17). The play component (Cmp_PlayComponentBase, section 6)
  * looks a photo's record mode up by its shape class and exact size (0x60c7c18a: {k, w, h, 0, code} per class); a
@@ -1866,7 +1922,8 @@ cr_rpn:                           /* boxes given 16:9's screen row at XPan / 21:
  * is in). Not before all ten sections are in (#124, as el_go / fnl_el), photo modes only (#53: no setting writes while
  * video live view starts), section 7 in (ar_setv, as cr_rst). Called from gx_map at each GUI state change (GUI task)
  * and from lg_pr at each shutter event, `call cr_sdr,[d2,d3,a2,a3],20`. The decision and Image Aspect then go to the
- * debug log (cr_sdw / cr_sda). */
+ * debug log (cr_sdw / cr_sda), and with a crop set, when the check ran, in ms after switch-on (cr_sdt; crombach's
+ * review: XPan stretched at an SD card start, so a log tells how long the start ran without our code). */
  .set CR_SDNONE, 1                /* cr_sdw: no crop set */
  .set CR_SDFULL, 2                /*         a full firmware start (cr_sdl 0) */
  .set CR_SDSET, 3                 /*         an SD card start with a crop: set again */
@@ -1885,6 +1942,11 @@ cr_sdr:
  bcs 8f                           /* no crop: nothing to do this power-on */
  cmp 8,d2
  bcc 8f
+ mov (USCLK),d3                   /* review (stretched start): when the check ran, ms after switch-on (the */
+ mov 0x7fffffff,d0                /* firmware's clock 0x60023c0d: 0x7fffffff minus the down-counter) */
+ sub d3,d0
+ call lg_ums,[],0                 /* d0 -> ms; uses d1, MDR */
+ mov d0,(cr_sdt)
  mov CR_SDFULL,d1
  mov (cr_sdl),d0
  cmp 0,d0
@@ -1932,6 +1994,8 @@ cr_sdr:
 cr_sdn:                           /* times set again this power-on (debug log) */
  .long 0
 cr_sdl:                           /* 1: started from the SD card (written by CADUCEUS.BIN's word table only) */
+ .long 0
+cr_sdt:                           /* ms after switch-on when the check ran with a crop set (debug log) */
  .long 0
 cr_sdd:                           /* 1: decided this power-on */
  .byte 0

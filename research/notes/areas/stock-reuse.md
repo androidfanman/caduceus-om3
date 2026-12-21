@@ -40,6 +40,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 ## Other
 - Colour builder 0x60518381 (records at output + 836, stride 24). Camera-tested (proven on the camera).
 - Stock 12 colour areas, table 0x606ba608. Camera-tested ([colour areas](../2026-12-17-stock-colour-areas-found.md)).
+- The firmware's clock 0x60023c0d: 0x7fffffff minus the microsecond down-counter at 0x98900284 = time since power-on. Camera-tested ([films at start-up](../2026-11-14-films-at-start-up-from-the-camera-s-memory.md)); `cr_sdr` reads the counter the same way ([review 2](../2026-12-20-crop-built-in-review-2-playback-label-and-start-up-log.md)).
 - Section loader 0x60045ed5, loaded-end word 0x60045e9c. Camera-tested (proven on the camera).
 - OpenVG calls (vgCreatePath 0x617b4958, vgDrawPath 0x617b4b80, vgSetPaint 0x617b4beb, eglSwapBuffers 0x617997b3): arguments unknown. Analysis, not opened in the sweep.
 
@@ -49,13 +50,13 @@ Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9;
 - Size tables, rows 5 / 6 / 7: photo sizes W 0x606e60c0 / H 0x606e6270 (ids 1..9 x 24 classes), the recorded-size lists 0x60f15360, {w, h, code} 0x60663af4, {id, 0, w, h} 0x60e97f28, the rec-view arrays 0x606e6420 / 0x606e6444, the Image Aspect screen's size records 0x61577278 and its names 0x61577208, the size text table 0x61600c10.
 - Ratio switches: the live view / histogram ratio 0x60bf2cc8 (jump table 0x60e81df0; id 6 / 7 cases 0x60bf2d01 / 0x60bf2d09, the 16:9 tail 0x60bf2d1f), ratioToConvertSize 0x60c0d30b (table 0x60e905b8; cases 0x60c0d338 / 0x60c0d33f, tail 0x60c0d32a), getOutputAspect 0x60c14b28 (table 0x60e90efc; cases 0x60c14b6b / 0x60c14b73, tail 0x60c14b89), the wide / tall split 0x60c0e135 (table 0x60e90610, wide case 0x60c0e163), RAW AspectFrame 0x605580b1 (table 0x606e5fbc, width-limited case 0x605580c8). The SD card build changes the three cases' immediates in place (65 : 24, 21 : 9) and flashes the rows and the two jump table entries (`crop.sd_start_runs`, 800 B).
 - Live view and focus: the display set-up's areas 0x602ed11e / 0x602ed152 / 0x602ed186 (rows at 0x602ed132 / 166 / 19a), the AF point grids 0x60a3cd1e / 0x60a3cd4a (rows at 0x60a3cd32 / 0x60a3cd5e; a 0 x 0 row logs 0x0f804001 at 0x60903f0f), the AF target limits x 0x6035f79c / y 0x6035f7c8, the target screens' area table 0x615ee5c0 (lookups 0x6129212b, 0x61291330, 0x612926b2), getAspectRatio 0x60c14644 (Magnify), the viewfinder Style 1 / 2 box table 0x60378140 (read at 0x6117d036), the frame-line styles 0x60377760.
-- Labels and menus: the GUI value read 0x610fd8ef (16 call sites, `cr_gvl`), the picture lookup 0x610f5611 (`cr_ic`), the SCP strip 0x61560388 and its list 0x615491c0, the panel cell list 0x615582b4, RAW Data Edit / JPEG Edit validators 0x6061c50c / 0x6061c520 and picture lists 0x616462e8 / 0x61647330.
+- Labels and menus: the GUI value read 0x610fd8ef (16 call sites, `cr_gvl`), the picture lookup 0x610f5611 (`cr_ic`), the playback label's choice setter 0x6128abe0 (`cr_lbs`, read at 0x611509bc), the SCP strip 0x61560388 and its list 0x615491c0, the panel cell list 0x615582b4, RAW Data Edit / JPEG Edit validators 0x6061c50c / 0x6061c520 and picture lists 0x616462e8 / 0x61647330.
 - Subject detection hands its frames over with its ratio (mdet_laf_dl_get_subject_detect_frame 0x6087256d; knows 1, 2, 3, 4, 9, 10 only).
 - Tried and dropped: holding the SD card build's start at the start-up task's live view call 0x60215b60 until the card code is in (`feature/sd-load-wait`): it reorders the camera's own start-up.
 
 ## Patch sites
 
-Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 104 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
+Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 105 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
 
 | Address | Hook | Stock code there | Our use | Source |
 |---|---|---|---|---|
@@ -114,6 +115,7 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x611133cd | hook_crr* | SimplePlayCommon: mov (1012,sp),d0, mov (1016,sp),d1 (file type, record mode). | cr_pqg handles the crop record for playback. | crop.s |
 | 0x6111341e | hook_crk* | mov (2844,sp),d2, mov 78,a0 in the playback code. | cr_pbk1 updates the playback ratio label for crops. | crop.s |
 | 0x611356e6 | hook_rr | Property 275's handler, the row refresh: movm [d2,a2,a3],(sp), add -16,sp, mov a0,a2. | rr_g runs the row refresh for our rows once section 6 is in. | editor.s |
+| 0x611509c2 | hook_crl | The playback ratio label's update: call 0x6128abe0,[d2,a2],12 (the choice setter, which skips a choice the widget already holds). | cr_lbs sets another choice first when the photo's crop shape changed, so XPan / 21:9 / 5:4 labels draw again. | crop.s |
 | 0x61157d30 | hook_scw | The super control panel update calls 0x6128abe0,[d2,a2],12 (a0 the Picture Mode cell widget, d0 its choice). | fl_scw redraws the cell after a film change by setting the neighbouring choice first. | editor.s |
 | 0x6119a063 | hook_pmp | The application table post: mov sp,a2, add 36,a2, mov a2,(4,sp), mov 0,a0, mov a0,a1. | pm_post requests Picture Mode after our button's release. | pmbtn.s |
 | 0x611b201b | hook_stp | A bar stops at its ends if its id is in table 0x6152d520: clr d0, mov 116,a0, add a3,a0, mov d0,(a0). | st_chk makes Blacks and Whites stop at their ends. | editor.s |

@@ -915,13 +915,16 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   list (`cr_vlist`, also given to RAW / JPEG Edit's 510 / 511).
 - Lists that only know the stock ratios still get the base ratio through `cr_gv` (5 -> 4:3, 6 / 7 -> 16:9); labels
   still borrow stock slots (`cr_gvl` + `cr_ic`).
-- Hooks added: `hook_crf` 0x61042760 (#197, by feffef), `hook_czl` 0x60c140a6, `hook_csf` 0x6104279f, `hook_cak`
+- Hooks added: `hook_crf` 0x61042760 (#197, by feffef), `hook_czl` 0x60c140a6, `hook_csf` 0x610427a0, `hook_cak`
   0x6129212f, `hook_cam` 0x61291370, `hook_caq` 0x612926ad, `hook_cai` 0x609b3c2c, `hook_crp` 0x60046a19, `hook_crx`
-  0x60455cfa; patch sites listed in `tools/test/hooks.json`. What each does and why: PR #210 and the
+  0x60455cfa, `hook_crl` 0x611509c2; patch sites listed in `tools/test/hooks.json`. What each does and why: PR #210 and the
   `research/notes/2026-12-1[78]-crop-built-in-*` entries; summary `research/notes/areas/crop.md`.
 - The photo's XMP gets `cad:Crop` from the photo-info block's maker-note AspectRatio (+0x1dc6), so RAW Data Edit's
   developments carry their own crop (`cr_xmp`, .ext15; `docs/FORMATS.md`).
-- Space after it: .ext1 1724 / 1744, .ext4 1768 / 1776, .ext11 64848 / 65536, .ext12 130296 / 131072, .ext15 130536 /
+- Playback (crombach's second review): `.hook_crl` 0x611509c2, the ratio label's choice: `cr_lbs` sets another
+  choice first when the photo's crop shape changed, so stepping XPan / 21:9 (both 16:9's choice) draws the label
+  again. `cr_sdr` logs when its check ran (ms after switch-on).
+- Space after it: .ext1 1724 / 1744, .ext4 1768 / 1776, .ext11 64848 / 65536, .ext12 130536 / 131072, .ext15 130536 /
   135168.
 - SD card build (owner's choice: the start-up part in the flashed loader, the rest on the card): `build_sd.py`
   flashes `crop.SD_TABLES` with the loader (the AF point grids' and the live view display set-up's rows for 5..7,

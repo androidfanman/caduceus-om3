@@ -6415,6 +6415,55 @@ def run_akhalf(emu, build, out, card0):
     return AKHALF, errors
 
 
+
+# crop built-in review (crombach, 2026-12-20, camera): stepping in playback from an XPan photo to a 21:9 one left the
+# XPan label: both have 16:9's label choice, and the choice setter (0x6128abe0) does nothing for the choice the widget
+# holds, so the label was not drawn again. crop.s cr_lbs (the label's call at 0x611509c2): when the photo's crop shape
+# (cr_pbk) differs from the last one set there (cr_lbp), another choice first, then the photo's. Called at the site
+# with no widget (a0 0: the setter returns at once), the setter's entries counted: 2 when the shape changed (the
+# other choice, then the photo's), 1 when not (as the stock). The redraw itself is camera-only (om-emu has no playback
+# screen in these tests).
+LBL = 'crop-playback-label-drawn-again'
+LBL_SITE, LBL_SET = 0x611509c2, 0x6128abe0
+LBL_CASES = [   # name, the label's choice, cr_pbk (the photo's shape), cr_lbp (the last one set), the setter's entries
+    ('XPan then 21:9', 3, 8, 7, 2),
+    ('21:9 then 21:9', 3, 8, 8, 1),
+    ('21:9 then a 16:9 photo', 3, 0, 8, 2),
+    ('16:9 then 16:9', 3, 0, 0, 1),
+    ('4:3 then 5:4', 0, 6, 0, 2),
+]
+
+
+def run_lbl(emu, build, out, card0):
+    d = out / LBL
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    if 'cr_pbk' not in sym:
+        return LBL, ['not in this build: cr_pbk']
+    at = lambda n: f'{sym[n]:#x}'
+    lbp = ['cr_lbp'] if 'cr_lbp' in sym else []     # (a build without the fix: the site is the stock call, counts 1)
+    spec = [{'name': n, 'pc': f'{LBL_SITE:#x}', 'stop': [f'{LBL_SITE + 7:#x}'], 'max': 2000,
+             'regs': {'d0': str(c), 'a0': '0', 'd2': '0x5a5a1234', 'a2': '0', 'sp': 'B+0x300'},
+             'mem': [[at('cr_pbk'), f'{k:02x}']] + [[at(s), f'{last:02x}'] for s in lbp],
+             'count': [f'{LBL_SET:#x}'], 'read': [[at(s), 1] for s in lbp] or [[at('cr_pbk'), 1]],
+             'restore': [[at('cr_pbk'), '00']] + [[at(s), '00'] for s in lbp]}
+            for n, c, k, last, _ in LBL_CASES]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return LBL, [res]
+    errors = []
+    for n, c, k, last, want in LBL_CASES:
+        r = res[n]
+        if r['steps'] >= 2000:
+            errors.append(f'{n}: the label call did not come back (out.json)')
+            continue
+        got = r['count'][0]
+        lbp = bytes.fromhex(r['mem'][0])[0]       # cr_lbp (cr_pbk itself on a build without it)
+        if got != want or lbp != k or int(r['regs']['d2'], 16) != 0x5a5a1234:
+            errors.append(f"{n}: the setter entered {got} times (want {want}), cr_lbp {lbp} (want {k}), "
+                          f"d2 {r['regs']['d2']}")
+    return LBL, errors
+
 # #124 (2026-11-30, camera): switching on at the viewfinder boot-looped when crop code ran at GUI state changes while
 # sections 8..10 were still being copied (the viewfinder's start-up reaches the GUI's first state change sooner). The
 # start-up rule (el_go, fnl_el): nothing before all ten sections are in. cr_sdr (the SD card build's crop set again)
@@ -6438,13 +6487,14 @@ def run_sdearly(emu, build, out, card0):
     half = lambda v: v.to_bytes(2, 'little').hex()
     at = lambda n: f'{sym[n]:#x}'
     setv = (build / 'main.bin').read_bytes()[SDEARLY_SETV - 0x60021020:SDEARLY_SETV - 0x60021020 + 3].hex()
+    sdt = ['cr_sdt'] if 'cr_sdt' in sym else []      # crombach's review: the check's time after switch-on (debug log)
     spec = [{'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 200000,
              'mem': [['B', 'dd'], ['B+1', f"={sym['cr_sdr']:#x}-B"], ['B+5', 'f014'],     # call cr_sdr,[d2,d3,a2,a3],20
                      ['0x629209c2', '06'], [at('cr_sdl'), '01000000'], [at('cr_sdd'), '00'],
                      [f'{SECBITS:#x}', half(secbits)], [f'{SDEARLY_SETV:#x}', 'dfa014']],
-             'count': [f'{SDEARLY_SETV:#x}'],
+             'count': [f'{SDEARLY_SETV:#x}'], 'read': [[at(s), 4] for s in sdt],
              'restore': [[f'{SECBITS:#x}', half(0x3ff)], [at('cr_sdl'), '00000000'], [at('cr_sdd'), '00'],
-                         [f'{SDEARLY_SETV:#x}', setv]]}
+                         [f'{SDEARLY_SETV:#x}', setv]] + [[at(s), '00000000'] for s in sdt]}
             for name, secbits, _ in SDEARLY_CASES]
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
     if isinstance(res, str):
@@ -6456,10 +6506,14 @@ def run_sdearly(emu, build, out, card0):
             errors.append(f'{name}: cr_sdr did not return (out.json)')
         elif r['count'][0] != want:
             errors.append(f"{name} (SECBITS {secbits:#x}): the setter called {r['count'][0]} times, want {want}")
+        elif sdt:
+            ms = int.from_bytes(bytes.fromhex(r['mem'][0]), 'little')
+            if (ms == 0) != (want == 0) or ms > 65000:
+                errors.append(f"{name}: the check's time {ms} ms after switch-on (want {'0' if want == 0 else '1..65000'})")
     return SDEARLY, errors
 
 
-DIRECT = {SDEARLY: run_sdearly, AKHALF: run_akhalf, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+DIRECT = {SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive, FRBURST: run_frburst,
           ARTBKT: run_artbkt, FNLEL: run_fnlel, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
