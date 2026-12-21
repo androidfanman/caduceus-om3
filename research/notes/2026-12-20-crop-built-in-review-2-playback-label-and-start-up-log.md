@@ -1,12 +1,12 @@
 ---
 date: 2026-12-20
-status: emulator
+status: camera-tested
 areas: [crop, start-up]
 branch: feature/crop-built-in
 issues: [204]
 ---
 
-## Crop modes built-in: crombach's second review of PR #210 (playback label, start-up log, stock index)
+## Crop modes built-in: crombach's second review of PR #210 (playback label, start-up log, stock index), camera-tested
 - **Owner, 2026-12-20 (through cad):** "have the crop session go ahead with those three": main merged in (#219,
   #224) with the stock-reuse index filled in, a log line for the stretched start (scs1 replaces the "wait for the
   screen to settle" step), the playback label of the photo before.
@@ -36,5 +36,9 @@ issues: [204]
   now also reads `cr_sdt`: 0 before all sections are in, 6342 ms in om-emu with them in. The related crop tests
   (playback label and quality, full start not set again): pass. SD card build: the flashed loader is byte for byte
   scs1's (4a92c2f4…); sdcard41_test 14 pass. static_check 11 pass. Space: .ext12 130536 / 131072.
-- **Not known (camera-only):** the label drawn again on the camera when stepping XPan / 21:9 / 5:4 / stock photos
-  (om-emu runs no playback screen in these tests); the logged time on a real SD card start.
+- **Camera (owner, 2026-12-20, test build cb14 SD = 34e41541 + its name; the flashed loader scs1's, only the card
+  files changed):** photos at XPan 5184 x 1920, 21:9 5184 x 2224, 5:4 4864 x 3888, 16:9 5184 x 2920, 4:3 5184 x 3888;
+  stepping through them in playback (XPan <-> 21:9, 21:9 -> 16:9, 4:3 <-> 5:4), "Yes, all matched": each label is
+  its photo's. Loaded fully on all three starts. The last start, with XPan saved: decision 3 (SD card: set again),
+  set again 1, checked at 2917 ms after switch-on (the load done at 1292 ms; the debug log keeps only the last
+  power-on, so the label count there is 0: no playback in it).
