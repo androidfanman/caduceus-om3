@@ -921,7 +921,7 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   `research/notes/2026-12-1[78]-crop-built-in-*` entries; summary `research/notes/areas/crop.md`.
 - The photo's XMP gets `cad:Crop` from the photo-info block's maker-note AspectRatio (+0x1dc6), so RAW Data Edit's
   developments carry their own crop (`cr_xmp`, .ext12; `docs/FORMATS.md`).
-- Focus (feffef on #210, emulator only so far): the AF module's point window is the crop's strip (`cr_afw`), and the
+- Focus (feffef on #210, camera-tested on cb16, flashed): the AF module's point window is the crop's strip (`cr_afw`), and the
   target's area has rows of its own with the Digital Tele-converter on and at 5:4 in SH2 (`cr_akt` rows 19..21).
 - Playback (crombach's second review): `.hook_crl` 0x611509c2, the ratio label's choice: `cr_lbs` sets another
   choice first when the photo's crop shape changed, so stepping XPan / 21:9 (both 16:9's choice) draws the label

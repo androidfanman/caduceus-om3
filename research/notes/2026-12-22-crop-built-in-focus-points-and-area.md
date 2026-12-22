@@ -1,12 +1,12 @@
 ---
 date: 2026-12-22
-status: emulator
+status: camera-tested
 areas: [crop]
 branch: feature/crop-built-in
 issues: [204]
 ---
 
-## Crop modes built-in: feffef's four focus findings (2026-12-21) fixed; the AF module picks only points inside the strip (emulator only)
+## Crop modes built-in: feffef's four focus findings (2026-12-21) fixed; the AF module picks only points inside the strip (camera-tested)
 - **Findings** (feffef on #210, camera, SD build of 624850c): 1. Digital Tele-converter on: the area outline is the
   base's and the target jumps to the far side at the edge. 2. 5:4 in Sequential SH2 / ProCap SH2: 4:3's width. 3. AF
   Area Pointer On2: in-focus squares in the bars. 4. A fourth reader of the area table 0x615ee5c0.
@@ -43,7 +43,11 @@ issues: [204]
   `crop-af-target-in-sh2-5-4`, `crop-af-points-kept-to-the-strip`, `crop-af-points-with-the-tele-converter`,
   `crop-af-points-in-sh2`; `crop-af-target-half-size-area` has the new keys. All seven pass; `--without` the
   build before (b3957d7): all caught.
-- **Camera-only:** where the camera focuses with All or a large target at the strip's edge, and On2's squares (om-emu has
+- **Camera test (owner, 2026-12-22, `0.42-cb16`, flashed): passed.** With On2 and All, focus is normal at 4:3; at XPan and 21:9
+  the squares and the focus stay in the strip with an object only in a bar, and it focuses near the strip's edge; with the Digital
+  Tele-converter a small target stops at the strip's edge and focuses there; at 5:4 in SH2 the target stays in the frame.
+  Log: "nothing unusual", 77 photos. The SD card build of this code was not on a camera.
+- **Not seen in om-emu, camera only:** where the camera focuses with All or a large target at the strip's edge, and On2's squares (om-emu has
   no autofocus); SH2 shooting; the state in which 0x60913b13 widens a window
   narrower than the base's by a point each side (stock, as at 1:1; its conditions are not traced).
 - **Space:** .ext4 1444 / 1776 B, .ext12 127992 / 131072 B.
