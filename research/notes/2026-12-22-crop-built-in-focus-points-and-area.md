@@ -9,7 +9,8 @@ issues: [204]
 ## Crop modes built-in: feffef's four focus findings (2026-12-21) fixed; the AF module picks only points inside the strip (camera-tested)
 - **Findings** (feffef on #210, camera, SD build of 624850c): 1. Digital Tele-converter on: the area outline is the
   base's and the target jumps to the far side at the edge. 2. 5:4 in Sequential SH2 / ProCap SH2: 4:3's width. 3. AF
-  Area Pointer On2: in-focus squares in the bars. 4. A fourth reader of the area table 0x615ee5c0.
+  Area Pointer On2: in-focus squares in the bars. 4. 5:4's outline a little narrower than the picture (by design: only points
+  inside it). Also a fourth reader of the area table 0x615ee5c0.
 - **1, cause:** the stock keys with setting 34 on (8 = 4:3, 10 = 16:9) went unmapped, and `cr_akq` gave a crop its base's.
   Those areas are wider than the target's limits (XPan / 21:9 rows +-3, 5:4 columns +-8). **Fix:** rows of their own in
   `cr_akt`: 19 = columns 10..28, rows 10..16 (XPan / 21:9), 20 = columns 11..27, rows 7..19 (5:4), from all three
@@ -36,7 +37,7 @@ issues: [204]
 - **om-emu runs this code:** 0xa33ca38e is 13 x 39 / 15 x 39 / 27 x 35 at XPan / 21:9 / 5:4, 7 x 19 / 7 x 19 / 13 x 17
   with the tele-converter, 23 x 35 at 5:4 in SH2; 1:1, 16:9 and 4:3 as before. The target stops at the strip's edge
   with the tele-converter and in SH2; Cross, Middle and Large too (XPan, tele-converter).
-- **4:** 0x61290b62 (lookups 0x61290b94 / 0x61290c92, from 0x61187a80) compares a place on an 11-column grid (index / 11)
+- **The fourth reader:** 0x61290b62 (lookups 0x61290b94 / 0x61290c92, from 0x61187a80) compares a place on an 11-column grid (index / 11)
   with the table's columns and rows, so it does not follow this camera's 39-column grid at any ratio. It gets the
   base's key from the spec, never one of ours. Left on the stock table.
 - **Tests:** `crop-af-target-with-the-tele-converter`, `crop-af-target-with-the-tele-converter-5-4`,
@@ -47,6 +48,9 @@ issues: [204]
   the squares and the focus stay in the strip with an object only in a bar, and it focuses near the strip's edge; with the Digital
   Tele-converter a small target stops at the strip's edge and focuses there; at 5:4 in SH2 the target stays in the frame.
   Log: "nothing unusual", 77 photos. The SD card build of this code was not on a camera.
+- **Full suite** on c8cb6ee (in eight parts, `--only`): 474 of 475 pass. `shading-matches-the-model` ran over its 300 s limit, on
+  its own too; without the limit `research/shading/emu_check.py` is bit-exact, 23 of 23, in 317 s here, and in 309 s on the build before
+  (b3957d7) with the same step counts: the machine's speed, not this change. `sdcard41_test.py`: 18 pass.
 - **Not seen in om-emu, camera only:** where the camera focuses with All or a large target at the strip's edge, and On2's squares (om-emu has
   no autofocus); SH2 shooting; the state in which 0x60913b13 widens a window
   narrower than the base's by a point each side (stock, as at 1:1; its conditions are not traced).
