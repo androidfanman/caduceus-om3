@@ -227,88 +227,10 @@
 hl_pp:
  call color_builder,[d2,d3,a2,a3],96
 hl_pp_cb:                         /* tools/test/emu_test.py enters here */
- mov 0x202,d1                     /* want 2 << 8 | mask 2 */
- mov 32 + 31,a0
- mov (SEC_READY),d0               /* section 6 (slot_any) ready? Before it STATE is 0: the same exit */
+ mov (SEC_READY),d0               /* section 6 (hl_go) ready? Before it STATE is 0: the same exit */
  and 0x20,d0
- beq 8f                           /* short, so the gate stays right before the call; Z still set at 8 */
- call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
- cmp 0,d0
-8:
  beq hl_out
- mov 63153,d0                     /* effective COLOR profile number (as capture population) */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- add -1,d0
- cmp 4,d0
- bcc hl_out                       /* not COLOR1..4 */
- mov d0,d1                        /* d1 = slot 0..3 */
- movhu (STATE),d0                 /* P, valid since slot_any: STATE and the header change only before publish */
- add -1,d0
- mov d0,a1
- add POOL,a1                      /* a1 = block (uncached) */
- asl 6,d1
- add d1,a1
- add 32,a1                        /* a1 = slot entry */
- movbu (31,a1),d0
- btst 2,d0
- beq hl_out                       /* H/L not enabled for this slot */
- clr d1
-hl_v:                             /* all 24 values -7..7 before any write */
- movbu (d1,a1),d0
- extb d0
- add 7,d0
- cmp 14,d0
- bhi hl_out
- inc d1
- cmp 24,d1
- bne hl_v
- mov (SEC_READY),d0               /* #172: the hue table is in section 6 (ready since slot_any above; the gate */
- and 0x20,d0                      /* stays right before the call for static_check's section order) */
- beq hl_out
- call ht_get,[],4                 /* a0 = hue_tab */
- add -16,sp
- mov d2,(0,sp)
- mov d3,(4,sp)
- mov a3,(8,sp)
- mov a2,(12,sp)
- mov a0,d3
- mov (12,a2),a0
- add 854,a0                       /* output record 0, hue field (+18) */
- mov hl_lut,a3
- mov d3,a2                        /* a2 = hue_tab */
- clr d2
-hl_w:
- mov d2,d3
- add 30,d3
- movbu (d3,a3),d0                 /* w = perm[r] (UI sector of record r) */
- movbu (d0,a1),d1
- extb d1
- add 7,d1
- mov d0,d3
- asl 4,d3
- add d3,d1                        /* #172: row w (16 hw), column ui + 7 */
- add d1,d1
- movhu (d1,a2),d1                 /* hue table */
- movhu d1,(a0)
- add 12,d0
- movbu (d0,a1),d1
- extb d1
- add 7,d1
- add d1,d1
- movhu (d1,a3),d1                 /* lightness LUT */
- movhu d1,(4,a0)
- add 24,a0
- inc d2
- cmp 12,d2
- bne hl_w
- mov (0,sp),d2
- mov (4,sp),d3
- mov (8,sp),a3
- mov (12,sp),a2
- add 16,sp
+ jmp hl_go
 hl_out:
  jmp color_resume
 
@@ -595,11 +517,6 @@ ext1_end:
 
 /* ------------------------------------------------------------------ section-4 tail */
 .section .ext12,"ax"
-.balign 2
-ht_get:                           /* #172: a0 = hue_tab, for hl_pp in section 1 (behind its SEC_READY gate) */
- mov hue_tab,a0
- ret [],4
-
 .balign 2
 hue_tab:                          /* #172 even hue steps: raw hue for UI colour w, step ui at (16 w + ui + 7) x 2.
  * The camera turns every colour by the same amount per raw unit, less for a pale colour (2026-12-17,
@@ -1655,74 +1572,7 @@ t2:
  mov 1025,d0
  mul d0,d3
  mov d3,(44,sp)                   /* K = span * 1025 */
- mov a3,a0
- add 3832,a0                      /* a0 = O+3832 */
- mov (3828,a3),a1
- cmp a0,a1
- beq 1f
- clr d1
-2:
- movhu (d1,a1),d0
- movhu d0,(d1,a0)
- add 2,d1
- cmp 512,d1
- bne 2b
- mov a0,(3828,a3)                 /* O+3828 = O+3832 */
-1:
- mov (a3),d0
- and -65537,d0                    /* clear O+0 bit 16, as the stock tone step does */
- mov d0,(a3)
- mov a0,a1
- add 512,a1
- clr d3                           /* running max */
-10:
- movhu (a0),d0
- cmp 1023,d0
- bls 11f
- mov 1023,d0
-11:
- mov 1023,d1                      /* toe crush: y -= cB * ((t*t>>10)*t>>10) >> 10, t = 1023 - y */
- sub d0,d1
- mov d1,d2
- mul d1,d2
- lsr 10,d2
- mul d1,d2
- lsr 10,d2
- mov (36,sp),d1
- mul d1,d2
- lsr 10,d2
- sub d2,d0
- bge 12f
- clr d0
-12:
- mov d0,d2                        /* shoulder push: y += cW * ((y*y>>10)*y>>10) >> 10 */
- mul d0,d2
- lsr 10,d2
- mul d0,d2
- lsr 10,d2
- mov (40,sp),d1
- mul d1,d2
- lsr 10,d2
- add d2,d0
- cmp 1023,d0
- bls 13f
- mov 1023,d0
-13:
- mov (44,sp),d1                   /* y = lo + (y*K + 0xFFFFF) >> 20 */
- mul d1,d0
- add 1048575,d0
- lsr 20,d0
- mov (32,sp),d1
- add d1,d0
- cmp d3,d0                        /* running max */
- bcc 14f
- mov d3,d0
-14:
- mov d0,d3
- movhu d0,(a0)
- add 2,a0
- cmp a1,a0
- bne 10b
+ jmp tw_go                        /* the table (livetone.s; section 6 is in: tn_g); comes back at t9 */
 t9:
  mov (28,sp),d0
  mov d0,mdr
@@ -3044,7 +2894,7 @@ cr_stk:
 .balign 2
 abs_str:                          /* v0.25 the WB grid row's title; colour menu (test 7): "WB Compensation" */
  .short 87, 66, 32, 67, 111, 109, 112, 101, 110, 115, 97, 116, 105, 111, 110, 0
-glc_str:                          /* "Glow" (v0.25 owner: + Glow, - Clarity; the row is named for its + side); test 7 "Glow Effect" */
+glc_str:                          /* "Glow"; test 7 "Glow Effect" */
  .short 71, 108, 111, 119, 32, 69, 102, 102, 101, 99, 116, 0
 bdr_str:                          /* borders: "Border" (was "Frame") */
  .short 66, 111, 114, 100, 101, 114, 0
@@ -3340,10 +3190,8 @@ sl_slot:
 87:
  cmp 9,d1
  bne 83f
- movbu (49,a0),d0                 /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot) */
+ movbu (49,a0),d0                 /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot), shown as it is */
  extb d0
- not d0                           /* the row shows it the other way: + Glow, - Clarity (owner) */
- inc d0
  bra 99f
 83:
  cmp 10,d1
@@ -3426,6 +3274,12 @@ sl_get:
 5:
  jmp dl_get
 6:
+ cmp 50,d0                        /* the arrows' functions (ar_rd) */
+ bcs 4f
+ cmp 53,d0
+ bhi 4f
+ jmp ar_rd
+4:
  cmp 571,d0                       /* v0.27 the Creative Dial rows (dm_get) */
  beq 7f
  cmp 54,d0
@@ -3956,8 +3810,6 @@ sl_set0b:
  blt 7f
  cmp 5,d1
  bgt 7f
- not d1                           /* the row's + Glow / - Clarity -> the slot's - Glow / + Clarity */
- inc d1
  mov d2,a3
  movbu d1,(81,a3)
  jmp s_dirty
@@ -5759,6 +5611,87 @@ fw_nf:
  * No state, nothing at a dial turn or a pick, nothing saved by us but the film's own edits (P+DIRTY, as its HSL). */
 .section .ext15,"ax"
  .balign 2
+/* hl_go <- hl_pp (section 1), in the COLOR stage's frame, a2 = C: COLOR k's Hue / Luminance into the 12 records. Every
+ * register but d0, d1, a0, a1 kept. Frame: (4..16) registers, (20) the 24 values + 7, read from the slot in words (P is
+ * uncached) and checked -7..7 before any write. */
+hl_go:
+ mov 0x202,d1                     /* want 2 << 8 | mask 2 */
+ mov 32 + 31,a0
+ call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
+ cmp 0,d0
+ beq 9f
+ mov 63153,d0                     /* effective COLOR profile number (as capture population) */
+ clr d1
+ mov 0,a0
+ call getter,[d2,d3],12
+ extbu d0
+ add -1,d0
+ cmp 4,d0
+ bcc 9f                           /* not COLOR1..4 */
+ mov d0,d1                        /* d1 = slot 0..3 */
+ movhu (STATE),d0                 /* P, valid since slot_any: STATE and the header change only before publish */
+ add -1,d0
+ mov d0,a1
+ add POOL,a1                      /* a1 = block (uncached) */
+ asl 6,d1
+ add d1,a1
+ add 32,a1                        /* a1 = slot entry */
+ movbu (31,a1),d0
+ btst 2,d0
+ beq 9f                           /* H/L not enabled for this slot */
+ add -44,sp
+ mov d2,(4,sp)
+ mov d3,(8,sp)
+ mov a2,(12,sp)
+ mov a3,(16,sp)
+ clr d2
+ .irp o, 0, 4, 8, 12, 16, 20      /* per byte v + 7, each 0..14: no borrow or carry between bytes while that holds */
+ mov (\o,a1),d0
+ xor 0x80808080,d0
+ add -0x79797979,d0
+ mov d0,(20 + \o,sp)
+ or d0,d2
+ add 0x01010101,d0
+ or d0,d2
+ .endr
+ and 0xf0f0f0f0,d2
+ bne 8f
+ mov (12,a2),a0
+ add 854,a0                       /* output record 0, hue field (+18) */
+ mov sp,a1
+ add 20,a1
+ mov hl_lut,a3
+ mov hue_tab,a2
+ clr d2
+1:
+ mov d2,d3
+ add 30,d3
+ movbu (d3,a3),d0                 /* w = perm[r] (UI sector of record r) */
+ movbu (d0,a1),d1
+ mov d0,d3
+ asl 4,d3
+ add d3,d1                        /* #172: row w (16 hw), column ui + 7 */
+ add d1,d1
+ movhu (d1,a2),d1                 /* hue table */
+ movhu d1,(a0)
+ add 12,d0
+ movbu (d0,a1),d1
+ add d1,d1
+ movhu (d1,a3),d1                 /* lightness LUT */
+ movhu d1,(4,a0)
+ add 24,a0
+ inc d2
+ cmp 12,d2
+ bne 1b
+8:
+ mov (4,sp),d2
+ mov (8,sp),d3
+ mov (12,sp),a2
+ mov (16,sp),a3
+ add 44,sp
+9:
+ jmp hl_out
+
 /* fw_cs: `call fw_cs,[d2,d3,a2,a3],20` -> a0 = the slot of the COLOR the camera is on (P + 32 + 64 k), a1 = P; a0 0
  * when the films are not in or the camera is on one of its own picture modes. Reads only. */
 fw_cs:
@@ -5795,6 +5728,156 @@ fw_sv:
 8:
  clr d0
  ret [],0
+/* ------------------------------------------------------------------ the WB '*' on a COLOR (#208). The camera draws it when
+ * a WB mode's A-B or G-M is not 0, so a film's built-in shift starred every mode. On a COLOR the '*' now means changed:
+ * only on the WB mode in use, while its shift differs from the film's own (from 0 without a film). Only the '*' checks
+ * are answered here: the values shown and the photo's reads stay fw_get's and fw_wbg's. */
+/* fw_pk: `call fw_pk,[],0`, a0 = a slot -> d0 = its WB shift, A-B and G-M in one number, 0 when it is off (+25 & 0x81
+ * != 1). Uses d1. */
+fw_pk:
+ movbu (25,a0),d0
+ and 0x81,d0
+ cmp 1,d0
+ bne 8f
+ movbu (26,a0),d0
+ asl 8,d0
+ movbu (27,a0),d1
+ or d1,d0
+ ret [],0
+8:
+ clr d0
+ ret [],0
+/* fw_two: `call fw_two,[d2,d3,a2,a3],20`, a0 = a COLOR's slot, a1 = P (as fw_cs gives them) -> d0 = its WB shift
+ * (fw_pk), d1 = its film's as built (0 without a film). Reads only. */
+fw_two:
+ mov a1,a2
+ mov a0,d2
+ sub a2,d2                        /* 32 + 64 k */
+ lsr 6,d2
+ call fw_pk,[],0
+ mov d0,d3                        /* the slot's */
+ call fl_film,[],0
+ cmp 0,d0
+ blt 1f
+ mov d0,d2
+ mov (LPTR,a2),a0
+ call fl_has,[],0
+ cmp 0,d0
+ beq 1f
+ asl 6,d2
+ mov (LPTR,a2),a0
+ add d2,a0
+ add 32 + 36 - 25,a0              /* the film's record as a slot: its +36..+38 are the slot's +25..+27 */
+ call fw_pk,[],0
+ mov d0,d1
+ mov d3,d0
+ ret [d2,d3,a2,a3],20
+1:
+ clr d1
+ mov d3,d0
+ ret [d2,d3,a2,a3],20
+/* fw_dif: `call fw_dif,[d2,d3,a2,a3],20`, a0, a1 as fw_two's -> d0 1 when the two differ, else 0. Reads only. */
+fw_dif:
+ call fw_two,[d2,d3,a2,a3],20
+ sub d1,d0
+ beq 1f
+ mov 1,d0
+1:
+ ret [d2,d3,a2,a3],20
+/* fw_star: `call fw_star,[d2,d3,a2,a3],20`, d0 = a stills fine-tune id - 1580 (0..25), a0 = the slot of the COLOR in use,
+ * a1 = P -> d0 1 for a '*'. The camera's checks read a mode's A-B and G-M and take either: the A-B read answers for
+ * both, the G-M read is 0. */
+fw_star:
+ cmp 13,d0
+ bcc 8f
+ mov a0,a2
+ mov a1,a3
+ add 1580,d0
+ mov 0x615d1944,a0                /* 13 x {mode, stills A-B id, movie id}: the id is in it */
+1:
+ mov (4,a0),d1
+ cmp d0,d1
+ beq 2f
+ add 12,a0
+ bra 1b
+2:
+ mov (a0),d2                      /* its WB mode */
+ mov 1578,d0
+ call sget,[],4
+ cmp d2,d0                        /* the one in use? */
+ bne 8f
+ mov a2,a0
+ mov a3,a1
+ call fw_dif,[d2,d3,a2,a3],20
+ ret [d2,d3,a2,a3],20
+8:
+ clr d0
+ ret [d2,d3,a2,a3],20
+/* fw_ttl: `call fw_ttl,[],4` from .hook_wbt (0x611d1efd, the WB menu's WB row on the left; the caller's frame is at
+ * (4,sp): (36) the menu, its +5252 not 0 for the movie WB, (88) A-B, (84) G-M) -> d0 not 0 for the '*'. Off a COLOR and
+ * for the movie WB: the camera's own test. */
+fw_ttl:
+ mov (4 + 36,sp),a0
+ movhu (5252,a0),d0
+ cmp 0,d0
+ bne 1f
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 1f
+ call fw_dif,[d2,d3,a2,a3],20
+ ret [],4
+1:
+ mov (4 + 88,sp),d0
+ mov (4 + 84,sp),d1
+ or d1,d0
+ ret [],4
+/* fw_dst: in place of the panel's and the shooting screen's `call gui_get,[d2,d3,a2,a3],28` for the A-B (39) and G-M
+ * (132) of the WB mode in use, read only for the '*' (build.py WB_STAR_SITES; d0 id, a0 out). On a COLOR in a photo
+ * mode: A-B 1 when the shift was changed, else 0, and G-M 0 (the camera takes either). Everything else: on to the stock
+ * read, in the same frame. fw_ws keeps the last answer for the debug log. */
+fw_dst:
+ mov d0,(4,sp)
+ mov a0,(8,sp)
+ movbu (cm_init),d0               /* the shooting screen also draws while the camera starts and the films load: the */
+ movbu (el_hold),d1               /* stock read until the first look put the films in (cm_go), or the early load did */
+ or d1,d0                         /* (el_hold: this task made it, and a shift can be changed before a half-press) */
+ beq 9f
+ call mx_photo,[],0
+ cmp 0,d0
+ beq 9f
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 9f
+ mov (4,sp),d1
+ clr d0
+ cmp 39,d1
+ bne 1f
+ call fw_dif,[d2,d3,a2,a3],20
+ mov d0,d1
+ inc d1
+ movbu d1,(fw_ws)
+1:
+ mov (8,sp),a0
+ mov d0,(a0)
+ clr d0                           /* read */
+ ret [d2,d3,a2,a3],28
+9:
+ clr d0
+ movbu d0,(fw_ws)
+ mov (4,sp),d0
+ mov (8,sp),a0
+ jmp gui_get
+ .balign 4
+fw_rds:                           /* return addresses of the reads for the '*' only */
+ .long 0x611d2234, 0x611d223f     /* the WB menu's list of modes, 7 shown: A-B, G-M */
+ .long 0x611d238d, 0x611d2398     /* 6 shown */
+ .long 0x612ce53e, 0x612ce579     /* the WB icon builders (analysis: not seen running in om-emu) */
+ .long 0x612d0115, 0x612d0150
+ .long 0x6120093d, 0x61200951
+FW_RDN = (. - fw_rds) / 4
+fw_ws:                            /* fw_dst's last answer: 0 the camera's own, 1 no '*', 2 a '*' */
+ .byte 0
+ .balign 2
 /* fw_get <- jmp from sl_get's chain for a stills fine-tune id 1580..1605, where it went on to vf_get (GetValue as it
  * came: d0 id, a0 facade, a1 out, `rets`): read by the camera's screens while the camera is on COLOR k -> the
  * slot's shift, d0 0. Everything else: on to vf_get as it came (MDR too). */
@@ -5811,12 +5894,38 @@ fw_get:
  call fw_cs,[d2,d3,a2,a3],20
  cmp 0,a0
  beq 7f
+ mov (16,sp),d0                   /* read only for a '*' (#208)? By the reader's return address */
+ cmp 0x611d2876,d0                /* the WB menu's A-B / G-M readers give the values shown too: by theirs */
+ beq 1f
+ cmp 0x611d28c2,d0
+ bne 2f
+1:
+ mov (36 + 20,sp),d0
+2:
+ mov fw_rds,a2
+ mov FW_RDN,d2
+3:
+ mov (a2),d1
+ cmp d0,d1
+ beq 4f
+ inc4 a2
+ add -1,d2
+ bne 3b
+ bra 5f
+4:
+ mov (4,sp),d0
+ add -1580,d0
+ call fw_star,[d2,d3,a2,a3],20
+ bra fw_gs
+5:
  mov (4,sp),d0
  add -1580,d0
  call fw_sv,[],0
  mov (4,sp),d1
  add -1580,d1
 fw_gv:                            /* (the tests' mark: d0 = the shift given, d1 = id - 1580) */
+ nop
+fw_gs:
  mov (12,sp),a1
  mov d0,(a1)
  mov (16,sp),d0
@@ -10966,13 +11075,13 @@ xm_ext:
  * (Highlights). v0.28 t2: strength s 0..10 in half the v0.26 step (>> 9; 10 = v0.26's 5), stored as a code -5..5
  * (v >= 0: s = 2v, so v0.26 values keep their strength; v < 0: s = -2v - 1), inside every firmware's range checks.
  * Camera-proven with fixed values (probe st1). Gates: COLOR still
- * (key 11, or 12 with +1731 0, as tone); P valid; a strength set; R, G and B tables identical before (stock COLOR
- * copies one curve three times: a repeated pass never bends twice and art curves are left alone).
+ * (key 11, or 12 with +1731 0, as tone); P valid; a strength or a curve set; gs_c's mark (livetone.s): the stage copied
+ * one curve three times in this pass (#216: a repeated pass never bends twice, also when R, G and B bend alike).
  * Frame: (0) getter return, (4..28) registers, (32..52) Ks R G B, Kh R G B (st_all reads them, keep in sync), (56)
- * strengths / curves mask, (64) d0, v0.28 (76) c, (80) f1 = 2^27 / c, (84) f2 = 2047 << 16 / (4095 - c),
- * rgb-curves (96) k, then the COLOR's curved channels (rgbcurves.inc:
- * each entry also gets its channel's curve delta D(t); a COLOR with curves and no split toning runs with K = 0).
- * Stores: own stack frame, O+1252..O+3171, cv_pb / cv_pp. */
+ * strengths / curves mask, (60) k, (64) d0, (68) cv_set's area, (72) its gs_hd or 0, v0.28 (76) c, (80) f1 = 2^27 / c,
+ * (84) f2 = 2047 << 16 / (4095 - c), (88) P, (92) the mark, rgb-curves (96) k, then the COLOR's curved channels
+ * (rgbcurves.inc: each entry also gets its channel's curve delta D(t); a COLOR with curves and no split toning runs with K = 0).
+ * Stores: own stack frame, O+1252..O+3171, the area (gs_own), this CPU's set (gs_put). */
 .section .ext11,"ax"
 /* s_lv6: s_lv's body. #68: no Glow / Art Effect flags in video or S&Q (recording, its live view), as mx_photo. */
 s_lv6:
@@ -11012,6 +11121,14 @@ slot_any:
  ret [d2,d3,a2],16
 
 st_run:
+ mov d0,a0                        /* #216: fresh tables only (gs_c's mark, livetone.s; tn_g's call frame is 56) */
+ mov (56 + 20,sp),d0
+ cmp GS_MINB,d0
+ mov a0,d0
+ bcc 1f
+ mov d3,a0
+ jmp tone_next
+1:
  add -100,sp
  mov d0,(64,sp)
  mov d1,(4,sp)
@@ -11056,34 +11173,25 @@ st_run:
  cmp d1,d0
  bne s9
  PVAL s9                          /* a2 = P (uses d3, a2) */
- clr d1                           /* any strength on COLOR 1-4? (else no getter call) */
- mov a2,a0
- mov 4,d2
-12:
- movbu (88,a0),d0
- or d0,d1
- movbu (90,a0),d0
- or d0,d1
- add 64,a0
- add -1,d2
- bne 12b
- cmp 0,d1
- bne 13f
- call cv_any,[d2],8               /* rgb-curves: or a curve point set on any COLOR */
- cmp 0,d0
- beq s9
-13:
- mov a2,(52,sp)                   /* P (the Kh B slot is written later) */
+ mov a2,(88,sp)                   /* P */
  mov 63153,d0                     /* effective COLOR profile number */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12           /* keeps a2/a3 */
- mov (52,sp),a2
+ mov (88,sp),a2
  add -1,d0
  cmp 4,d0
  bcc s9
  mov d0,(96,sp)                   /* rgb-curves: k */
- mov d0,d2
+ mov d0,(60,sp)                   /* k for gs_put ((96) is cv_set's mask later) */
+ call gs_own,[d2],8
+ mov a0,(68,sp)
+ mov d0,(72,sp)
+ mov a0,a1                        /* the look first, then the values: gs_put compares */
+ add GS_CVLK,a1
+ mov (96,sp),d0
+ call gs_look,[d2,d3,a2,a3],20
+ mov (96,sp),d2
  asl 6,d2
  add d2,a2                        /* a2 = P + 64k: the slot is at +32 */
  clr d2                           /* any strength? */
@@ -11133,14 +11241,15 @@ st_run:
  add 12,a1
  cmp 91,d3                        /* then Highlights: slot +57 / +58 */
  bne 2b
- mov d2,(56,sp)                   /* rgb-curves: COLOR k's curves (blocks, cv_pp), as a mask */
+ mov d2,(56,sp)                   /* rgb-curves: COLOR k's curves (into the area), as a mask */
  mov (96,sp),d0
+ mov (68,sp),a0
  call cv_set,[d2,d3,a2,a3],20
  mov d0,(96,sp)
  mov (56,sp),d2
  or d0,d2
  cmp 0,d2
- beq s9                           /* both strengths 0 and no curve */
+ beq s8                           /* both strengths 0 and no curve */
  movbu (65,a2),d1                 /* v0.28 Tone Balance b (slot +33), -5..+5 */
  extb d1
  cmp -5,d1
@@ -11167,26 +11276,27 @@ st_run:
  ext d0
  div d1,d0
  mov d0,(84,sp)
- mov a3,a0
- add 1252,a0                      /* a0 = R table */
- mov a0,a1
- add 640,a1                       /* a1 = G table */
- clr d1
-5:
- movhu (d1,a0),d0
- movhu (d1,a1),d2
- cmp d0,d2
- bne s9                           /* R != G: already toned, or not one curve */
- add 640,d1
- movhu (d1,a1),d2                 /* B (G + 640) */
- add -640,d1
- cmp d0,d2
- bne s9
- add 2,d1
- cmp 640,d1
- bne 5b
  mov sp,a0                        /* the table pass (rgbcurves.inc), with this frame's K, c, f1, f2 */
  call st_all,[d2,d3,a2,a3],132
+ mov (72,sp),d0
+ cmp 0,d0
+ beq s9
+ mov (12,sp),a0                   /* C */
+ mov (4,a0),a0
+ movhu (14,a0),d0                 /* a live view job's tables: the set for the next ones */
+ cmp 0x1000,d0
+ beq s8
+ mov (100 + 56 + 20,sp),d0
+ mov d0,(92,sp)
+ mov sp,a0
+ call gs_put,[d2,d3,a2,a3],28
+s8:
+ mov (72,sp),d0
+ cmp 0,d0
+ beq s9
+ mov d0,a0
+ clr d0
+ movbu d0,(8,a0)
 s9:
  mov (28,sp),d0
  mov d0,mdr
@@ -12017,8 +12127,8 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
                                    * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
  call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
- call pi_fchp,[d2,d3,a2,a3],24    /* Film Rolls' fc_hp (FILMROLL.BIN once, then the roll's ISO and film, its record:
-                                     frcard.s), then Film ISO's pi_hp (isocard.s): one call for both, .ext13 is full */
+ call pi_fchp,[d2,d3,a2,a3],24    /* peaking from the menu's pk_hp, then Film ISO's pi_hp (isocard.s): one call for
+                                     both, .ext13 is full */
  call lg_write,[d2,d3,a2,a3],40
  call ex_live,[d2,d3,a2,a3],48    /* v0.28 pc1: the film's settings now, for the next photo's code */
  call lg_ptm,[d2,d3],12           /* glow-shots-1: how long the shutter waited for our code at this event */
@@ -12295,7 +12405,6 @@ lg_wk:
  movbu (lg_rel),d0
  cmp 0,d0
  beq 1b                           /* the shutter button held (a half-press) */
- call fc_idle,[d2,d3,a2,a3],24    /* Film Rolls B1: the roll's card file, written here when it changed (frcard.s) */
  movbu (lg_rdy),d0
  cmp 0,d0
  beq 1b
@@ -12763,6 +12872,76 @@ lg_top:
  LGD
  ret [d2,d3,a2,a3],24
 
+/* lg_wst: `call lg_wst,[d2,d3,a2,a3],24`: NOW's line on the WB '*' (#208): on a COLOR its shift, its film's, whether they
+ * differ (fw_dif), and fw_dst's last answer to the panel or the shooting screen. */
+lg_wst:
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 9f
+ mov a0,a2
+ mov a1,a3
+ LGS lg_ws0
+ mov a2,a0
+ mov a3,a1
+ call fw_two,[d2,d3,a2,a3],20
+ mov d1,d2
+ call lg_wsp,[d2,d3],12
+ LGS lg_ws1
+ mov d2,d0
+ call lg_wsp,[d2,d3],12
+ LGS lg_ws2
+ mov a2,a0
+ mov a3,a1
+ call fw_dif,[d2,d3,a2,a3],20
+ LGY
+ LGS lg_ws3
+ movbu (fw_ws),d0
+ mov lg_wsw,a0
+ call lg_nth,[],0
+ call lg_s,[],0
+9:
+ ret [d2,d3,a2,a3],24
+lg_wsp:                           /* `call lg_wsp,[d2,d3],12`: d0 = a shift (fw_pk) -> "A-B n, G-M n" */
+ mov d0,d3
+ LGS lg_wsa
+ mov d3,d0
+ lsr 8,d0
+ call lg_wsn,[d2,d3],12
+ LGS lg_wsg
+ mov d3,d0
+ call lg_wsn,[d2,d3],12
+ ret [d2,d3],12
+lg_wsn:                           /* `call lg_wsn,[d2,d3],12`: d0's low byte, signed, in decimal */
+ extb d0
+ mov d0,d2
+ cmp 0,d2
+ bge 1f
+ LGS lg_wsm
+ clr d0
+ sub d2,d0
+ mov d0,d2
+1:
+ mov d2,d0
+ LGD
+ ret [d2,d3],12
+lg_ws0:
+ .asciz "\r\nWB star: "
+lg_ws1:
+ .asciz "; film "
+lg_ws2:
+ .asciz "; changed "
+lg_ws3:
+ .asciz "; last on a screen: "
+lg_wsa:
+ .asciz "A-B "
+lg_wsg:
+ .asciz ", G-M "
+lg_wsm:
+ .asciz "-"
+lg_wsw:
+ .ascii "camera's own\000no\000yes\000"
+ .balign 4
+
 /* lg_now: `call lg_now,[d2,d3,a2,a3],24`: NOW: the shooting mode (and a custom mode's Save Settings), the picture mode
  * and its film, the film on each COLOR, the films with changes (fl_fch: the camera's '*'), the editor. */
 lg_now:
@@ -12886,7 +13065,8 @@ lg_now:
  call lg_gsn,[d2,d3,a2,a3],24     /* better grain g2: each COLOR's Film Grain strength and Grain Size */
  call lg_rzn,[d2,d3,a2,a3],24     /* Halation Radius: each COLOR's (hrrow.s) */
  call lg_swn,[d2,d3,a2,a3],24     /* Channel Swap: each COLOR's Channel Swap (swaprow.s) */
- call fc_txt,[d2,d3,a2,a3],24     /* Film Rolls (frcard.s, the card file) */
+ call lg_wst,[d2,d3,a2,a3],24     /* #208: the WB '*' */
+ call pi_txt,[d2,d3,a2,a3],24     /* peaking from the menu's line, then Film ISO's (isocard.s) */
 9:
  ret [d2,d3,a2,a3],24
 
@@ -16161,15 +16341,6 @@ sx_set:                           /* from sl_set (entered as the manager: d0 id,
  mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on), for rc_put */
  jmp fnl_sx                       /* #31 (fnlever.s): Drive / Subject Detection noted, in this frame; back at fnl_sxb */
 fnl_sxb:
- cmp 901,d0                       /* Film Rolls: while a roll is in, its film (901) and ISO (6) (fc_lk -> the card file) */
- beq 03f
- cmp 6,d0
- bne 04f
-03:
- call fc_lk,[d2,d3,a2,a3],32
- mov (68,sp),d3                   /* MDR = the setter's return address again (the call changed it) */
- mov d3,mdr
-04:
  cmp 1440,d0                      /* k2: 1440 closes every mode-dial change (om-emu: ... 682, [162], 2188, 1440, */
  bne 0f                           /* 2136 / 2137), after the camera swapped COLOR 1..4's settings for the mode's own
                                    * (a photo C mode assigned in P keeps 162 at P's 76: k1's 162 missed it); with the
@@ -16648,8 +16819,11 @@ dm_sh:
  * 2; they use the arrows themselves), plus the arrows' own Flash, Drive, Power Zoom and Touch Lock. build.py: the
  * validator records of ▶ (53) and ▼ (51) point at ar_list; ▲ (50) and ◀ (52) take the validator / row / picker entries
  * of sids 1957 and 572 (buttons of other OM bodies, not on the OM-3; ▲ as PR #26, camera-tested); the stills row list
- * and item-info records gain ▲ ◀; the ▲ / ◀ rules lose their Direct Function branch; 7 shooting states get the ▲ / ◀
- * release events (as PR #26 for ▲). Based on PR #26 by ryanbughuang (research/upkey, research/BUTTONS.md). */
+ * and item-info records gain ▲ ◀; the ▲ / ◀ rules lose their Direct Function branch; the arrows' releases and long
+ * presses reach the functions' states by dl_look. Based on PR #26 by ryanbughuang (research/upkey, research/BUTTONS.md).
+ * Keystone Comp. (682) and Flicker Scan (3428) are not in ar_list: their screens take the arrows' presses for their
+ * own adjustment, so an arrow turns them on and not off (camera-tested, #101, #213). REC (44) is out too: a press on an
+ * arrow starts no recording (camera-tested, #213). An arrow that has one of the three stored reads Off (ar_rd). */
 .section .ext12,"ax"
 ar_get:                           /* .hook_ag (the dispatcher's value read, frame `call ..,[d2],8`, d0 = the key's sid):
                                    * ▲ (50) / ◀ (52) by the arrow-pad mode (sid 158): Direct Function -> the assigned
@@ -16733,21 +16907,19 @@ ar_l158:                          /* the arrow-pad mode's option labels (build.p
 ar_vp:                            /* the same for the ✥ choice screen's picture list (picker variant 0x61571c48) */
  .space 12 * 3
 ar_list:                          /* the arrows' functions (codes; their names: research/NOTES.md "v0.27 arrow keys") */
- .short 3348, 3349, 3350, 3351, 3456, 44, 22, 9, 84, 6, 3341, 3437, 3428, 157, 3462, 1356, 266, 2136, 682, 1468
+ .short 3348, 3349, 3350, 3351, 3456, 22, 9, 84, 6, 3341, 3437, 157, 3462, 1356, 266, 2136, 1468
  .short 475, 90, 140, 216, 404, 856, 69, 88, 1327, 3450, 1712, 1175, 85, 3297, 567, 1898, 106, 2133, 36, 3408
  .short 452, 1108, 3279, 16, 3265, 3409, 425, 3200
 ar_lend:
  .balign 4
 ar_lab:                           /* value labels {code, string << 16 | type, ptr} for ar_list (build.py, from the Fn
                                    * buttons' and the arrows' label lists) */
- .space 12 * 48
+ .space 12 * 45
 ar_rows:                          /* the stills Button Function rows (build.py) */
  .space 2 * 16
  .balign 4
 ar_items:                         /* their item-info records, 28 B each (build.py) */
  .space 28 * 16
-ar_blk:                           /* the 7 shooting states' event blocks with ▲ / ◀ releases (build.py) */
- .space 3200
 ar_pay:                           /* the ▲ / ◀ / ▲◀▶▼ / dial-row picture streams (build.py fills them: 19061 B in v0.27.1;
                                    * v0.28 space: was 81920, sized to fit, build.py asserts they still fit) */
  .space 20480
@@ -16770,6 +16942,8 @@ dl_mrows:                         /* the movie Button Function rows plus Delete'
  .balign 4
  .set DL_SID, 570
  .set DL_MSID, 1276
+ .set AR_UPP, 0x100000a            /* ▲'s press event; ▼ ◀ ▶ are + 4 / 8 / 12 */
+ .set AFON_PRESS, 0x1000032
  .set DL_PRESS, 0x1000026          /* Delete's press event (its release is + 1) */
  .set DL_IC, 14135                /* the camera's trash picture, as on its name-entry screens */
  .set DL_OTHER, 3333              /* the other body's default, no function and not in Fn's list */
@@ -16790,6 +16964,34 @@ dl_get:                           /* from sl_get (d0 DL_SID / DL_MSID, a1 -> the
 1:
  mov d0,(a1)
  clr d0
+ rets
+.set AR_KEYST, 682                /* Keystone Comp. */
+.set AR_FLICK, 3428               /* Flicker Scan */
+.set AR_REC, 44                   /* REC */
+ar_rd:                            /* from sl_get (d0 50..53, a1 -> the value; `rets`): one that does not
+                                   * work on an arrow (AR_KEYST, AR_FLICK, AR_REC) reads as Off */
+ add -12,sp                       /* (0) call slot, (4) a1, (8) mdr */
+ mov a1,(4,sp)
+ mov mdr,d1
+ mov d1,(8,sp)
+ call sget,[],4
+ mov (8,sp),d1
+ mov d1,mdr
+ mov (4,sp),a1
+ add 12,sp
+ar_rdv:                           /* d0 = the stored value (emu_test enters here) */
+ cmp AR_KEYST,d0
+ beq 1f
+ cmp AR_FLICK,d0
+ beq 1f
+ cmp AR_REC,d0
+ bne 2f
+1:
+ mov 3200,d0
+2:
+ mov d0,(a1)
+ clr d0
+ar_rdx:
  rets
 dl_lv:                            /* live view's Delete press handler (a0, a1 as the state machine passes them): a
                                    * Multiple Exposure frame to delete -> stock; else the button function, as AF-ON */
@@ -16814,7 +17016,60 @@ dl_look:                          /* .hook_dl (a3 = found, a2 = its handler, d0 
                                    * long press walks its block again for AF-ON's, so Delete leaves a function's state
                                    * as AF-ON does. #101: the long press too (AF-ON's runs the function's long-press
                                    * step, e.g. Keystone off, by the pressed button's own setting). Playback (0x57xx)
-                                   * keeps its own. */
+                                   * keeps its own.
+                                   * #213: an arrow's release / long press the same, in the button functions' states
+                                   * (0x59xx). Only for the arrow that opened the function (ak_op): one pressed while
+                                   * another button is held changes nothing. Not in 0x5916, where the arrows have a use
+                                   * of their own. Uses d3: the walk starts it again and its return restores it. */
+ mov d0,d2
+ add -AR_UPP,d2
+ cmp 16,d2                        /* ▲ ▼ ◀ ▶: + 0 / 4 / 8 / 12, each press, release, long press */
+ bcc ak_no
+ mov (40,sp),a0                   /* the state machine; (188) = the current state */
+ mov (188,a0),d3
+ add -0x5900,d3
+ and 3,d2
+ beq ak_press
+ cmp 0,a2
+ bne ak_no                        /* the state has its own handler */
+ cmp 0x16,d3
+ beq ak_no
+ cmp 0x100,d3
+ bcc ak_no
+ mov d0,d3
+ sub d2,d3                        /* this arrow's press event */
+ mov (ak_op),a0
+ cmp d3,a0
+ bne ak_no
+ mov AFON_PRESS,d3
+ add d2,d3                        /* AF-ON's release / long press */
+ cmp 0,a3
+ bne ak_null
+ mov d3,d0
+ bra dl_again
+ak_press:                         /* ak_op = the arrow, or 0 when a button function is already open */
+ cmp 0x100,d3
+ bcs 1f
+ mov d0,d2
+1:
+ mov d2,(ak_op)
+ bra ak_no
+ak_null:                          /* listed without a handler: AF-ON's entry is further on among the key events */
+ add 16,a1
+ mov (a1),d2
+ cmp d3,d2
+ beq 2f
+ add -0x1000000,d2
+ cmp 0x100,d2
+ bcs ak_null
+ bra ak_no
+2:
+ mov d3,d0
+ mov 1,d1
+ jmp dl_walk
+ .balign 4
+ak_op: .long 0                    /* the press event of the arrow that opened a button function, else 0 */
+ak_no:
  cmp 0,a3
  bne 8f
  cmp DL_PRESS,d0                  /* d0 = DL_PRESS .. DL_PRESS + 2 (press, release, long press); d0 kept otherwise */
@@ -16830,7 +17085,8 @@ dl_look:                          /* .hook_dl (a3 = found, a2 = its handler, d0 
  cmp 0x400,d2                     /* 0x5800..0x5bff */
  bcc 9f
 2:
- add 12,d0                        /* AF-ON's press / release */
+ add AFON_PRESS - DL_PRESS,d0     /* AF-ON's press / release / long press */
+dl_again:                         /* walk the block again for d0 */
  mov d1,d2
  asl2 d2
  asl2 d2
@@ -16861,7 +17117,6 @@ ex_hook:                          /* jmp from 0x60457578 in the EXIF fill's fram
  mov (44,sp),a0                   /* (8,sp) as it was: 20 + 16 + 8 */
  mov a0,(16,sp)
  call ex_fill,[d2,d3,a2,a3],20
- call fc_shot,[],0                /* Film Rolls: a frame of a roll (the card file; RAM only) */
  mov (4,sp),d0
  mov d0,mdr
  mov (8,sp),d1
@@ -20916,7 +21171,6 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
 01:
  call ss_pre,[d2,d3,a2,a3],24     /* p1: per-mode settings, before the films switch */
  call cm_go,[d2,d3,a2,a3],24      /* k2: the custom mode's films (film saved with Assign), a2 = P */
- call fc_fix,[d2,d3,a2,a3],24     /* Film Rolls: a roll's ISO, family and film back (frcard.s, the card file) */
  call pi_fix,[d2,d3,a2,a3],24     /* Film ISO: the active film's own ISO after a mode change (isocard.s) */
  call nf_post,[d2,d3,a2,a3],28    /* p1: ss_post, the set's own rows; ss_mask = the COLORs still put back; #86: and
                                      the COLORs on films a new set changed (newfilms.s) */
@@ -25039,6 +25293,12 @@ bb_a0:
 bb_l:
  .space 4
 
+.section .hook_wbt,"ax"
+ call fw_ttl,[],4                 /* #208: stock 0x611d1efd: mov (88,sp),d0; cmp 0,d0; bne 0x611d1f1a; mov (84,sp),d0;
+                                   * cmp 0,d0; bne 0x611d1f1a (the WB menu's WB row: with a '*' or not) */
+ cmp 0,d0
+ bne . + 20                       /* 0x611d1f1a: with a '*' */
+ nop
 .section .hook_bga,"ax"
  call bl_gv,[d2,d3,a2,a3],28      /* stock 0x6123825e: call 0x610fd8ef,[d2,d3,a2,a3],28 (grid builder 0x612380bf) */
 .section .hook_bgb,"ax"
@@ -25074,12 +25334,12 @@ bb_l:
 
  .include "fwver.s"               /* our version on the camera's Firmware Version screen (ext13) */
 
+ .include "livetone.s"             /* #216: our tone tables through the camera's copier (ext1, ext15) */
  .include "newfilms.s"            /* #86: a new film set made again in every mode (ext13) */
 
  .include "playfilm.s"            /* #93: playback labels a photo by the film in its own Exif (ext13) */
  .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide beside Bloom (ext14) */
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
- .include "frcard.s"              /* Film Rolls on the card: the loader and the stubs (ext4, ext15) */
  .include "isocard.s"             /* Film ISO: CODE.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
  .include "filmsfile.s"           /* FILMS.BIN, the films' card files in one (ext12) */
  .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */

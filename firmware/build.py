@@ -4,8 +4,8 @@ firmware file, plus a neutral BUNDLES.BIN. Users don't need this: patch.py appli
 
 v0.20 also: the white Frame layers in component 2 (frames.py), the Extras code block (src/xblock.s, linked twice to
 list its relocations) appended to GUIDES.BIN (card/mkguides.py pictures), and LABELS.BIN (card/mklabels.py).
-Outputs in NEW_DIR: E1479999.BIN, main.bin, GUIDES.BIN, LABELS.BIN, BUNDLES.BIN, build.json, xblock.json; card code
-files FILMROLL/FILMROLL.BIN (Film Rolls) and CODE.BIN (Film ISO: src/isoblock.s, to OM3MOD/ on the card).
+Outputs in NEW_DIR: E1479999.BIN, main.bin, GUIDES.BIN, LABELS.BIN, BUNDLES.BIN, build.json, xblock.json; the card
+code file CODE.BIN (Film ISO: src/isoblock.s, to OM3MOD/ on the card).
 
 usage: build.py --stock OLY_E_147_1100_0000_0000_3.BIN --toolchain BINUTILS_BUILD_DIR --out NEW_DIR
        (BINUTILS_BUILD_DIR = a binutils build for --target=mn10300-elf: gas/as-new, ld/ld-new, binutils/objcopy, binutils/nm-new)
@@ -82,8 +82,6 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_rdb': (0x611d1725, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),
          '.hook_si': (0x6123043d, bytes.fromhex('fcdc54ebce62')),   # screen info: the shooting screen's updater before its change check (mov 0x62ceeb54,a0)
          '.hook_lv2': (0x611d33d8, bytes.fromhex('26680af16e')),   # #167 lv4: the second shooting-screen updater before its change check (mov 2664,a2; add d3,a2)
-         '.hook_rv': (0x610cd5c4, bytes.fromhex('92fca0e4f63660')),   # Film Rolls (frcard.s, as r2): the GUI variable setter's start (mov a0,a2; mov (0x6036f6e4),a0): var 34's frames left
-         '.hook_rel': (0x60b0cdad, bytes.fromhex('dda6defdff000c')),   # Film Rolls (frcard.s, as r3): ctrlRelease's call of isCtrlReleaseEnable (call 0x60aeac53,[],12): no release at a roll's end
          '.hook_pg': (0x611d07a4, bytes.fromhex('aa05c316f8bc68a005c00a5a5480052afbca08008a05ca03')),  # v0.23: 3+ pages of rows
          '.hook_pg2': (0x611c3709, bytes.fromhex('af04c3052bfb8c')),
          '.hook_arw': (0x611d0be0, bytes.fromhex('5c148001fa507503')),
@@ -97,6 +95,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_rr': (0x611356e6, bytes.fromhex('cfb0f8fef092')),  # property 275's handler (the row refresh): movm [d2,a2,a3],(sp); add -16,sp; mov a0,a2
          '.hook_inf': (0x611c29c2, bytes.fromhex('1efaca1515')),   # rgb-curves: exthu d2; cmp 5397,d2 (INFO: the row's panel for 5397 / 5398)
          '.hook_rsi': (0x611c296f, bytes.fromhex('1efacabc13')),   # rgb-curves: exthu d2; cmp 5052,d2 (held-OK reset: 5052 / 5396 / 5397 / 5398)
+         '.hook_gs': (0x60516c89, bytes.fromhex('58105908cd17fdf020')),    # #216: mov (16,sp),d0; mov (8,sp),d1; call 0x605169a4,[d2,d3,a2,a3],32
          '.hook_mx': (0x6051485a, bytes.fromhex('cd95fcf014')),    # colour mix: call 0x605144ef,[d2,d3,a2,a3],20 (the matrix's row scaling)
          '.hook_pme': (0x6125becc, bytes.fromhex('cfb0f8fec4')),
          '.hook_rsp': (0x611c3cb5, bytes.fromhex('5c14f8bc20f87058')),
@@ -133,6 +132,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          # Lowest S/S on a dial (src/minss.s): the Dial Function screen's A page, its two up / down rings
          '.hook_msr1': (0x6128f5ab, bytes.fromhex('fcccc4e23760ca77')),  # mov 0x6037e2c4,d0; bra 0x6128f628
          '.hook_msr2': (0x6128f5ba, bytes.fromhex('fcccfce23760ca68')),  # mov 0x6037e2fc,d0; bra 0x6128f628
+         '.hook_wbt': (0x611d1efd, bytes.fromhex('5858a000c9195854a000c913')),   # #208: the WB menu's WB row: its '*' test (A-B or G-M not 0)
          '.hook_bga': (0x6123825e, bytes.fromhex('dd9156ecfff01c')),   # border preview: grid builder 0x612380bf's grid read (call 0x610fd8ef,[d2,d3,a2,a3],28)
          '.hook_bgb': (0x611cb433, bytes.fromhex('ddbc24f3fff01c')),   # the same in grid builder 0x611cb359
          '.hook_bgc': (0x611e44d7, bytes.fromhex('dd1894f1fff01c')),   # the same in grid builder 0x611e4221
@@ -276,8 +276,9 @@ EXT13 = (0x60f84000, 0x60f98000)           # v0.30 test 10: the debug log, after
 EXT14 = (0x60f98000, 0x60f9c000)           # Halation Radius: its code
 EXT15 = (0x60f9c000, 0x60fbd000)           # fix99-4 (owner, 2026-11-20: "open the space"): 132 KiB (#115: 4 KiB less); its end is section 6's loaded end
 EXT_END = 0x6103f000                       # section 7's start: the end of the camera-proven space (GX2 / GX3 / GX4)
-SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0), ('dg_rix', None, 9 * 894))   # (start symbol, end symbol or None, size):
-                                           # back to back from EXT15[1] to EXT_END; the camera leaves unloaded RAM there alone (GX3)
+SD_CRUMBS = 0x6103ef00                     # the SD card build's breadcrumbs (BC in sdcard/v41.s): SCRATCH ends before them
+SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0), ('dg_rix', None, 9 * 894), ('GS_DATA', 'GS_END', 0))   # (start symbol, end symbol or None, size):
+                                           # back to back from EXT15[1] to SD_CRUMBS; the camera leaves unloaded RAM there alone (GX3)
                                             # gentler Shading s1: + 16 KB for the vignette pass and its tables (still inside the reserve)
 EXT3 = (0x6081fe10, 0x6081fffc)            # section-3 tail (FF from 0x6081fe00, end 0x60820000)
 EXT5 = (0x60adb5b0, 0x60adb7f0)            # section-5 tail (FF from 0x60adb5a0, end 0x60adb800)
@@ -561,6 +562,13 @@ def build(defaults, testfile, out):
         assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == 0x6129bad6, hex(a)
         assert m[o(a) + 6] == 24, hex(a)
         m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy['sp_isdef' if a == 0x611d18a7 else 'fl_isdef'] - a)     # v0.24 film test 6: fl_isdef, then ed_isdef; split-tone row: the wheel's own "changed?" loop through sp_isdef (splitrow.s), then fl_isdef
+    # #208: reads of A-B (39) and G-M (132) for the WB '*': the super control panel, the shooting screen, then two more
+    # builders with the same test (analysis: not seen running in om-emu)
+    WB_STAR_SITES = [0x611d7c69, 0x611d7c76, 0x61234e87, 0x61234e94, 0x611d38d7, 0x611d38e4, 0x611dd3ea, 0x611dd3f7]
+    for a in WB_STAR_SITES:
+        assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == sy['gui_get'], hex(a)
+        assert m[o(a) + 5:o(a) + 7] == b'\xf0\x1c', hex(a)
+        m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy['fw_dst'] - a)
     ps = poly_sites(m, o)
     assert [v for _, v in ps] == [v for v in range(928, 976) if v not in (939, 951, 963)] and ps[-1][0] == 0x60b1d354, ps
     for a in (0x60b1d156, 0x60b1d1ff, 0x60b1d2a8):   # mov 939/951/963,d0; jmp 0x60b1d354 (the shared last read)
@@ -763,6 +771,7 @@ def build(defaults, testfile, out):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
     assert sy['CV_PALT'] == PAL + 4 * rgbpics.TINT0 and sy['CV_TINT0'] == rgbpics.TINT0
+    assert sy['CV_PAL0'] == 29 and sy['CV_PAL0'] + sy['CV_PALN'] == rgbpics.WHEEL0 + 3
     for c in range(3):   # menu-order: the Mix wheel's thirds (rgbpics.mix_wheel), each colour's tint, more see-through
         i = rgbpics.WHEEL0 + c
         for j in (i, i + 128):
@@ -834,14 +843,15 @@ def build(defaults, testfile, out):
     vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
     alist, alen = sy['ar_list'], (sy['ar_lend'] - sy['ar_list'])
     codes = list(struct.unpack_from(f'<{alen // 2}H', m, o(alist)))
-    assert len(codes) == 48 and codes[-1] == 3200 and len(set(codes)) == 48
+    assert len(codes) == 45 and codes[-1] == 3200 and len(set(codes)) == 45
+    assert not {sy['AR_KEYST'], sy['AR_FLICK'], sy['AR_REC']} & set(codes)   # these do not work on an arrow (#213)
     FNL, ARL = 0x615685d4, 0x6156855c                       # value labels: the Fn buttons' (50), ▶ / ▼'s (10)
     labs = {}
     for L, n in ((FNL, 50), (ARL, 10)):
         for k in range(n):
             labs.setdefault(u32(L + 12 * k)[0], bytes(m[o(L) + 12 * k:o(L) + 12 * k + 12]))
     lab = b''.join(labs[c] for c in codes)
-    assert len(lab) == 12 * 48 and sy['ar_rows'] - sy['ar_lab'] >= len(lab)
+    assert len(lab) == 12 * len(codes) and sy['ar_rows'] - sy['ar_lab'] >= len(lab)
     m[o(sy['ar_lab']):o(sy['ar_lab']) + len(lab)] = lab
     # validator: ▶ 53 / ▼ 51 in place; ▲ 50 <- 1957's record, ◀ 52 <- 572's (other bodies' buttons)
     for sid, was in ((53, 53), (51, 51), (50, 1957), (52, 572)):
@@ -891,7 +901,7 @@ def build(defaults, testfile, out):
     for r in recs:
         if struct.unpack_from('<I', r)[0] in (53, 51):
             assert struct.unpack_from('<2I', r, 12) == (ARL, 10)
-            struct.pack_into('<2I', r, 12, sy['ar_lab'], 48)
+            struct.pack_into('<2I', r, 12, sy['ar_lab'], len(codes))
     for sid, pic in ((50, 0x7fe0), (52, 0x7fe1)):
         r = bytearray(recs[rs.index(53)])
         struct.pack_into('<I', r, 0, sid)
@@ -959,7 +969,7 @@ def build(defaults, testfile, out):
     assert [n for n, _ in diagrams.DIAGRAMS] == ['up', 'left', 'right', 'down', 'lfn', 'crt', 'art', 'color', 'mono',
                                                  'delete', 'mdelete', 'mlfn']
     items = b''.join(bytes(r) for r in recs)
-    assert len(items) == 28 * 15 and sy['ar_blk'] - sy['ar_items'] >= len(items)
+    assert len(items) == 28 * 15 and sy['ar_pay'] - sy['ar_items'] >= len(items)
     m[o(sy['ar_items']):o(sy['ar_items']) + len(items)] = items
     struct.pack_into('<II', m, o(HDR) + 4, sy['ar_items'], 15)
     # the ▲ / ◀ rules (target 50 / 52 by the arrow-pad mode 158) lose their Direct Function branch (the third)
@@ -967,22 +977,6 @@ def build(defaults, testfile, out):
         r = struct.unpack_from('<HHII', m, o(R))
         assert r[0] == sid and r[1] == 3200 and r[3] == 3, r
         struct.pack_into('<I', m, o(R) + 8, 2)
-    # 7 shooting states that act on the ▼ / ▶ releases but list no ▲ / ◀ release: + {release, 1, 1, the same handler}
-    REFS = [(0x61331650, 0x5900, 0x61329534, 18, 0x610a8fb4), (0x61331704, 0x5911, 0x6132b3f4, 34, 0x610a4209),
-            (0x61331734, 0x5917, 0x6132c3a4, 19, 0x610a63de), (0x61331764, 0x591b, 0x6132ccd4, 18, 0x610a8459),
-            (0x613317b8, 0x5927, 0x6132dde4, 18, 0x610ab42a), (0x6133186c, 0x5936, 0x6132fcb4, 18, 0x610a8d32),
-            (0x6133189c, 0x593a, 0x61330554, 35, 0x610a4209)]
-    dst = sy['ar_blk']
-    for ref, st, ptr, n, h in REFS:
-        assert u32(ref + 4, 3) == (st, ptr, n), hex(ref)
-        blk = bytes(m[o(ptr):o(ptr) + 16 * n]); ents = [struct.unpack_from('<4I', blk, 16 * k) for k in range(n)]
-        assert any(e[0] == 0x1000017 and e[3] == h for e in ents) and any(e[0] == 0x100000f and e[3] == h for e in ents)
-        assert not any(e[0] in (0x100000b, 0x1000013) for e in ents)
-        new = blk + struct.pack('<4I', 0x100000b, 1, 1, h) + struct.pack('<4I', 0x1000013, 1, 1, h)
-        assert dst + len(new) <= sy['ar_pay']
-        m[o(dst):o(dst) + len(new)] = new
-        struct.pack_into('<II', m, o(ref) + 8, dst, n + 2)
-        dst += len(new)
     # Delete button (#37, research/NOTES.md "Delete button remap"): keycode 14 -> sid 570 / movie 1276, which are
     #   another body's button settings. The key table cannot grow in place, so its three readers move to a copy.
     KEYS, NKEY, DEL_KEY, FULL = 0x612f1ee8, 28, 14, 1
@@ -1024,7 +1018,7 @@ def build(defaults, testfile, out):
         m[o(sy[lo]):o(sy[lo]) + len(data)] = data
     for sid, fn, down, oks, menus, desc, was, item, key, mr, hdr, bufs in (
             (DEL_SID, 47, 51, 0x6150ce14, (0x6151085c, 0x615108a4), 0x615c762c, (0x2f3, 1967, 29), 0x2d8, 1, MR, HDR,
-             (('dl_oks', 'dl_moks'), ('ar_rows', 'ar_items'), ('ar_items', 'ar_blk'))),
+             (('dl_oks', 'dl_moks'), ('ar_rows', 'ar_items'), ('ar_items', 'ar_pay'))),
             (DEL_MSID, 1272, 1281, 0x6150cf7c, (0x61510880, 0x615108c8), 0x615c7614, (0x2f2, 1285, 28), 0x2e8, 17,
              0x6152a114, 0x61569078, (('dl_moks', 'dl_mitems'), ('dl_mrows', 'dl_get'), ('dl_mitems', 'dl_mrows')))):
         a, f = vrec[sid], struct.unpack_from('<HHIIHH', m, o(vrec[fn]))   # Fn's function lists
@@ -1115,21 +1109,13 @@ def build(defaults, testfile, out):
     xtag = 0x58000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
     struct.pack_into('<I', m, o(tr) + 2, xtag)
     xblock = make_xblock(out, sy, xtag)
-    # Film Rolls on the card: FILMROLL.BIN's tag = 'F' + 3 bytes of the image's SHA-256 (frcard.s fc_tagref), then the file
-    fr = sy['fc_tagref']
-    assert m[o(fr):o(fr) + 2] == b'\xfc\xc8' and struct.unpack_from('<I', m, o(fr) + 2)[0] == 0x46000000
-    frtag = 0x46000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
-    struct.pack_into('<I', m, o(fr) + 2, frtag)
-    frb = make_frblock(out, sy, frtag)
-    assert len(frb) <= 16448, ('FILMROLL.BIN', len(frb))   # one malloc block (fr_load checks it too)
-    (out / 'FILMROLL').mkdir(exist_ok=True)
-    (out / 'FILMROLL' / 'FILMROLL.BIN').write_bytes(frb)
-    print('FILMROLL.BIN %d bytes, tag %#x' % (len(frb), frtag))
     # Film ISO on the card: CODE.BIN's tag = 'I' + 3 bytes of the image's SHA-256 (isocard.s pi_tagref), then the file
     tr = sy['pi_tagref']
     assert m[o(tr):o(tr) + 2] == b'\xfc\xc8' and struct.unpack_from('<I', m, o(tr) + 2)[0] == 0x49000000
     istag = 0x49000000 | int.from_bytes(hashlib.sha256(bytes(m)).digest()[:3], 'little')
     struct.pack_into('<I', m, o(tr) + 2, istag)
+    # constants the card code adds together (gas needs their values, not symbols), from the firmware's own link
+    (out / 'frsyms.inc').write_text(''.join(f'.set {k}, {sy[k]:#x}\n' for k in ('FV0', 'NF')))
     isb = link_block(out, sy, istag, IB_SRC, 'pb', 'CODE.BIN', 'isoblock.json', ('pb_',))
     assert 64 <= len(isb) <= 8192, ('CODE.BIN', len(isb), 'the loader (isocard.s pi_hp) takes 64..8192 bytes')
     (out / 'CODE.BIN').write_bytes(isb)
@@ -1163,9 +1149,9 @@ def build(defaults, testfile, out):
     for lo_s, hi_s, size in SCRATCH:
         lo = sy[lo_s] - (0x40000000 if sy[lo_s] >= 0xa0000000 else 0)     # (CV_WRK is its uncached alias)
         hi = sy[hi_s] if hi_s else lo + size
-        assert lo == sa and hi > lo, (lo_s, hex(lo), hex(sa))
+        assert sa <= lo < sa + 64 and hi > lo, (lo_s, hex(lo), hex(sa))
         sa = hi
-    assert sa <= EXT_END, hex(sa)
+    assert sa <= SD_CRUMBS, hex(sa)
     assert set(m[o(vf_end):o(EXT_END)]) <= {0xff}, 'the scratch RAM is not free in the firmware image'
     struct.pack_into('<I', m, o(0x60045e9c), vf_end)
     print('BUILT IN: GUIDES, LABELS, TONES at 0x%x..0x%x, loader end word 0x%x' % (EXT12[1], at, vf_end))
@@ -1479,7 +1465,7 @@ def xmp_include():
 def make_xblock(out, sy, xtag):
     """Assemble the code block, link it at two bases, find the 32-bit fields that move (+delta absolute, -delta
     PC-relative to the firmware), check that relocating the first link gives the second, and pack the block."""
-    ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'], c11_ret=0x60504edb,
+    ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'],
                STATE=sy['STATE'], HMAX=sy['HMAX'], POOL=sy['POOL'], MAGIC=sy['MAGIC'], BUFIDX=0x604afdf9, SF_ENT=0x604be2aa, LOCK=0x60075f73, UNLOCK=0x60075fbc, WINMAP=0x60071018, FLUSH=0x60070e69, free=0x6002409a,
                SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], XM_EXT=sy['xm_ext'], PF_CAP=sy['pf_cap'], EX_REC=sy['ex_rec'], EX_RK=sy['ex_rk'], E_LK=sy['e_lk'], E_RET=sy['e_ret'], E_RST=sy['e_rst'], REFRESH=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
                FL_HAS=sy['fl_has'], FACADE=0x60b8696a, AGET=0x603f039d, TXGET=0x604cd921, TXATT=0x604bc0cf, TXPF=0x604b77fb, TWO=sy['TWO'], TW_LEN=sy['TW_LEN'], FV0=sy['FV0'],
@@ -1539,26 +1525,12 @@ def make_xblock(out, sy, xtag):
     return blk
 
 
-FB_SRC = HERE / 'src' / 'frblock.s'
-FB_L1, FB_L2 = 0x10000000, 0x12345670          # the card code files (Film Rolls, Film ISO), linked at both, as the code block
+FB_L1, FB_L2 = 0x10000000, 0x12345670          # the card code file (Film ISO; Film Rolls' FILMROLL.BIN until 2026-12-21), linked at both, as the code block
 IB_SRC = HERE / 'src' / 'isoblock.s'           # Film ISO's card code, OM3MOD/CODE.BIN
 
 
-def make_frblock(out, sy, frtag):
-    """Film Rolls on the card: its card files and include files, then frblock.s linked as a card code file."""
-    # constants the block adds together (gas needs their values, not symbols), from the firmware's own link
-    (out / 'frsyms.inc').write_text(''.join(f'.set {k}, {sy[k]:#x}\n' for k in ('FV0', 'NF')))
-    (out / 'FILMROLL').mkdir(exist_ok=True)
-    subprocess.run([sys.executable, HERE / 'mkrollpath.py', out / 'frpaths.inc', '--art', out / 'FILMROLL' / 'ROLLART.BIN'],
-                   check=True)   # E1: the rolls' shared parts (in the card file) and each film's (a card file of its own)
-    subprocess.run([sys.executable, HERE / 'mkscreens.py', '--file', out / 'FILMROLL' / 'SCREENS.BIN', '--inc',
-                    out / 'frscreens.inc'], check=True)   # E2: the approved screens' pieces (owner, 2026-11-24)
-    subprocess.run([sys.executable, HERE / 'mkwindow.py', out / 'FILMROLL' / 'WINDOW.BIN'], check=True)   # C4
-    return link_block(out, sy, frtag, FB_SRC, 'fb', 'FILMROLL.BIN', 'frblock.json', ('fb_', 'rl_'))
-
-
 def link_block(out, sy, tag, src, name, label, js, prefixes):
-    """A card code file (FILMROLL.BIN, CODE.BIN): assemble src, link it at two bases with the firmware's symbols
+    """A card code file (CODE.BIN): assemble src, link it at two bases with the firmware's symbols
     (from p.elf), list the 32-bit fields that move, check the relocation, pack [code | relocations | {tag, end - code,
     code, n}]. The source starts at _start, keeps its relocation count at {name}_nrel and ends at fb_end."""
     subprocess.run([P.AS, '-I', out, '-o', out / f'{name}.o', src], check=True)

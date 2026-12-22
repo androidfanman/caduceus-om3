@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-20
+through: 2026-12-21
 ---
 
 # Stock routines and assets we can reuse
@@ -24,7 +24,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 ## Menus and row pages
 - Wheel screen constructor 0x61176e92, vtable 0x61452398, pointer list 0x60377954 + 4k (12 slots, none free). Analysis ([row page titles](../2026-12-13-row-page-titles-in-camera-font.md)).
 - Label widget 0x6128b0fd (record type 4 uses the string getter). Analysis.
-- GUI variable setter 0x610cd5c4. Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md)).
+- GUI variable setter 0x610cd5c4. Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md); its hook went with Film Rolls, [2026-12-21](../2026-12-21-film-rolls-taken-out-of-main.md)).
+- WB menu, WB row on the left 0x611d1efd: 12 stock bytes hooked to `fw_ttl` (the '*' follows our film shift). Camera-tested ([WB '*'](../2026-12-18-wb-star-on-a-film-means-changed.md)).
 - Colour-profile descriptor table 0x615ae61c, router 0x61223ca6, child refresh 0x611b20ea. Emulator only ([emulator traces](../2026-11-04-colour-profile-editor-emulator-traces-om-emu.md)).
 
 ## Files and card
@@ -43,6 +44,13 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - The firmware's clock 0x60023c0d: 0x7fffffff minus the microsecond down-counter at 0x98900284 = time since power-on. Camera-tested ([films at start-up](../2026-11-14-films-at-start-up-from-the-camera-s-memory.md)); `cr_sdr` reads the counter the same way ([review 2](../2026-12-20-crop-built-in-review-2-playback-label-and-start-up-log.md)).
 - Section loader 0x60045ed5, loaded-end word 0x60045e9c. Camera-tested (proven on the camera).
 - OpenVG calls (vgCreatePath 0x617b4958, vgDrawPath 0x617b4b80, vgSetPaint 0x617b4beb, eglSwapBuffers 0x617997b3): arguments unknown. Analysis, not opened in the sweep.
+- Gamma curve copier 0x605169a4: `call ..,[d2,d3,a2,a3],32`, a0 the output block (tables go to +1252, 640 bytes apart), a1 / d0 / d1 the R / G / B curve objects (256 entries at +144). Called from the RGB gamma stage 0x60516ad9, which skips it when the curves are the last pass's. Emulator ([live tone](../2026-12-19-live-view-keeps-its-tone-tables.md)).
+- GPISetPalette 0x610f717b: d0 the first entry, d1 how many, a0 a layer object ((72) gives the layer number), a1 the ARGB words, `calls`. The curve pages' 256 entries are at 0x614a5fe0, their record at 0x614a63e0. Emulator ([menu before the hooks](../2026-12-19-half-press-restart-from-the-color-mix-page.md)).
+- GUI message builder 0x610f48c3: `call ..,[d2,d3,a2,a3],44`, d0 the event, d1 its parameter, a0 = a1 = 0, (4,sp) where the 7 words go. Sender 0x610f48ef: `call ..,[d2,d3,a2,a3],24`, d0 0, the 7 words at (4,sp). Emulator (same entry).
+- GUI state dispatcher 0x610f5f88: the next state in d0 at 0x610f6016 (0x0403 the control panel, 0x0418 Picture Mode). It frees and makes the screens. Emulator (same entry).
+- Panel asked for last, u16 0x6037a360: cleared at 0x611d04ec, Picture Mode's update shows its panel (500) anew through ShowPanelEx 0x61296e8e (d0 the panel, d1 1; we do not call it). The screen's constructor 0x611c76db sets the number to the panel on the screen. Emulator (same entry).
+- Data cache write back and empty 0x60070e69: `call ..,[d2,d3],16`, no arguments, this CPU only. It leaves the instruction cache alone, and no stock routine empties that after start-up. Emulator (same entry).
+- LOCK 0x60075f73 / UNLOCK 0x60075fbc: `call ..,[d2],8`. Emulator (same entry).
 
 ## Crop modes (Image Aspect 5:4, XPan, 21:9)
 Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9; ids 6 / 7 are the stock's hidden 7:6 / 6:5, which the stock menus cannot pick). `firmware/crop.py` asserts the stock bytes at each site before it changes them. Camera-tested on the crop built-in builds ([crop built-in review fixes](../2026-12-19-crop-built-in-review-fixes-cb13.md), [the crop at the first frame](../2026-12-20-sd-card-build-the-crop-at-the-first-frame.md)).
@@ -80,13 +88,13 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x60504b5d | hook_sel2 | The combiner set-up calls the selector 0x6052cf39,[d2,a2],12. | s_sel2 asks the code block to answer combiner 1 for textured COLOR development. | editor.s |
 | 0x605053cc | hook_c1e | End of the combiner set-up tail: mov d0,(152,a2), ret [d2,d3,a2,a3],28. | s_c1e runs the stock store, then the code block restores COLOR's chroma when flagged. | editor.s |
 | 0x6051485a | hook_mx | The matrix function calls 0x605144ef,[d2,d3,a2,a3],20 (row scaling). | mx_g runs the colour mix for a COLOR job once section 6 is in, else the stock call. | colourmix.inc |
+| 0x60516c89 | hook_gs | The RGB gamma stage calls its curve copier 0x605169a4,[d2,d3,a2,a3],32. | gs_g hands the copier our finished curves for a COLOR job once section 6 is in, else the stock call. | livetone.s |
 | 0x60518615 | hook_color | The Hue/lightness builder 0x60518381 makes a single call 0x60518615,[d2,d3,a2,a3],96 (color_builder). | hl_pp runs the stock call, then applies Hue and Light into the output records. | 2026-11-04-proven-on-the-camera.md |
 | 0x605197d7 | hook_tone | mov d3,a0, call 0x60518fa4,[d2,d3,a2,a3],56. | tn_g runs the tone change once section 5 and 6 are in. | editor.s |
 | 0x6054fffd | hook_dp1 | Development parameters +323 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g1 answers Detail Priority for a photo that takes our grain texture. | editor.s |
 | 0x60555e50 | hook_fx | movbu (a1),d0, cmp 0,d0, blt 0x60555ebc (capture flags read). | s_cap lets the code block set capture flags for the Extras effects. | editor.s |
 | 0x60558041 | hook_dp2 | Capture +7482 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g2 answers Detail Priority for a photo that takes our grain texture. | editor.s |
 | 0x609b3c2c | hook_cai | The AF module's Image Aspect read 0x609b3c1f: mov d0,d1; extbu d1; cmp 10,d1; bne +4 (17:9 already goes as 16:9). | cr_afi gives XPan / 21:9 to the AF module as 16:9, 5:4 as 4:3. | crop.s |
-| 0x60b0cdad | hook_rel* | ctrlRelease calls isCtrlReleaseEnable,[],12. | fc_rel is the Film Rolls card release check. | frcard.s |
 | 0x60b8798b | hook_set | The facade SetValue calls the settings manager 0x60bb528f,[d2,d3,a2,a3],68. | cv_sv keeps the camera's H&S values while our rgb-curves page is on, else sl_set. | editor.s |
 | 0x60c13f97 | hook_cz2 | adjustZoomFrameLimitPos calls 0x60c14644,[d2],16. | cr_za2 makes Magnify work inside a crop. | crop.s |
 | 0x60c140a6 | hook_czl | adjustZoomFrameLimitPos after its row pick: asl 4,d0; add d0,a0. | cr_zl takes Magnify's movement limits from the crop's strip. | crop.s |
@@ -105,7 +113,6 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x6108c7a4 | hook_fl* | changeLeverSwitch: mov d2,(0x62b7f7d8). | fnl_g runs our Fn Lever handling. | fnlever.s |
 | 0x6109355f | hook_dmg | The Creative Dial handler: cmp d2,d0, beq +0x16 skipped writing 897 when the family was unchanged. | Patched to never skip, so a mapped dial position acts even then. | editor.s |
 | 0x610ba015 | hook_dl | The state block walk's end: cmp 0,a2, beq, mov sp,a0. | pm_look handles Picture Mode on a button, then dl_look. | editor.s |
-| 0x610cd5c4 | hook_rv | The GUI variable setter 0x610cd5c4 starts with call ..,[d2,a2],16 (d0 the variable, a0 its value). | rl_vg sets variable 34 (shots left) for Film Rolls when the block is loaded. | frcard.s |
 | 0x610cdf05 | hook_sc | A holder element gets its scene: mov d0,a3, mov a0,d3, mov 1,d0. | sc_cap remembers the start-up holder of scene 485 (WB fine-tune grid) for our row. | editor.s |
 | 0x610dabe4 | hook_rt | mov (36,sp),a0, mov a3,a1, call 0x610e59ef,[],4. | rt_draw draws the title of our row pages. | rowtitle.s |
 | 0x610f5611 | hook_ic | Picture id to its slot in the picture table: mov d0,d1, exthu d1, cmp 0,d1, bne 0x610f561b. | cv_ic gives pictures for the rgb-curves rows and the arrow pictures, then ic_get. | editor.s |
@@ -127,7 +134,7 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x611c7922 | hook_blk | inc d3, add 68,a1, cmp d1,d3, lcs (grid line loop tail). | bl_tail computes the band's rects and colors in the first empty slots. | editor.s |
 | 0x611cb24d | hook_crg | mov (8,sp),a0, mov (a0),d0, movbu d0,(9,a3) (store the ratio into the spec). | cr_spec maps a crop ratio to its base ratio so layouts and AF target draw. | crop.s |
 | 0x611cb433 | hook_bgb | The grid builder 0x611cb359 calls 0x610fd8ef,[d2,d3,a2,a3],28 (line color read). | bl_gv returns our band colors. | editor.s |
-| 0x611d04ec | hook_pu | Picture Mode update: mov (0x6037a360),d0. | cv_pu keeps the rgb-curves and mix rows on, then pu_hook. | editor.s |
+| 0x611d04ec | hook_pu | Picture Mode update: mov (0x6037a360),d0. | cv_pu keeps the rgb-curves and mix rows on, shows the panel anew after cv_gx opened the page again, then pu_hook. | editor.s |
 | 0x611d059c | hook_pe | The Picture Mode update's end: mov (12,sp),d0, cmp 0,d0, bne 0x611d05b2. | gr_end gives the holder its bottom bar back after the new row's values publish. | editor.s |
 | 0x611d07a4 | hook_pg | Left column window: 2 pages of 5 rows max. | pg_fix pages of 5 rows, as many as needed. | editor.s |
 | 0x611d0be0 | hook_arw | Scroll arrows: up on page 2, down on page 1. | pg_arw shows the arrows for more than two pages. | editor.s |

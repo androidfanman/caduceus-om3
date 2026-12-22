@@ -52,7 +52,7 @@ The rows under Picture Mode change the film (or the COLOR) you're on, straight a
 | **Sharpness** | −5 = off, −4 to −1 softer, 0 the camera's normal, +1 and +2 crisper. |
 | **Corrections** | One page, two values. **Noise Filter** (front dial): Off, Low, Std or High. On a COLOR without a film, a "*" shows when it differs from the camera's own Noise Filter setting. **Vignette** (rear dial): Off = the lens's natural darker corners, On = the camera corrects them. Until the next release each had its own row. |
 | **Shading** | The camera's own Shading setting, −5 to +5: darker or lighter corners, as an effect. |
-| **Clarity / Glow** | One page, one value (either dial). +1 to +5 adds a soft glow. −1 to −5 adds Clarity (crisper local contrast), which live view does not show. 0 = off. |
+| **Glow / Clarity** | One page, one value (either dial). +1 to +5 adds Clarity (crisper local contrast). −1 to −5 adds a soft glow. Both show in live view. 0 = off. Until the next release the signs were the other way round; saved settings keep their look. |
 | **Halation** | One page, two values. **Strength** (rear dial), 0 to 5: a red-orange glow around bright lights, as on cinema film (CineStill). Works with or without Glow; fades out in bright daylight scenes. The halo fades away from the light. Saving takes a little longer with it on (much less since v0.30.3, and less again since v0.40-beta3). **Radius** (front dial): Tight, Medium or Wide, how far the glow spreads (about 32, 64 and 128 pixels). Each film keeps its own. Until the next release Radius had its own row and a fourth setting, Bloom; a film set to Bloom now uses Medium. |
 | **Film Grain** | One page, two values. **Strength** (rear dial): our own colour grain, Off and 1 to 5 (a film's Low / Med / High become 2 / 3 / 5); highlights stay white and Halation keeps its glow. Added in colour, with no extra wait after the photo. **Size** (front dial): Fine, Medium or Coarse. Until the next release Size had its own row. |
 | **Border** | −5 to +5, the same width on every side: minus is black, plus is white, 0 is off. JPEG only: the photo keeps its size and the border covers its outer edge; RAW is untouched. From v0.41 live view shows the whole band, on the rear screen and in the viewfinder, and on the COLOR / FILM pages; the grid stops at it. Not in video. |
@@ -99,8 +99,10 @@ classic split tone use both: for example blue shadows and orange highlights.
 
 Both are in the camera's **Button Function** menu, with the other buttons.
 
-- **Arrow keys:** set the arrow pad (✥) to **Direct Function**. Then ▲ ◀ ▶ ▼ each have their own row: pick any function
-  for each.
+- **Arrow keys:** set the arrow pad (✥) to **Direct Function**. Then ▲ ◀ ▶ ▼ each have their own row: pick most functions
+  for each. Press, long press, and hold with a dial turned work as on the other buttons. Keystone Comp., Flicker Scan
+  and REC are not offered: an arrow cannot turn the first two off, and REC does nothing on one. Put them on Fn, Delete
+  or another button. An arrow that had one set before reads as Off.
 - **Delete button** (v0.29.3): its row (the trash can, after ▼) takes any function Fn can, in photo and video mode.
   Playback still erases with it; Off keeps it as before.
 - **Creative Dial:** the rows **CRT, ART, COLOR and MONO** are the four positions of the front dial. Set each to
@@ -121,6 +123,10 @@ change you make there goes into the film at once (it gets a "*"; resetting the f
 photos use the film's shift in place of the camera's. Turn the Creative Dial to the camera's own picture modes and the
 camera's own compensation is there, as you left it; a change there is the camera's and never reaches a film. No
 half-press is needed in between. Set a film's shift in LookLab too.
+
+On a film, the "*" on a WB mode means you changed the shift. Only the WB mode in use shows it, and it goes when the shift
+is the film's own again. On a COLOR without a film, any shift other than 0 counts as a change. On the fine-tune screen
+itself the "*" still shows for any shift that is not 0.
 
 ## The film in your photos
 
@@ -194,46 +200,6 @@ display; INFO steps through your displays as before. Rear screen only, from the 
 half-press after switch-on; the viewfinder, video and playback are unchanged.
 
 The camera's **Firmware Version** page (wrench tab, page 6) shows Caduceus's version under OM's.
-
-## Film Rolls
-
-> [!NOTE]
-> **Not in v0.41.** Film Rolls is being reworked; it was in the v0.41-beta2 to beta4 test versions. This section is
-> kept for when it comes back.
-
-Shoot like a roll of film: pick a film and a length (24, 36 or 72 exposures). The roll keeps that film and its ISO
-until you've shot it and wound it back, and you only see the photos after the rewind.
-
-**Turning it on:** copy the release's `FILMROLL` folder into `OM3MOD` on the card (`FILMROLL.BIN`, `ROLLART.BIN`,
-`SCREENS.BIN`, `WINDOW.BIN`). The camera reads it at the first half-press. A card without it is a normal camera.
-
-**Loading a roll**
-
-1. Press **OK**, then **OK** again: Picture Mode opens on the film selection row.
-2. Pick the film with **Left / Right** or the **front dial**.
-3. Turn the **rear dial** for the length: *No roll*, 24, 36 or 72 exposures. The canister on the right shows the film,
-   its ISO and the length.
-4. Leave Picture Mode and shoot. The first photo starts the roll.
-
-**During a roll**
-
-- The film and the ISO stay the roll's: the film's box speed, never below 200 (COLOR 1–4: ISO 400). Picking another
-  film is refused until the roll is out. The ISO you had before (ISO Auto, say) comes back when the roll is out.
-- The shooting screen's shots-remaining number counts the frames left on the roll.
-- Playback and Image Review are off, as with film: no looking until the roll is developed. Image Review comes back
-  as you had it after the rewind.
-- A burst stops at the roll's last frame.
-- Photos only: video is not counted and works as always.
-
-**At the end of the roll**
-
-- The shutter locks and a slip says so. Press **OK**: Picture Mode opens on the film selection row.
-- Turn the **rear dial** to wind the roll back, two frames a click, with the rewind panel counting down. When it's
-  wound back, the next click takes it out and picks the next length.
-- You can wind a roll back before its end the same way.
-
-**The roll log:** `OM3MOD/FILMROLL/ROLLS.TXT` lists every roll: its film, ISO, length, frames shot and the numbers of
-its photos. The roll you're shooting is kept on the card (`ROLL.BIN`), so it survives switching off.
 
 ## A film's own ISO (Film ISO, from v0.41)
 
@@ -372,7 +338,7 @@ labels and guides are part of the firmware. The card only brings films in, in th
 | `EDITS.BIN`, `BUNDLES.BIN` | Your changes and Extras from versions before v0.29: copied into the camera at the first start | Written by the camera before v0.29 |
 | `GUIDES.BIN`, `LABELS.BIN`, `TONES.BIN` | Code, labels and guides of versions before v0.29 (ignored from v0.29) | The release, before v0.29 |
 | `ISOLOCK.BIN`, `FILMISO.BIN` | Film ISO up to v0.41-beta9: its code (keep it with its firmware), and each film's own ISO | The release; LookLab |
-| `FILMROLL/` | Film Rolls: its code and drawings (`FILMROLL.BIN`, `ROLLART.BIN`, `SCREENS.BIN`, `WINDOW.BIN`); the camera adds the roll (`ROLL.BIN`, `ROLL2.BIN`) and the roll log (`ROLLS.TXT`) | The release |
+| `FILMROLL/` | Film Rolls, only in the v0.41-beta2 to beta4 test versions: later versions never read it, so it can be deleted | The release, v0.41-beta2 to beta4 |
 
 [`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) (optional) turns on a debug log: the camera then writes `CADLOG.TXT`. Only
 add it if you're asked for a log, and delete it afterwards. Older versions also used `NAMES.BIN`; it's harmless. Technical details: [FORMATS.md](FORMATS.md).
