@@ -1,6 +1,6 @@
 ---
 area: crop
-through: 2026-12-20
+through: 2026-12-22
 ---
 
 # Crop modes: 5:4, XPan, 21:9
@@ -128,3 +128,4 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 - `2026-12-19` crombach's review of #210: `.hook_csf` in one cache line, `cr_sdl` (set by CADUCEUS.BIN only) as the SD start sign, the no-card 4:3 rule in the loader, the half-size focus area; full suite 481 pass; camera-tested on cb13 SD ([review fixes](../2026-12-19-crop-built-in-review-fixes-cb13.md)).
 - `2026-12-20` SD card build: live view came up stretched with XPan saved on cb13 SD (the stock start takes id 6 as 7:6; setting it again after the load does not lay live view out again, camera-tested), and holding the camera's start broke video (camera-tested, dead end). The loader image now also carries the ids 6 / 7 size rows and the live view's ratio in the stock w : h switches (12 bytes, no code of ours). Camera-tested for the crops at switch-on; video black with a crop saved, cause open ([first frame](../2026-12-20-sd-card-build-the-crop-at-the-first-frame.md), [scs1 on the camera](../2026-12-20-sd-card-build-scs1-on-the-camera.md)).
 - `2026-12-20` crombach's second review: the playback label of the photo before (XPan / 21:9 share 16:9's choice; the setter skips an unchanged choice): `cr_lbs` sets another choice first, as `fl_scw`; `cr_sdr` logs its check's time after switch-on; main merged in, the stock-reuse index filled in (camera-tested on cb14 SD: every label matched; [review 2](../2026-12-20-crop-built-in-review-2-playback-label-and-start-up-log.md)).
+- `2026-12-22` Main merged in again (#215, #218, #222, #225): with #222 .ext15 was 192 B over, so `cr_xmp` moved to .ext12. Emulator only ([main merged again](../2026-12-22-crop-built-in-main-merged-again.md)).

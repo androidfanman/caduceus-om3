@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (22), crop (42), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (93), tooling (14), video (4)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (43), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (33), halation (20), looklab (31), menus (71), misc (2), performance (13), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (93), tooling (14), video (4)
 
+- 2026-12-22 emulator crop,code-space [Crop modes built-in: main with #215, #218, #222 and #225 merged in, the photo tag's code moved to .ext12](2026-12-22-crop-built-in-main-merged-again.md)
 - 2026-12-21 emulator film-rolls,stock-reuse [Film Rolls taken out of main: the firmware, its card file, its tests and LookLab's part (emulator only, camera test pending)](2026-12-21-film-rolls-taken-out-of-main.md)
 - 2026-12-20 emulator crop,start-up [SD card build: XPan / 21:9 at the first live view frame (the start-up kit in the flashed loader image, scs1)](2026-12-20-sd-card-build-the-crop-at-the-first-frame.md)
 - 2026-12-20 camera-tested crop,start-up,video [SD card build scs1 on the camera: the crops right at switch-on, video still black](2026-12-20-sd-card-build-scs1-on-the-camera.md)
