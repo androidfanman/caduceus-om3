@@ -1704,8 +1704,9 @@ cr_pend2:
  * 0x6191eff6, pass the same) holds the maker note's AspectRatio at +0x1dc6 (tag 0x1112, 2 bytes; table entry
  * 0x6062b8b0, copied by the IFD writer 0x6045523d from a0 + the entry's offset): 5 5 / 6 6 / 7 7 for the crops, as the
  * photos' maker notes show (5:4 5 5, XPan 6 6, 21:9 7 7). cr_xsv (.ext1) keeps that a0 at the writer's entry (cr_xsp);
- * both bytes must agree. */
-.section .ext15,"ax"
+ * both bytes must agree. In .ext12 (section 6, as .ext15), moved from .ext15 on 2026-12-22: with main's #222 the two together
+ * were 192 B over .ext15, and .ext12 has room again. */
+.section .ext12,"ax"
 cr_xmp:
  mov (cr_xsp),a0                  /* the photo-info block (cb10) */
  cmp 0,a0

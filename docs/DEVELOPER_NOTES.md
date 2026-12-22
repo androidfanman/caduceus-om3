@@ -920,12 +920,12 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   0x60455cfa, `hook_crl` 0x611509c2; patch sites listed in `tools/test/hooks.json`. What each does and why: PR #210 and the
   `research/notes/2026-12-1[78]-crop-built-in-*` entries; summary `research/notes/areas/crop.md`.
 - The photo's XMP gets `cad:Crop` from the photo-info block's maker-note AspectRatio (+0x1dc6), so RAW Data Edit's
-  developments carry their own crop (`cr_xmp`, .ext15; `docs/FORMATS.md`).
+  developments carry their own crop (`cr_xmp`, .ext12; `docs/FORMATS.md`).
 - Playback (crombach's second review): `.hook_crl` 0x611509c2, the ratio label's choice: `cr_lbs` sets another
   choice first when the photo's crop shape changed, so stepping XPan / 21:9 (both 16:9's choice) draws the label
   again. `cr_sdr` logs when its check ran (ms after switch-on).
-- Space after it: .ext1 1724 / 1744, .ext4 1768 / 1776, .ext11 64848 / 65536, .ext12 130536 / 131072, .ext15 130536 /
-  135168.
+- Space after it (with main 9931835 merged in; `cr_xmp` moved from .ext15, which #222 filled, to .ext12): .ext1 1572 /
+  1744, .ext4 1356 / 1776, .ext11 64848 / 65536, .ext12 127928 / 131072, .ext15 134848 / 135168.
 - SD card build (owner's choice: the start-up part in the flashed loader, the rest on the card): `build_sd.py`
   flashes `crop.SD_TABLES` with the loader (the AF point grids' and the live view display set-up's rows for 5..7,
   60 B); `cr_sdr` sets the crop again once after the load, told by `cr_sdl`, which only CADUCEUS.BIN's word table sets
