@@ -1,12 +1,12 @@
 ---
 date: 2026-12-22
-status: emulator
+status: camera-tested
 areas: [crop, code-space]
 branch: feature/crop-built-in
 issues: [204]
 ---
 
-## Crop modes built-in: main with #215, #218, #222 and #225 merged in, the photo tag's code moved to .ext12
+## Crop modes built-in: main with #215, #218, #222 and #225 merged in, the photo tag's code moved to .ext12, camera-tested
 - **Conflicts:** six files, tests and notes only (`research/TESTING.md`, `notes/INDEX.md`, `areas/stock-reuse.md`,
   `areas/video.md`, `emu_test.py`, `sdcard41_test.py`). Both sides kept: main's new tests (`live-view-tone-tables-stay-
   right-over-passes`, `curve-pages-stay-ours-during-the-half-press`, the arrows') and the branch's crop tests. The old
@@ -22,5 +22,9 @@ issues: [204]
 - **Hooks:** `hooks.json` is main's changes plus the branch's, no address changed by both.
 - **Tests on 58eaab0:** all 469 emulator tests pass, 0 known, 0 FAIL (run in groups with `--only`, so no pass is recorded
   for `pr_gate.py`); `sdcard41_test.py` 18 pass.
-- Not on the camera yet. To check there: a crop photo's tag, live view and a half-press at XPan / 21:9 with a film on
-  (#222's kept tone tables), a start with a crop saved on the SD card build.
+- **Camera (cb15, flashed, 2026-12-22; b3957d7 + only the VERSION name): passed.** Owner: no restart, the live view colours
+  follow a film and a tone change, the playback labels match the photos, video normal. Photos: XPan 5184 x 1920, 21:9
+  5184 x 2224, 5:4 4864 x 3888, each with its `cad:Crop`; 4:3 without one. The last start came up in XPan.
+- The log's LEVEL line said "the start before: RESTARTED, level stage 0" (7 updates, 2.0 s): the owner had switched off and
+  on, so memory kept whole over a quick off / on reads as a restart too. The complement check (lv20) only tells damaged memory.
+- Not tested on the camera: the SD card build of this merge (its flashed loader is scs1's; its card files are new).
