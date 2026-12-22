@@ -5775,9 +5775,9 @@ fw_pk:
 8:
  clr d0
  ret [],0
-/* fw_dif: `call fw_dif,[d2,d3,a2,a3],20`, a0 = a COLOR's slot, a1 = P (as fw_cs gives them) -> d0 1 when its WB shift
- * differs from its film's as built (from 0 without a film), else 0. Reads only. */
-fw_dif:
+/* fw_two: `call fw_two,[d2,d3,a2,a3],20`, a0 = a COLOR's slot, a1 = P (as fw_cs gives them) -> d0 = its WB shift
+ * (fw_pk), d1 = its film's as built (0 without a film). Reads only. */
+fw_two:
  mov a1,a2
  mov a0,d2
  sub a2,d2                        /* 32 + 64 k */
@@ -5797,13 +5797,20 @@ fw_dif:
  add d2,a0
  add 32 + 36 - 25,a0              /* the film's record as a slot: its +36..+38 are the slot's +25..+27 */
  call fw_pk,[],0
- sub d0,d3
-1:
+ mov d0,d1
  mov d3,d0
- cmp 0,d0
- beq 2f
+ ret [d2,d3,a2,a3],20
+1:
+ clr d1
+ mov d3,d0
+ ret [d2,d3,a2,a3],20
+/* fw_dif: `call fw_dif,[d2,d3,a2,a3],20`, a0, a1 as fw_two's -> d0 1 when the two differ, else 0. Reads only. */
+fw_dif:
+ call fw_two,[d2,d3,a2,a3],20
+ sub d1,d0
+ beq 1f
  mov 1,d0
-2:
+1:
  ret [d2,d3,a2,a3],20
 /* fw_star: `call fw_star,[d2,d3,a2,a3],20`, d0 = a stills fine-tune id - 1580 (0..25), a0 = the slot of the COLOR in use,
  * a1 = P -> d0 1 for a '*'. The camera's checks read a mode's A-B and G-M and take either: the A-B read answers for
@@ -5855,16 +5862,14 @@ fw_ttl:
 /* fw_dst: in place of the panel's and the shooting screen's `call gui_get,[d2,d3,a2,a3],28` for the A-B (39) and G-M
  * (132) of the WB mode in use, read only for the '*' (build.py WB_STAR_SITES; d0 id, a0 out). On a COLOR in a photo
  * mode: A-B 1 when the shift was changed, else 0, and G-M 0 (the camera takes either). Everything else: on to the stock
- * read, in the same frame. */
+ * read, in the same frame. fw_ws keeps the last answer for the debug log. */
 fw_dst:
  mov d0,(4,sp)
  mov a0,(8,sp)
  movbu (cm_init),d0               /* the shooting screen also draws while the camera starts and the films load: the */
- cmp 0,d0                         /* stock read until the first look put the films in (cm_go) ... */
+ movbu (el_hold),d1               /* stock read until the first look put the films in (cm_go), or the early load did */
+ or d1,d0                         /* (el_hold: this task made it, and a shift can be changed before a half-press) */
  beq 9f
- movbu (el_hold),d0               /* ... and, after the early load, until the first shutter event (as bl_gv) */
- cmp 0,d0
- bne 9f
  call mx_photo,[],0
  cmp 0,d0
  beq 9f
@@ -5876,12 +5881,17 @@ fw_dst:
  cmp 39,d1
  bne 1f
  call fw_dif,[d2,d3,a2,a3],20
+ mov d0,d1
+ inc d1
+ movbu d1,(fw_ws)
 1:
  mov (8,sp),a0
  mov d0,(a0)
  clr d0                           /* read */
  ret [d2,d3,a2,a3],28
 9:
+ clr d0
+ movbu d0,(fw_ws)
  mov (4,sp),d0
  mov (8,sp),a0
  jmp gui_get
@@ -5893,6 +5903,8 @@ fw_rds:                           /* return addresses of the reads for the '*' o
  .long 0x612d0115, 0x612d0150
  .long 0x6120093d, 0x61200951
 FW_RDN = (. - fw_rds) / 4
+fw_ws:                            /* fw_dst's last answer: 0 the camera's own, 1 no '*', 2 a '*' */
+ .byte 0
  .balign 2
 /* fw_get <- jmp from sl_get's chain for a stills fine-tune id 1580..1605, where it went on to vf_get (GetValue as it
  * came: d0 id, a0 facade, a1 out, `rets`): read by the camera's screens while the camera is on COLOR k -> the
@@ -12887,6 +12899,76 @@ lg_top:
  LGD
  ret [d2,d3,a2,a3],24
 
+/* lg_wst: `call lg_wst,[d2,d3,a2,a3],24`: NOW's line on the WB '*' (#208): on a COLOR its shift, its film's, whether they
+ * differ (fw_dif), and fw_dst's last answer to the panel or the shooting screen. */
+lg_wst:
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 9f
+ mov a0,a2
+ mov a1,a3
+ LGS lg_ws0
+ mov a2,a0
+ mov a3,a1
+ call fw_two,[d2,d3,a2,a3],20
+ mov d1,d2
+ call lg_wsp,[d2,d3],12
+ LGS lg_ws1
+ mov d2,d0
+ call lg_wsp,[d2,d3],12
+ LGS lg_ws2
+ mov a2,a0
+ mov a3,a1
+ call fw_dif,[d2,d3,a2,a3],20
+ LGY
+ LGS lg_ws3
+ movbu (fw_ws),d0
+ mov lg_wsw,a0
+ call lg_nth,[],0
+ call lg_s,[],0
+9:
+ ret [d2,d3,a2,a3],24
+lg_wsp:                           /* `call lg_wsp,[d2,d3],12`: d0 = a shift (fw_pk) -> "A-B n, G-M n" */
+ mov d0,d3
+ LGS lg_wsa
+ mov d3,d0
+ lsr 8,d0
+ call lg_wsn,[d2,d3],12
+ LGS lg_wsg
+ mov d3,d0
+ call lg_wsn,[d2,d3],12
+ ret [d2,d3],12
+lg_wsn:                           /* `call lg_wsn,[d2,d3],12`: d0's low byte, signed, in decimal */
+ extb d0
+ mov d0,d2
+ cmp 0,d2
+ bge 1f
+ LGS lg_wsm
+ clr d0
+ sub d2,d0
+ mov d0,d2
+1:
+ mov d2,d0
+ LGD
+ ret [d2,d3],12
+lg_ws0:
+ .asciz "\r\nWB star: "
+lg_ws1:
+ .asciz "; film "
+lg_ws2:
+ .asciz "; changed "
+lg_ws3:
+ .asciz "; last on a screen: "
+lg_wsa:
+ .asciz "A-B "
+lg_wsg:
+ .asciz ", G-M "
+lg_wsm:
+ .asciz "-"
+lg_wsw:
+ .ascii "camera's own\000no\000yes\000"
+ .balign 4
+
 /* lg_now: `call lg_now,[d2,d3,a2,a3],24`: NOW: the shooting mode (and a custom mode's Save Settings), the picture mode
  * and its film, the film on each COLOR, the films with changes (fl_fch: the camera's '*'), the editor. */
 lg_now:
@@ -13010,6 +13092,7 @@ lg_now:
  call lg_gsn,[d2,d3,a2,a3],24     /* better grain g2: each COLOR's Film Grain strength and Grain Size */
  call lg_rzn,[d2,d3,a2,a3],24     /* Halation Radius: each COLOR's (hrrow.s) */
  call lg_swn,[d2,d3,a2,a3],24     /* Channel Swap: each COLOR's Channel Swap (swaprow.s) */
+ call lg_wst,[d2,d3,a2,a3],24     /* #208: the WB '*' */
  call pi_txt,[d2,d3,a2,a3],24     /* peaking from the menu's line, then Film ISO's (isocard.s) */
 9:
  ret [d2,d3,a2,a3],24

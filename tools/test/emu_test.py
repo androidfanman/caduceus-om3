@@ -2294,6 +2294,14 @@ TESTS = {
         Boot(f'{STANDARD_OWN_A1} {TO_COLOR} {PAGE_TO_FILM_3} {NO_INK(WB_LIVE_STAR)} {PANEL} '
              f'{TO_WB_MENU} {STEP_A} {INK(WB_LIVE_STAR)} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'}),
     ],
+    # #208: films from camera memory at the power-on, FILM 3 changed by a step before any half-press: the '*' is on the
+    # shooting screen and the panel at once (camera, 2026-12-21, flashed build: none). The log names the shifts and the answer.
+    'wb-star-before-the-first-half-press': [
+        Boot(f's1 wait wait {PICK_FILM_3} {HP} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'}),
+        Boot(f'wait wait wait {PANEL} {NO_INK(WB_PANEL_STAR)} {TO_WB_MENU} {STEP_A} {INK(WB_LIVE_STAR)} {PANEL} '
+             f'{INK(WB_PANEL_STAR)} {HP} poweroff',
+             expect=[r'^WB star: A-B -4, G-M 0; film A-B -5, G-M 0; changed yes; last on a screen: yes']),
+    ],
     # #208: the camera's own A1 gives an unchanged film no '*' on the panel; on the camera's own picture mode it shows
     # there and, in the WB menu, on Auto only, as on stock firmware.
     'wb-star-of-the-camera-modes-not-on-a-film': [

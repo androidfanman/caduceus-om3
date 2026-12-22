@@ -22,7 +22,7 @@ issues: [208]
     0x611d238d or 0x611d2398. The same readers (MDR 0x611d2876, 0x611d28c2) also give the values shown.
   - WB menu, the WB row on the left: `.hook_wbt`, 12 bytes at 0x611d1efd, to `fw_ttl`.
   - Panel (0x611d7c69, 0x611d7c76) and shooting screen (0x61234e87, 0x61234e94): the reads of 39 and 132 go to `fw_dst`.
-    It gives the stock read in video, before the first look (`cm_init`) and while `el_hold` is set.
+    It gives the stock read in video and until the films are in (`cm_init`, or `el_hold` after the early load).
   - By analysis only, not seen running: the same reads at 0x611d38d7, 0x611d38e4, 0x611dd3ea, 0x611dd3f7, and the icon
     builders' reads that return to 0x612ce53e, 0x612ce579, 0x612d0115, 0x612d0150, 0x6120093d, 0x61200951.
 - **Left as stock:** the title of the fine-tune screen ("WB Auto* B5, 0", scene 498, glyphs 11223 / 11240). The code
@@ -37,3 +37,12 @@ issues: [208]
   shooting screen, the panel, the WB menu or in the viewfinder. One step stars the mode in use only, and a step back
   clears it. A COLOR without a film does the same. A starred mode on Natural loses its '*' at 0, 0. Start-up at the rear
   screen and at the viewfinder, video, and a photo on a film with a strong shift were as before.
+- **Camera 2026-12-21, flashed build (`v0.42-c3`):** no '*' after one step on FILM 1 (G-M -1, WB Auto).
+- **Likely cause (emulator only):** the flashed build loads the films from camera memory at the power-on and sets
+  `el_hold` until the first shutter event. `fw_dst` gave the stock read all that time, so a shift changed before a
+  half-press got its '*' in the WB menu only, not on the panel or the shooting screen. After a half-press all had it.
+- **Fix:** `fw_dst` answers as soon as the films are in, also while `el_hold` is set. It only reads, in the task that
+  made the early load. Test `wb-star-before-the-first-half-press`: caught on the build before it. Camera test pending.
+- **Debug log:** NOW has a line while on a COLOR: `WB star: A-B -4, G-M 0; film A-B -5, G-M 0; changed yes; last on a
+  screen: yes`. The first pair is the slot's shift, `changed` is `fw_dif`, and the last field is `fw_dst`'s last answer
+  (`camera's own`, `no`, `yes`).

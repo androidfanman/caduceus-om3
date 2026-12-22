@@ -101,6 +101,7 @@ The gate and the digest have unit tests that need no firmware:
 | `wb-star-for-a-g-m-change-on-the-mode-in-use` | FILM 2 (Shade, G4): no WB '*' in the WB menu, at G5 on Shade only (#208) |
 | `wb-star-on-a-color-without-a-film` | COLOR 1 without a film: no WB '*' at 0, on Auto only at A1 (#208) |
 | `wb-star-on-the-shooting-screen` | The shooting screen's WB Auto: no '*' on unchanged FILM 3 with the camera's own shift at A1, one after a step on the film (#208) |
+| `wb-star-before-the-first-half-press` | Films from camera memory at the power-on, FILM 3 changed by a step before any half-press: the '*' is on the shooting screen and the panel at once, and the log's `WB star` line gives both shifts and the answer (#208) |
 | `wb-star-of-the-camera-modes-not-on-a-film` | The camera's own A1: no '*' on FILM 3's panel, one on Natural's panel and on Auto only in its WB menu (#208) |
 | `wb-star-none-on-natural-after-films` | Natural with its own shifts at 0, straight after three films with a shift: no '*' (#208) |
 | `wb-star-on-the-video-panel-as-stock` | In video the panel keeps the camera's own '*' with an unchanged film on COLOR 1 (#208) |
