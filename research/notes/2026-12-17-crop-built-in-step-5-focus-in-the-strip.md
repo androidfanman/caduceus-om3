@@ -22,7 +22,8 @@ issues: [204]
     (other cases for settings 34 / 3265 / 822), **anything else -> 0, found nowhere**: the caller then clamps with
     stale stack bytes.
   - Then the setting check of the position (1338) **0x603f42e5**: limits from the centre per Image Aspect, x at
-    **0x6035f79c**, y at **0x6035f7c8**, 4 B {i8 max, min} for Single, {max, min} for the larger targets (4:3 x
+    **0x6035f79c**, y at **0x6035f7c8**, 4 B {i8 max, min}, then {max, min} with the Digital
+    Tele-converter on (corrected 2026-12-22: not the larger targets; [focus points](2026-12-22-crop-built-in-focus-points-and-area.md)) (4:3 x
     +-19 / +-9, y +-13 / +-6; 16:9 y +-9 / +-4). Ids 5..8: +-19 everywhere (no limit).
   - And the AF module's own grid windows by id (0x60a3cd1e fine, 0x60a3cd4a coarse; crop round 2 gave the crops their
     base's).
@@ -55,7 +56,7 @@ issues: [204]
   offset the focus becomes". The target stayed in the strip, but the camera focused further out than the point, the
   more so the further from the centre. The AF module spreads its grid over the base ratio's frame (16:9 at XPan /
   21:9, 4:3 at 5:4, as cr_gv maps the ratio), not over the crop's strip, so cb5's smaller grids made each row a bigger
-  step (XPan 19 / 13 = 1.46 times, 21:9 19 / 15 = 1.27 times; 5:4's columns 39 / 35 = 1.11 times). The camera's own
+  step (wrong, see [focus points](2026-12-22-crop-built-in-focus-points-and-area.md): the grid is a window of fixed points) (XPan 19 / 13 = 1.46 times, 21:9 19 / 15 = 1.27 times; 5:4's columns 39 / 35 = 1.11 times). The camera's own
   1:1 / 3:4 windows work because those ratios crop the AF frame itself.
 - **Fix cb6:** the AF grids back to the base's (round 2's: XPan / 21:9 39 x 19 / 19 x 9, 5:4 39 x 27 / 19 x 13). The
   strip is kept by the limits and the target screens' area, unchanged. `crop-xpan-display-area-and-af-grid` checks all

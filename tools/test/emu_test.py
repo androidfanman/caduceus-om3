@@ -1360,6 +1360,12 @@ def PICK_ASPECT(n):
     return 'ok down down right right' + ' main+1 wait' * n
 
 
+# Shooting menu 2 > 2. Other Shooting Functions > Digital Tele-converter (its first row): On, and out.
+TELE_ON = 'menu wait sub+5 wait right wait ok wait down wait ok wait wait menu wait s1 wait wait'
+# The Live Control Panel after PICK_ASPECT (the cursor on Image Aspect): two cells left is Drive, Single -> Sequential SH2.
+DRIVE_SH2 = 'ok wait left wait left wait' + ' main+1 wait' * 5 + ' ok wait wait s1 wait wait'
+
+
 # Custom menu > 4. Information > EVF Style (setting 453: 1, 2, 3; om-emu starts at 3), its picker left to Style n, out.
 def EVF_STYLE(n):
     return 'menu wait left wait left wait ok wait' + ' left wait' * (3 - n) + ' ok wait menu wait s1 wait wait'
@@ -2664,9 +2670,8 @@ TESTS = {
     ],
     # crop round 2: the live view display set-up's picture area (rear screen, id 6 = XPan: 900 x 332) and the AF point
     # grid have rows for the crops: XPan / 21:9 take 16:9's grids (39 x 19, coarse 19 x 9), 5:4 takes 4:3's (39 x 27,
-    # coarse 19 x 13). Crop built-in 5 (camera, cb5): the crops' own smaller grids put the focus off the point, more so
-    # the further from the centre (the AF module spreads the grid over the base ratio's frame). om-emu does not run
-    # that code, so this checks the tables.
+    # coarse 19 x 13). Since cb7 the AF module is given the base's ratio and does not read these rows; the crops' own
+    # windows: crop-af-points-kept-to-the-strip.
     'crop-xpan-display-area-and-af-grid': [
         Boot('s1 wait wait expect:mem:602ed136=84034c01 expect:mem:60a3cd32=27001b00 expect:mem:60a3cd36=27001300 '
              'expect:mem:60a3cd3a=27001300 expect:mem:60a3cd5e=13000d00 expect:mem:60a3cd62=13000900 '
@@ -2909,6 +2914,46 @@ TESTS = {
              's1 wait wait left wait wait' + ' up wait' * 8 + ' expect:pxdiff:580,113,580,103 menu wait s1 wait wait '
              f'{SCP_ASPECT(-2)} s1 wait wait left wait wait' + ' right wait' * 8 +
              ' expect:pxdiff:110,165,104,165 expect:pxsame:51,165,61,165 menu wait s1 wait wait poweroff'),
+    ],
+    # feffef on #210 (2026-12-21), 1: with the Digital Tele-converter on, the target screen showed the base's half-size
+    # area and the target jumped to the far side at the strip's edge (the area was wider than the target's limits). XPan:
+    # the outline's top at row 128, 6 x up -> the target stays at the top (its left edge x 518, rows 125..226), 11 x down
+    # -> at the bottom. 5:4: the outline's left edge at column 104, 11 x right (the target goes left) -> it stays at the
+    # left (rows 231..368, x 140), 19 x left -> at the right (x 633).
+    'crop-af-target-with-the-tele-converter': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {TELE_ON} left wait wait expect:pxdiff:100,128,100,140' +
+             ' up wait' * 6 + ' expect:pxdiff:518,200,510,200 expect:pxsame:518,420,510,420' + ' down wait' * 11 +
+             ' expect:pxdiff:518,420,510,420 expect:pxsame:518,200,510,200 menu wait s1 wait wait poweroff'),
+    ],
+    'crop-af-target-with-the-tele-converter-5-4': [
+        Boot(f's1 wait wait {PICK_ASPECT(5)} s1 wait wait {TELE_ON} left wait wait expect:pxdiff:104,500,120,500' +
+             ' right wait' * 11 + ' expect:pxdiff:140,300,130,300 expect:pxsame:633,300,625,300' + ' left wait' * 19 +
+             ' expect:pxdiff:633,300,625,300 expect:pxsame:140,300,130,300 menu wait s1 wait wait poweroff'),
+    ],
+    # feffef on #210, 2: in Sequential SH2 the camera's 4:3 area is rows 2..24 (the outline y 47..555); 5:4 had 4:3's
+    # width there, and the target went past the strip. 9 x right -> the target stays at the strip's left edge (x 110).
+    'crop-af-target-in-sh2-5-4': [
+        Boot(f's1 wait wait {PICK_ASPECT(5)} s1 wait wait {DRIVE_SH2} left wait wait expect:pxdiff:200,47,200,60' +
+             ' right wait' * 9 + ' expect:pxdiff:110,300,104,300 expect:pxsame:663,300,655,300 menu wait s1 wait wait poweroff'),
+    ],
+    # feffef on #210, 3: with AF Area Pointer On2, in-focus squares in the bars: the AF module picked among the base's
+    # points. Its window on the 39 x 27 point grid ({u16 rows, columns} at 0xa33ca38e, written by 0x60903e88) is the
+    # crop's strip: XPan 13 x 39, 21:9 15 x 39, 5:4 27 x 35; the camera's 1:1 (27 x 29) and 16:9 (19 x 39) as they were.
+    'crop-af-points-kept-to-the-strip': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait expect:mem:a33ca38e=0d002700 {SCP_ASPECT(1)} s1 wait wait '
+             f'expect:mem:a33ca38e=0f002700 {SCP_ASPECT(-2)} s1 wait wait expect:mem:a33ca38e=1b002300 {SCP_ASPECT(-2)} '
+             f's1 wait wait expect:mem:a33ca38e=1b001d00 {SCP_ASPECT(-2)} s1 wait wait expect:mem:a33ca38e=13002700 poweroff'),
+    ],
+    # ... with the Digital Tele-converter on: XPan / 21:9 7 x 19, 5:4 13 x 17, 16:9 9 x 19 as it was.
+    'crop-af-points-with-the-tele-converter': [
+        Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {TELE_ON} expect:mem:a33ca38e=07001300 {SCP_ASPECT(1)} s1 wait '
+             f'wait expect:mem:a33ca38e=07001300 {SCP_ASPECT(-2)} s1 wait wait expect:mem:a33ca38e=0d001100 '
+             f'{SCP_ASPECT(-4)} s1 wait wait expect:mem:a33ca38e=09001300 poweroff'),
+    ],
+    # ... in Sequential SH2: 5:4 23 x 35, 4:3 23 x 39 as it was.
+    'crop-af-points-in-sh2': [
+        Boot(f's1 wait wait {PICK_ASPECT(5)} s1 wait wait {DRIVE_SH2} expect:mem:a33ca38e=17002300 '
+             'ok wait right wait right wait' + ' main-1 wait' * 5 + ' ok wait wait s1 wait wait expect:mem:a33ca38e=17002700 poweroff'),
     ],
     # crop built-in 5: the camera's own ratios and video keep their areas. 16:9: up -> the target's top at 63; 4:3:
     # right -> its left edge at 51; video with XPan saved: up -> the same place as video with 4:3 saved (rows 76 / 86).
@@ -6270,15 +6315,19 @@ def run_cropxmp(emu, build, out, card0):
 
 # Crop built-in review (crombach, 2026-12-19): with setting 34 on (read at 0x612925c0 into (4,sp)) the AF target
 # step's area key (0x612925b1) gives the camera's ratios their half-size areas (4:3 8, 16:9 10); cr_akq gave a crop
-# its full strip (18 / 16 / 17), so the target could step out of the half-size area. Now a crop takes its base's
-# half-size key: 5:4 8, XPan / 21:9 10. Called at the hook (0x612926ad) with the frame the function leaves: d2 = its
-# key (0 for a crop: no case), (4,sp) setting 34, (8,sp) Image Aspect; stopped before cr_akq's return.
+# its full strip (18 / 16 / 17), so the target could step out of the half-size area. Then a crop took its base's
+# half-size key (5:4 8, XPan / 21:9 10), wider than the target's limits (feffef, 2026-12-21: the target jumped to the far
+# side); now its own: 5:4 20, XPan / 21:9 19, and in SH2 (setting 3265 = 41 / 43) 5:4 21. Called at the hook (0x612926ad)
+# with the frame the function leaves: d2 = its key (0 for a crop: no case), (4,sp) setting 34 (the Digital
+# Tele-converter), (8,sp) Image Aspect, (12,sp) setting 3265; stopped before cr_akq's return.
 AKHALF = 'crop-af-target-half-size-area'
 AKHALF_SITE = 0x612926ad
-AKHALF_CASES = [   # name, setting 34, Image Aspect, the stock's key, the key wanted
-    ('5-4-half', 1, 5, 0, 8), ('xpan-half', 1, 6, 0, 10), ('21-9-half', 1, 7, 0, 10),
-    ('5-4-full', 0, 5, 0, 18), ('xpan-full', 0, 6, 0, 16), ('21-9-full', 0, 7, 0, 17),
-    ('16-9-half-stock', 1, 3, 10, 10), ('4-3-stock', 0, 1, 1, 1),
+AKHALF_CASES = [   # name, setting 34, Image Aspect, setting 3265, the stock's key, the key wanted
+    ('5-4-half', 1, 5, 0, 0, 20), ('xpan-half', 1, 6, 0, 0, 19), ('21-9-half', 1, 7, 0, 0, 19),
+    ('5-4-half-sh2', 1, 5, 41, 0, 20), ('5-4-sh2', 0, 5, 41, 0, 21), ('5-4-procap-sh2', 0, 5, 43, 0, 21),
+    ('xpan-sh2', 0, 6, 41, 0, 16),
+    ('5-4-full', 0, 5, 0, 0, 18), ('xpan-full', 0, 6, 0, 0, 16), ('21-9-full', 0, 7, 0, 0, 17),
+    ('16-9-half-stock', 1, 3, 0, 10, 10), ('4-3-stock', 0, 1, 0, 1, 1), ('4-3-sh2-stock', 0, 1, 41, 2, 2),
 ]
 
 
@@ -6290,18 +6339,19 @@ def run_akhalf(emu, build, out, card0):
         return AKHALF, ['not in this build: cr_akq_r']
     spec = [{'name': n, 'pc': f'{AKHALF_SITE:#x}', 'stop': [f"{sym['cr_akq_r']:#x}"], 'max': 200,
              'regs': {'d2': str(k), 'sp': 'B+0x300'},
-             'mem': [['B+0x304', s34.to_bytes(4, 'little').hex()], ['B+0x308', ar.to_bytes(4, 'little').hex()]]}
-            for n, s34, ar, k, _ in AKHALF_CASES]
+             'mem': [['B+0x304', s34.to_bytes(4, 'little').hex()], ['B+0x308', ar.to_bytes(4, 'little').hex()],
+                     ['B+0x30c', drv.to_bytes(4, 'little').hex()]]}
+            for n, s34, ar, drv, k, _ in AKHALF_CASES]
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
     if isinstance(res, str):
         return AKHALF, [res]
     errors = []
-    for n, s34, ar, k, want in AKHALF_CASES:
+    for n, s34, ar, drv, k, want in AKHALF_CASES:
         o = res[n]
         if o['steps'] >= 200:
             errors.append(f'{n}: cr_akq did not reach its return (out.json)')
         elif int(o['regs']['d0'], 16) & 0xff != want:
-            errors.append(f"{n} (setting 34 {s34}, Image Aspect {ar}): key {int(o['regs']['d0'], 16) & 0xff}, want {want}")
+            errors.append(f"{n} (setting 34 {s34}, Image Aspect {ar}, setting 3265 {drv}): key {int(o['regs']['d0'], 16) & 0xff}, want {want}")
     return AKHALF, errors
 
 

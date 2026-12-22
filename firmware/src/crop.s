@@ -931,29 +931,47 @@ cr_spn:                           /* specs mapped this power-on (the log) */
  * XPan / 21:9 -> 16 / 17, key 1 at 5:4 -> 18, looked up in
  * cr_akt (the stock rows + the crops', crop.py), whose rows hold only the points inside the strip (as the camera's own
  * 1:1 / 3:4 rows do): XPan rows 7..19, 21:9 rows 6..20, 5:4 columns 2..36. The loop's count (cmp 15 at 0x61292156)
- * is 18 (crop.py). crop.py gives the AF module's grid and the target's limits the same windows. */
+ * is 21 (crop.py). Two more cases have rows of their own (feffef on #210, 2026-12-21): the Digital Tele-converter on
+ * (setting 34; the stock's keys 8 / 10, half the frame): 19 = XPan / 21:9 rows 10..16, 20 = 5:4 columns 11..27, as the
+ * target's limits (0x603f42e5, +-3 / +-8); Sequential SH2 / ProCap SH2 (setting 3265 = 41 / 43; 4:3's key 2, rows
+ * 2..24): 21 = 5:4 columns 2..36 of those rows (16:9's key 3 is the same there). cr_afw gives the AF module's points and
+ * crop.py the target's limits the same windows. */
  .macro AKMAP                     /* d0 = a key (extbu) -> the crop's own (photo modes, Image Aspect 5 / 6 / 7); uses d1 */
  movbu (UI_PSW),d1
  cmp 2,d1
  bne 9f
  movbu (CR_A1),d1
- cmp 3,d0
- bne 1f
+ cmp 5,d1
+ beq 1f
  cmp 6,d1
- bne 2f
- mov 16,d0
- bra 8f
-2:
+ beq 2f
  cmp 7,d1
  bne 9f
- mov 17,d0
+2:                                /* XPan / 21:9 (base 16:9) */
+ cmp 10,d0
+ beq 3f                           /* 16:9's with the Digital Tele-converter on -> 19 */
+ cmp 3,d0
+ bne 9f
+ mov d1,d0
+ add 10,d0                        /* 6 / 7 -> 16 / 17 */
  bra 8f
-1:
+3:
+ mov 19,d0
+ bra 8f
+1:                                /* 5:4 (base 4:3) */
+ cmp 8,d0
+ beq 4f                           /* 4:3's with the Digital Tele-converter on -> 20 */
+ cmp 2,d0
+ beq 5f                           /* 4:3's in Sequential SH2 / ProCap SH2 -> 21 */
  cmp 1,d0
  bne 9f
- cmp 5,d1
- bne 9f
  mov 18,d0
+ bra 8f
+4:
+ mov 20,d0
+ bra 8f
+5:
+ mov 21,d0
 8:
  mov (cr_akn),d1
  inc d1
@@ -977,8 +995,8 @@ cr_akm:                           /* jmp from 0x61291370 (d0 = the key, low byte
  .balign 4
 cr_akn:                           /* lookups given a crop's area this power-on (debug log) */
  .long 0
-cr_akt:                           /* 18 x 5 B: the stock 15 rows, then XPan, 21:9, 5:4 (crop.py) */
- .space 18*5
+cr_akt:                           /* 21 x 5 B: the stock 15 rows, then the crops' 16..21 (crop.py) */
+ .space 21*5
  .balign 4
 .section .hook_cak,"ax"
  jmp cr_akr                       /* stock 0x6129212f: mov 0x615ee5c0,a2 */
@@ -989,8 +1007,9 @@ cr_akt:                           /* 18 x 5 B: the stock 15 rows, then XPan, 21:
  * which looks the same table up (pointer and count: crop.py) by a key of its own, 0x612925b1, from Image Aspect read
  * as it is: 1, 2, 3, 4, 9 -> 1..5 (other cases for the smaller areas), anything else -> 0, found nowhere, so the clamp
  * took stale stack bytes (om-emu: at XPan the target went past the strip's edge and jumped to the far side). cr_akq:
- * a key of 0 in a photo mode at 5 / 6 / 7 -> 18 / 16 / 17, the crop's area. */
-cr_akq:                           /* jmp from 0x612926ad (d2 = the key; (8,sp) = Image Aspect, 0x612925d4) */
+ * a key of 0 in a photo mode at 5 / 6 / 7 -> the crop's area for the same settings the stock looks at: 18 / 16 / 17, with
+ * the Digital Tele-converter on 20 / 19 / 19, in SH2 21 at 5:4. */
+cr_akq:                           /* jmp from 0x612926ad (d2 = the key; sp: +4 setting 34, +8 Image Aspect, +12 3265) */
  mov d2,d0
  cmp 0,d0
  bne 9f
@@ -999,29 +1018,32 @@ cr_akq:                           /* jmp from 0x612926ad (d2 = the key; (8,sp) =
  bne 9f
  mov (8,sp),d1
  cmp 5,d1
- bne 1f
- mov 18,d0
- bra 8f
-1:
+ beq 1f
  cmp 6,d1
- bne 2f
- mov 16,d0
- bra 8f
-2:
+ beq 2f
  cmp 7,d1
  bne 9f
- mov 17,d0
-8:
- mov (4,sp),d1                    /* setting 34 (0x612925c0, (4,sp)) on: the stock gives its ratios' half-size areas */
- cmp 0,d1                         /* (keys 8.. : 4:3 8, 16:9 10); a crop takes its base's, which fits inside each */
- beq 4f                           /* strip (review 2026-12-19: the full strip let the target step out of it) */
- mov 10,d1                        /* XPan / 21:9: 16:9's */
- cmp 18,d0
- bne 3f
- mov 8,d1                         /* 5:4: 4:3's */
-3:
+2:
  mov d1,d0
-4:
+ add 10,d0                        /* 6 / 7 -> 16 / 17 */
+ mov (4,sp),d1
+ cmp 0,d1
+ beq 8f
+ mov 19,d0
+ bra 8f
+1:
+ mov 20,d0
+ mov (4,sp),d1
+ cmp 0,d1
+ bne 8f                           /* the tele-converter first, as the stock (0x612925f6) */
+ mov 21,d0
+ mov (12,sp),d1
+ cmp 41,d1
+ beq 8f
+ cmp 43,d1
+ beq 8f
+ mov 18,d0
+8:
  mov (cr_akn),d1
  inc d1
  mov d1,(cr_akn)
@@ -2019,6 +2041,7 @@ cr_sda:                           /* Image Aspect at the decision */
 .section .ext4,"ax"
 cr_afi:                           /* d0 = Image Aspect as read; d1 free (the stock's copy for the compare) */
  extbu d0
+ movbu d0,(cr_afr)                /* as it is, for cr_afw */
  cmp 10,d0
  beq 3f
  cmp 5,d0
@@ -2043,6 +2066,57 @@ cr_afi:                           /* d0 = Image Aspect as read; d1 free (the sto
  .balign 4
 cr_afn:                           /* AF ratio reads given the crop's base this power-on (debug log) */
  .long 0
+cr_afr:                           /* Image Aspect as the AF module last read it (0: not yet) */
+ .byte 0
+ .balign 4
+/* ---- The AF points the camera may pick, kept to the strip (feffef on #210, 2026-12-21: with AF Area Pointer On2, in-focus
+ * squares in the bars). The AF module picks among the points of a window centred on the 39 x 27 point grid: 0x60903e88
+ * writes its size {u16 rows, columns} from the tables 0x60a3cd1e (setting block +62 = 100) / 0x60a3cd4a (200, the Digital
+ * Tele-converter), 0x60913aad turns it into columns 19 -+ n/2, rows 13 -+ n/2. With the base's ratio (cr_afi) a crop got
+ * its base's window, bars included. cr_afw, after the photo branch's table read: the crop's own window, the same points as
+ * its target area (cr_akt): XPan 13 rows, 21:9 15, 5:4 35 columns; with the tele-converter 7 rows / 17 columns. The
+ * camera's step after it (SH2: 23 rows at 4:3) is kept. Section 4 to section 4, no gate. */
+.section .hook_cgw,"ax"
+ jmp cr_afw                       /* stock 0x60903ff5: mov sp,a0; add 30,a0; movhu (a0),d0 */
+.section .ext4,"ax"
+cr_afw:                           /* d2 = the AF settings block; (28,sp) rows, (30,sp) columns; d0 / d1 / a0 / a2 free */
+ mov d2,a0
+ movhu (62,a0),d1
+ movbu (cr_afr),d0
+ cmp 5,d0
+ beq 3f
+ cmp 6,d0
+ beq 1f
+ cmp 7,d0
+ bne 9f
+ mov 15,d0                        /* 21:9 */
+ bra 2f
+1:
+ mov 13,d0                        /* XPan */
+2:
+ cmp 100,d1
+ beq 4f
+ cmp 200,d1
+ bne 9f
+ mov 7,d0
+4:
+ movhu d0,(28,sp)
+ bra 9f
+3:                                /* 5:4 */
+ mov 35,d0
+ cmp 100,d1
+ beq 5f
+ cmp 200,d1
+ bne 9f
+ mov 17,d0
+5:
+ movhu d0,(30,sp)
+9:
+ mov sp,a0
+ add 30,a0
+ movhu (a0),d0
+ jmp cr_afw_back                  /* 0x60903ffa: mov sp,a2 */
+ .balign 4
 /* ---- Crop built-in 2 (2026-12-17, #204): Magnify kept inside the crop. adjustZoomFrameLimitPos (0x60c13f91) limits
  * where the magnify frame may go from a rectangle per ratio row (16 B, the four corners {x0, y0, x1, y0, x0, y1, x1,
  * y1} in screen pixels, rows in the CapThr object filled at run time; om-emu, rear screen: 4:3 x 50..850, 16:9's row

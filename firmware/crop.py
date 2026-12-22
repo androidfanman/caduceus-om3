@@ -329,11 +329,8 @@ def apply(m, o, sy, log=print):
     # (b) The AF point grid by id (the AF module, 0x60903e88: (20,a0) = the id; a 0 x 0 row logs an error and takes the
     # 4:3 grid): {u16 columns, rows}, 39 x 27 points at 4:3 (0x60a3cd1e) and the coarser 19 x 13 (0x60a3cd4a). As the
     # camera's own 17:9 takes 16:9's grid, XPan / 21:9 take 16:9's (as the E-P7's af_dim), 5:4 takes 4:3's.
-    # Crop built-in 5 (#204): cb5 gave each crop its own window of the grid (XPan 39 x 13, 21:9 39 x 15, 5:4 35 x 27);
-    # camera cb5 (owner 2026-12-18): at XPan / 21:9 "the further away from the center the more offset the focus
-    # becomes": the AF module spreads the grid over its frame, which is the base ratio's (16:9 / 4:3, as cr_gv maps
-    # the ratio), so fewer rows made each row a bigger step. The grids stay the base's; the strip is kept by the
-    # target's limits and the target screens' area below.
+    # Since cb7 the module's ratio is the crop's base (crop.s cr_afi), so rows 5..7 are not read any more; the crops'
+    # own windows are given where the module reads its table (crop.s cr_afw, feffef on #210).
     for t, r43, r169 in ((0x60a3cd1e, (39, 27), (39, 19)), (0x60a3cd4a, (19, 13), (19, 9))):
         rows = [struct.unpack_from('<HH', m, o(t) + 4 * k) for k in range(11)]
         assert rows[0] == (0, 0) and rows[1] == r43 and rows[3] == r169 and rows[10] == r169, (hex(t), rows)
@@ -341,8 +338,8 @@ def apply(m, o, sy, log=print):
         for i, v in ((5, r43), (6, r169), (7, r169)):
             struct.pack_into('<HH', m, o(t) + 4 * i, *v)
     # The target's limits from the centre by id (0x603f42e5, photo modes): x at 0x6035f79c, y at 0x6035f7c8, 4 B each
-    # {i8 max, min} for the Single target, then for the larger targets (2-point steps): 4:3 x +-19 / +-9, y +-13 / +-6;
-    # 16:9 y +-9 / +-4; 1:1 x +-14 / +-6. Ids 5..8 held +-19 everywhere (no limit). Now XPan y +-6 / +-3, 21:9 y +-7 /
+    # {i8 max, min}, then the same with the Digital Tele-converter on (setting 2136 / 2137): 4:3 x +-19 / +-9, y +-13 /
+    # +-6; 16:9 y +-9 / +-4; 1:1 x +-14 / +-6. Ids 5..8 held +-19 everywhere (no limit). Now XPan y +-6 / +-3, 21:9 y +-7 /
     # +-3, 5:4 x +-17 / +-8, the other axis as its base's.
     LX, LY = 0x6035f79c, 0x6035f7c8
     lim = lambda a, k: tuple(struct.unpack_from('<4b', m, o(a) + 4 * k))
@@ -351,26 +348,33 @@ def apply(m, o, sy, log=print):
     for k, x, y in ((5, (17, -17, 8, -8), lim(LY, 1)), (6, lim(LX, 3), (6, -6, 3, -3)), (7, lim(LX, 3), (7, -7, 3, -3))):
         struct.pack_into('<4b', m, o(LX) + 4 * k, *x)
         struct.pack_into('<4b', m, o(LY) + 4 * k, *y)
-    # The target screens' area by key (0x6129212b; crop.s cr_akr): the stock 15 rows, then XPan (16), 21:9 (17), 5:4 (18),
-    # and the loop's count 15 -> 18.
+    # The target screens' area by key (0x6129212b; crop.s cr_akr): the stock 15 rows, then the crops' own (16..21),
+    # and the loop's count 15 -> 21.
     AK = 0x615ee5c0
     ak = [tuple(m[o(AK) + 5 * k:o(AK) + 5 * k + 5]) for k in range(15)]
     assert ak[0] == (1, 0, 38, 0, 26) and ak[2] == (3, 0, 38, 4, 22) and ak[3] == (4, 5, 33, 0, 26), ak
     assert [r[0] for r in ak] == list(range(1, 16)), ak
     assert bytes(m[o(0x61292156):o(0x61292156) + 3]) == bytes.fromhex('aa0fd0'), m[o(0x61292156):o(0x61292156) + 3].hex()
-    akt = b''.join(bytes(r) for r in ak) + bytes([16, 0, 38, 7, 19, 17, 0, 38, 6, 20, 18, 2, 36, 0, 26])
+    akt = b''.join(bytes(r) for r in ak) + bytes([
+        16, 0, 38, 7, 19,    # XPan
+        17, 0, 38, 6, 20,    # 21:9
+        18, 2, 36, 0, 26,    # 5:4
+        19, 10, 28, 10, 16,  # XPan / 21:9, Digital Tele-converter on (16:9's 10: rows 9..17)
+        20, 11, 27, 7, 19,   # 5:4, Digital Tele-converter on (4:3's 8: columns 10..28)
+        21, 2, 36, 2, 24])   # 5:4 in SH2 (4:3's 2: columns 0..38)
+    assert len(akt) == 21 * 5
     m[o(sy['cr_akt']):o(sy['cr_akt']) + len(akt)] = akt
-    m[o(0x61292157)] = 18
+    m[o(0x61292157)] = 21
     # The step's own lookup of the same table (0x612926b2; crop.s cr_akq gives it the crops' keys): pointer and count.
     assert bytes(m[o(0x612926f3):o(0x612926f3) + 6]) == bytes.fromhex('fcdcc0e55e61')
     assert bytes(m[o(0x61292729):o(0x61292729) + 2]) == bytes.fromhex('aa0f')
     put32(0x612926f5, sy['cr_akt'])
-    m[o(0x6129272a)] = 18
+    m[o(0x6129272a)] = 21
     # And the move's (0x61291330; crop.s cr_akm).
     assert bytes(m[o(0x612913a2):o(0x612913a2) + 6]) == bytes.fromhex('fcdcc0e55e61')
     assert bytes(m[o(0x612913ca):o(0x612913ca) + 2]) == bytes.fromhex('a50f')
     put32(0x612913a4, sy['cr_akt'])
-    m[o(0x612913cb)] = 18
+    m[o(0x612913cb)] = 21
     log('crop: AF point grids 5:4 as 4:3, XPan / 21:9 as 16:9; target limits and target area: the crops\' strips')
     # c4: the shooting screen's frame boxes (camera c3: live view still showed the 7:6 / 6:5 box). Four (x0, x1, y0, y1)
     # u16 tables by id at stride 8 in api_rec.c's data, one per screen grid (320, 360, 426, 448 x 240): 0x606291b0 read at

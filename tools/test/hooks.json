@@ -92,6 +92,10 @@
    "addr": "0x61291370",
    "len": 6
   },
+  "hook_cgw": {
+   "addr": "0x60903ff5",
+   "len": 5
+  },
   "hook_cai": {
    "addr": "0x609b3c2c",
    "len": 6

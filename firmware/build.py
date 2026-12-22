@@ -44,6 +44,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_cak': (0x6129212f, bytes.fromhex('fcdec0e55e61')),       # crop built-in 5: the AF target's area by key (s7)
          '.hook_caq': (0x612926ad, bytes.fromhex('8814dfe020')),         # crop built-in 5: the AF target step's area key (s7)
          '.hook_cam': (0x61291370, bytes.fromhex('fccdbe115f61')),       # crop built-in 5: the AF target move's area key (s7)
+         '.hook_cgw': (0x60903ff5, bytes.fromhex('3c201ef060')),         # crop modes: the AF module's point window (s4)
          '.hook_cai': (0x609b3c2c, bytes.fromhex('8115a50ac904')),       # crop built-in 5, cb7: the AF module's Image Aspect read (s4)
          '.hook_crp': (0x60046a19, bytes.fromhex('a00ac814ca14')),       # crop built-in 5, cb8: the boxes' screen row picker (s1)
          '.hook_crx': (0x60455cfa, bytes.fromhex('2cff00f051')),         # crop built-in 6, cb10: the XMP writer's entry, the photo-info block (s1)
