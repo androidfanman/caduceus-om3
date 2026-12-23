@@ -1,6 +1,6 @@
 ---
 area: tone-colour
-through: 2026-12-19
+through: 2026-12-23
 ---
 
 # Tone and color
@@ -76,3 +76,4 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - `2026-12-17` #201: the '*', the COLOR's reset and the curve pages' shared reset ([#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md)).
 - `2026-12-18` #208: the WB '*' on a film means changed ([#208](../2026-12-18-wb-star-on-a-film-means-changed.md)).
 - `2026-12-19` #216: kept tone tables in live view, four live view bugs fixed ([#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
+- `2026-12-23` #205: Pro 400H and NPS 160 regraded with the measured color model (analysis, [#205](../2026-12-23-pro-400h-and-nps-160-regraded.md)).
