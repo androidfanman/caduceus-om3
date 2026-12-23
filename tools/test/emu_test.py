@@ -23,6 +23,7 @@ import mkcurves  # noqa: E402
 import mkfilmiso  # noqa: E402
 import mkfilms  # noqa: E402   FILMS.BIN, the films' card files in one
 import build as fwbuild  # noqa: E402
+import log_format  # noqa: E402
 _spec = importlib.util.spec_from_file_location('curves_model', REPO / 'research/rgbcurves/model.py')
 curves_model = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(curves_model)
@@ -141,6 +142,8 @@ BOOT_TIMEOUT_S = 300
 GRAINTILE_TIMEOUT_S = 600   # the grain tile's four fills: about 255 s alone on om-emu 88e6502, past 300 under a full run
 AUDIT_TOKENS = 'wait:100'
 LOG_PATH = 'OM3MOD/CADLOG.TXT'
+PREV_LOG_PATH = 'OM3MOD/CADPREV.TXT'           # #202: the last power-on's log
+LOG_BYTES = 9216                               # both files, always (editor.s lg_bend - lg_buf)
 # A branch that changes these needs a suite pass on its HEAD before a pull request (tools/test/pr_gate.py).
 TESTED_PATHS = ('firmware/', 'card/', 'tools/emulator/', 'tools/test/')
 PASS_FILE = 'emu-test-pass.json'
@@ -193,9 +196,15 @@ FN_P_SET = (f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s
             'lever:1 wait s1 wait wait')   # #144: P with a Drive on position 1, the lever back on position 1
 FN_DRIVE_AGAIN = 'ok wait main+1 wait'   # #144: Drive one step on again (the panel opens on the Drive cell it was left on)
 FN_TO_C1 = 'mode:7 wait wait wait s1 wait wait'   # #144: a turn to C1 (MODE_DIAL_C1), a half-press
+# The Fn lever's events in the debug log, a line each, oldest first, after the lever's other lines at the top of [DIAG]
+LEVER_EVENT = lambda rest, event=r'\d+': rf'^fn-lever-event: event={event} {rest}$'
+LEVER_EVENTS = lambda *rests, event=r'\d+': r'\n(?:.*\n)*?'.join(LEVER_EVENT(rest, event) for rest in rests)   # in this order
+LEVER_KEPT = lambda pos: rf'(?:\nfn-lever-event: event=\d+ \w+_kept_left=\d+ pos={pos}$)*'
+LEVER_FIRST = r'^fn-lever-mode: name=P .*\n'
+LEVER_LAST = r'\ngrain-tiles: '   # the topic after the lever's
 FN_C1_HOLD = ('menu wait ok wait ok wait down wait down wait ok wait left wait ok wait menu wait menu wait menu wait '
               'wait')   # #144: C1's Save Settings to Hold, the menu opening on Custom Mode (as BOOT1_C5_HOLD for C5)
-FILM_2_LINE = r'^Picture mode: COLOR \d+, FILM 2\b'   # debug log dl9 (v0.30 test 10): NOW's picture mode line
+FILM_2_LINE = r'^picture: name="COLOR \d+, FILM 2\b'   # debug log dl9 (v0.30 test 10): NOW's picture mode line
 
 # In P: picks a film, assigns it to C1 (menu), then picks another film in P.
 BOOT1_ASSIGN_C1 = ('s1 wait wait ok wait ok wait right wait right wait right wait right wait ok wait menu wait wait s1 wait wait menu wait right wait right wait right wait right wait right wait right wait right wait ok wait ok wait down wait ok wait ok wait menu wait menu wait menu wait wait ok wait ok wait right wait right wait right wait right wait right wait ok wait menu wait wait s1 wait wait poweroff')
@@ -203,10 +212,10 @@ C1_TURN_WHILE_OFF = 'wait wait wait s1 wait wait poweroff'
 C1_TURN_BEFORE_HALF_PRESS = 'wait wait wait mode:7 wait wait wait s1 wait wait poweroff'
 VIDEO_BOOT = 'wait wait wait s1 wait wait poweroff'
 # Picture mode 54 = COLOR 1 is C1's film (FILM 1), 55 = COLOR 2 is the film picked last in P (FILM 6).
-C1_FILM_LINE = r'^Picture mode: COLOR 1, FILM 1\b.*\(setting 111 = 54\)'
-P_FILM_LINE = r'^Picture mode: COLOR 2, FILM 6\b.*\(setting 111 = 55\)'
-C1_RECORD_LINE = r'^CUSTOM MODES \(records valid at the first look: custom modes yes'
-GROUP_C1_LINE = r'^Now: group C1 \(last look: mode code 53\)'
+C1_FILM_LINE = r'^picture: name="COLOR 1, FILM 1\b.*" setting=54 '
+P_FILM_LINE = r'^picture: name="COLOR 2, FILM 6\b.*" setting=55 '
+C1_RECORD_LINE = r'^records: custom_valid=yes '
+GROUP_C1_LINE = r'^group-now: name=C1 mode_code=53 '
 # A live dial turn from M to C1, as the camera makes it (#54): first the dial moves while the camera's mode code is not
 # yet a mode (the pokes: code 0, dial on C1, rc_go due at the next GUI event), then the real turn. Tokens name build
 # symbols in braces (run_test fills in their addresses). A switch run before the real code writes a record with the
@@ -251,35 +260,33 @@ BOOT1_C5_HOLD = (f's1 wait wait {_PICK(_R(4))}s1 wait wait menu wait {_R(7)}ok w
                  'menu wait menu wait menu wait wait s1 wait wait poweroff')
 C5_HOLD_PICKS = (f'wait wait wait s1 wait wait {_PICK(_R(4))}s1 wait wait mode:4 wait wait wait s1 wait wait '
                  f'{_PICK(_R(3))}s1 wait wait mode:3 wait wait wait s1 wait wait poweroff')
-C5_FILM_LINE = r'^Picture mode: COLOR 1, FILM 5\b.*\(setting 111 = 54\)'
-C4_FILM_LINE = r'^Picture mode: COLOR 1, FILM 4\b.*\(setting 111 = 54\)'
-GROUP_C5_LINE = r'^Now: group C5 \(last look: mode code 63\)'
+C5_FILM_LINE = r'^picture: name="COLOR 1, FILM 5\b.*" setting=54 '
+C4_FILM_LINE = r'^picture: name="COLOR 1, FILM 4\b.*" setting=54 '
+GROUP_C5_LINE = r'^group-now: name=C5 mode_code=63 '
 # #86: a new film set (LOOKS.BIN the camera never had) replaces the films in every mode. Each COLOR on a film the set
 # changed is made from the new film (its rows and the camera's 18 settings), so no film shows a '*' (before: the new
 # film's name over the old film's rows and settings, with a '*'). A custom mode on Reset is made again at each entry.
 # The films that did not change keep their changes.
-NO_FILM_CHANGES = r'^Films with changes \(a \* in the camera\): none$'
-NEW_SET_LINE = lambda changed: (rf'^New film sets taken this power-on: 1, films changed in the last {changed} of 20, '
-                                r'COLORs made from the new films [1-9]')
-CUSTOM_MODE_MADE_AGAIN = r'^New film sets taken this power-on: 0, .*COLORs made from the new films 1, '
+NO_FILM_CHANGES = r'^films-changed: films="none"$'
+NEW_SET_LINE = lambda changed: rf'^new-films: sets=1 films_changed={changed} colors_made=[1-9]'
+CUSTOM_MODE_MADE_AGAIN = r'^new-films: sets=0 .* colors_made=1 '
 NEW_SET_IN_C1 = f'{LIVE_TURN_START} {live_turn(MODE_DIAL_C1)} poweroff'
-# Debug log dl9 (v0.30): a switch at the dial's code prints "(dial position N)", a first look adds its note.
-SWITCH_AT_DIAL_CODE = r'after event \d+: [^(]*\(dial position \d+\) -> (?!.*, first look after the films loaded)'
+# A switch at the dial's position prints dial=N (one at a mode code: code=N), a first look first_look=yes.
+SWITCH_AT_DIAL_CODE = r'^mode-change: .* dial=\d+ (?!.*first_look=yes)'
 # Without the fix the switch writes C1's films into M's set, and C1 then differs from its own values ("*").
-RESET_MODE_UNCHANGED_LINE = r"^Camera COLOR values that differed from a Reset custom mode's own: 0\b"
+RESET_MODE_UNCHANGED_LINE = r'^reset-mismatch: count=0$'
 # The photo boot before it leaves the video boot with nothing put back and the photo switch read as video.
 # rc_go does no film work in video (#53): no film switched, no record write. A build without the fix writes the record.
-VIDEO_BOOT_LINES = [r'^Films put back after a shooting-mode change: 0 \(camera settings written: 0\)',
-                    r'photo check: (switch position 1|mode code 10)\)$',    # the movie switch, or the video mode's code 10
-                    r'^This power-on: Assigns \d+, films switched 0,',
-                    r'^Custom-mode record \(OM3C\): writes 0,']   # PR #56's early load reads
+VIDEO_BOOT_LINES = [r'^films-put-back: count=0 settings_written=0 ',
+                    r'^group-now: .* (switch=1|photo_code=10)$',    # the movie switch, or the video mode's code 10
+                    r'^custom-modes: assigns=\d+ films_switched=0 ',
+                    r'^custom-record: writes=0 ']   # PR #56's early load reads
                     # the dial position (el_ok -> cm_gnow) in video too, so group and code show it; no work follows
 
 # Debug log (v0.30.3, #65's comment): the report is written at a half-press's release only, never at the half-press
 # itself (it held the shutter up). Three clicks = six shutter events; the first half-press loads the films (not logged),
 # so five are logged: three releases, three writes (before: five).
-DEBUG_LOG_RELEASES_ONLY = (r'^Written at shutter button event 5 \(a half-press and its release count one each\); '
-                           r'log writes this power-on: 3, written in the background$')
+DEBUG_LOG_RELEASES_ONLY = r'^log: .* events=5 writes=3 '
 # Noise Filter's row '*' (v0.30 test 13, owner 2026-11-16): a COLOR profile without a film, its Noise Filter on Camera
 # (slot +51 = 0), shows the camera's own Noise Filter, and its row has no '*', whatever that setting is. Before the fix
 # the row compared with Standard, so with the camera on Off the row was starred while the profile was not. The
@@ -871,8 +878,8 @@ COLOR_1 = 0
 FILM_WRITES = f'wcount:{{manager}}:{{pf_ids}}:{COLOR_1} right wait expect:wcount'
 FILM_SWITCH_WRITES = ('wait wait s1 wait wait ok wait ok wait ' + 'right wait ' * 3 +
                       ' '.join([FILM_WRITES] * 3) + ' menu wait wait s1 wait wait poweroff')
-FILM_3_LINE = r'^Picture mode: COLOR 1, FILM 3\b'
-NO_STAR_LINE = r'^Films with changes \(a \* in the camera\): none$'
+FILM_3_LINE = r'^picture: name="COLOR 1, FILM 3\b'
+NO_STAR_LINE = r'^films-changed: films="none"$'
 
 # fwver 1 (2026-11-18): our line on the camera's Firmware Version page (MENU > wrench tab 6 > Firmware Version > OK;
 # firmware/src/fwver.s). fv_back is the page build's end (its ret), reached only through fv_add; there (20,sp) is the
@@ -904,7 +911,8 @@ def fv_not_run(hits):
 @dataclass
 class Boot:
     tokens: str
-    expect: list = field(default_factory=list)     # regexes, each must match a debug log line
+    expect: list = field(default_factory=list)     # regexes, each must match a debug log line (with \n: lines in a row)
+    lines: object = None                           # lines -> errors, on the whole debug log
     reject: list = field(default_factory=list)     # regexes no debug log line may match
     mode_dial: int = MODE_DIAL_P
     photo_switch: int = PHOTO_SWITCH_PHOTO    # None leaves PSET0 unset: the movie switch
@@ -918,6 +926,10 @@ class Boot:
     env: tuple = ()                                # (name, value) pairs added to the driver's environment
     saved: tuple = ()                              # (offset, hex bytes) the camera's saved store M must hold after
                                                    # this boot (om-emu's S-NVRAM file, written at power-off)
+    keep_log: bool = False                         # CADLOG.TXT stays on the card for the next boot (#202)
+    prev: object = None                            # what CADPREV.TXT must hold after this boot: a boot's number (that
+                                                   # boot's CADLOG.TXT), a FIXTURES key (padded with spaces), or
+                                                   # False (no such file). None: not checked
 
 LEVER_POS2 = (('LEVER0', '2'),)   # the driver starts the Fn lever at position 2
 
@@ -988,6 +1000,7 @@ def crc_fix(rest):
 # v0.30 test 9: CURVES.BIN (each film's built-in curves and mix, docs/FORMATS.md), made from the newest release's
 # LOOKS.BIN. Film 1 (COLOR 1, look 2: PICK_FILM_2) gets values; B changes them; BAD has a wrong CRC.
 FIXTURES = {
+    'LOG_SHORT': lambda looks, names: b'Caduceus for OM-3 debug log\r\nan older, shorter log\r\n' * 100,   # #202
     'DEBUG_ON': lambda looks, names: DEBUG_TXT.read_bytes(),         # the debug log switched on again
     'CURVES_A': lambda looks, names: mkcurves.build(looks, {names[1]: {'r': [1, 0, 0, 0, -1], 'mix': [1, 2, 0, 0, 0, 0]}}),
     'CURVES_B': lambda looks, names: mkcurves.build(looks, {names[1]: {'g': [0, 2, 0, 0, 0], 'mix': [0, 0, 0, 0, -1, 3]}}),
@@ -1057,7 +1070,7 @@ WB_ROW_A_PLUS_1 = f'{PM_DOWN("WB Compensation")} ok wait right wait'
 CWB_AB, CWB_GM, SHADE_AB, SHADE_GM, AUTO_AB, SUNNY_AB, SUNNY_GM = 1592, 1605, 1587, 1600, 1580, 1584, 1597
 MOVIE_AUTO_AB, MOVIE_CWB_AB = 1606, 1618
 SLOT1_AB, SLOT1_GM = 58, 59                      # COLOR 1's slot +26 (A-B) / +27 (G-M) at P + 32 + 26, for expect:p:
-WB_LINE = lambda wb: rf'^White balance: {wb} \['
+WB_LINE = lambda wb: rf'^white-balance: mode="{wb}" '
 # #99: the Creative Dial (cdial:N, om-emu's positions: 1 COLOR, 2 the camera's standard picture modes, family 898).
 # On the standard modes, the camera's own Auto WB compensation one step to A (the panel's cursor on Picture Mode); then
 # COLOR, whose Picture Mode page opens at the turn: FILM 3 (Auto, B5 in LOOKS_WB) six films on from COLOR 1.
@@ -1186,7 +1199,7 @@ CONTRAST_COLOR_1 = 908
 # leaves FILM 2 as it is, so the change and its '*' stay.
 CONTRAST_ON_FILM_2 = (f's1 wait wait {PICK_FILM_2} s1 wait wait ok wait ok wait ' + PM_DOWN('Contrast') +
                       ' main+1 wait menu wait wait s1 wait wait poweroff')
-FILM_2_CHANGED = r'^Films with changes \(a \* in the camera\): 2$'
+FILM_2_CHANGED = r'^films-changed: films="2"$'
 DIAL_AS_CONTRAST = (f's1 wait wait ok wait ok wait ' + PM_DOWN('Contrast') +
                     f' main+1 wait expect:val:{CONTRAST_COLOR_1}=1 sub+1 wait sub+1 wait expect:val:{CONTRAST_COLOR_1}=-1' +
                     ' ' + PM_MOVE('Contrast', 'Border') + ' right wait right wait expect:p:82=02 main+1 wait expect:p:82=03'
@@ -1339,18 +1352,18 @@ BALANCE_DIAL = (f'{CONTRAST_CLICKS} {PM_MOVE("Contrast", "Split toning")} info w
 GRAIN_DIAL = PAGE_DIAL('Film Grain', 85, '01', '01')
 # better grain g2: the Film Grain strength row (Grain Size under it); COLOR 1's level byte +53 is P + 85
 OPEN_GRAIN = f'ok wait ok wait {PM_DOWN("Film Grain")}'
-GRAIN_2_COARSE = '^Film Grain on COLOR 1-4: 2 Coarse, Off, Off, Off$'
+GRAIN_2_COARSE = '^film-grain: colors="2 Coarse, Off, Off, Off"$'
 # Halation with its Radius on one page (menu-order; the Radius kept in the curves record's spare byte G with the
 # grain, the debug log's NOW lines)
 OPEN_HALATION = f'ok wait ok wait {PM_DOWN("Halation")}'
 PAGE_GROUND = lambda xy: f'expect:pxy:{xy},26,32'
 PAGE_CLEAR = 'expect:pxy:860,475,8,14'           # right of the note
-RADIUS_LINE = lambda r: f'^Halation Radius on COLOR 1-4: {r}, Medium, Medium, Medium$'   # menu-order: Bloom retired, as built reads Medium
+RADIUS_LINE = lambda r: f'^halation-radius: colors="{r}, Medium, Medium, Medium"$'   # menu-order: Bloom retired, as built reads Medium
 # Channel Swap: the Channel Swap row; kept in the curves record's flags byte, bits 3..5
 OPEN_SWAP = f'ok wait ok wait {PM_DOWN("Channel Swap")}'
-SWAP_LINE = lambda c1: f'^Channel Swap on COLOR 1-4: {c1}, Off, Off, Off$'
-GRAIN_2_MEDIUM = '^Film Grain on COLOR 1-4: 2 Medium, Off, Off, Off$'
-GRAIN_LINE = lambda g: f'^Film Grain on COLOR 1-4: {g}, Off, Off, Off$'
+SWAP_LINE = lambda c1: f'^channel-swap: colors="{c1}, Off, Off, Off"$'
+GRAIN_2_MEDIUM = '^film-grain: colors="2 Medium, Off, Off, Off"$'
+GRAIN_LINE = lambda g: f'^film-grain: colors="{g}, Off, Off, Off"$'
 EDIT_RGB = f'{OPEN_RGB} main+1 wait menu wait wait'
 
 
@@ -1419,7 +1432,7 @@ def CROP_ASPECT_IS(v):                           # Image Aspect in the camera's 
 
 
 def CROP_NOW(now):
-    return rf'^CROP MODES \(built-in \d+\): Image Aspect now {now};'
+    return rf'^crop: aspect={now} '
 
 
 def CROP_SAVED(v):                               # crop built-in 1: the camera's saved settings hold Image Aspect v (both
@@ -1454,15 +1467,15 @@ ZOOM_ROW = '60c154c3'
 
 
 def CROP_ZOOM_MAPPED():                          # #97: zoom table reads given the crop's base (cr_zm), at least one
-    return r'^CROP MODES \(built-in \d+\): .*; zoom reads given the base [1-9]\d*'
+    return r'^crop: .* zoom_base=[1-9]\d*'
 
 
 def CROP_AF_BASE():                              # crop built-in 5, cb7: the AF module's Image Aspect reads given the
-    return r'^CROP MODES \(built-in \d+\): .*; AF ratio given the base [1-9]\d*'   # crop's base (cr_afi), at least one
+    return r'^crop: .* af_ratio=[1-9]\d*'   # crop's base (cr_afi), at least one
 
 
 def CROP_MAGNIFY(n):                              # crop built-in 2: magnify rows narrowed to the crop (cr_zl); n a regex
-    return rf'^CROP MODES \(built-in \d+\): .*; magnify kept to the crop {n}(?!\d)'
+    return rf'^crop: .* magnify={n} '
 
 
 def CROP_ZB(x0, y0, x1, y1):                      # cr_zb as cr_zl leaves it: the corners {x0, y0, x1, y0, x0, y1, x1, y1}
@@ -1515,12 +1528,12 @@ FULL_SCP_ASPECT_INK = 'expect:ink:460,460,670,520'
 
 # A valid films block in camera memory: BUNDLES.BIN and EDITS.BIN on the card change nothing, their lines as without.
 CARD_FILES_UNUSED_LINES = [
-    r"^Films: from the camera's memory; films block in camera memory at power-on: valid",
-    r'^Loaded: films \(LOOKS\) yes, film changes and pictures \(EDITS\) yes, TONES yes$',
-    r'^Card files: all match this firmware$',
-    r"^  EDITS\.BIN: on the card, not used \(kept in the camera's memory\)$",
-    r"^  BUNDLES\.BIN: on the card, not used \(kept in the camera's memory\)$",
-    r'^COLOR 1: its own settings, no film$',
+    r'^films: from="the camera" camera_block=valid ',
+    r'^loaded: films=yes edits=yes tones=yes ',
+    r'^card-files: match=yes$',
+    r'^card-file: name=EDITS\.BIN state="on the card, not used"$',
+    r'^card-file: name=BUNDLES\.BIN state="on the card, not used"$',
+    r'^color1: film="none"$',
 ]
 
 CARD_FILE_READS = ('fopen',)
@@ -1588,8 +1601,9 @@ LOG_WRITER = ('lg_write', 'lg_out', 'fopen')
 
 
 def log_written_off_the_shutter_task(hits):
-    """CADLOG.TXT opened at least once, never inside lg_write, never in the HLS_EVENT task; lg_write in that task."""
-    errors, inside, opens = [], False, 0
+    """CADLOG.TXT opened at least once, never in the HLS_EVENT task; lg_write in that task, and no file opened inside it
+    but DEBUG.TXT (once: is the log on)."""
+    errors, inside, opens, looks = [], False, 0, 0
     for n, s, tid, hls in hits:
         if n == 'lg_write':
             inside = True
@@ -1597,25 +1611,51 @@ def log_written_off_the_shutter_task(hits):
                 errors.append(f'lg_write in task {tid}, not the HLS_EVENT task {hls}')
         elif n == 'lg_out':
             inside = False
+        elif (s or '').endswith('DEBUG.TXT'):
+            looks += 1
+        elif inside and tid == hls:
+            errors.append(f'{s} opened inside lg_write (the shutter handler)')
         elif (s or '').endswith('CADLOG.TXT'):
             opens += 1
-            if inside:
-                errors.append('CADLOG.TXT opened inside lg_write (the shutter handler)')
             if tid == hls:
                 errors.append(f'CADLOG.TXT opened in the HLS_EVENT task ({tid})')
-    return errors + ([] if opens else ['CADLOG.TXT never opened'])
+    return errors + ([] if opens else ['CADLOG.TXT never opened']) + \
+        ([] if looks == 1 else [f'DEBUG.TXT looked for {looks} times, want once'])
+
+
+# #202: at the first write of a power-on the log writer copies the last power-on's CADLOG.TXT to CADPREV.TXT (lg_keep).
+def log_kept_once_by_the_writer(hits):
+    """CADPREV.TXT opened once, in the writer's task, before the first CADLOG.TXT write (its second open: the first
+    reads the old log)."""
+    opens = [(s.rsplit('\\', 1)[-1], tid, hls) for _, s, tid, hls in hits if (s or '').endswith(('CADLOG.TXT', 'CADPREV.TXT'))]
+    names = [n for n, _, _ in opens]
+    return ([] if names[:3] == ['CADLOG.TXT', 'CADPREV.TXT', 'CADLOG.TXT'] and names.count('CADPREV.TXT') == 1
+            else [f'opened {names}']) + \
+        [f'{n} opened in the HLS_EVENT task ({tid})' for n, tid, hls in opens if tid == hls]
+
+
+def last_32_events(lines):
+    """The 32 newest events, newest first, with times that fall down the table. A full report is cut in [DIAG], after them."""
+    rows = [l.split() for l in lines[lines.index('[EVENTS]') + 2:lines.index('[DIAG]')]]
+    numbers, times = [int(r[0]) for r in rows], [float(r[1]) for r in rows]
+    newest = int(re.search(r' events=(\d+)', lines[1]).group(1))
+    return ([] if numbers == list(range(newest, newest - 32, -1)) else [f'events {numbers}, want 32 from {newest} down']) + \
+        ([] if times == sorted(times, reverse=True) and times[0] > times[-1] else [f'event times {times}'])
 
 
 # glow-shots-1 (owner, 2026-11-19: "I cannot take more than one picture in a row if I have glow or halation on"): the
-# log's third line times our code at each shutter event (the shutter waits for it), the background CADLOG.TXT writes
+# log's timing lines time our code at each shutter event (the shutter waits for it), the background CADLOG.TXT writes
 # and our passes on each photo. om-emu takes no photos and its counter barely moves, so the times themselves are
-# camera-only; here: the line is there, every logged event is timed in the HLS_EVENT task after lg_write, and every
+# camera-only; here: the lines are there, every logged event is timed in the HLS_EVENT task after lg_write, and every
 # background write is timed in the writer's task.
-SHOT_TIMING_LINE = (r'^Shot timing \(ms\): our code at shutter events last \d+, longest \d+ \(event \d+\); '
-                    r'log file writes last \d+, longest \d+; photos with our passes \(Halation, Border, CPU grain\) '
-                    r'0, last 0, longest 0; Halation\'s last photo: pass A 0, map 0, pass C 0, pauses for the camera 0 '
-                    r'\(0 ms\); stacks at Halation [0-9A-Fa-f]{8}, grain tile [0-9A-Fa-f]{8}; Halation\'s longest photo 0 '
-                    r'\(pass A 0, map 0, pass C 0, pauses for the camera 0 \(0 ms\)\); longest single pause 0 ms$')
+SHOT_TIMING_LINES = [
+    r'^shot-timing: last_ms=\d+ max_ms=\d+ max_at_event=\d+$',
+    r'^log-build: last_us=\d+ max_us=\d+$',
+    r'^log-writes: last_ms=\d+ max_ms=\d+$',
+    r'^photo-passes: photos=0 last_ms=0 max_ms=0$',
+    r'^halation-last: pass_a_ms=0 map_ms=0 pass_c_ms=0 pauses=0 pause_ms=0$',
+    r'^halation-longest: total_ms=0 pass_a_ms=0 map_ms=0 pass_c_ms=0 pauses=0 pause_ms=0 max_pause_ms=0$',
+]
 SHOT_TIMING = ('lg_write', 'lg_ptm', 'lg_wkw', 'lg_ums')
 
 
@@ -1651,12 +1691,11 @@ CK_WORDS = ['none', 'none (its film has some)', "its film's", 'changed']   # has
 
 
 def ck_line(mem, card, matches, on_builtin, with_values):
-    """CADLOG's CURVES.BIN lines (debug log dl9, v0.30 test 10: START-UP's file line and NOW's line per COLOR):
+    """CADLOG's curves-file line (STARTUP) and curves-mix line (NOW, a word per COLOR):
     on_builtin / with_values are bit masks, bit k-1 for COLOR k."""
     words = [CK_WORDS[2 * (with_values >> k & 1) + (1 - (on_builtin >> k & 1))] for k in range(4)]
-    return [rf"^CURVES\.BIN \(each film's built-in curves and mix\): in camera memory: {mem}; this power-on's card: {card}; "
-            rf"films it matches: {matches}$",
-            '^Curves / mix on COLOR 1-4: ' + re.escape(', '.join(words)) + '$']
+    return [rf'^curves-file: in_camera={mem} card="{card}" films_matched={matches}$',
+            '^curves-mix: colors="' + re.escape(', '.join(words)) + '"$']
 
 
 # #114 fix114-2 (owner, 2026-11-27): ART BKT takes no COLOR 1-4. The camera keeps the ART BKT ticks in setting 35668,
@@ -1684,7 +1723,8 @@ FI_ISO_CELL_BACK = 'left wait left wait left wait down wait down wait'   # the p
 FI_ISO_IS = lambda v: f'expect:val:1701={v} expect:val:6={v}'
 FI_CARD = {'CODE.BIN': 'ISOLOCK_BIN', 'FILMISO.BIN': 'FILMISO_A'}      # FILM 2 = 800, FILM 3 = 1600
 FI_LOW_CARD = {'CODE.BIN': 'ISOLOCK_BIN', 'FILMISO.BIN': 'FILMISO_LOW'}   # FILM 2 = L80, FILM 3 = L100
-FI_LINE = lambda rest: r'^Film ISO: code file 1; film ISO file \(1 valid, 2 bad, 0 none\) ' + rest
+FI_LINE = lambda rest: r'^film-iso: code=1 file=' + rest
+P_ISO = lambda iso: [r'^mode: name="P" ', rf'^exposure: .* iso={iso} ']   # NOW and CAMERA: in P, the camera's ISO
 FI_HOOK_STOCK = 'expect:mem:603f1ea1=f1e6831f8c'   # the camera's Set(id, value) as stock: nothing written
 FI_HOOK_IN = 'expect:mem:603f1ea1=dc'              # the card file's jump (its opcode, written last)
 FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   # hl_ok: no medium mounted
@@ -1713,7 +1753,7 @@ PM_LVKEY = 'menu left left left left left ok ok down down ok wait right right ok
 # set-up (pm3: Up on Dial Swap needs it)
 PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
             'wait right right ok wait menu wait menu wait')
-PM_LINE = lambda p, o, f: rf'^Picture Mode button: presses {p}, opened {o}, panel turned to Picture Mode {f}, checked \d+$'
+PM_LINE = lambda p, o, f: rf'^picture-mode-button: presses={p} opened={o} panel_turned={f} checked=\d+$'
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 # Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box
 # set to ISO-A Lowest S/S (up four times from the stock Exposure Comp.: F-number, Off, ISO-A Upper Limit, ours), back
@@ -1769,16 +1809,13 @@ PK_ARMED = f's1 wait wait {PK_DELETE_PEAKING} s1 wait wait delete wait wait'   #
 PK_HELD = lambda n: (f'{PK_ARMED} count:{PK_STOP}:* s1:down wait wait expect:count:{PK_STOP}={n} s1:up wait wait')
 PK_ROWS = lambda r1, r2: ('menu' + ' left' * 15 + ' ok wait down down down' + ' ok wait' * r1 + ' down wait' +
                           ' ok wait' * r2 + ' menu wait menu wait menu wait')
-PK_ROWS_ARE = lambda r1, r2: rf'^Peaking: at half-press \(0 Off, 1 Keep on, 2 Half-press only\) {r1}, stays on \(0 Off, 1 On\) {r2}, '
+PK_ROWS_ARE = lambda r1, r2: rf'^peaking: half_press={r1} stays_on={r2} '
 PK_LINE = lambda r1, r2, hooks, kept, only=0, showed=0, pc=None, pa=None: (
     PK_ROWS_ARE(r1, r2)
-    + rf"hooks \(1 in, 2 the camera's bytes differ, 0 none\) {hooks}, half-presses that kept it {kept}"
-    + rf'; half-press only {only}, half-presses that showed it {showed}'
-    + r"; PEAK on the screen while it is on \(1 our picture in, 2 the camera's picture differs, 0 none\) "
+    + rf'hooks={hooks} kept={kept} half_only={only} half_only_shown={showed} peak_sign='
     + (str(pc) if pc is not None else ('1' if hooks == 1 and r1 else '0'))
-    + r'; always on: hooks {}, wanted {}, kind \(3 on\) {}, brought back {}, refused {}, button offs {}'.format(
-        *(pa or (1 if hooks == 1 else 0, 0, r'\d+', 0, 0, r'\d+')))     # stays on's hooks go in with the others
-    + r'\r?$')
+    + ' on_hooks={} on_wanted={} on_kind={} on_back={} on_refused={} on_button_offs={}$'.format(
+        *(pa or (1 if hooks == 1 else 0, 0, r'\d+', 0, 0, r'\d+'))))    # stays on's hooks go in with the others
 
 
 def film_iso_waits_for_the_first_look(hits):
@@ -1801,13 +1838,13 @@ PK_SET = lambda r1, r2: Boot(f'wait wait s1 wait wait {PK_ROWS(r1, r2)} s1 wait 
                             expect=[PK_ROWS_ARE(r1 % 3, r2 % 2)])
 
 TESTS = {
-    'boot-smoke': [
-        Boot('s1 wait wait poweroff', expect=[
-            r'^Card files: all match this firmware$',
-            r'^Loaded: films \(LOOKS\) yes,',
-            r'^Loaded: GUIDES code block yes,',
-            r'^Films: from the card',
-            r'^Films block in camera memory: writes 1,',
+    'boot-smoke': [        # the card files are checked after the first log: the second click's has the answer
+        Boot('s1 wait wait s1 wait wait poweroff', expect=[
+            r'^card-files: match=yes$',
+            r'^loaded: films=yes ',
+            r'^loaded: .* guides_code=yes ',
+            r'^films: from="the card',
+            r'^films-block: writes=1 ',
         ]),
     ],
     # #31 listening fl1 (fnlever.s): each Fn lever flip the camera's lever routine handles and each Drive change through
@@ -1816,34 +1853,35 @@ TESTS = {
     # at position 2 (LeverBoot), where om-emu started E147 before 88e6502.
     'fn-lever-flips-in-debug-log': [
         LeverBoot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait lever:0 wait s1 wait wait poweroff', expect=[
-            r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, flips 2, missed 0$',
-            r'^#31 events:.* flip fn \d+ pos1( \| ev\d+ \w+ kept for the position left \d+ pos1)* \| ev\d+ flip fn \d+ pos2'
-            r'( \| ev\d+ \w+ kept for the position left \d+ pos2)*$']),   # fl3: the values kept at each flip
+            r'^fn-lever: photo_fn=\d+ movie_fn=\d+ pos=2 .* flips=2 missed=0$',
+            LEVER_EVENT(r'flip_fn=\d+ pos=1') + LEVER_KEPT(1) + r'\n' + LEVER_EVENT(r'flip_fn=\d+ pos=2') + LEVER_KEPT(2)
+            + LEVER_LAST]),   # fl3: the values kept at each flip
     ],
     'fn-lever-drive-change-in-debug-log': [
         LeverBoot('poke:a32de58c=ff030000 s1 wait wait ok wait down wait down wait main+1 wait s1 wait wait poweroff',
-             expect=[r'^#31 events:.* drive set \d+ pos\d']),
+             expect=[LEVER_EVENT(r'drive_set=\d+ pos=\d')]),
     ],
     'fn-lever-puts-drive-back': [            # Drive set on position 1 only: position 2 keeps the one it had
         LeverBoot(FN_ONE_DRIVE, expect=[
-            r'^#31 events:.* flip fn \d+ pos2 \| .*drive put back (\d+) pos2 \| .*flip fn \d+ pos1 \| .*drive put back (?!\1)\d+ pos1$',
-            r'^#31 kept: drive (\d+) / (?!\1)\d+, subject \d+ / \d+, last pos 1, live yes, put back 2, record writes \d+, '
-            r'waiting 0 / 0$']),
+            LEVER_EVENTS(r'flip_fn=\d+ pos=2', r'drive_put_back=(\d+) pos=2', r'flip_fn=\d+ pos=1',
+                         r'drive_put_back=(?!\1\b)\d+ pos=1') + LEVER_LAST,
+            r'^fn-lever-kept: drive=(\d+)/(?!\1\b)\d+ subject=\d+/\d+ last_pos=1 live=yes put_back=2 writes=\d+ waiting=0/0$']),
     ],
     'fn-lever-drive-kept-over-power-off': [
         LeverBoot(FN_ONE_DRIVE),
         LeverBoot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
-            r'^#31 events: \| ev\d+ live \d+ pos2 \| ev\d+ drive kept for the position left (\d+) pos2 \| .*drive put back (?!\1)\d+ pos2',
-            r'^#31 kept: drive (\d+) / (?!\1)\d+, subject \d+ / \d+, last pos 2, live yes, put back 1, ']),
+            LEVER_FIRST + LEVER_EVENT(r'live=\d+ pos=2') + r'\n'
+            + LEVER_EVENTS(r'drive_kept_left=(\d+) pos=2', r'drive_put_back=(?!\1\b)\d+ pos=2'),
+            r'^fn-lever-kept: drive=(\d+)/(?!\1\b)\d+ subject=\d+/\d+ last_pos=2 live=yes put_back=1 ']),
     ],
     # om-emu's panel writes it without SetValue, as a way fl2 missed. Control camapp 1: under om-emu 88e6502's camapp 3 a
     # Subject Detection change leaves the camera stuck (later lever flips unlogged, the power-off hung), stock too.
     'fn-lever-puts-subject-detection-back': [
         LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_SUBJECT_NEXT} s1 wait wait lever:0 wait s1 wait wait '
              'lever:1 wait s1 wait wait poweroff', expect=[
-            r'^#31 events:.* flip fn \d+ pos2 \| .*subject kept for the position left (\d+) pos2 \| .*subject put back (?!\1)\d+ pos2 \| '
-            r'.*flip fn \d+ pos1 \| .*subject put back \1 pos1$',
-            r'^#31 kept: drive \d+ / \d+, subject (\d+) / (?!\1)\d+, last pos 1, live yes, put back 2, '],
+            LEVER_EVENTS(r'flip_fn=\d+ pos=2', r'subject_kept_left=(\d+) pos=2', r'subject_put_back=(?!\1\b)\d+ pos=2',
+                         r'flip_fn=\d+ pos=1', r'subject_put_back=\1 pos=1') + LEVER_LAST,
+            r'^fn-lever-kept: drive=\d+/\d+ subject=(\d+)/(?!\1\b)\d+ last_pos=1 live=yes put_back=2 '],
              env=(('CAMAPP', '1'),)),
     ],
     # fl5 (fl4's camera test: a put back at the first release never reached the camera, yet was counted, and the next
@@ -1852,15 +1890,15 @@ TESTS = {
     'fn-lever-put-back-that-did-not-take-tried-again': [
         LeverBoot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
              'poke:{fnl_rk}=000b000001 poke:{fnl_pb}=0100 s1 wait wait poweroff', expect=[
-            r'^#31 events:.* drive put back 11 pos2$',
-            r'^#31 lever fn \d+, movie fn \d+, pos 2, drive 11, ',
-            r'^#31 kept: drive 0 / 11, .*, waiting 0 / 1$']),
+            LEVER_EVENT(r'drive_put_back=11 pos=2') + LEVER_LAST,
+            r'^fn-lever: photo_fn=\d+ movie_fn=\d+ pos=2 drive=11 ',
+            r'^fn-lever-kept: drive=0/11 .* waiting=0/1$']),
     ],
     'fn-lever-waiting-put-back-not-kept-at-a-flip': [     # tries used up: still waiting, so the flip keeps no Drive
         LeverBoot('poke:a32de58c=ff030000 s1 wait wait lever:1 wait s1 wait wait lever:0 wait s1 wait wait '
              'poke:{fnl_rk}=000b000001 poke:{fnl_pb}=0104 lever:1 wait s1 wait wait poweroff', expect=[
-            r'^#31 events:.* flip fn \d+ pos1 \| ev\d+ subject kept for the position left \d+ pos1$',
-            r'^#31 kept: drive 0 / 11, .*, last pos 1, .*, waiting 0 / 0$']),
+            LEVER_EVENT(r'flip_fn=\d+ pos=1') + r'\n' + LEVER_EVENT(r'subject_kept_left=\d+ pos=1') + LEVER_LAST,
+            r'^fn-lever-kept: drive=0/11 .* last_pos=1 .* waiting=0/0$']),
     ],
     # fl6 (fl5's camera test: the lever moved while the camera was off reached the camera's lever store by a stock
     # path the hook does not see). The store is poked to position 2 while om-emu's lever stays on 1: at the next release
@@ -1868,10 +1906,10 @@ TESTS = {
     'fn-lever-move-the-hook-missed-caught-at-a-release': [
         LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
              's1 wait wait poweroff', expect=[
-            r'^#31 events:.* missed flip fn \d+ pos2 \| ev\d+ drive kept for the position left (\d+) pos2 \| .*'
-            r'drive put back (?!\1)\d+ pos2',
-            r'^#31 lever fn \d+, movie fn \d+, pos 2, .*, missed 1$',
-            r'^#31 kept: drive (\d+) / (?!\1)\d+, .*, last pos 2, ']),
+            LEVER_EVENT(r'missed_flip_fn=\d+ pos=2') + r'\n'
+            + LEVER_EVENTS(r'drive_kept_left=(\d+) pos=2', r'drive_put_back=(?!\1\b)\d+ pos=2'),
+            r'^fn-lever: photo_fn=\d+ movie_fn=\d+ pos=2 .* missed=1$',
+            r'^fn-lever-kept: drive=(\d+)/(?!\1\b)\d+ .* last_pos=2 ']),
     ],
     # fl7 (owner, 2026-12-05: "switch without the halfpress when the camera comes on"): a lever moved while the camera
     # was off gets its position's values at the GUI's first state change (the end of start-up, as the films and the
@@ -1879,9 +1917,9 @@ TESTS = {
     'fn-lever-moved-while-off-put-back-at-start-up': [
         LeverBoot(FN_ONE_DRIVE),
         LeverBoot('poke:a32de58c=ff030000 s1 wait wait poweroff', expect=[       # om-emu starts on position 2
-            r'^#31 events: \| ev0 live 1 pos2 \| ev0 drive kept for the position left (\d+) pos2 \| .*'
-            r'ev0 drive put back (?!\1)\d+ pos2',
-            r'^#31 kept: drive (\d+) / (?!\1)\d+, .*, last pos 2, .*, waiting 0 / 1$']),
+            LEVER_FIRST + LEVER_EVENT('live=1 pos=2', 0) + r'\n'
+            + LEVER_EVENTS(r'drive_kept_left=(\d+) pos=2', r'drive_put_back=(?!\1\b)\d+ pos=2', event=0),
+            r'^fn-lever-kept: drive=(\d+)/(?!\1\b)\d+ .* last_pos=2 .* waiting=0/1$']),
     ],
     # fl7: once live, a lever move the hook missed (the camera's "off" that does not end the power-on) is caught at the
     # next GUI state change (here the menu opened), before the next shutter event: the event number of the release
@@ -1889,8 +1927,8 @@ TESTS = {
     'fn-lever-move-the-hook-missed-caught-at-a-screen-change': [
         LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait lever:1 wait {FN_DRIVE_NEXT} s1 wait wait poke:62b7f7d4=01000000 '
              'menu wait menu wait wait s1 wait wait poweroff', expect=[
-            r'^#31 events:.* \| ev3 missed flip fn \d+ pos2 \| ev3 drive kept for the position left (\d+) pos2 \| .*'
-            r'ev3 drive put back (?!\1)\d+ pos2']),      # ev3: the release before; om-emu's own lever check then flips
+            LEVER_EVENT(r'missed_flip_fn=\d+ pos=2', 3) + r'\n'
+            + LEVER_EVENTS(r'drive_kept_left=(\d+) pos=2', r'drive_put_back=(?!\1\b)\d+ pos=2', event=3)]),   # 3: the release before; om-emu's own lever check then flips
                                                           # back to its lever (position 1), as the poke left them apart
     ],
     # #144: one set per mode (P / A / S / M / B, C1..C5), as the films' custom-mode record. FN_P_SET leaves P with a
@@ -1900,49 +1938,51 @@ TESTS = {
     'fn-lever-custom-mode-keeps-its-own': [
         LeverBoot(f'{FN_P_SET} {FN_TO_C1} lever:0 wait s1 wait wait {FN_DRIVE_AGAIN} s1 wait wait lever:1 wait s1 wait wait '
                   f'mode:{MODE_DIAL_P} wait wait wait s1 wait wait lever:0 wait s1 wait wait poweroff', expect=[
-            r'^#31 events:.* to C1 pos1 \| .*drive set (\d+) pos2 \| .* to P/A/S/M/B 0 pos1 \| .*flip fn \d+ pos2 \| '
-            r'.*drive put back (?!\1)\d+ pos2$',
-            r'^#31 modes: now P \| C1 drive 255 / 255, subject 255 / 255, pos 255 \| .* \| P drive (\d+) / (?!\1)\d+, '
-            r'subject \d+ / \d+, pos 2$']),
+            LEVER_EVENTS('to_c=1 pos=1', r'drive_set=(\d+) pos=2', 'to_pasmb=0 pos=1', r'flip_fn=\d+ pos=2',
+                         r'drive_put_back=(?!\1\b)\d+ pos=2') + LEVER_LAST,
+            r'^fn-lever-modes: now=P\nfn-lever-mode: name=C1 drive=255/255 subject=255/255 pos=255\n',
+            r'^fn-lever-mode: name=P drive=(\d+)/(?!\1\b)\d+ subject=\d+/\d+ pos=2$']),
     ],
     # Assign > Set to C1 copies P's set (with the values now for the lever's position): in C1 the flip to position 2
     # puts back P's position-2 Drive.
     'fn-lever-assign-copies-the-set-to-the-custom-mode': [
         LeverBoot(f'{FN_P_SET} {ASSIGN_C1} s1 wait wait {FN_TO_C1} lever:0 wait s1 wait wait poweroff', expect=[
-            r'^#31 events:.* assigned to C1 pos1 \| .* to C1 pos1 \| .*flip fn \d+ pos2 \| .*drive put back (\d+) pos2',
-            r'^#31 modes: now C1 \| C1 drive (\d+) / (?!\1)(\d+), subject \d+ / \d+, pos 1 \| .* \| P drive \1 / \2, ']),
+            LEVER_EVENTS('assigned_c=1 pos=1', 'to_c=1 pos=1', r'flip_fn=\d+ pos=2', r'drive_put_back=\d+ pos=2'),
+            r'^fn-lever-modes: now=C1\nfn-lever-mode: name=C1 drive=(\d+)/(?!\1\b)(\d+) subject=\d+/\d+ pos=1\n'
+            r'(?:.*\n)*?fn-lever-mode: name=P drive=\1/\2 ']),
     ],
     # Save Settings: Hold on C1 (after the Assign the menu opens on Custom Mode): a Drive set on position 2 in C1 is
     # kept in C1's set; P's stays as it was.
     'fn-lever-custom-mode-on-hold-keeps-its-changes': [
         LeverBoot(f'{FN_P_SET} {ASSIGN_C1} s1 wait wait {FN_C1_HOLD} s1 wait wait {FN_TO_C1} lever:0 wait s1 wait wait '
                   f'{FN_DRIVE_AGAIN} s1 wait wait lever:1 wait s1 wait wait poweroff', expect=[
-            r'^#31 events:.* drive set (\d+) pos2 \| .*flip fn \d+ pos1 \| .*drive kept for the position left \1 pos1',
-            r'^#31 modes: now C1 \| C1 drive \d+ / (\d+), subject \d+ / \d+, pos 1 \| .* \| P drive \d+ / (?!\1)\d+, ']),
+            LEVER_EVENTS(r'drive_set=(\d+) pos=2', r'flip_fn=\d+ pos=1', r'drive_kept_left=\1 pos=1'),
+            r'^fn-lever-modes: now=C1\nfn-lever-mode: name=C1 drive=\d+/(\d+) subject=\d+/\d+ pos=1\n'
+            r'(?:.*\n)*?fn-lever-mode: name=P drive=\d+/(?!\1\b)\d+ ']),
     ],
     # Dial Swap (dialswap.s): Delete set to Dial Swap (DS_DELETE). om-emu starts with Fn Lever Function = mode2 (534 = 4),
     # the lever on position 2, so the dials have position 1's jobs; a press gives them position 2's (as mode1's flip).
     # The resolver's table is checked where ds_res hands it back (0x6108355a, a2): FRONT_POS1 / FRONT_POS2.
     'dial-swap-press-switches': [
         Boot(f's1 wait wait {DS_DELETE} s1 wait wait delete wait s1 wait wait poweroff', expect=[
-            r'^Dial Swap: on, presses 1, ended by the lever 0, other callers \d+$']),   # others: the key's other events
+            r'^dial-swap: on=yes presses=1 lever_ended=0 other_callers=\d+$']),   # others: the key's other events
     ],
     'dial-swap-front-dial-takes-position-2-job': [
         Boot(f's1 wait wait {DS_DELETE} s1 wait wait delete wait hit:6108355a:a2={FRONT_POS2} main+1 wait expect:hit '
-             's1 wait wait poweroff', expect=[r'^Dial Swap: on, presses 1,']),
+             's1 wait wait poweroff', expect=[r'^dial-swap: on=yes presses=1 ']),
     ],
     'dial-swap-second-press-switches-back': [
         Boot(f's1 wait wait {DS_DELETE} s1 wait wait delete wait wait delete wait hit:6108355a:a2={FRONT_POS1} main+1 '
-             'wait expect:hit s1 wait wait poweroff', expect=[r'^Dial Swap: off, presses 2, ended by the lever 0,']),
+             'wait expect:hit s1 wait wait poweroff', expect=[r'^dial-swap: on=no presses=2 lever_ended=0 ']),
     ],
     'dial-swap-screen-follows-at-a-press': [   # the screen's state filler takes its position-2 branch (ds_f8 ->
         # 0x6122db53), so the screen picks the camera's position-2 marks builder; before the press it took 0x6122dc20
         Boot(f's1 wait wait {DS_DELETE} s1 wait wait hit:6122db53:d0=1 delete wait expect:hit s1 wait wait poweroff',
-             expect=[r'^Dial Swap: on, presses 1,']),
+             expect=[r'^dial-swap: on=yes presses=1 ']),
     ],
     'dial-swap-ended-by-the-lever': [               # the lever's flip (fnlever.s) ends it; gate opened as fn-lever's
         LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait {DS_DELETE} s1 wait wait delete wait lever:1 wait s1 wait wait '
-             'poweroff', expect=[r'^Dial Swap: off, presses 1, ended by the lever 1,']),
+             'poweroff', expect=[r'^dial-swap: on=no presses=1 lever_ended=1 ']),
     ],
     # #137 Picture Mode on a button (pmbtn.s): the press and release do OK's, and the panel OK opens comes up on
     # Picture Mode (ID_ST_DIRECT_PICTUREMODE_ART) instead.
@@ -1960,7 +2000,7 @@ TESTS = {
     ],
     'picture-mode-button-keys-reach-picture-mode': [   # as from the panel (om-emu: the same frame): one step right
         Boot(f's1 wait wait {PM_DELETE} s1 wait wait delete wait right wait menu wait wait '     # from COLOR 1
-             's1 wait wait poweroff', expect=[PM_LINE(1, 1, 1), r'^Picture mode: COLOR 2 \(']),
+             's1 wait wait poweroff', expect=[PM_LINE(1, 1, 1), r'^picture: name="COLOR 2" ']),
     ],
     'picture-mode-button-ok-still-opens-the-panel': [  # behaviour left alone: OK after the button opens the panel
         Boot(f's1 wait wait {PM_DELETE} s1 wait wait delete wait s1 wait wait ok wait {PANEL} s1 wait wait poweroff',
@@ -1976,70 +2016,70 @@ TESTS = {
     ],
     'dial-swap-not-assigned-leaves-the-dials': [    # behaviour left alone: Delete not set to it, dials as stock
         Boot(f's1 wait wait delete wait hit:6108355a:a2={FRONT_POS1} main+1 wait expect:hit s1 wait wait poweroff',
-             expect=[r'^Dial Swap: off, presses 0, ended by the lever 0, other callers 0$']),
+             expect=[r'^dial-swap: on=no presses=0 lever_ended=0 other_callers=0$']),
     ],
     # Lowest S/S on a dial (minss.s), in A (mode dial 1): LS_SET puts it on the rear dial (position 1). om-emu's rear
     # dial: sub-1 = a step faster, sub+1 = slower. The log line: value (Auto or APEX Tv x 256), steps, on, off, shown,
     # marked (screen updates with the dial's mark on the shutter speed).
     'lowest-ss-faster-step-turns-it-on': [   # Auto -> the camera's own default speed, 1/250 (2048), shown lit
         Boot(f'{LS_SET} sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^Lowest S/S: 2048, dial steps 1, turned on 1, turned off 0, shown [1-9]\d*, marked [1-9]\d*$']),
+            r'^lowest-ss: value=2048 steps=1 turned_on=1 turned_off=0 shown=[1-9]\d* marked=[1-9]\d*$']),
     ],
     'lowest-ss-slower-step-at-auto-does-nothing': [   # Auto is the slow end: nothing changes, nothing shown
         Boot(f'{LS_SET} sub+1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^Lowest S/S: Auto, dial steps 1, turned on 0, turned off 0, shown 0, marked [1-9]\d*$']),
+            r'^lowest-ss: value=Auto steps=1 turned_on=0 turned_off=0 shown=0 marked=[1-9]\d*$']),
     ],
     'lowest-ss-steps-in-thirds': [   # on, then two steps faster: 1/400 (2218)
         Boot(f'{LS_SET} sub-1 wait sub-1 wait sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^Lowest S/S: 2218, dial steps 3, turned on 1, turned off 0, shown']),
+            r'^lowest-ss: value=2218 steps=3 turned_on=1 turned_off=0 shown=']),
     ],
     'lowest-ss-past-60s-turns-it-off': [   # on at 1/250, 42 steps to 60", one more: Auto; two more: still Auto
         Boot(f'{LS_SET} sub-1 wait' + ' sub+1' * 45 + ' wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^Lowest S/S: Auto, dial steps 46, turned on 1, turned off 1, shown']),
+            r'^lowest-ss: value=Auto steps=46 turned_on=1 turned_off=1 shown=']),
     ],
     'lowest-ss-stops-at-1-8000': [   # on at 1/250, 15 steps to 1/8000 (3328), five more: still 1/8000 (the camera's own end)
         Boot(f'{LS_SET} sub-1 wait' + ' sub-1' * 20 + ' wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^Lowest S/S: 3328, dial steps 21, turned on 1, turned off 0, shown']),
+            r'^lowest-ss: value=3328 steps=21 turned_on=1 turned_off=0 shown=']),
     ],
     'lowest-ss-on-position-2-follows-dial-swap': [   # on the rear dial's position-2 box; a Dial Swap press brings it
         Boot(f'{LS_SET2}{LS_DEL} delete wait sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A,
-             expect=[r'^Lowest S/S: 2048, dial steps 1, turned on 1,', r'^Dial Swap: on, presses 1,']),
+             expect=[r'^lowest-ss: value=2048 steps=1 turned_on=1 ', r'^dial-swap: on=yes presses=1 ']),
     ],
     'lowest-ss-on-position-2-not-without-the-swap': [   # the same without the press: the rear dial keeps position 1's job
         Boot(f'{LS_SET2}{LS_DEL} sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A,
-             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked 0$',
-                     r'^Dial Swap: off, presses 0,']),
+             expect=[r'^lowest-ss: value=Auto steps=0 turned_on=0 turned_off=0 shown=0 marked=0$',
+                     r'^dial-swap: on=no presses=0 ']),
     ],
     'lowest-ss-not-assigned-leaves-a-alone': [   # behaviour left alone: not chosen, the dials as stock
         Boot('s1 wait wait sub-1 wait main+1 wait sub+1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A,
-             expect=[r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked 0$',
-                     r'^ISO upper limit: 3328, dial steps 0, stopped at the default 0, shown 0, marked 0$']),
+             expect=[r'^lowest-ss: value=Auto steps=0 turned_on=0 turned_off=0 shown=0 marked=0$',
+                     r'^iso-limit: value=3328 steps=0 at_default=0 shown=0 marked=0$']),
     ],
     # ISO upper limit on a dial (minss.s lu_*), in A: LU_SET puts it on the rear dial (position 1). The camera's
     # default limit is ISO 25600 (Sv 3328), its default ISO 200 (1536); sub-1 = a step up (mode 1), sub+1 = down.
     # The log line: the limit (APEX Sv x 256), steps, steps stopped at the default, shown, marked.
     'iso-limit-dial-step-up': [   # 25600 -> 32000 (3413), shown lit
         Boot(f'{LU_SET} sub-1 wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^ISO upper limit: 3413, dial steps 1, stopped at the default 0, shown [1-9]\d*, marked [1-9]\d*$']),
+            r'^iso-limit: value=3413 steps=1 at_default=0 shown=[1-9]\d* marked=[1-9]\d*$']),
     ],
     'iso-limit-stops-at-the-default': [   # 21 steps down to ISO 200 (the default), 4 more: stopped there
         Boot(f'{LU_SET}' + ' sub+1' * 25 + ' wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^ISO upper limit: 1536, dial steps 25, stopped at the default 4,']),
+            r'^iso-limit: value=1536 steps=25 at_default=4 ']),
     ],
     'iso-limit-stops-at-102400': [   # 6 steps up to 102400 (3840), 4 more: still 102400 (the camera's own end)
         Boot(f'{LU_SET}' + ' sub-1' * 10 + ' wait s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^ISO upper limit: 3840, dial steps 10, stopped at the default 0,']),
+            r'^iso-limit: value=3840 steps=10 at_default=0 ']),
     ],
     'iso-limit-dial-marks-the-iso-at-rest': [   # on a dial, never turned: the ISO gets the mark, the limit not shown;
         # the shutter speed left alone
         Boot(f'{LU_SET} s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^ISO upper limit: 3328, dial steps 0, stopped at the default 0, shown 0, marked [1-9]\d*$',
-            r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked 0$']),
+            r'^iso-limit: value=3328 steps=0 at_default=0 shown=0 marked=[1-9]\d*$',
+            r'^lowest-ss: value=Auto steps=0 turned_on=0 turned_off=0 shown=0 marked=0$']),
     ],
     'lowest-ss-dial-marks-the-speed-at-rest': [   # on a dial, never turned: the metered speed gets the dial's mark
         # (lit), the setting's value is not shown (owner, 2026-12-07: "so I know what function I am using")
         Boot(f'{LS_SET} s1 wait wait poweroff', mode_dial=MODE_DIAL_A, expect=[
-            r'^Lowest S/S: Auto, dial steps 0, turned on 0, turned off 0, shown 0, marked [1-9]\d*$']),
+            r'^lowest-ss: value=Auto steps=0 turned_on=0 turned_off=0 shown=0 marked=[1-9]\d*$']),
     ],
     # ... in the viewfinder at Styles 1 / 2 too (on the camera the speed and the ISO stayed white there): the camera's
     # second updater fills both items again after ours, so it sent them without the mark at each update (level.s hz_h2).
@@ -2047,7 +2087,7 @@ TESTS = {
         Boot(f'{LS_SET}{LS_THEN_EVF_STYLE(1)}', mode_dial=MODE_DIAL_A),
         Boot('s1 wait wait varbad:33:20:0 wait sub-1 wait wait wait expect:novarbad s1 wait wait poweroff',
              mode_dial=MODE_DIAL_A, env=(('DEVICE', 'evf'),), watch=('hz_h2',), hits=second_updater_ran,
-             expect=[r'^Lowest S/S: 2048, dial steps 1, turned on 1, turned off 0, shown [1-9]\d*, marked [1-9]\d*$']),
+             expect=[r'^lowest-ss: value=2048 steps=1 turned_on=1 turned_off=0 shown=[1-9]\d* marked=[1-9]\d*$']),
     ],
     # ... and the number: the minimum set (three steps: on, 1/320, 1/400) for 2 s, then the camera's own speed again.
     # om-emu has no exposure: its speed is always 1/250 and its ISO 200, whatever the minimum or the limit (a camera
@@ -2068,7 +2108,7 @@ TESTS = {
         Boot(f'{LU_SET}{LS_THEN_EVF_STYLE(1)}', mode_dial=MODE_DIAL_A),
         Boot('s1 wait wait varbad:38:407:0 wait sub-1 wait wait wait expect:novarbad s1 wait wait poweroff',
              mode_dial=MODE_DIAL_A, env=(('DEVICE', 'evf'),), watch=('hz_h2',), hits=second_updater_ran,
-             expect=[r'^ISO upper limit: 3413, dial steps 1, stopped at the default 0, shown [1-9]\d*, marked [1-9]\d*$']),
+             expect=[r'^iso-limit: value=3413 steps=1 at_default=0 shown=[1-9]\d* marked=[1-9]\d*$']),
     ],
     # ... and the number: the limit set (three steps: ISO 51200) for 2 s, then the camera's own ISO (om-emu's 200) again
     'iso-limit-value-shown-at-viewfinder-style-1': [
@@ -2083,11 +2123,11 @@ TESTS = {
              mode_dial=MODE_DIAL_A, env=(('DEVICE', 'evf'),), watch=('hz_h2',), hits=second_updater_ran),
     ],
     'films-from-camera-memory': [
-        Boot('s1 wait wait poweroff', expect=[r'^Films: from the card']),
+        Boot('s1 wait wait poweroff', expect=[r'^films: from="the card']),
         Boot('s1 wait wait poweroff', expect=[
-            r'^Films: .*; films block in camera memory at power-on: valid',
-            r'^Films: from the camera',
-        ], reject=[r'^Films: from the card']),
+            r'^films: .* camera_block=valid ',
+            r'^films: from="the camera"',
+        ], reject=[r'^films: from="the card']),
     ],
     'film-kept-with-half-press-after-pick': [
         Boot('s1 wait wait poweroff'),
@@ -2142,7 +2182,7 @@ TESTS = {
     'stock-custom-mode-film-put-back-after-power-on': [
         Boot(f'{C1_STOCK_ASSIGN}s1 wait wait {PICK_FILM_1} s1 wait wait expect:val:928=-1 '
              f'{POWER_ON_IN_C1_CAMERA_ORDER} expect:val:928=-1 expect:val:933=0 expect:mem:{{lv_hold}}=00 poweroff',
-             expect=[GROUP_C1_LINE, r'^C1 +Reset +not assigned']),
+             expect=[GROUP_C1_LINE, r'^group: name=C1 save=Reset films="not assigned" ']),
     ],
     # #174: C1 saved on stock firmware with its own WB: a turn to C1 puts the film's own WB back
     'stock-custom-mode-film-keeps-its-wb-after-a-turn': [
@@ -2170,26 +2210,24 @@ TESTS = {
         Boot(BOOT1_ASSIGN_C1),
         Boot('wait wait s1 wait wait s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_B'},
              photo_switch=PHOTO_SWITCH_VIDEO),
-        Boot(NEW_SET_IN_C1, expect=[GROUP_C1_LINE, NO_FILM_CHANGES, r'^New film sets taken this power-on: 0, '
-                                    r'films changed in the last 0 of 20, COLORs made from the new films 3, ']),
+        Boot(NEW_SET_IN_C1, expect=[GROUP_C1_LINE, NO_FILM_CHANGES, r'^new-films: sets=0 films_changed=0 colors_made=3 ']),
     ],
     # Owner, 2026-12-01 ("lets change the rule"): swapping cards swaps films. Set B, then set ONE, then set B again:
     # B is taken again (before: ignored, it was in the ring of the last 16 sets); the same card once more takes nothing.
     'card-swap-takes-a-set-seen-before': [
         Boot(BOOT1_ASSIGN_C1),
         Boot('wait wait s1 wait wait poweroff', expect=[NEW_SET_LINE(20)], card={'LOOKS.BIN': 'LOOKS_B'}),
-        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 1, '],
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^new-films: sets=1 '],
              card={'LOOKS.BIN': 'LOOKS_ONE'}),
-        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 1, '],
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^new-films: sets=1 '],
              card={'LOOKS.BIN': 'LOOKS_B'}),
-        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 0, ']),
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^new-films: sets=0 ']),
     ],
     # #86, what stays: a set that changes only films 19 and 20 leaves FILM 2 on COLOR 1 with its Contrast change.
     'new-film-set-keeps-changes-to-films-it-left': [
         Boot(CONTRAST_ON_FILM_2, expect=[FILM_2_LINE]),   # (the log asks one COLOR again per write: its '*' comes later)
         Boot('wait wait s1 wait wait s1 wait wait poweroff',
-             expect=[FILM_2_LINE, FILM_2_CHANGED, r'^New film sets taken this power-on: 1, films changed in the last 2 of 20, '
-                                     r'COLORs made from the new films 0'],
+             expect=[FILM_2_LINE, FILM_2_CHANGED, r'^new-films: sets=1 films_changed=2 colors_made=0 '],
              card={'LOOKS.BIN': 'LOOKS_ONE'}),
     ],
     # #88: picking a film sets its WB mode and Kelvin in the camera (v0.28 film WB; kept as it was).
@@ -2221,7 +2259,7 @@ TESTS = {
         Boot(f's1 wait wait {PICK_FILM_1} {WB_SCREEN_A_PLUS_1} expect:p:{SLOT1_AB}=04 expect:val:{CWB_AB}=0 '
              f'{PANEL_TO_PICTURE_MODE} right wait ok wait wait expect:p:{SLOT1_GM}=04 expect:p:{SLOT1_AB}=00 '
              f'{PICK_FILM_BEFORE} expect:p:{SLOT1_AB}=04 expect:val:{CWB_AB}=0 s1 wait wait poweroff',
-             expect=[r'^Picture mode: COLOR 1, FILM 1\b', r'^Films with changes \(a \* in the camera\): 1$'],
+             expect=[r'^picture: name="COLOR 1, FILM 1\b', r'^films-changed: films="1"$'],
              card={'LOOKS.BIN': 'LOOKS_WB'}),
     ],
     # #88: Picture Mode's WB Compensation row shows a change made in the super control panel at once (no half-press
@@ -2258,7 +2296,7 @@ TESTS = {
              f'expect:last:{{fw_gv}}:0=none expect:val:{AUTO_AB}=1 expect:p:{SLOT1_AB}=fc {TO_COLOR} ok wait wait '
              f'{WB_SCREEN_A_PLUS_1} expect:last:{{fw_gv}}:0=-4 expect:val:{AUTO_AB}=1 expect:p:{SLOT1_AB}=fd '
              f'{TO_STANDARD} expect:val:{AUTO_AB}=1 s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_WB'},
-             expect=[r'^Films with changes \(a \* in the camera\): 3$']),
+             expect=[r'^films-changed: films="3"$']),
     ],
     # The camera modes' own shift (A1) is never touched by films: through a turn to COLOR, the Picture Mode list past
     # FILM 1 (Custom WB A3 M2) to FILM 3 (B5), half-presses, a power-off on the film and the turn back.
@@ -2307,7 +2345,7 @@ TESTS = {
         Boot(f's1 wait wait {PICK_FILM_3} {HP} poweroff', card={'LOOKS.BIN': 'LOOKS_WB'}),
         Boot(f'wait wait wait {PANEL} {NO_INK(WB_PANEL_STAR)} {TO_WB_MENU} {STEP_A} {INK(WB_LIVE_STAR)} {PANEL} '
              f'{INK(WB_PANEL_STAR)} {HP} poweroff',
-             expect=[r'^WB star: A-B -4, G-M 0; film A-B -5, G-M 0; changed yes; last on a screen: yes']),
+             expect=[r'^wb-star: set="A-B -4, G-M 0" film="A-B -5, G-M 0" changed=yes on_screen="yes"$']),
     ],
     # #208: the camera's own A1 gives an unchanged film no '*' on the panel; on the camera's own picture mode it shows
     # there and, in the WB menu, on Auto only, as on stock firmware.
@@ -2728,8 +2766,8 @@ TESTS = {
     # (byte 0 2, orientation 0, valid 1, line 1).
     'level-log-line': [
         Boot(f'{LEVEL_ON} wait wait info wait tilt:-4 wait tilt:4 wait s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv19\): updates [1-9]\d* \(second updater 0\); byte 0 seen: 0: \d+, 2: [1-9]\d*[;,].*'
-                     r'; colours tilted 0, level 4, shows 0, gauge 1; .* \d+:2/0/1/1( |$)']),
+             expect=[r'^level: updates=[1-9]\d* second=0 byte0="0:\d+, 2:[1-9]\d*[",].* tilted=0 level=4 shows=0 gauge=1 ',
+                     r'^level-changes: last=".* \d+:2/0/1/1[ "]']),
     ],
     # #167 lv9 (owner, lv8: "could we be able to adjust the colors? ... like how the gridline colors are set"): Grid
     # Settings' two new rows, each with the camera's own pop-up list: Level Color (Tilted) -> Yellow (2), Level Color
@@ -2758,7 +2796,7 @@ TESTS = {
     'level-shows-side-tilt-only': [
         Boot(f'{LEVEL_ON} {LEVEL_SHOWS(1)} s1 wait wait info wait tilt:0,9 wait expect:pxy:200,299,140,160 '
              'expect:pxy:200,276,0,20 tilt:5,9 wait expect:pxy:120,299,240,255 poweroff',
-             expect=[r'^LEVEL \(#167 lv19\): .*; colours tilted 0, level 4, shows 1, gauge 1; ']),
+             expect=[r'^level: .* tilted=0 level=4 shows=1 gauge=1 ']),
     ],
     # ... > Vertical: a side tilt no longer turns the line (roll 5: flat and green on rows 299..300 at x 200 and 700);
     # the forward / back tilt still moves it (pitch 9: white on row 276 at x 200 and 700).
@@ -2786,7 +2824,7 @@ TESTS = {
         Boot('s1 wait wait info wait tilt:1,0 wait wait expect:pxy:450,430,240,255 expect:pxy:200,299,0,20 '
              'tilt:-2,0 wait wait expect:pxy:464,432,240,255 poweroff'),
         Boot('wait wait tilt:-2,0 wait wait expect:pxy:464,432,240,255 expect:pxy:200,299,0,20 s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv19\): .*; colours tilted 0, level 4, shows 0, gauge 0; ']),
+             expect=[r'^level: .* tilted=0 level=4 shows=0 gauge=0 ']),
     ],
     # ... Level Gauge > Caduceus: the line, level and green, no tick (450,430 dark); then back to Standard: the camera's
     # ticks in their own places again (the stock boxes back once the menu closes).
@@ -2798,25 +2836,22 @@ TESTS = {
         Boot(f'{LEVEL_ON} {LEVEL_STOCK_RECS} menu wait wait menu wait wait info wait tilt:3 wait wait '
              'expect:pxy:200,286,240,255 expect:pxy:700,313,240,255 tilt:-90,0 wait wait expect:pxy:449,150,140,160 '
              'eye wait wait tilt:0,0 wait wait expect:pxy:300,384,110,126 s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv19\): .*, gauge 1; boxes put right [1-9]\d*, refused 0; the start before: no '
-                     r'restart seen;']),
+             expect=[r'^level: .* gauge=1 boxes_fixed=[1-9]\d* boxes_refused=0$', r'^level-before: restarted=no$']),
     ],
     'level-line-panel-made-half-way-through-the-boxes': [
         Boot(f'{LEVEL_ON} {LEVEL_TORN_RECS} menu wait wait menu wait wait info wait tilt:3 wait wait '
              'expect:pxy:200,286,240,255 expect:pxy:700,313,240,255 tilt:-90,0 wait wait expect:pxy:449,150,140,160 '
              's1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv19\): .*; boxes put right [1-9]\d*, refused 0;']),
+             expect=[r'^level: .* boxes_fixed=[1-9]\d* boxes_refused=0$']),
     ],
     # #167 lv19: the level's restart note (hz_bcin): one kept from the start before (as a restart leaves it: om-emu
-    # starts with clear memory, so put in) is in the LEVEL line; one with a word that does not match its complement
+    # starts with clear memory, so put in) is in the level-before line; one with a word that does not match its complement
     # (the camera, lv19: memory kept over a quick off / on, some bits lost) is not called a restart.
     'level-restart-note-in-the-log': [
         Boot('s1 wait wait poke:{hz_bprev}=4c56423102000000a08601000700000003000000000000000000000000000000fdffffff5f79fefff8fffffffcffffffffffffff s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv19\): .*; the start before: RESTARTED, level stage 2, its last update at '
-                     r'\(us\) 100000, updates 7, boxes put right 3[;\r]']),
+             expect=[r'^level-before: restarted=yes stage=2 last_us=100000 updates=7 boxes_fixed=3$']),
         Boot('s1 wait wait poke:{hz_bprev}=4c56423102000000a08601000700008003000000000000000000000000000000fdffffff5f79fefff8fffffffcffffffffffffff s1 wait wait poweroff',
-             expect=[r'^LEVEL \(#167 lv19\): .*; the start before: memory kept over a quick off / on \(damaged\), not '
-                     r'a restart;']),
+             expect=[r'^level-before: restarted=no memory=damaged$']),
     ],
     'level-gauge-caduceus-and-back-to-camera': [
         Boot(f'{LEVEL_ON} info wait tilt:0,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 '
@@ -2827,7 +2862,7 @@ TESTS = {
         Boot(f'{LEVEL_ON} {LEVEL_COLOURS} s1 wait wait info wait tilt:5 wait expect:pxy:120,299,215,235 '
              'tilt:0 wait expect:pxy:120,299,64,84 poweroff'),
         Boot('wait wait tilt:5 wait expect:pxy:120,299,215,235 tilt:0 wait expect:pxy:120,299,64,84 '
-             's1 wait wait poweroff', expect=[r'^LEVEL \(#167 lv19\): .*; colours tilted 2, level 6, shows 0, gauge 1; ']),
+             's1 wait wait poweroff', expect=[r'^level: .* tilted=2 level=6 shows=0 gauge=1 ']),
     ],
     # #167 lv5 (owner, lv4: "doesnt get steep enough", "the green line when level can have too much angle"): at roll
     # 15 the line follows (x 160: rows 222..223, x 740: rows 376..377; lv1..lv4 stopped at 10 degrees), and at roll 0.4
@@ -3087,58 +3122,58 @@ TESTS = {
     # Film ISO: FILM 2 has ISO 800 in FILMISO.BIN: picking it (ISO Auto before) sets 800 at once, as the panel closes
     'film-iso-film-sets-its-iso': [
         Boot(f's1 wait wait {FI_FILM_1} {FI_NEXT} {FI_ISO_IS(2048)} {FI_CLOSE} s1 wait wait poweroff', card=FI_CARD,
-             expect=[r'^Now: P, .*ISO 800,', FI_LINE(r"1; this film's set ISO: ISO 800; ISO put back 2,")]),
+             expect=[*P_ISO('800'), FI_LINE(r'1 set_iso=800 put_back=2 ')]),
     ],
     # ... FILM 1 has none: ISO stays as it was (Auto), nothing written
     'film-iso-film-without-iso-leaves-iso-alone': [
         Boot(f's1 wait wait {FI_FILM_1} {FI_ISO_IS(0)} {FI_CLOSE} s1 wait wait poweroff', card=FI_CARD,
-             expect=[r'^Now: P, .*ISO Auto,', FI_LINE(r"1; this film's set ISO: none; ISO put back 0,")]),
+             expect=[*P_ISO('Auto'), FI_LINE(r'1 set_iso=none put_back=0 ')]),
     ],
     # ... the code file but no FILMISO.BIN: no hold anywhere, the camera as before
     'film-iso-no-iso-file-leaves-iso-alone': [
         Boot(f's1 wait wait {FI_FILM_2} {FI_ISO_IS(0)} s1 wait wait poweroff', card={**FI_CARD, 'FILMISO.BIN': None},
-             expect=[r'^Now: P, .*ISO Auto,', FI_LINE(r"0; this film's set ISO: none; ISO put back 0,")]),
+             expect=[*P_ISO('Auto'), FI_LINE(r'0 set_iso=none put_back=0 ')]),
     ],
     # ... FILM 2 (800) -> FILM 3 (1600) -> FILM 4 (none): each at once; the ISO from before (Auto) back after FILM 3
     'film-iso-film-to-film-at-once': [
         Boot(f's1 wait wait {FI_FILM_1} {FI_NEXT} {FI_ISO_IS(2048)} {FI_NEXT} {FI_ISO_IS(2304)} {FI_NEXT} {FI_ISO_IS(0)} '
              f'{FI_CLOSE} s1 wait wait poweroff', card=FI_CARD,
-             expect=[FI_LINE(r"1; this film's set ISO: none; .*earlier ISO kept: none \(given back 1\)")]),
+             expect=[FI_LINE(r'1 set_iso=none .*earlier_iso=none given_back=1 ')]),
     ],
     # ... the panel's ISO cell, both dials, and its ISO screen: ISO stays 800 (the card file's hook in Set)
     'film-iso-held-at-the-panel': [
         Boot(f's1 wait wait {FI_FILM_2} s1 wait wait {FI_ISO_CELL} main+1 wait {FI_ISO_IS(2048)} sub+1 wait '
              f'{FI_ISO_IS(2048)} ok wait main+1 wait {FI_ISO_IS(2048)} ok wait wait s1 wait wait poweroff', card=FI_CARD,
-             expect=[r'^Now: P, .*ISO 800,', FI_LINE(r".*; ISO put back 2, held 3, refused 0;")]),
+             expect=[*P_ISO('800'), FI_LINE(r'.* put_back=2 held=3 refused=0 ')]),
     ],
     # ... power off and on: the hold stays and the ISO from before is remembered (camera memory M); then a card
     # without FILMISO.BIN: no hold, the earlier ISO (Auto) back at the first half-press
     'film-iso-earlier-iso-comes-back': [
-        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[r'^Now: P, .*ISO 800,']),
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[*P_ISO('800')]),
         Boot(f'wait wait s1 wait wait {FI_ISO_IS(2048)} poweroff',
-             expect=[FI_LINE(r"1; this film's set ISO: ISO 800; ISO put back 0, .*earlier ISO kept: ISO Auto \(given back 0\)")]),
+             expect=[FI_LINE(r'1 set_iso=800 put_back=0 .*earlier_iso=Auto given_back=0 ')]),
         Boot(f'wait wait s1 wait wait {FI_ISO_IS(0)} poweroff', card={'FILMISO.BIN': None},
-             expect=[r'^Now: P, .*ISO Auto,', FI_LINE(r"0; .*earlier ISO kept: none \(given back 1\)")]),
+             expect=[*P_ISO('Auto'), FI_LINE(r'0 .*earlier_iso=none given_back=1 ')]),
     ],
     # ... and a card without the code file: the flashed fallback gives it back
     'film-iso-no-code-file-gives-the-earlier-iso-back': [
-        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[r'^Now: P, .*ISO 800,']),
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[*P_ISO('800')]),
         Boot(f'wait wait s1 wait wait {FI_ISO_IS(0)} {FI_HOOK_STOCK} poweroff', card={'CODE.BIN': None},
-             expect=[r'^Now: P, .*ISO Auto,', r'^Film ISO: code file 2, earlier ISO back without it 1']),
+             expect=[*P_ISO('Auto'), r'^film-iso: code=2 fallback_back=1$']),
     ],
     # ... and switching on with no card at all (om-emu: the card's mount words cleared before the first half-press):
     # no code can load, the flashed fallback gives the earlier ISO back
     'film-iso-no-card-gives-the-earlier-iso-back': [
-        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[r'^Now: P, .*ISO 800,']),
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[*P_ISO('800')]),
         Boot(f'wait wait {FI_NO_CARD} s1 wait wait {FI_ISO_IS(0)} {FI_HOOK_STOCK} poweroff', no_log=True),
     ],
     # ... video is free: a video boot does nothing (no put-back, the earlier ISO still kept even with the file gone);
     # the next photo boot gives it back
     'film-iso-video-free': [
-        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[r'^Now: P, .*ISO 800,']),
+        Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card=FI_CARD, expect=[*P_ISO('800')]),
         Boot('wait wait wait s1 wait wait poweroff', card={'FILMISO.BIN': None}, photo_switch=PHOTO_SWITCH_VIDEO,
-             expect=[FI_LINE(r".*; ISO put back 0, held 0, refused 0; earlier ISO kept: ISO Auto \(given back 0\)")]),
-        Boot('wait wait s1 wait wait poweroff', expect=[FI_LINE(r".*earlier ISO kept: none \(given back 1\)")]),
+             expect=[FI_LINE(r'.* put_back=0 held=0 refused=0 earlier_iso=Auto given_back=0 ')]),
+        Boot('wait wait s1 wait wait poweroff', expect=[FI_LINE(r'.*earlier_iso=none given_back=1 ')]),
     ],
     # ... nothing before the first look (the start-up rule): the card file is opened only after it, and the camera's
     # Set keeps its stock bytes until then
@@ -3156,32 +3191,32 @@ TESTS = {
     'film-iso-low-film-to-film-at-once': [
         Boot(f's1 wait wait {FI_FILM_1} {FI_NEXT} {FI_ISO_IS(1194)} {FI_NEXT} {FI_ISO_IS(1280)} {FI_NEXT} {FI_ISO_IS(0)} '
              f'{FI_CLOSE} s1 wait wait poweroff', card=FI_LOW_CARD,
-             expect=[FI_LINE(r"1; this film's set ISO: none; .*earlier ISO kept: none \(given back 1\)")]),
+             expect=[FI_LINE(r'1 set_iso=none .*earlier_iso=none given_back=1 ')]),
     ],
     # ... L80 held: the panel's ISO cell, both dials, and its ISO screen leave it at L80
     'film-iso-low-held-at-the-panel': [
         Boot(f's1 wait wait {FI_FILM_2} s1 wait wait {FI_ISO_CELL} main+1 wait {FI_ISO_IS(1194)} sub+1 wait '
              f'{FI_ISO_IS(1194)} ok wait main+1 wait {FI_ISO_IS(1194)} ok wait wait s1 wait wait poweroff', card=FI_LOW_CARD,
-             expect=[r'^Now: P, .*ISO 80,', FI_LINE(r"1; this film's set ISO: ISO 80; ISO put back 2, held 3, refused 0;")]),
+             expect=[*P_ISO('80'), FI_LINE(r'1 set_iso=80 put_back=2 held=3 refused=0 ')]),
     ],
     # ... the user's own ISO (here L100, set on the panel) is kept while an L80 film holds, and comes back without it
     'film-iso-low-own-iso-comes-back': [
         Boot(f's1 wait wait {FI_ISO_CELL} main+1 wait main+1 wait {FI_ISO_IS(1280)} {FI_ISO_CELL_BACK} s1 wait wait '
              'poweroff', card={**FI_CARD, 'FILMISO.BIN': None}),
         Boot(f'wait wait s1 wait wait {FI_FILM_2} {FI_ISO_IS(1194)} s1 wait wait poweroff', card=FI_LOW_CARD,
-             expect=[r'^Now: P, .*ISO 80,', FI_LINE(r"1; this film's set ISO: ISO 80; .*earlier ISO kept: ISO 100 ")]),
+             expect=[*P_ISO('80'), FI_LINE(r'1 set_iso=80 .*earlier_iso=100 ')]),
         Boot(f'wait wait s1 wait wait {FI_ISO_IS(1280)} poweroff', card={'FILMISO.BIN': None},
-             expect=[r'^Now: P, .*ISO 100,', FI_LINE(r"0; .*earlier ISO kept: none \(given back 1\)")]),
+             expect=[*P_ISO('100'), FI_LINE(r'0 .*earlier_iso=none given_back=1 ')]),
     ],
     # ... a value that is not one of the camera's (1195, next to L80's 1194): the whole file is refused, ISO left alone
     'film-iso-iso-outside-the-list-refused': [
         Boot(f's1 wait wait {FI_FILM_2} {FI_ISO_IS(0)} s1 wait wait poweroff', card={**FI_CARD, 'FILMISO.BIN': 'FILMISO_OUT'},
-             expect=[r'^Now: P, .*ISO Auto,', FI_LINE(r"2; this film's set ISO: none; ISO put back 0,")]),
+             expect=[*P_ISO('Auto'), FI_LINE(r'2 set_iso=none put_back=0 ')]),
     ],
     # ... a code file built for another firmware (its tag changed): refused, nothing of it runs, Set stays stock
     'film-iso-code-file-of-another-firmware-refused': [
         Boot(f's1 wait wait {FI_FILM_2} {FI_ISO_IS(0)} {FI_HOOK_STOCK} s1 wait wait poweroff',
-             card={**FI_CARD, 'CODE.BIN': 'ISOLOCK_OTHER'}, expect=[r'^Film ISO: code file 6, ']),
+             card={**FI_CARD, 'CODE.BIN': 'ISOLOCK_OTHER'}, expect=[r'^film-iso: code=6 ']),
     ],
     # Peaking from the menu (peakmenu.s): the two MF Assist rows
     # the rows as they come (Off, Off): the camera as stock, nothing of ours put in
@@ -3335,11 +3370,11 @@ TESTS = {
     'films-file-carries-the-looks': [
         Boot(BOOT1_ASSIGN_C1),
         Boot('wait wait s1 wait wait poweroff', expect=[NEW_SET_LINE(20)], card={'LOOKS.BIN': None, 'FILMS.BIN': 'FILMS_B'}),
-        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 0, ']),
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^new-films: sets=0 ']),
     ],
     'films-file-wins-over-its-own-file': [
         Boot(BOOT1_ASSIGN_C1),
-        Boot('wait wait s1 wait wait poweroff', expect=[r'^New film sets taken this power-on: 0, '],
+        Boot('wait wait s1 wait wait poweroff', expect=[r'^new-films: sets=0 '],
              card={'LOOKS.BIN': 'LOOKS_B', 'FILMS.BIN': 'FILMS_SAME'}),
     ],
     'films-file-carries-the-curves': [
@@ -3356,7 +3391,7 @@ TESTS = {
     ],
     'films-file-carries-the-film-iso': [
         Boot(f's1 wait wait {FI_FILM_2} s1 wait wait poweroff', card={**FI_CARD, 'FILMISO.BIN': None, 'FILMS.BIN': 'FILMS_ISO_A'},
-             expect=[r'^Now: P, .*ISO 800,']),
+             expect=[*P_ISO('800')]),
     ],
     # Channel Swap: the row writes COLOR 1's swap, kept over a power cycle, back to Off
     'channel-swap-row-kept': [
@@ -3438,7 +3473,7 @@ TESTS = {
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
              expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1)]),
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_NONE'},
-             expect=[FILM_2_LINE, *ck_line('yes', re.escape('not taken (it matches none of the films), the copy kept'),
+             expect=[FILM_2_LINE, *ck_line('yes', 'matches no film, the copy kept',
                                            20, 15, 1)]),
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
              expect=[*ck_line('yes', 'the same', 20, 15, 1)]),
@@ -3483,8 +3518,8 @@ TESTS = {
     ],
     'card-edits-and-bundles-unused-with-films-in-camera': [
         Boot('s1 wait wait poweroff'),
-        Boot('wait wait s1 wait wait poweroff', card={'BUNDLES.BIN': 'BUNDLES_HUE', 'EDITS.BIN': 'EDITS_EMPTY'},
-             expect=CARD_FILES_UNUSED_LINES),
+        Boot('wait wait s1 wait wait s1 wait wait poweroff',
+             card={'BUNDLES.BIN': 'BUNDLES_HUE', 'EDITS.BIN': 'EDITS_EMPTY'}, expect=CARD_FILES_UNUSED_LINES),
         Boot('wait wait s1 wait wait poweroff', card={'DEBUG.TXT': None}, no_log=True, watch=CARD_FILE_READS,
              hits=no_card_file_reads),
     ],
@@ -3574,13 +3609,13 @@ TESTS = {
     # own lookup (16247 / 16248) finds the object in the caller's frame (cv_gpd; om-emu: frame word 48).
     'curves-title-guide-found-at-its-own-lookup': [
         Boot(HS_ROW + 'info wait wait s1 wait wait',
-             expect=[r"^Curves title at the guide's own lookup: lookups [1-9]\d* \(last return [0-9A-Fa-f]{8}\), "
-                     r'object found [1-9]\d* \(frame word \d+, at 6[0-3][0-9A-Fa-f]{6}\), grown \d+, put back \d+, not found 0']),
+             expect=[r'^curves-title-guide: lookups=[1-9]\d* last_return=[0-9A-Fa-f]{8} found=[1-9]\d* '
+                     r'frame_word=\d+ at=6[0-3][0-9A-Fa-f]{6} grown=\d+ put_back=\d+ not_found=0 ']),
     ],
     'curves-title-guide-object-found-and-grown': [
         Boot(HS_ROW + 'wait s1 wait wait',
-             expect=[r'^Curves title: guide frame lookups [1-9]\d*, from another caller \d+ \(last [0-9A-Fa-f]{8}\), '
-                     r'guide object found [1-9]\d* \(offset 000001[Aa]0\), grown [1-9]\d*, put back \d+, not found 0 ']),
+             expect=[r'^curves-title: lookups=[1-9]\d* other_caller=\d+ last_caller=[0-9A-Fa-f]{8} '
+                     r'found=[1-9]\d* offset=000001[Aa]0 grown=[1-9]\d* put_back=\d+ not_found=0 ']),
     ],
     'curve-pages-share-the-grid-and-grey-points': [
         Boot(CURVES_GRID),
@@ -3620,12 +3655,38 @@ TESTS = {
              tids=True, hits=log_written_off_the_shutter_task),
     ],
     'debug-log-times-the-shutter-events-and-writes': [
-        Boot('s1 wait wait s1 wait wait s1 wait wait poweroff', expect=[DEBUG_LOG_RELEASES_ONLY, SHOT_TIMING_LINE],
+        Boot('s1 wait wait s1 wait wait s1 wait wait poweroff', expect=[DEBUG_LOG_RELEASES_ONLY, *SHOT_TIMING_LINES],
              watch=SHOT_TIMING, tids=True, hits=shot_timing_measured),
     ],
+    'debug-log-keeps-32-events-with-times': [        # 17 clicks: 33 events (the first half-press is not logged)
+        Boot('s1 wait wait ' * 17 + 'poweroff', expect=[r'^log: .* events=33 '], lines=last_32_events),
+    ],
+    'debug-log-first-says-card-files-not-checked': [   # the writer checks the card files after the first log
+        Boot('s1 wait wait poweroff', expect=[r'^OK no warnings yet, card files not checked$', r'^card-files: match=-'],
+             reject=[r'^OK no warnings$']),
+        Boot('wait wait s1 wait wait s1 wait wait poweroff', expect=[r'^OK no warnings$', r'^card-files: match=yes']),
+    ],
     'debug-log-off-writes-no-log': [
-        Boot('s1 wait wait s1 wait wait s1 wait wait poweroff', card={'DEBUG.TXT': None}, no_log=True, watch=LOG_GATE,
-             hits=card_gate_first_event_only),
+        Boot('s1 wait wait s1 wait wait s1 wait wait poweroff', card={'DEBUG.TXT': None}, no_log=True, prev=False,
+             watch=LOG_GATE, hits=card_gate_first_event_only),
+    ],
+    'debug-log-keeps-the-previous-power-on': [
+        Boot('s1 wait wait s1 wait wait poweroff', keep_log=True, prev=False),
+        Boot('wait wait s1 wait wait s1 wait wait poweroff', keep_log=True, prev=1),
+        Boot('wait wait s1 wait wait s1 wait wait s1 wait wait poweroff', keep_log=True, prev=2),
+    ],
+    'debug-log-kept-once-in-the-writer-task': [
+        Boot('s1 wait wait s1 wait wait poweroff', keep_log=True),
+        Boot('wait wait s1 wait wait s1 wait wait s1 wait wait poweroff', prev=1, watch=('fopen',), tids=True,
+             hits=log_kept_once_by_the_writer),
+    ],
+    'debug-log-shorter-old-log-padded': [
+        Boot('s1 wait wait s1 wait wait poweroff', card={'CADLOG.TXT': 'LOG_SHORT'}, prev='LOG_SHORT'),
+    ],
+    'debug-log-previous-kept-when-no-event': [
+        Boot('s1 wait wait s1 wait wait poweroff', keep_log=True, prev=False),
+        Boot('wait wait s1 wait wait s1 wait wait poweroff', keep_log=True, prev=1),
+        Boot('wait wait poweroff', keep_log=True, prev=1),
     ],
     'noise-filter-row-follows-the-camera-setting': [
         Boot(NOISE_FILTER_OFF_ROW),
@@ -3854,7 +3915,7 @@ TESTS = {
     'film-mix-touched-back-no-star': [
         Boot(MIX_BACK_NO_STAR[0], card={'CURVES.BIN': 'CURVES_F1'}),
         Boot(MIX_BACK_NO_STAR[1]),
-        Boot(MIX_BACK_NO_STAR[2], expect=[r'^Picture mode: COLOR 1, FILM 2\b']),
+        Boot(MIX_BACK_NO_STAR[2], expect=[r'^picture: name="COLOR 1, FILM 2\b']),
     ],
     'video-boot-after-photo-boot': [
         Boot('s1 wait wait poweroff'),
@@ -3979,13 +4040,32 @@ def make_card(emu, build, looks, path):
         card_tool(emu, 'put', path, local, f'OM3MOD/{name}')
 
 
-def read_log(emu, card, dest):
-    """The boot's debug log, then removed from the card so the next boot cannot pass on a stale one."""
+def read_log(emu, card, dest, keep=False):
+    """The boot's debug log, then (unless keep) removed from the card so the next boot cannot pass on a stale one."""
     r = node(f'{emu}/bin/card.mjs', 'get', card, LOG_PATH, dest)
     if r.returncode:
         return None
-    card_tool(emu, 'rm', card, LOG_PATH)
+    if not keep:
+        card_tool(emu, 'rm', card, LOG_PATH)
     return [l.rstrip() for l in dest.read_bytes().decode('latin1').replace('\r', '').split('\n') if l.strip()]
+
+
+def check_prev(emu, d, i, boot, card, fixtures):
+    """boot i's prev against the card's CADPREV.TXT -> errors."""
+    dest = d / f'cadprev{i}.txt'
+    dest.unlink(missing_ok=True)
+    found = not node(f'{emu}/bin/card.mjs', 'get', card, PREV_LOG_PATH, dest).returncode
+    if boot.prev is False:
+        return [f'boot {i}: unwanted {PREV_LOG_PATH} on the card'] if found else []
+    if not found:
+        return [f'boot {i}: no {PREV_LOG_PATH} on the card']
+    want = (d / f'cadlog{boot.prev}.txt').read_bytes() if isinstance(boot.prev, int) else fixtures[boot.prev].read_bytes()
+    want = want.ljust(LOG_BYTES)
+    got = dest.read_bytes()
+    if got == want:
+        return []
+    at = next((k for k, (g, w) in enumerate(zip(got, want)) if g != w), min(len(got), len(want)))
+    return [f'boot {i}: {PREV_LOG_PATH} is not {boot.prev}: {len(got)} B, want {len(want)}, first difference at {at}']
 
 
 def put_card_files(emu, card, files, fixtures, dest):
@@ -4033,7 +4113,7 @@ def elf_symbols(path):
 
 def boot_key(boot):
     return (boot.tokens, boot.mode_dial, boot.photo_switch, tuple(sorted(boot.card.items())), boot.watch, boot.hits,
-            boot.env, boot.tids)
+            boot.env, boot.tids, boot.keep_log, boot.prev, boot.lines, boot.saved, boot.regs)
 
 
 @functools.lru_cache(maxsize=None)
@@ -4087,7 +4167,13 @@ def run_boot(emu, build, d, i, boot, card, syms, fixtures=None):
             got = m[off:off + len(want) // 2].hex()
             if got != want:
                 errors.append(f'boot {i}: saved M + {off:#x}: {got}, not {want} (nv.bin)')
-    return nxt, read_log(emu, nxt, d / f'cadlog{i}.txt'), errors, None
+    lines = read_log(emu, nxt, d / f'cadlog{i}.txt', boot.keep_log)
+    if lines is not None:
+        bad = log_format.check(lines)
+        errors += [f'boot {i}: {e} (cadlog{i}.txt)' for e in bad or (boot.lines(lines) if boot.lines else [])]
+    if boot.prev is not None:
+        errors += check_prev(emu, d, i, boot, nxt, fixtures)
+    return nxt, lines, errors, None
 
 
 def check_log(i, boot, lines):
@@ -4096,7 +4182,8 @@ def check_log(i, boot, lines):
         return ([f'boot {i}: unwanted {LOG_PATH} on the card'] if lines is not None else []), False
     if lines is None:
         return ([f'boot {i}: no {LOG_PATH} on the card'], True) if boot.expect or boot.reject else ([], False)
-    return ([f'boot {i}: no line matches {p}' for p in boot.expect if not any(re.search(p, l) for l in lines)] +
+    text = '\n'.join(lines)
+    return ([f'boot {i}: no line matches {p}' for p in boot.expect if not re.search(p, text, re.M)] +
             [f'boot {i}: unwanted line {l!r}' for p in boot.reject for l in lines if re.search(p, l)]), False
 
 
@@ -4122,6 +4209,8 @@ def run_test(name, boots, emu, build, card0, out, first=None, fixtures=None):
             card, lines, errs, fatal = first
             if not fatal and (card.parent / 'nv.bin').exists():
                 shutil.copy(card.parent / 'nv.bin', d / 'nv.bin')
+            if not fatal and (card.parent / 'cadlog1.txt').exists():
+                shutil.copy(card.parent / 'cadlog1.txt', d / 'cadlog1.txt')
         else:
             card, lines, errs, fatal = run_boot(emu, build, d, i, boot, card, syms, fixtures)
         if fatal:
@@ -4608,8 +4697,10 @@ def run_settle(emu, build, out, card0):
             return SETTLE, [f'{name}: {e}' for e in [fatal, *errs] if e]
         steps = json.loads((d / name / 'boot1.json').read_text())['log']
         screen = [l for l in (d / name / 'boot1.log').read_text().splitlines() if l.startswith('FHASH ')]
-        # #167: the LEVEL line counts the shooting screen's updates, which follow how long each wait runs: left out here
-        runs[name] = steps, screen, [l for l in lines if not l.startswith('LEVEL (')]
+        # #167: the level lines count the shooting screen's updates, which follow how long each wait runs: left out here,
+        # as are the times
+        runs[name] = steps, screen, [re.sub(r'uptime_s=\S+|(?<=\d )\s+\d+\.\d{3}\b', '', l) for l in lines
+                                     if not l.startswith(('level', 'log-build:'))]
     errors = []
     for what, a, b in zip(('step states', 'last screen', 'debug log'), runs['settle'], runs['fixed']):
         if a != b:

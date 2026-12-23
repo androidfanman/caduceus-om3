@@ -721,7 +721,7 @@ Details and every test: `research/NOTES.md`, the "v0.27 ..." and "Debug log" sec
   base64url). Spec `docs/PHOTO_CODE.md`; readers `firmware/photocode.py`, `webapp/src/om3.ts`, `devkit/photo-code/`.
 - Debug log (dl7): section 6 loaded to 0x60f99800 (loader word 0x60045e9c, GX3 space), `.ext12` at 0x60f59800;
   `lg_pr` around `ed_trig`; on when `OM3MOD/DEBUG.TXT` exists at the first event of a power-on; `CADLOG.TXT` always
-  4096 B (the camera's fopen "w" does not truncate). Build name from `firmware/VERSION` (this build:
+  4096 B in v0.27, 9216 B now (the camera's fopen "w" does not truncate). Build name from `firmware/VERSION` (this build:
   "v0.27-dev (dial modes 5, photo code 2)", kept so the release is the camera-tested bytes).
 - Firmware `E1479999.BIN` 07032d36…, `GUIDES.BIN` 99473777… (13248 B); `LABELS.BIN` / `TONES.BIN` as v0.26.2;
   `LOOKS.BIN` b03b895a… (Gold 200 / CineStill 800T split on Highlights, from the Control Panel's defaults, fw 26). Optional release extras: `DEBUG.TXT`, `caduceus-om3-photo-code-kit.zip` (attached by the releases workflow).

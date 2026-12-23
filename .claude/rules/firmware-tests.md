@@ -15,6 +15,8 @@ paths:
   `static:hook-list` or `static:changed-bytes`: review the new hook or patch site for camera harm first,
   and name it in the PR body. Fill in the PR template's "Stock reuse" section (see "Reuse the stock firmware" in `AGENTS.md`).
   The hook in `.claude/settings.json` (`tools/test/pr_gate.py`) refuses `gh pr create` until the suite has passed on HEAD with a build of this checkout.
+- **Debug log lines** (`CADLOG.TXT`): `topic: key=value`, one topic per feature, counters in `[DIAG]`. Format and rules:
+  `research/notes/areas/debug-log.md`. Every test that reads a log fails on a line `tools/test/log_format.py` rejects. New section: add it there.
 - **While iterating, run only the tests the change touches** (`emu_test.py BUILD --only NAME`, one name per call, plus
   the before / after check on the old build). A test build for the card needs only the area's tests and `static:*`.
   The full suite (about 40 minutes) runs once, before the PR.

@@ -9,8 +9,8 @@
  * grain as before), and G goes back to 0 when the radius goes back to Bloom. gs_wr keeps the radius bits (rz_gk).
  * v0.40 and older read G's bits 0..4 only, so they keep the grain and ignore the radius (Bloom). The film's '*' and
  * the row's own count G != 0 (ck_kset / ck_jset, rz_def); the whole-profile reset clears G (gs_zk).
- * The capture (xblock xb_gs) passes the radius to hl_sel with the strength. Debug log: NOW's "Halation Radius on
- * COLOR 1-4". Photo code: byte 63 bits 2..3 (ex_rz).
+ * The capture (xblock xb_gs) passes the radius to hl_sel with the strength. Debug log: [NOW]'s
+ * "halation-radius: colors=". Photo code: byte 63 bits 2..3 (ex_rz).
  * Its helpers are here in .ext14 (the GX4-proven reserve after the debug log), with the item table and the two
  * re-hashed row switches moved here from the full .ext11. The choice row itself was retired in menu-order: the
  * Halation page sets the radius. */
@@ -150,7 +150,7 @@ ex_rz:
  movbu d1,(63,a0)
  ret [],0
 
-/* lg_rzn: `call lg_rzn,[d2,d3,a2,a3],24`: NOW's "Halation Radius on COLOR 1-4: Bloom, Tight, ..." (rz_eff). */
+/* lg_rzn: `call lg_rzn,[d2,d3,a2,a3],24`: NOW's Halation Radius of COLOR 1-4 (rz_eff). */
 lg_rzn:
  LGS lg_rz0
  PVAL 9f
@@ -173,9 +173,10 @@ lg_rzn:
  cmp 4,d3
  bcs 1b
 9:
+ LGS lg_qt
  ret [d2,d3,a2,a3],24
 lg_rz0:
- .asciz "\r\nHalation Radius on COLOR 1-4: "
+ .asciz "\r\nhalation-radius: colors=\""
 lg_rzw:                           /* menu-order: 0 (as built) is Medium, Bloom retired */
  .ascii "Medium\000Tight\000Medium\000Wide\000"
  .balign 4

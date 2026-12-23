@@ -992,54 +992,54 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  LGS fnl_t6
  mov (fnl_nf),d0
  LGD
- LGS fnl_t16                       /* fl6: ", missed " */
+ LGS fnl_t16                       /* fl6 */
  mov (fnl_nm),d0
  LGD
- LGS fnl_t8                        /* "\r\n#31 kept: drive " */
+ LGS fnl_t8                        /* the set in use */
  movbu (fnl_rk),d0
  LGD
- LGS fnl_t9                        /* " / " */
+ LGS fnl_t9
  movbu (fnl_rk + 1),d0
  LGD
- LGS fnl_t10                       /* ", subject " */
+ LGS fnl_t5
  movbu (fnl_rk + 2),d0
  LGD
  LGS fnl_t9
  movbu (fnl_rk + 3),d0
  LGD
- LGS fnl_t11                       /* ", last pos " */
+ LGS fnl_t11
  movbu (fnl_rk + 4),d0
  cmp 255,d0
  beq 3f
  inc d0
 3:
  LGD
- LGS fnl_t12                       /* ", live " */
+ LGS fnl_t12
  movbu (fnl_live),d0
  LGY
- LGS fnl_t13                       /* ", put back " */
+ LGS fnl_t13
  mov (fnl_nk),d0
  LGD
- LGS fnl_t14                       /* ", record writes " */
+ LGS fnl_t14
  mov (fnl_nw),d0
  LGD
- LGS fnl_t15                       /* fl5: ", waiting " 1 Drive, 2 Subject Detection, 3 both; tries */
+ LGS fnl_t15                       /* fl5: 1 Drive, 2 Subject Detection, 3 both; tries */
  movbu (fnl_pb),d0
  LGD
  LGS fnl_t9
  movbu (fnl_pt),d0
  LGD
- LGS fnl_t17                       /* #144: "\r\n#31 modes: now " the mode in use, then each mode's set */
+ LGS fnl_t17                       /* #144: the mode in use, then a line per mode's set */
  movbu (fnl_grp),d0
  call fnl_gnm,[],0
  call lg_s,[],0
  clr d2
 2:
- LGS fnl_e2                        /* " | " */
+ LGS fnl_e2
  mov d2,d0
  call fnl_gnm,[],0
  call lg_s,[],0
- LGS fnl_e3                        /* " drive " */
+ LGS fnl_t4
  mov d2,d0
  call fnl_sp,[],0
  mov a0,a2
@@ -1048,13 +1048,13 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  LGS fnl_t9
  movbu (1,a2),d0
  LGD
- LGS fnl_t10                       /* ", subject " */
+ LGS fnl_t5
  movbu (2,a2),d0
  LGD
  LGS fnl_t9
  movbu (3,a2),d0
  LGD
- LGS fnl_e4                        /* ", pos " */
+ LGS fnl_t3
  movbu (4,a2),d0
  cmp 255,d0
  beq 6f
@@ -1064,7 +1064,6 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  inc d2
  cmp 6,d2
  bcs 2b
- LGS fnl_t7
  mov (fnl_i),d3                    /* the events from max(0, fnl_i - FL_NE) to fnl_i - 1 */
  mov d3,d2
  add -FL_NE,d2
@@ -1079,7 +1078,7 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  asl 3,d0
  mov fnl_ring,a2
  add d0,a2
- LGS fnl_e0                        /* " | ev" */
+ LGS fnl_e0                        /* a line per event */
  mov (4,a2),d0
  LGD
  movbu (a2),d0
@@ -1097,7 +1096,7 @@ fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the d
  call lg_s,[],0
  movhu (2,a2),d0
  LGD
- LGS fnl_e1                        /* " pos" */
+ LGS fnl_t3
  movbu (1,a2),d0
  inc d0
  LGD
@@ -1124,91 +1123,81 @@ fnl_kinds:
  .long fnl_kt, 76, fnl_kl, 75, fnl_kk, 107, fnl_kks, 84, fnl_kn, 85, fnl_kns, 77, fnl_km, 71, fnl_kg, 80, fnl_kp
  .long 78, fnl_kas, 79, fnl_kar, 82, fnl_krc, 0, fnl_kq
 fnl_t1:
- .asciz "\r\n#31 lever fn "
+ .asciz "\r\nfn-lever: photo_fn="
 fnl_t2:
- .asciz ", movie fn "
+ .asciz " movie_fn="
 fnl_t3:
- .asciz ", pos "
+ .asciz " pos="
 fnl_t4:
- .asciz ", drive "
+ .asciz " drive="
 fnl_t5:
- .asciz ", subject "
+ .asciz " subject="
 fnl_t6:
- .asciz ", flips "
-fnl_t7:
- .asciz "\r\n#31 events:"
+ .asciz " flips="
 fnl_t8:
- .asciz "\r\n#31 kept: drive "
+ .asciz "\r\nfn-lever-kept: drive="
 fnl_t9:
- .asciz " / "
-fnl_t10:
- .asciz ", subject "
+ .asciz "/"
 fnl_t11:
- .asciz ", last pos "
+ .asciz " last_pos="
 fnl_t12:
- .asciz ", live "
+ .asciz " live="
 fnl_t13:
- .asciz ", put back "
+ .asciz " put_back="
 fnl_t14:
- .asciz ", record writes "
+ .asciz " writes="
 fnl_t16:
- .asciz ", missed "
+ .asciz " missed="
 fnl_t15:
- .asciz ", waiting "
+ .asciz " waiting="
 fnl_e0:
- .asciz " | ev"
-fnl_e1:
- .asciz " pos"
+ .asciz "\r\nfn-lever-event: event="
 fnl_kf:
- .asciz " flip fn "
+ .asciz " flip_fn="
 fnl_kd:
- .asciz " drive set "
+ .asciz " drive_set="
 fnl_ks:
- .asciz " subject set "
+ .asciz " subject_set="
 fnl_kdn:
- .asciz " drive now "
+ .asciz " drive_now="
 fnl_ksn:
- .asciz " subject now "
+ .asciz " subject_now="
 fnl_ka:
- .asciz " drive put back "
+ .asciz " drive_put_back="
 fnl_kb:
- .asciz " subject put back "
+ .asciz " subject_put_back="
 fnl_kr:
- .asciz " drive refused "
+ .asciz " drive_refused="
 fnl_kt:
- .asciz " subject refused "
+ .asciz " subject_refused="
 fnl_kl:
- .asciz " live "
+ .asciz " live="
 fnl_kk:
- .asciz " drive kept for the position left "
+ .asciz " drive_kept_left="
 fnl_kks:
- .asciz " subject kept for the position left "
+ .asciz " subject_kept_left="
 fnl_kn:
- .asciz " drive did not take "
+ .asciz " drive_not_taken="
 fnl_kns:
- .asciz " subject did not take "
+ .asciz " subject_not_taken="
 fnl_km:
- .asciz " missed flip fn "
+ .asciz " missed_flip_fn="
 fnl_kq:
- .asciz " ? "
+ .asciz " unknown="
 fnl_kg:
- .asciz " to C"
+ .asciz " to_c="
 fnl_kp:
- .asciz " to P/A/S/M/B "
+ .asciz " to_pasmb="
 fnl_kas:
- .asciz " assigned to C"
+ .asciz " assigned_c="
 fnl_kar:
- .asciz " reset C"
+ .asciz " reset_c="
 fnl_krc:
- .asciz " recalled C"
+ .asciz " recalled_c="
 fnl_t17:
- .asciz "\r\n#31 modes: now "
+ .asciz "\r\nfn-lever-modes: now="
 fnl_e2:
- .asciz " | "
-fnl_e3:
- .asciz " drive "
-fnl_e4:
- .asciz ", pos "
+ .asciz "\r\nfn-lever-mode: name="
 fnl_g0:
  .asciz "C1"
 fnl_g1:
