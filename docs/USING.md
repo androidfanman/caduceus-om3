@@ -340,5 +340,5 @@ labels and guides are part of the firmware. The card only brings films in, in th
 | `ISOLOCK.BIN`, `FILMISO.BIN` | Film ISO up to v0.41-beta9: its code (keep it with its firmware), and each film's own ISO | The release; LookLab |
 | `FILMROLL/` | Film Rolls, only in the v0.41-beta2 to beta4 test versions: later versions never read it, so it can be deleted | The release, v0.41-beta2 to beta4 |
 
-[`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) (optional) turns on a debug log: the camera then writes `CADLOG.TXT`. Only
+[`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) (optional) turns on a debug log: the camera then writes `CADLOG.TXT`, and versions after v0.42-beta keep the one before as `CADPREV.TXT`. Only
 add it if you're asked for a log, and delete it afterwards. Older versions also used `NAMES.BIN`; it's harmless. Technical details: [FORMATS.md](FORMATS.md).

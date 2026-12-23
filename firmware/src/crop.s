@@ -636,48 +636,48 @@ cr_oa7:
  mov 9,d0
  jmp cr_oa_j
 
-/* The debug log's CROP MODES line (cr_txt from lg_write): Image Aspect now (built-in since step 1: the camera saves
+/* The debug log's crop line (cr_txt from lg_diag): Image Aspect now (built-in since step 1: the camera saves
  * and loads the crop itself, nothing to put back), the live view display set-up, and the counters of the remaps. */
 cr_t1:
- .asciz "\r\n\r\nCROP MODES (built-in 3): Image Aspect now "
+ .asciz "\r\ncrop: aspect="
 cr_t6:                            /* round 2: the live view display set-up's id and picture area (0xa32dd210, 21a, 21c) */
- .asciz "; display "
+ .asciz " display="
 cr_t7:
- .asciz ", "
+ .asciz " area="
 cr_t8:
- .asciz " x "
+ .asciz "x"
 cr_t14:
- .asciz "; screen specs mapped "
+ .asciz " specs="
 cr_t15:
- .asciz "; histogram area "
+ .asciz " histogram="
 cr_t16:
- .asciz ", trimmed "
+ .asciz " trimmed="
 cr_t29:
- .asciz "; frame lines set to the crop "
+ .asciz " frame_lines="
 cr_t30:                           /* #97 */
- .asciz "; zoom reads given the base "
+ .asciz " zoom_base="
 cr_t31:                           /* built-in 2: magnify */
- .asciz "; magnify kept to the crop "
+ .asciz " magnify="
 cr_t32:                           /* built-in 3: subject frames */
- .asciz "; subject frames kept to the crop "
+ .asciz " subject="
 cr_t33:                           /* built-in 5: the AF target's area */
- .asciz "; AF area kept to the crop "
+ .asciz " af_area="
 cr_t34:                           /* built-in 5, cb7: the AF module's ratio */
- .asciz "; AF ratio given the base "
+ .asciz " af_ratio="
 cr_t35:                           /* built-in 5, cb8: the boxes' screen row */
- .asciz "; boxes on 16:9's row "
+ .asciz " boxes="
 cr_t36:                           /* built-in 6: photos tagged with their crop (cr_xmp) */
- .asciz "; photos tagged "
+ .asciz " tagged="
 cr_t37:                           /* built-in, SD card build (cr_sdr): its decision, CR_SD* */
- .asciz "; start-up check (1 no crop, 2 full firmware, 3 SD card: set again) "
+ .asciz " startup_check="
 cr_t38:
- .asciz " at Image Aspect "
+ .asciz " startup_aspect="
 cr_t39:
- .asciz ", set again "
+ .asciz " startup_sets="
 cr_t40:                           /* review (crombach: XPan stretched at an SD card start): when the check ran */
- .asciz ", checked at (ms after switch-on) "
+ .asciz " startup_ms="
 cr_t41:                           /* review (crombach: the label of the photo before): cr_lbs */
- .asciz "; playback labels drawn again "
+ .asciz " labels="
  .balign 2
 cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGS cr_t1

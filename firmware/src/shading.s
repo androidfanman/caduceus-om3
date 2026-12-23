@@ -481,15 +481,15 @@ vg_nx:                            /* the next change of g past each idx, for thi
 vg_gk:                            /* {g, KC2} per idx for this photo's level */
  .space 8 * VG_N + 8
 vg_l1:
- .asciz "\r\nShading (gentler s1): photos "
+ .asciz "\r\nshading: photos="
 vg_l2:
- .asciz ", taken over "
+ .asciz " taken_over="
 vg_l3:
- .asciz ", capture byte differed "
+ .asciz " byte_differed="
 vg_l4:
- .asciz ", last level "
+ .asciz " last_level="
 vg_l5:
- .asciz ", last time (ms) "
+ .asciz " last_ms="
 vg_mi:
  .asciz "-"
  .balign 4

@@ -69,8 +69,8 @@ another commit.
 The runner records a pass only when that digest equals the checkout's and the tree is clean, so a build from another
 commit cannot record one.
 
-The gate and the digest have unit tests that need no firmware:
-`python3 -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py` (12 and 4 tests, standard library only).
+The gate, the digest, and the debug log's format check have unit tests that need no firmware (standard library only):
+`python3 -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py tools/test/test_log_format.py`.
 
 | Test | Checks |
 |---|---|
@@ -109,8 +109,14 @@ The gate and the digest have unit tests that need no firmware:
 | `new-film-set-sets-the-film-wb` | A new set that changes the film on screen (3200 K -> 5000 K, new shift): the camera gets the new film's Kelvin and shift at once; after a power-off, leaving the film gives no '*' (#88, a v0.40 bug) |
 | `video-boot-after-photo-boot` | A video boot after a photo boot does no film or custom-mode work (#53) |
 | `debug-log-written-at-releases-only` | Three half-presses: the debug log is written at the three releases only, not at the half-presses (v0.30.3; the burst rule needs photos: camera-only) |
-| `debug-log-card-write-off-the-shutter-task` | Three half-presses with `DEBUG.TXT`: `CADLOG.TXT` is opened by the log's own writer task, never inside `lg_write` and never in the shutter's task (HLS_EVENT), and the log still says three writes (#85; the shot timing on a busy card is camera-only) |
-| `debug-log-times-the-shutter-events-and-writes` | Three half-presses with `DEBUG.TXT`: the log's "Shot timing" line is there, every logged shutter event is timed (`lg_ptm`) in the shutter's task after `lg_write`, and every background `CADLOG.TXT` write is timed in the writer's task (glow-shots-1; the times themselves are camera-only: om-emu's counter barely moves and it takes no photos); from speed-1 the line ends with the stack addresses Halation and the tile builder ran on (0 in om-emu) |
+| `debug-log-card-write-off-the-shutter-task` | Three half-presses with `DEBUG.TXT`: `CADLOG.TXT` is opened by the log's own writer task, never inside `lg_write` and never in the shutter's task (HLS_EVENT), `lg_write` opens no file but `DEBUG.TXT`, and the log still says three writes (#85; the shot timing on a busy card is camera-only) |
+| `debug-log-times-the-shutter-events-and-writes` | Three half-presses with `DEBUG.TXT`: the log's `shot-timing` and `log-writes` lines are there, every logged shutter event is timed (`lg_ptm`) in the shutter's task after `lg_write`, and every background `CADLOG.TXT` write is timed in the writer's task (glow-shots-1; the times themselves are camera-only: om-emu's counter barely moves and it takes no photos) |
+| `debug-log-keeps-32-events-with-times` | 17 half-presses: the log has all 32 of its event lines, newest first, their numbers without a gap and their times falling down the list |
+| `debug-log-first-says-card-files-not-checked` | One half-press: the log says `OK no warnings yet, card files not checked`. After a restart and two half-presses it says `OK no warnings` and `card-files: match=yes` |
+| `debug-log-keeps-the-previous-power-on` | Three boots: `CADPREV.TXT` holds the boot before's `CADLOG.TXT`, byte for byte (#202) |
+| `debug-log-kept-once-in-the-writer-task` | `CADPREV.TXT` is opened once in a power-on, by the log's writer task, before `CADLOG.TXT` is opened for writing (#202) |
+| `debug-log-shorter-old-log-padded` | A shorter `CADLOG.TXT` from an older version is kept with spaces up to 9216 B (#202) |
+| `debug-log-previous-kept-when-no-event` | A power-on without a logged event leaves both files as they were (#202) |
 | `halation-pauses-only-while-half-pressed` | `hl_yld` called directly: with the button up it returns, half-pressed it reaches the one-tick sleep (`sdl_dly_tsk` 1) and counts it; from r2 (2026-11-20) the photo's measured sleep time caps it: 799 sleeps adding up to 0.299 s still sleep, 0.3 s reached returns (was: 800 sleeps); then a boot: a release clears `hl_hp` (glow-shots-2; the sleep, the AF and the shots are camera-only) |
 | `photo-code-om32-carries-every-picture-mode-row` | Photo code om3.2: the per-photo EXIF fill (`ex_fill`) called directly on a scratch block, FILM 2 on COLOR 1: the UserComment is the code alone, `om3.2.<60>`, and ImageDescription keeps `FILM 2 Name`; as set (the half-press before), the code reads back COLOR 1's curves, mix, Film Grain strength and Grain Size; as built, the film's `CURVES.BIN` values, its level's strength and Medium; its first 43 characters are the 64 values as om3.1 codes them. The photo's own EXIF is camera-only |
 | `art-filter-job-takes-no-film-grain` | #114: the code block's xb_gs (the Soft Focus blend setup's wrapper) called natively on a fake still with COLOR 1's Film Grain at 5: a COLOR job (key 11) takes our passes, an Art Filter job (Soft Focus's key) and a still without a job take the camera's own setup. The restart itself needs a still (camera-only) |
@@ -177,9 +183,14 @@ Results, emulator only:
 Add a test as a list of `Boot` entries in `TESTS` in `tools/test/emu_test.py`. Each `Boot` takes a token string
 for `tools/emulator/session_ed1.mjs` and regular expressions the debug log must match (`expect`) or must not match
 (`reject`). A film pick needs a half-press earlier in the same boot, because the films load only at a half-press.
-The debug log is written only at a half-press. The runner removes each boot's log from the card after reading
-it, so a boot with no half-press has no log and cannot pass on an earlier boot's lines. Give such a boot no `expect`
-or `reject`.
+The debug log is written only at a half-press. Without `keep_log`, the runner removes each boot's log from the card
+after reading it, so a boot with no half-press has no log and cannot pass on an earlier boot's lines. Give such a boot
+no `expect` or `reject`.
+
+Every log a boot writes must follow the log's format, or the test fails: `tools/test/log_format.py` holds the format's
+sections and line patterns. A pattern in `expect` searches the whole log, so `^` and `$` match at each line and a
+pattern may span lines with `\n`. `lines=fn` gets the log's lines and returns the errors. `keep_log` leaves
+`CADLOG.TXT` on the card for the next boot, and `prev` checks `CADPREV.TXT`.
 
 A `Boot` can also put files on the card before it boots: `card={'CURVES.BIN': 'CURVES_A'}` puts the `FIXTURES` entry
 of that name into `OM3MOD/`, `None` removes the file (v0.30 test 9). Fixtures are made at run time in `--out/fixtures/`

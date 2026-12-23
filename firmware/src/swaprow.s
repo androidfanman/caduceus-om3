@@ -14,7 +14,7 @@
  * cv_load keeps it 0..4). Written through ck_fl so the other flags stay as they were. Firmware without this row
  * ignores bits 3..5; firmware with the row and without black and white reads 6 as Off.
  * Ids: SW_IT 5374 (the Film Rolls row's old id; that row is not in this build), bars SWB + k (class 18), strings
- * ST_SWT .. ST_SWS + 10. Code in .ext16 (section 4's GX5-proven gap). Debug log: NOW's "Channel Swap on COLOR 1-4". */
+ * ST_SWT .. ST_SWS + 10. Code in .ext16 (section 4's GX5-proven gap). Debug log: [NOW]'s "channel-swap: colors=". */
  .section .ext16,"ax"
  .balign 4
 sw_tab:                           /* picture mode -> the row's bar id (as nr_tab) */
@@ -384,7 +384,7 @@ sw_perm:
  bcs 2b
  ret [d2,d3,a2,a3],56
 
-/* lg_swn: `call lg_swn,[d2,d3,a2,a3],24`: NOW's "Channel Swap on COLOR 1-4: Off, R-G, ..." (sw_eff). */
+/* lg_swn: `call lg_swn,[d2,d3,a2,a3],24`: NOW's Channel Swap of COLOR 1-4 (sw_eff). */
 lg_swn:
  LGS lg_sw0
  PVAL 9f
@@ -407,9 +407,10 @@ lg_swn:
  cmp 4,d3
  bcs 1b
 9:
+ LGS lg_qt
  ret [d2,d3,a2,a3],24
 lg_sw0:
- .asciz "\r\nChannel Swap on COLOR 1-4: "
+ .asciz "\r\nchannel-swap: colors=\""
 lg_sww:
  .ascii "Off\000R-G\000G-B\000R-B\000GBR\000BRG\000B&W\000B&W Yellow\000B&W Orange\000B&W Red\000B&W Green\000"
  .balign 4

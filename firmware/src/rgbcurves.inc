@@ -1848,8 +1848,6 @@ cv_glog:
  call lg_s,[],0
  mov (cv_gi),d0
  call lg_d,[d2,d3],12
- mov cv_gt11,a0
- call lg_s,[],0
  mov cv_pt1,a0                    /* camera test 3: at the guide picture's own lookup (cv_gpd, cv_gbk) */
  call lg_s,[],0
  mov (cv_pn),d0
@@ -1858,7 +1856,7 @@ cv_glog:
  call lg_s,[],0
  mov (cv_pmx),d0
  call lg_h,[],0
- mov cv_pt3,a0
+ mov cv_gt4,a0
  call lg_s,[],0
  mov (cv_pnfd),d0
  call lg_d,[d2,d3],12
@@ -1870,7 +1868,7 @@ cv_glog:
  call lg_s,[],0
  mov (cv_pob),d0
  call lg_h,[],0
- mov cv_pt6,a0
+ mov cv_gt6,a0
  call lg_s,[],0
  mov (cv_png),d0
  call lg_d,[d2,d3],12
@@ -1906,6 +1904,8 @@ cv_glog:
  add 4,d2
  cmp 64,d2
  bcs 2b
+ mov lg_qt,a0
+ call lg_s,[],0
 3:
  ret [d2,d3,a2,a3],24
 
@@ -1935,47 +1935,41 @@ cv_gw:
 cv_gi:
  .long 0                          /* the u16 at CV_PRNX + 6 there */
 cv_gt1:
- .asciz "\r\nCurves title: guide frame lookups "
+ .asciz "\r\ncurves-title: lookups="
 cv_gt2:
- .asciz ", from another caller "
+ .asciz " other_caller="
 cv_gt3:
- .asciz " (last "
+ .asciz " last_caller="
 cv_gt4:
- .asciz "), guide object found "
+ .asciz " found="
 cv_gt5:
- .asciz " (offset "
+ .asciz " offset="
 cv_gt6:
- .asciz "), grown "
+ .asciz " grown="
 cv_gt7:
- .asciz ", put back "
+ .asciz " put_back="
 cv_gt8:
- .asciz ", not found "
+ .asciz " not_found="
 cv_gt9:
- .asciz " (word there "
+ .asciz " word="
 cv_gt10:
- .asciz ", id "
-cv_gt11:
- .asciz ")"
+ .asciz " id="
 cv_pt1:
- .asciz "\r\nCurves title at the guide's own lookup: lookups "
+ .asciz "\r\ncurves-title-guide: lookups="
 cv_pt2:
- .asciz " (last return "
-cv_pt3:
- .asciz "), object found "
+ .asciz " last_return="
 cv_pt4:
- .asciz " (frame word "
+ .asciz " frame_word="
 cv_pt5:
- .asciz ", at "
-cv_pt6:
- .asciz "), grown "
+ .asciz " at="
 cv_pt7:
- .asciz "; frame words:"
+ .asciz " frame_words=\""
 cv_pt8:
  .asciz " "
 cv_pt9:
- .asciz "; before the guide: the known object grown "
+ .asciz " early_grown="
 cv_pt10:
- .asciz ", found in a frame "
+ .asciz " early_found="
  .balign 4
 cv_gsp:
  .long 0                          /* sp at the guide picture's lookup */

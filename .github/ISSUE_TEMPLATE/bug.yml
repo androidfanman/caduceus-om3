@@ -29,4 +29,4 @@ body:
     id: log
     attributes:
       label: Debug log
-      description: If you made one, drag OM3MOD/CADLOG.TXT from the card here (see the link at the top for how).
+      description: If you made one, drag OM3MOD/CADLOG.TXT from the card here, and OM3MOD/CADPREV.TXT if it is there (see the link at the top for how).

@@ -28,7 +28,7 @@
  *   checks) see a button with nothing to run.
  * - The menu: build.py dial_swap_menu puts PM_CODE right after Dial Swap in every Button Function list, with our name
  *   and help line (pm_str) and the row's value picture (pm_ic).
- * - The debug log: "Picture Mode button: presses N, opened M, panel turned to Picture Mode K". */
+ * - The debug log: "picture-mode-button: presses=N opened=M panel_turned=K checked=C". */
  .set PM_CODE, 3991               /* our function code (no stock table holds it; Dial Swap is 3990) */
  .set PM_ST0, 0x7d04              /* our strings: the name, the help line (after minss.s 0x7d02 / 0x7d03) */
  .set PM_IC, 0x7d03               /* the row's value picture "Picture Mode" (after minss.s 0x7d02) */
@@ -56,38 +56,6 @@
  * machine (+4 the button's own event, +188 the state), d0 the event looked up, a3 = 1 found (a2 its handler), d1 / a1
  * as the walk left them. Then on to dl_look with them (a2 / a3 changed for our button). Uses d2, a0 (dl_look's own). */
 pm_look:
- mov d0,d2                        /* pm3: a key event (0x1000000..0x10000ff: the arrows too) into the log's key
-                                   * record (pm3: Picture Mode on an arrow is not caught yet; the arrows' presses and
-                                   * releases take other states and handlers, see the note) */
- add -0x1000000,d2
- cmp 0x100,d2
- bcc 0f
- add -8,sp
- mov d3,(0,sp)
- mov a1,(4,sp)
- mov (pm_ri),d3
- mov d3,d2
- inc d2
- and 7,d2
- mov d2,(pm_ri)
- mov d3,d2                        /* entry d3: 20 B {event, machine +4, state, found, handler} */
- asl2 d2
- add d3,d2
- asl2 d2
- mov pm_ring,a0
- add d2,a0
- mov d0,(a0)
- mov a3,(12,a0)
- mov a2,(16,a0)
- mov (48,sp),a1                   /* the state machine ((40,sp) before the 8 B above) */
- mov (4,a1),d2
- mov d2,(4,a0)
- mov (188,a1),d2
- mov d2,(8,a0)
- mov (4,sp),a1
- mov (0,sp),d3
- add 8,sp
-0:
  clr d2
  mov d2,(pm_req)
                 /* the release's post is done by any later walk */
@@ -216,11 +184,6 @@ pm_look:
 /* pm_is: `call pm_is,[d2,d3,a2,a3],24`, d0 = a button's own event -> d0 1 when its Button Function is PM_CODE (the
  * dispatcher's own two steps: the key table walk -> the setting, then its value) */
 pm_is:
- mov d0,(pm_lk)                   /* pm4: the log's last check: the event */
- clr d1
- mov d1,(pm_lk + 4)
- mov d1,(pm_lk + 8)
- mov d1,(pm_lk + 12)
  mov d0,d1                        /* pm4 / pm5: an arrow only with the arrow pad on Direct Function */
  add -PM_UP,d1
  cmp 16,d1
@@ -230,17 +193,14 @@ pm_is:
  mov d0,d3
  mov PM_PAD,d0
  call ar_getv,[d2,a2],24
- mov d0,(pm_lk + 4)               /* pm4: the log's last check: the arrow-pad mode */
  cmp 2,d0
  bne 8f
  mov d3,d0
 1:
  call DS_K1F,[d2,d3,a2,a3],20     /* 0x610830c9: the button's setting (stills or movie), 3200 none */
- mov d0,(pm_lk + 8)               /* pm4: the setting */
  cmp 3200,d0
  beq 8f
  call PM_VALF,[d2],8              /* 0x610833b3: its value (editor.s ar_get: Delete's too) */
- mov d0,(pm_lk + 12)              /* pm4: its value */
  cmp PM_CODE,d0
  bne 8f
  mov 1,d0
@@ -309,81 +269,9 @@ pm_log:
  LGS pm_t3
  mov (pm_nf),d0
  LGD
- LGS pm_t4                        /* pm2: presses that reached the button check, then the key record */
+ LGS pm_t4                        /* pm2: presses that reached the button check */
  mov (pm_ni),d0
  LGD
- LGS pm_t8                        /* pm4: the last check */
- mov pm_lk,a2
- mov 0,a3
-2:
- mov a2,d0
- add a3,d0
- mov d0,a0
- mov (a0),d0
- LGD
- LGS pm_t7
- add 4,a3
- cmp 16,a3
- bcs 2b
- LGS pm_t9                        /* pm4: the key handler's lookups, oldest first */
- mov (pm_qi),d2
- mov 8,d3
-1:
- mov d2,d0
- asl2 d0
- asl2 d0
- mov pm_q,a2
- add d0,a2
- mov (12,a2),d0
- cmp 0,d0
- beq 3f
- LGS pm_t6
- mov 0,a3
-2:
- mov a2,d0
- add a3,d0
- mov d0,a0
- mov (a0),d0
- LGD
- LGS pm_t7
- add 4,a3
- cmp 16,a3
- bcs 2b
-3:
- inc d2
- and 7,d2
- add -1,d3
- bne 1b
- LGS pm_t5
- mov (pm_ri),d2                   /* oldest first */
- mov 8,d3
-1:
- mov d2,d0
- asl2 d0
- add d2,d0
- asl2 d0
- mov pm_ring,a2
- add d0,a2
- mov (a2),d0
- cmp 0,d0
- beq 3f
- LGS pm_t6
- mov 0,a3
-2:
- mov a2,d0
- add a3,d0
- mov d0,a0
- mov (a0),d0
- LGD
- LGS pm_t7
- add 4,a3
- cmp 20,a3
- bcs 2b
-3:
- inc d2
- and 7,d2
- add -1,d3
- bne 1b
  ret [d2,d3,a2,a3],24
 
  .balign 4
@@ -399,36 +287,14 @@ pm_req:
  .long 0                          /* 1 from our release to the next walk: the panel's request asks for Picture Mode */
 pm_ni:
  .long 0                          /* pm2: presses that reached pm_is */
-pm_ri:
- .long 0                          /* pm2: the key record's next entry */
-pm_qi:
- .long 0                          /* pm4: the lookup record's next entry */
-pm_qp:
- .long 0                          /* pm4: its newest entry (ds_val fills the code) */
-pm_q:
- .space 128                       /* pm4: the key handler's last 8 dispatcher lookups {event, setting, code, caller} */
-pm_lk:
- .long 0, 0, 0, 0                 /* pm4: the last check {event, arrow-pad mode, setting, value} */
-pm_ring:
- .space 160                       /* pm2: the last 8 button events at the walk's end, 20 B each */
 pm_t1:
- .asciz "\r\nPicture Mode button: presses "
+ .asciz "\r\npicture-mode-button: presses="
 pm_t2:
- .asciz ", opened "
+ .asciz " opened="
 pm_t3:
- .asciz ", panel turned to Picture Mode "
+ .asciz " panel_turned="
 pm_t4:
- .asciz ", checked "
-pm_t5:
- .asciz "\r\nPicture Mode button keys (event, +4, state, found, handler; oldest first):"
-pm_t8:
- .asciz "\r\nPicture Mode button last check (event, arrow pad, setting, value): "
-pm_t9:
- .asciz "\r\nPicture Mode button lookups (event, setting, code, caller; oldest first):"
-pm_t6:
- .asciz "\r\n  "
-pm_t7:
- .asciz " "
+ .asciz " checked="
  .balign 2
 pm_t_name:                         /* "Picture Mode" (UTF-16) */
  .short 80, 105, 99, 116, 117, 114, 101, 32, 77, 111, 100, 101, 0

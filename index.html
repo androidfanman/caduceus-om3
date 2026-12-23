@@ -229,12 +229,10 @@ footer a { color: var(--muted); }
 .log-sec .ok { color: #7fd6a2; }
 .log-sec .ok::before { content: "✓ "; }
 .log-sec ul { list-style: none; padding: 0; margin: 0; }
-.log-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; }
 .log-scroll { overflow-x: auto; }
 .log-sec table { border-collapse: collapse; white-space: nowrap; font-size: 12.5px; }
 .log-sec th { text-align: left; color: var(--faint); font-weight: 500; padding: 1px 12px 3px 0; }
 .log-sec td { padding: 1px 12px 1px 0; color: var(--ink); }
-.log-sec td.y { color: var(--accent); }
 .log-sec .more-rows { color: var(--faint); margin-top: 4px; }
 @media (max-width: 980px) { .log-wrap { grid-template-columns: 1fr; } }
 
@@ -844,66 +842,58 @@ footer a { color: var(--muted); }
     <div class="head">
       <div class="eyebrow">Help</div>
       <h2>Something not right? Send a debug log.</h2>
-      <p>A debug log tells us what your camera loaded and what it was doing when things went wrong. It’s a short text file: no photos and nothing personal.</p>
+      <p>A debug log tells us what your camera loaded and what it was doing when things went wrong. It’s a short text file with your camera settings and the names of your films. It holds no photos.</p>
     </div>
     <ol class="help-steps">
       <li><h3>Download the switch</h3><p>Get <code>DEBUG.TXT</code> from the latest release. What’s inside doesn’t matter: the camera only checks that it’s there.</p>
         <a class="btn" href="https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT">Download DEBUG.TXT</a></li>
       <li><h3>Put it on the card</h3><p>Copy it into a folder called <code>OM3MOD</code> at the top of the card. Make the folder if it isn’t there (with v0.29 the card may have none).</p></li>
       <li><h3>Use the camera</h3><p>Put the card in, switch on, half-press the shutter a few times, then do whatever goes wrong until the problem happens.</p></li>
-      <li><h3>Send the log</h3><p>Back on your computer, the card now has <code>OM3MOD/CADLOG.TXT</code>. Open a new issue on GitHub, say what happened and attach that file.</p>
+      <li><h3>Send the log</h3><p>Back on your computer, the card now has <code>OM3MOD/CADLOG.TXT</code>. Versions after v0.42-beta also keep the log from the time before, <code>OM3MOD/CADPREV.TXT</code>. Open a new issue on GitHub, say what happened and attach the log, and <code>CADPREV.TXT</code> if it is there.</p>
         <a class="btn primary" href="https://github.com/androidfanman/caduceus-om3/issues/new?template=bug.yml">Report a problem</a></li>
     </ol>
     <div class="help-notes">
       <p><b>When you’re done,</b> delete <code>DEBUG.TXT</code> from the card, so the camera stops writing the log.</p>
-      <p><b>No <code>CADLOG.TXT</code> after switching on and half-pressing?</b> Then the camera isn’t running Caduceus: the update didn’t install. See <a href="pages/install/#step-4-update-the-camera">Install, step 4</a>.</p>
+      <p><b>No <code>CADLOG.TXT</code> after switching on and half-pressing?</b> Then the camera most likely isn’t running Caduceus: the update didn’t install. See <a href="pages/install/#step-4-update-the-camera">Install, step 4</a>.</p>
     </div>
     <div class="log-wrap" id="debuglog">
       <div class="log-text">
-        <span class="new" style="margin-left:0">new in v0.30</span>
+        <span class="new" style="margin-left:0">new after v0.42-beta</span>
         <h3>A debug log that tells the whole story.</h3>
-        <p>The log is rewritten at every half-press, so it always shows the moment things went wrong. From v0.30 it covers everything the camera is doing, in plain words you can read yourself:</p>
+        <p>The log is rewritten each time you let go of the shutter button. After a freeze or a restart, switch on, half-press once, then copy both files before you use the camera further: <code>CADPREV.TXT</code> has the log that led up to it, until the next restart. Both cover everything the camera is doing, in a format you can read yourself:</p>
         <ul class="log-parts">
-          <li><b>Summary:</b> the mode, exposure and film right now, and anything that looks wrong.</li>
-          <li><b>Start-up:</b> what loaded when the camera switched on, and whether each card file matches the firmware.</li>
-          <li><b>Now:</b> the picture mode, the film on each COLOR, and which films you changed.</li>
+          <li><b>At the top:</b> the version, and a warning for anything that looks wrong.</li>
+          <li><b>Now:</b> the mode, the film on each COLOR, and which films you changed.</li>
+          <li><b>Startup:</b> what loaded when the camera switched on, and whether each card file matches the firmware.</li>
           <li><b>Camera:</b> its own settings: exposure as set and as metered, white balance, drive, AF, quality.</li>
           <li><b>Saves and custom modes:</b> what was saved, and each custom mode’s films and Save Settings.</li>
-          <li><b>Buttons and dials:</b> what each button, dial and the Fn lever do.</li>
-          <li><b>The last 32 shutter presses:</b> one line each.</li>
+          <li><b>Buttons:</b> what each button, dial and the Fn lever do.</li>
+          <li><b>Events:</b> the last 32 presses and releases of the shutter button, one line each, with the time.</li>
         </ul>
-        <p class="note">It only reads the camera’s settings, never changes them, and holds no photos and nothing personal. The example is shortened, from the emulator.</p>
+        <p class="note">It only reads the camera’s settings, never changes them, and holds no photos. It does show your settings and film names. The example is shortened, from the emulator.</p>
       </div>
       <figure class="logfile" aria-label="An example debug log, shortened">
-        <figcaption><b>OM3MOD/CADLOG.TXT</b><span>written at shutter press 43</span></figcaption>
-        <div class="log-sec"><h4>Summary</h4><dl>
-          <dt>Now</dt><dd>P · 1/13 f/2.8 · ISO Auto · ±0.0 · WB Auto · FILM 15</dd>
-          <dt>Films</dt><dd>from the camera’s memory · card files match</dd>
-          <dt>This power-on</dt><dd>4 saves · 6 mode changes · C1 has its own films</dd>
-          <dt>Look at</dt><dd class="ok">nothing unusual</dd></dl></div>
-        <div class="log-sec"><h4>Start-up</h4><ul>
-          <li class="ok">Settings block found; films from the camera’s memory (valid)</li>
-          <li class="ok">Films, film changes and tones loaded</li>
-          <li class="ok">GUIDES.BIN, LABELS.BIN, TONES.BIN match this firmware</li></ul></div>
-        <div class="log-sec"><h4>Now</h4><dl>
-          <dt>Picture mode</dt><dd>COLOR 3 · FILM 15 NHG II 800 · Creative Dial on COLOR</dd></dl>
-          <div class="log-cols" style="margin-top:4px"><span>COLOR 1 · FILM 4 Gold 200</span><span>COLOR 2 · FILM 10 Velvia 50</span><span>COLOR 3 · FILM 15 NHG II 800</span><span>COLOR 4 · FILM 19 Fujifilm 400</span></div>
-          <dl style="margin-top:4px"><dt>Changed (*)</dt><dd>films 4, 5, 10, 15, 19</dd></dl></div>
-        <div class="log-sec"><h4>Camera</h4><dl>
-          <dt>Exposure</dt><dd>metered 1/13 f/2.8 · set 1/250 f/5.6</dd>
-          <dt>WB</dt><dd>Auto · Custom WB 5400 K</dd>
-          <dt>Drive / AF</dt><dd>drive [0] · AF mode [0] · quality [11] (the camera’s codes)</dd></dl></div>
-        <div class="log-sec"><h4>Custom modes</h4><div class="log-scroll"><table>
-          <tr><th>Mode</th><th>Save Settings</th><th>Films on COLOR 1–4</th><th>Picture</th></tr>
-          <tr><td>P/A/S/M/B</td><td>–</td><td>4 10 15 19</td><td>FILM 15</td></tr>
-          <tr><td>C1</td><td>Reset</td><td>4 10 15 19</td><td>FILM 15</td></tr>
-          <tr><td>C2–C5</td><td>Reset</td><td>not assigned</td><td>–</td></tr></table></div></div>
-        <div class="log-sec"><h4>Last shutter presses</h4><div class="log-scroll"><table>
-          <tr><th>#</th><th>Mode</th><th>Shutter</th><th>Aper.</th><th>ISO</th><th>WB</th><th>Picture</th><th>Edits</th><th>Saved</th></tr>
-          <tr><td>43</td><td>P</td><td>1/13</td><td>f/2.8</td><td>Auto</td><td>Auto</td><td>FILM 15</td><td>no</td><td>yes</td></tr>
-          <tr><td>14</td><td>P</td><td>1/13</td><td>f/2.8</td><td>Auto</td><td>Auto</td><td>FILM 15</td><td class="y">waiting</td><td>yes</td></tr>
-          <tr><td>13</td><td>C1</td><td>1/13</td><td>f/2.8</td><td>Auto</td><td>Auto</td><td>FILM 15</td><td>no</td><td>yes</td></tr></table></div>
-          <p class="more-rows">… 32 presses in all</p></div>
+        <figcaption><b>OM3MOD/CADLOG.TXT</b><span>10 seconds after switching on</span></figcaption>
+        <div class="log-sec"><dl>
+          <dt>log</dt><dd>format=2 uptime_s=10.005 events=5 writes=3</dd></dl>
+          <ul><li class="ok">OK no warnings</li></ul></div>
+        <div class="log-sec"><h4>[Now]</h4><dl>
+          <dt>mode</dt><dd>name="P" code=0 dial=2 switch=2</dd>
+          <dt>picture</dt><dd>name="COLOR 1" setting=54 dial=COLOR</dd></dl></div>
+        <div class="log-sec"><h4>[Startup]</h4><dl>
+          <dt>settings</dt><dd>block=found</dd>
+          <dt>card-files</dt><dd>match=yes</dd></dl></div>
+        <div class="log-sec"><h4>[Camera]</h4><dl>
+          <dt>exposure</dt><dd>shutter=1/200 aperture=f/6.3 iso=Auto ec=0.0</dd>
+          <dt>white-balance</dt><dd>mode="Auto" code=0 kelvin=-</dd></dl></div>
+        <div class="log-sec"><h4>[Saves]</h4><dl>
+          <dt>films-block</dt><dd>writes=1 generation=1 held=no</dd></dl></div>
+        <div class="log-sec"><h4>[Events]</h4><div class="log-scroll"><table>
+          <tr><th>#</th><th>Time s</th><th>Ev</th><th>Mode</th><th>Shutter</th><th>Aper.</th><th>ISO</th><th>WB</th><th>Picture</th></tr>
+          <tr><td>5</td><td>10.005</td><td>rel</td><td>P</td><td>1/200</td><td>f/6.3</td><td>Auto</td><td>Auto</td><td>COLOR 1</td></tr>
+          <tr><td>4</td><td>9.792</td><td>half</td><td>P</td><td>1/200</td><td>f/6.3</td><td>Auto</td><td>Auto</td><td>COLOR 1</td></tr>
+          <tr><td>3</td><td>6.949</td><td>rel</td><td>P</td><td>1/200</td><td>f/6.3</td><td>Auto</td><td>Auto</td><td>COLOR 1</td></tr></table></div>
+          <p class="more-rows">… up to 32 events</p></div>
       </figure>
     </div>
     <div class="help-ctas">

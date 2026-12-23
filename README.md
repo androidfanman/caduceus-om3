@@ -102,7 +102,8 @@ problems, see [if something goes wrong](https://androidfanman.github.io/caduceus
 
 **Reporting a problem?** Send a debug log. Put
 [`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) in the card's `OM3MOD`
-folder and use the camera until the problem happens. Then attach the `OM3MOD/CADLOG.TXT` file it writes.
+folder and use the camera until the problem happens. Then attach the `CADLOG.TXT` it writes there, and `CADPREV.TXT`
+if it is there (the time before you last switched on, in versions after v0.42-beta).
 [How, step by step](debug-log/).
 
 ## Using it

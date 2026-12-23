@@ -82,7 +82,7 @@ hz_upd0:
  mov a0,(16,sp)
  call hzc_ld,[d2,d3,a2,a3],20     /* lv14: the record (once a power-on), then the gauge's boxes for the choice, before */
  call hzc_bxs,[d2,d3,a2,a3],20    /* the camera first makes the panel (om-emu: after the updater's first runs) */
- mov (hz_nu),d0                   /* lv3: the debug log's LEVEL line (hz_txt): updates, byte 0 seen, last changes */
+ mov (hz_nu),d0                   /* lv3: the debug log's level lines (hz_txt): updates, byte 0 seen, last changes */
  inc d0
  mov d0,(hz_nu)
  movbu (a0),d2                    /* d2 = byte 0 */
@@ -139,7 +139,7 @@ hz_upd0:
  add 4,a0
  call LV_GET,[d2,d3,a2,a3],20     /* as the camera's own callers (0x6045092a) */
 8:
- movhu (6,sp),d0                  /* lv10: the last reading, for the LEVEL line */
+ movhu (6,sp),d0                  /* lv10: the last reading, for the level lines */
  exth d0
  mov d0,(hz_lr)
  movhu (10,sp),d0
@@ -280,7 +280,7 @@ hz_upd0:
  mov d0,(hz_P)
  mov d3,(hz_md)
  mov d2,(hz_q)
- mov (USCLK),d0                   /* lv5: the longest picture's time (us; USCLK counts down) for the LEVEL line */
+ mov (USCLK),d0                   /* lv5: the longest picture's time (us; USCLK counts down) for the level lines */
  mov d0,(hz_t0)
  mov d2,d0
  call hz_bld,[d2,d3,a2,a3],40
@@ -398,7 +398,7 @@ hz_lg:
 1:
  ret [d2,d3,a2,a3],20
 
-/* hz_txt: `call hz_txt,[d2,d3,a2,a3],24` from lg_write: the debug log's LEVEL line (lv3, diagnostic) */
+/* hz_txt: `call hz_txt,[d2,d3,a2,a3],24` from lg_diag: the debug log's level lines (lv3, diagnostic) */
 hz_txt:
  LGS hz_s1
  mov (hz_nu),d0
@@ -570,6 +570,7 @@ hz_txt:
  inc d2
  bra 3b
 5:
+ LGS lg_qt
  ret [d2,d3,a2,a3],24
 
 /* hz_sd: `call hz_sd,[d2,d3,a2,a3],20`: d0 in decimal with its sign (lv10) */
@@ -1099,7 +1100,7 @@ hz_wd:
  .long HZ_W
 hz_sl:
  .long 250
-hz_lr:                            /* lv10: the last reading: side, forward / back, orientation (the LEVEL line) */
+hz_lr:                            /* lv10: the last reading: side, forward / back, orientation (the level lines) */
  .long 0
 hz_lp:
  .long 0
@@ -1157,17 +1158,17 @@ hz_hist:                          /* updates by byte 0: 0 .. 14, 15 = more (lv15
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv19): updates "
+ .asciz "\r\nlevel: updates="
 hz_s2:
- .asciz "); byte 0 seen: "
+ .asciz " byte0=\""
 hz_s3:
  .asciz ", "
 hz_s4:
- .asciz ": "
+ .asciz ":"
 hz_s5:
- .asciz "; pictures "
+ .asciz "\" pictures="
 hz_s6:
- .asciz "; last changes (update: byte 0/orientation/valid/line)"
+ .asciz "\r\nlevel-changes: last=\""
 hz_s7:
  .asciz " "
 hz_s8:
@@ -1175,65 +1176,65 @@ hz_s8:
 hz_s9:
  .asciz "/"
 hz_s10:
- .asciz " (second updater "
+ .asciz " second="
 hz_s11:
- .asciz ", the longest (us) "
+ .asciz " max_us="
 hz_s12:
- .asciz "; intervals (ms)"
+ .asciz "\r\nlevel-intervals:"
  .balign 8
 hz_s13:                           /* 8 B each */
- .asciz " <50 "
+ .asciz " lt50="
  .balign 8
- .asciz ", <100 "
+ .asciz " lt100="
  .balign 8
- .asciz ", <200 "
+ .asciz " lt200="
  .balign 8
- .asciz ", <400 "
+ .asciz " lt400="
  .balign 8
- .asciz ", more "
+ .asciz " more="
  .balign 8
 hz_s14:
- .asciz ", all "
+ .asciz " all_ms="
 hz_s15:
- .asciz "; colours tilted "
+ .asciz " tilted="
 hz_s16:
- .asciz ", level "
+ .asciz " level="
 hz_s17:
- .asciz "; last reading (0.1 degree): side "
+ .asciz "\r\nlevel-reading: side_deg10="
 hz_s18:
- .asciz ", forward / back "
+ .asciz " forward_deg10="
 hz_s19:
- .asciz ", orientation "
+ .asciz " orientation="
 hz_s20:
  .asciz "-"
 hz_s25:
- .asciz ", shows "
+ .asciz " shows="
 hz_s26:
- .asciz ", gauge "
+ .asciz " gauge="
 hz_s27:
- .asciz "; boxes put right "
+ .asciz " boxes_fixed="
 hz_s28:
- .asciz ", refused "
+ .asciz " boxes_refused="
 hz_s29:
- .asciz "; the start before: no restart seen"
+ .asciz "\r\nlevel-before: restarted=no"
 hz_s30:
- .asciz "; the start before: RESTARTED, level stage "
+ .asciz "\r\nlevel-before: restarted=yes stage="
 hz_s31:
- .asciz ", its last update at (us) "
+ .asciz " last_us="
 hz_s32:
- .asciz ", updates "
+ .asciz " updates="
 hz_s33:
- .asciz ", boxes put right "
+ .asciz " boxes_fixed="
 hz_s34:
- .asciz "; the start before: memory kept over a quick off / on (damaged), not a restart"
+ .asciz "\r\nlevel-before: restarted=no memory=damaged"
 hz_s21:
- .asciz "; shown: palette "
+ .asciz "\r\nlevel-shown: palette="
 hz_s22:
- .asciz ", "
+ .asciz " size="
 hz_s23:
- .asciz " x "
+ .asciz "x"
 hz_s24:
- .asciz ", bytes "
+ .asciz " bytes="
  .balign 4
 hz_slot:                          /* the slot word hz_ic answers: the descriptor shown */
  .long hz_d1
