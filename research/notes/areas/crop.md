@@ -1,6 +1,6 @@
 ---
 area: crop
-through: 2026-12-22
+through: 2026-12-23
 ---
 
 # Crop modes: 5:4, XPan, 21:9
@@ -89,7 +89,9 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 - The Version page shows only VERSION's first word: put the step in it ([step 1](../2026-12-17-crop-built-in-step-1-saved-as-themselves.md)).
 
 ## Open
-- Every stock read of Image Aspect (126 places) to list as safe / handled / to fix, with a static test: #220, before the full release.
+- Every stock place that names Image Aspect (166) is in `tools/test/aspect_reads.tsv` as safe, handled, fix or check, and `static:aspect-reads` fails on one that is missing (#220). 8 are to fix and 20 not settled ([every read](../2026-12-23-every-place-that-reads-image-aspect.md)).
+- The AF position guide on the rear panel (0x611e429e) draws no area and no target at XPan / 5:4 (emulator, its trigger set by hand); the same choice at 0x611eabe5, 0x611d5187 and in the sequential shooting screen (0x6122bc2d) by analysis ([every read](../2026-12-23-every-place-that-reads-image-aspect.md)).
+- Magnify's place after AF in viewfinder Style 1 / 2 (table 0x60e905e4) and on output types 16 / 17 is not scaled for the crops (analysis, [every read](../2026-12-23-every-place-that-reads-image-aspect.md)).
 - A RAW developed in RAW Data Edit to another aspect than Image Aspect gets its Border (and shading) placed for Image Aspect: `cr_bdc` reads CR_A1, not 510 / 511. Since crop round 7, stock ratios too; #214, to fix later (camera-tested, [step 7](../2026-12-18-crop-built-in-step-7-clean-up-and-cb11.md)).
 - The phone app's live view shows a crop in 4:3's shape. Left as it is by the owner ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
 - Photo-info aspect code 0x60c04e42: crops are written as 4:3; nothing found that reads it ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
@@ -131,3 +133,4 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 - `2026-12-20` crombach's second review: the playback label of the photo before (XPan / 21:9 share 16:9's choice; the setter skips an unchanged choice): `cr_lbs` sets another choice first, as `fl_scw`; `cr_sdr` logs its check's time after switch-on; main merged in, the stock-reuse index filled in (camera-tested on cb14 SD: every label matched; [review 2](../2026-12-20-crop-built-in-review-2-playback-label-and-start-up-log.md)).
 - `2026-12-22` Main merged in again (#215, #218, #222, #225): with #222 .ext15 was 192 B over, so `cr_xmp` moved to .ext12. Camera-tested on cb15, flashed ([main merged again](../2026-12-22-crop-built-in-main-merged-again.md)).
 - `2026-12-22` feffef's four focus findings: the target area with the Digital Tele-converter and in SH2, and the AF module's points kept to the strip (camera-tested on cb16, flashed; [focus points](../2026-12-22-crop-built-in-focus-points-and-area.md)).
+- `2026-12-23` #220: every stock read of Image Aspect listed, with a static test; one fault shown in the emulator ([every read](../2026-12-23-every-place-that-reads-image-aspect.md)).
