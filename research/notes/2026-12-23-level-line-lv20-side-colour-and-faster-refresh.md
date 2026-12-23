@@ -1,12 +1,12 @@
 ---
 date: 2026-12-23
-status: emulator
+status: camera-tested
 areas: [screen-info, performance]
 branch: claude/project-thread-8nunui
 issues: [206, 167]
 ---
 
-## Level line lv20 / lv21: green when level side to side, and refreshed every 50 ms (lv20 camera-tested, lv21 emulator)
+## Level line lv20 / lv21: green when level side to side, and refreshed every 50 ms (camera-tested)
 Follows [lv1 to lv19](2026-12-14-level-gauge-lv1-the-horizon-line.md). Two changes from #206, `firmware/src/level.s`.
 
 ### Colour
@@ -51,5 +51,9 @@ Follows [lv1 to lv19](2026-12-14-level-gauge-lv1-the-horizon-line.md). Two chang
 - lv20, the owner's OM-3 (2026-12-23): mostly works, except pointing down (above). The log just after a start:
   12 gaps, 7 of them 50 to 100 ms and 2 shorter, 7 extra refreshes, so the faster timer runs on the camera.
 
-### Camera-only
+- lv21, the owner's OM-3 (2026-12-23): "that test build works".
+- lv20's log also said `level-before: restarted=yes stage=0 last_us=68992277`: a restart outside the level's code or a
+  quick off / on with the memory kept whole, not known which.
+
+### Not measured
 - How smooth it looks, the real refresh rate (`level-intervals`), and any cost to live view or the battery.
