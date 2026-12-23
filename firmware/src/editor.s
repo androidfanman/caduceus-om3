@@ -4129,9 +4129,8 @@ rv_chk:
  * the picture's descriptor; 0 for id 0): our ids IC_BK .. IC_END - 1 -> their word in ic_ent, else as stock
  * ((0x60379740) + 4 id). */
 /* r4 (2026-11-20, debug log only): hl_xrec `call hl_xrec,[d2,d3],12` from hl_tk(3): when this Halation photo (tv0 -
- * tv3) is the longest yet, its parts and pauses -> hl_xt .. hl_xym. lg_hlx `call lg_hlx,[d2,d3,a2,a3],20` from lg_sum:
- * "; Halation's longest photo T (pass A a, map b, pass C c, pauses for the camera n (s ms)); longest single pause P ms"
- * (hl_ysx, from hl_yld). After speed-1's 4388 ms photo, whose parts the log did not keep. */
+ * tv3) is the longest yet, its parts and pauses -> hl_xt .. hl_xym. lg_hlx `call lg_hlx,[d2,d3,a2,a3],20` from lg_diag:
+ * that photo's line, and the longest single pause (hl_ysx, from hl_yld). After speed-1's 4388 ms photo, whose parts the log did not keep. */
 hl_xrec:
  mov (hl_tv),d0
  mov (hl_tv + 12),d1
@@ -4183,8 +4182,6 @@ lg_hlx:
  mov (hl_ysx),d0
  call lg_ums,[],0
  call lg_d,[d2,d3],12
- mov hx_t4,a0
- call lg_s,[],0
  ret [d2,d3,a2,a3],20
  .balign 4
 hl_xt:                            /* the longest Halation photo this power-on (ms), its parts (ms), sleeps and their ms */
@@ -4202,13 +4199,11 @@ hl_xym:
 hl_ysx:                           /* the longest single sleep (us) */
  .long 0
 hx_t1:
- .asciz "; Halation's longest photo "
+ .asciz "\r\nhalation-longest: total_ms="
 hx_t2:
- .asciz " (pass A "
+ .asciz " pass_a_ms="
 hx_t3:
- .asciz " ms)); longest single pause "
-hx_t4:
- .asciz " ms"
+ .asciz " max_pause_ms="
  .balign 2
 ic_get:
  mov d0,d1
@@ -9200,11 +9195,11 @@ fd_log:                           /* `call fd_log,[d2,d3],12` from the debug log
  call lg_d,[d2,d3],12
  ret [d2,d3],12
 fd_l1:
- .asciz "\r\n#91 Low ISO Processing at the last photo: "
+ .asciz "\r\nlow-iso: last=\""
 fd_l2:
- .asciz "; grain photos given the Detail processing "
+ .asciz "\" grain_to_detail="
 fd_l3:
- .asciz ", Detail already "
+ .asciz " already_detail="
 fd_dr:
  .asciz "Drive Priority"
 fd_de:
@@ -9283,8 +9278,6 @@ fd_lo:                            /* #91: the last photo's Low ISO Processing as
  .set G4_PAR, 52
 tg_fill:
  mov d0,(4,sp)
- mov sp,a1                        /* speed-1: this task's stack address, for the debug log */
- mov a1,(tg_spv)
  clr d0
  mov d0,(8,sp)
  mov d0,(20,sp)
@@ -10701,15 +10694,15 @@ tg_w:                             /* the last tile's size */
  .byte 0
  .balign 4
 tg_l1:
- .asciz "\r\nGrain tiles (grain colour g6): made "
+ .asciz "\r\ngrain-tiles: made="
 tg_l2:
- .asciz ", failed "
+ .asciz " failed="
 tg_l3:
- .asciz ", last size "
+ .asciz " last_size="
 tg_l4:
- .asciz ", last time (ms) "
+ .asciz " last_ms="
 tg_l5:
- .asciz ", fast "
+ .asciz " fast="
  .balign 4
 
 /* ------------------------------------------------------------------ better grain g2: the Film Grain and Grain Size rows
@@ -12048,18 +12041,25 @@ fl_stw:
  jmp stw_back
 
 
-/* ---------------------------------------------------------------- debug log (v0.27; the report redone in dl8 / dl9, 2026-11-15)
- * Off unless the card holds OM3MOD/DEBUG.TXT (any content) (checked once, at the first gated half-press of a power-on).
- * When on, every shutter button event (half-press, release; after the editor's save) rewrites OM3MOD/CADLOG.TXT, a
- * plain text report of a fixed 9216 B (v0.30 test 10; dl9 8192) (the camera's fopen "w" does not truncate): the build and SUMMARY; START-UP (the
- * settings block, where the films came from, what loaded, the card files against this firmware); NOW (shooting mode,
- * picture mode and film, the film on each COLOR, the films with changes); CAMERA (the camera's own settings); SAVES;
- * CUSTOM MODES; BUTTONS AND DIALS; the last 32 events, newest first (so a full report loses the oldest). Lives in
- * ext13 (v0.30 test 10: the GX4-proven reserve after the RGB work area, 0x60fac000; build.py raises the loader's end
- * word to cover it); its variables are in the same loaded RAM. Stores: its own variables and buffers, its own frames, and one counter in ex_fill
- * (lg_np). Reads only: P (PVAL), the getter (sget), tg_ptr, the films-block / custom-mode / per-mode variables, the
- * mode's code (rc_in + 24), the mode dial / photo-movie-S&Q switch bytes (0xa32d9d0c / d) and the GUI state (LG_GUI).
- * No settings writes, nothing at start-up. research/NOTES.md, "Debug log dl8" and "dl9". */
+/* ---------------------------------------------------------------- debug log
+ * Off unless the card holds OM3MOD/DEBUG.TXT (any content), checked once, at the first gated shutter event of a
+ * power-on. When on, every shutter button event (half-press, release) is noted in lg_ring, and a release rewrites
+ * OM3MOD/CADLOG.TXT. CADPREV.TXT keeps the last power-on's log (lg_keep).
+ *
+ * Nobody may notice the log. The shutter waits for this task (HLS_EVENT), so here it opens no file but DEBUG.TXT,
+ * writes nothing at a half-press, and builds the text in memory. All other card work is the writer task's (lg_wk).
+ * The text is built here, not in the writer: it needs the settings getter, which is not safe during a capture.
+ *
+ * The format (tools/test/log_format.py checks every log the tests read; research/notes/areas/debug-log.md):
+ *   - a fixed 9216 B, spaces at the end: the camera's fopen "w" does not truncate;
+ *   - the title, the "log:" line, a "WARN topic: text" line per problem (or "OK no warnings"), then the sections:
+ *     [NOW] [STARTUP] [CAMERA] [SAVES] [CUSTOM MODES] [BUTTONS] [EVENTS] [DIAG] [END];
+ *   - a line is "topic: key=value key=value". Names are lower case. A value with a space stands in quotes, "-" is not
+ *     known, yes / no is a flag, and a unit is in the key (last_ms). Only [EVENTS] is a table;
+ *   - a feature's counters are one topic in [DIAG], which a full report cuts first ("[END] truncated=yes").
+ *
+ * Lives in ext13 (0x60fac000), its variables too. Stores: its own variables, buffers and frames, and one counter in
+ * ex_fill (lg_np). No settings writes, nothing at start-up. */
 .section .ext13,"ax"
  .macro LGS s                     /* append the string at \s (uses d0, a0, a1) */
  mov \s,a0
@@ -12078,7 +12078,8 @@ fl_stw:
  .macro LGN                       /* CR LF; the next line starts (uses d0, a0, a1) */
  call lg_nl,[],0
  .endm
- .set LSLOT, 100                  /* dl8: one stored event line (lg_lines): up to 98 characters, CR LF */
+ .set LSLOT, 108                  /* dl8: one stored event line (lg_lines): up to 106 characters, CR LF */
+ .set LG_ENDR, 128                /* kept free for [END] after the last line: more than lg_s's longest string */
  .set LG_GUI, 0x62ce5864          /* dl8: the GUI state {parent, child} (0x610fcf81 loads it; gx_map's (8,sp)) */
  .set LG_NC, 63                   /* dl8: lg_cid / lg_cv entries */
  .set CI_KEL, 62
@@ -12101,7 +12102,7 @@ fl_stw:
  .set CI_DROW, 31
  .set CI_MBTN, 35
  .set CI_DIAL, 46
- .set KST_W, 26                   /* dl8: key words of START-UP, CUSTOM MODES, BUTTONS AND DIALS */
+ .set KST_W, 26                   /* dl8: key words of STARTUP, CUSTOM MODES, BUTTONS */
  .set KCM_W, 40
  .set KBT_W, 42                   /* lg_cv[CI_BTN .. CI_DIAL + 15] */
 lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call ed_trig; jmp trig_resume` there */
@@ -12162,8 +12163,13 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  call fclose,[d2,a2,a3],16
  mov 1,d0
  movbu d0,(lg_on)
- call lg_chk,[d2,d3,a2,a3],40     /* dl6: the card files' presence and header checksums, once */
- call lg_mkw,[d2,d3,a2,a3],32     /* #85: the log writer task (lg_wk), once: CADLOG.TXT is written from there */
+ call lg_mkw,[d2,d3,a2,a3],32     /* #85: the log writer task (lg_wk), once: all of the log's other card work */
+ mov (lg_tid),d0
+ cmp 0,d0
+ bgt 2f
+ mov 2,d0                         /* no task: no log (never from this task: the shutter waits for it) */
+ movbu d0,(lg_on)
+ jmp lg_out
 2:
  mov (lg_n),d2                    /* the event (lg_ring) */
  inc d2
@@ -12186,6 +12192,10 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  call lg_mode,[],0                /* dl2: the shooting mode */
  movbu d0,(14,a3)
  movbu d1,(15,a3)
+ call lg_tick,[d2,d3],16
+ mov d0,(36,a3)
+ movbu (lg_rel),d0
+ movbu d0,(40,a3)
  mov (4,a3),d0
  call fl_k,[],0                   /* dl5 (camera dl3: a film reads as its COLOR, 54): COLOR k, and its look n -> */
  movbu d0,(11,a3)                 /* +11 k (255 = not a COLOR), +10 film 5k + n (1..20, 0 = none), as fl_get */
@@ -12230,10 +12240,8 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  bne 18f
  jmp lg_out                       /* noted in memory only; the next write has it */
 18:
- mov (lg_tid),d0                  /* #85: with the log writer, not while it copies lg_buf (lg_bc); else lg_bb = 1. */
- cmp 0,d0                         /* (8,sp) LOCK's token, (12,sp) lg_bc: d2 / d3 / a2 / a3 stay as the build had them */
- ble 19f
- clr d0
+ clr d0                           /* #85: not while the writer copies lg_buf (lg_bc); else lg_bb = 1. (8,sp) LOCK's
+                                   * token, (12,sp) lg_bc: d2 / d3 / a2 / a3 stay as the build had them */
  call LOCK,[d2],8
  mov d0,(8,sp)
  movbu (lg_bc),d0
@@ -12250,24 +12258,41 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  beq 19f
  jmp lg_out                       /* noted in memory only; the next release's report has it */
 19:
+ mov (USCLK),d0
+ mov d0,(lg_bt0)
  mov (lg_w),d0
  inc d0
  mov d0,(lg_w)
  mov lg_buf,a0                    /* the text */
  mov a0,(lg_cur)
  mov a0,(lg_ls)
- mov lg_bend,a0
+ mov lg_bend - LG_ENDR,a0
  mov a0,(lg_lim)
- call lg_sum,[d2,d3,a2,a3],24     /* the build, SUMMARY */
- call lg_stc,[d2,d3,a2,a3],24     /* START-UP (kept text while its inputs are the same) */
+ clr d0
+ movbu d0,(lg_cut)
+ call lg_sum,[d2,d3,a2,a3],24     /* the build, the counters, the warnings */
  call lg_now,[d2,d3,a2,a3],24     /* NOW (ours) */
+ call lg_stc,[d2,d3,a2,a3],24     /* STARTUP (kept text while its inputs are the same) */
  call lg_cnow,[d2,d3,a2,a3],24    /* CAMERA */
  call lg_svt,[d2,d3,a2,a3],24     /* SAVES */
  call lg_cmc,[d2,d3,a2,a3],24     /* CUSTOM MODES (the same) */
- call lg_btc,[d2,d3,a2,a3],24     /* BUTTONS AND DIALS (the same) */
- call cr_txt,[d2,d3,a2,a3],24     /* CROP MODES (crop.s) */
- call hz_txt,[d2,d3,a2,a3],24     /* #167 lv3: LEVEL (level.s, diagnostic) */
+ call lg_btc,[d2,d3,a2,a3],24     /* BUTTONS (the same) */
  call lg_evt,[d2,d3,a2,a3],24     /* the last 32 events, newest first */
+ call lg_diag,[d2,d3,a2,a3],24    /* DIAG: the features' counters, last, so a full report loses these first */
+ mov (lg_cur),a0
+ cmp lg_bend - LG_ENDR,a0
+ bcs 21f
+ mov 1,d0
+ movbu d0,(lg_cut)
+21:
+ mov lg_bend,a0
+ mov a0,(lg_lim)
+ LGS lg_end
+ movbu (lg_cut),d0
+ cmp 0,d0
+ beq 22f
+ LGS lg_tr
+22:
  mov (lg_cur),a0                  /* camera: fopen "w" does not truncate (dl3, 2026-11-10): always the same length, */
  mov lg_bend,a1                   /* spaces after the text, CR LF last; dl8: only up to where the last report's text */
  add -2,a1                        /* ended (lg_pend; 0 at the first write: all), the rest is spaces already */
@@ -12311,28 +12336,19 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  movbu d0,(a1)
  mov 10,d0
  movbu d0,(1,a1)
- mov (lg_tid),d0                  /* #85: the log writer task writes it (lg_wk), not this task (the shutter's) */
- cmp 0,d0
- ble 20f
- mov 1,d0
+ mov 1,d0                         /* #85: the log writer task writes it (lg_wk), not this task (the shutter's) */
  movbu d0,(lg_rdy)
  clr d0
  movbu d0,(lg_bb)
- jmp lg_out
-20:
- mov lg_plog,a0                   /* CADLOG.TXT (no log writer task: here, as before #85) */
- mov lg_mw,a1
- call fopen,[],4
- cmp 0,a0
- beq lg_out
- mov a0,(4,sp)
- mov (4,sp),a1
- mov lg_bend - lg_buf,d1
- mov 1,d0
- mov lg_buf,a0
- call fwrite,[d2,d3,a2,a3],24
- mov (4,sp),a0
- call fclose,[d2,a2,a3],16
+ mov (lg_bt0),d0                  /* how long the build took (us) */
+ mov (USCLK),d1
+ sub d1,d0
+ and 0x7fffffff,d0
+ mov d0,(lg_bus)
+ mov (lg_bmx),d1
+ cmp d1,d0
+ bls lg_out
+ mov d0,(lg_bmx)
 lg_out:
  ret [d2,d3,a2,a3],40
 
@@ -12342,7 +12358,7 @@ lg_out:
  * Now lg_write still notes every event and builds the report at a release (lg_due, as before; no card work), and a
  * task of ours, CADLOG (lg_wk), copies the report and writes the file. Made once, at the first event of a power-on
  * with DEBUG.TXT (after the first half-press: nothing at start-up); with DEBUG.TXT off nothing changes (no task).
- * If it cannot be made (lg_tid -1) lg_write writes as before. research/NOTES.md, "#85". */
+ * If it cannot be made (lg_tid -1) there is no log. research/notes/areas/debug-log.md. */
  .set LG_POLL, 100                /* the writer's poll: sdl_dly_tsk ticks (ms), as the SDLOAD worker's */
  .set LG_WPRI, 56                 /* its priority (the SDLOAD worker's, camera-run in sd1..sd3) */
  .set LG_WSTK, 4096               /* its stack (heap, as SDLOAD's 2048; fopen / fwrite / fclose call the file task) */
@@ -12389,13 +12405,14 @@ lg_mkw:
  * no shutter event came since the last poll, it takes the report under LOCK (not while lg_write builds it: lg_bb;
  * lg_bc while it copies), copies lg_buf to its own buffer (lg_wbf) by words and writes CADLOG.TXT from there (the
  * card's medium word checked first, as hl_ok). It never ends (the camera's power-off ends it). d3: lg_n at the last
- * poll; (4,sp) the file handle. */
+ * poll; (4,sp) the file handle. Also once a power-on: lg_keep before the first write, lg_chk when no report waits. */
 lg_wk:
  add -8,sp                        /* (0,sp) belongs to CALL: it writes the return address there */
  clr d3
 1:
  mov LG_POLL,d0
  call sdl_dly_tsk,[d2,a2,a3],16
+ call lg_tick,[d2,d3],16          /* at least once per USCLK turn (about 35 min), so no time is lost */
  mov (lg_n),d0
  mov d0,d1
  sub d3,d1
@@ -12405,9 +12422,26 @@ lg_wk:
  movbu (lg_rel),d0
  cmp 0,d0
  beq 1b                           /* the shutter button held (a half-press) */
- movbu (lg_rdy),d0
+ call lg_med,[],0
  cmp 0,d0
- beq 1b
+ beq 1b                           /* no card: the report waits (lg_rdy stays) */
+ movbu (lg_rdy),d0                /* one piece of card work a poll, so a new half-press never meets two */
+ cmp 0,d0
+ bne 4f
+ movbu (lg_ckd),d0
+ cmp 0,d0
+ bne 1b
+ mov 1,d0
+ movbu d0,(lg_ckd)
+ call lg_chk,[d2,d3,a2,a3],40     /* dl6: the card files' presence and header checksums, once */
+ bra 1b
+4:
+ movbu (lg_kpt),d0
+ cmp 0,d0
+ bne 5f
+ call lg_keep,[d2,d3,a2,a3],24    /* #202: once, before the first write replaces the last power-on's log */
+ bra 1b
+5:
  clr d0
  call LOCK,[d2],8
  mov 0,a3
@@ -12439,17 +12473,9 @@ lg_wk:
  bne 3b
  clr d0
  movbu d0,(lg_bc)
- mov 61440,d1                     /* the card mounted (hl_ok's medium words) */
- mov (MS_A),d0
- cmp d1,d0
- beq 4f
- mov (MS_B),d0
- cmp d1,d0
- beq 4f
- mov (MS_C),d0
- cmp d1,d0
- bne 1b
-4:
+ call lg_med,[],0                 /* still mounted after the copy */
+ cmp 0,d0
+ beq 1b
  mov (USCLK),d0                   /* glow-shots-1: the write's time, its wait behind the camera's own card work included */
  mov d0,(lg_wt0)
  mov lg_plog,a0                   /* CADLOG.TXT */
@@ -12473,9 +12499,9 @@ lg_wkw:                           /* the writer's fwrite (tests watch it) */
  mov d0,(lg_wms)
  mov (lg_wmx),d1
  cmp d1,d0
- bls 5f
+ bls 6f
  mov d0,(lg_wmx)
-5:
+6:
  mov (lg_wd),d0
  inc d0
  mov d0,(lg_wd)
@@ -12484,8 +12510,128 @@ lg_wkn:
  .asciz "CADLOG"
  .balign 4
 
+/* lg_med: `call lg_med,[],0` -> d0 1 when a card is mounted (hl_ok's medium words), else 0. Uses d1. */
+lg_med:
+ mov 61440,d1
+ mov (MS_A),d0
+ cmp d1,d0
+ beq 1f
+ mov (MS_B),d0
+ cmp d1,d0
+ beq 1f
+ mov (MS_C),d0
+ cmp d1,d0
+ beq 1f
+ clr d0
+ ret [],0
+1:
+ mov 1,d0
+ ret [],0
+
+/* lg_keep (#202): `call lg_keep,[d2,d3,a2,a3],24` from lg_wk, once a power-on, before its first write: CADLOG.TXT (the
+ * last power-on's log) -> CADPREV.TXT, through lg_wbf (free until lg_wk copies a report into it). lg_wbf starts as
+ * spaces, so a shorter log from an older version is padded: fopen "w" does not truncate. CADLOG.TXT stays whole until
+ * the copy is closed. No CADLOG.TXT: CADPREV.TXT stays as it is. (4,sp) the file handle. */
+lg_keep:
+ mov 1,d0
+ movbu d0,(lg_kpt)
+ mov (lg_wbf),a0
+ mov lg_bend - lg_buf,d1
+ lsr 2,d1
+ mov 0x20202020,d0
+1:
+ mov d0,(a0)
+ inc4 a0
+ add -1,d1
+ bne 1b
+ mov lg_plog,a0
+ mov lg_mr,a1
+ call fopen,[],4
+ cmp 0,a0
+ beq 9f
+ mov a0,(4,sp)
+ mov (4,sp),a1
+ mov lg_bend - lg_buf,d1
+ mov 1,d0
+ mov (lg_wbf),a0
+ call fread,[d2,d3,a2,a3],24
+ mov (4,sp),a0
+ call fclose,[d2,a2,a3],16
+ mov (lg_wbf),a0                  /* nothing read: keep the older copy */
+ mov (a0),d0
+ cmp 0x20202020,d0
+ beq 9f
+ mov lg_pprv,a0
+ mov lg_mw,a1
+ call fopen,[],4
+ cmp 0,a0
+ beq 9f
+ mov a0,(4,sp)
+ mov (4,sp),a1
+ mov lg_bend - lg_buf,d1
+ mov 1,d0
+ mov (lg_wbf),a0
+ call fwrite,[d2,d3,a2,a3],24
+ mov (4,sp),a0
+ call fclose,[d2,a2,a3],16
+9:
+ ret [d2,d3,a2,a3],24
+
+/* lg_tick: `call lg_tick,[d2,d3],16` -> d0 = ms since power-on, time asleep may be missing (USCLK counts down from
+ * 0x7fffffff in us and starts again about every 35 min). Under LOCK: lg_write and lg_wk both call it. lg_upl: USCLK
+ * at the last whole ms counted. */
+lg_tick:
+ clr d0
+ call LOCK,[d2],8
+ mov d0,(4,sp)
+ mov (USCLK),d3
+ and 0x7fffffff,d3
+ mov (lg_upl),d0
+ sub d3,d0
+ and 0x7fffffff,d0
+ clr d1
+ mov d1,mdr
+ mov 1000,d1
+ divu d1,d0
+ mov mdr,d1                       /* the us left over: counted next time */
+ add d3,d1
+ and 0x7fffffff,d1
+ mov d1,(lg_upl)
+ mov (lg_up),d2
+ add d0,d2
+ mov d2,(lg_up)
+ mov (4,sp),d0
+ call UNLOCK,[d2],8
+ mov d2,d0
+ ret [d2,d3],16
+
+/* lg_sec: `call lg_sec,[d2,d3],12`, d0 = ms -> seconds with 3 decimals. */
+lg_sec:
+ clr d1
+ mov d1,mdr
+ mov 1000,d1
+ divu d1,d0
+ mov mdr,d3
+ LGD
+ LGS lg_dot
+ cmp 100,d3
+ bcc 1f
+ LGS lg_ze
+ cmp 10,d3
+ bcc 1f
+ LGS lg_ze
+1:
+ mov d3,d0
+ LGD
+ ret [d2,d3],12
+ .balign 4
+lg_upl:
+ .long 0x7fffffff
+lg_up:                            /* ms counted so far */
+ .long 0
+
 /* ---- glow-shots-1 (2026-11-19, owner: "I cannot take more than one picture in a row if I have glow or halation on"):
- * the debug log's third line gets the shot timing, so a camera test shows where a quick second shot waits. USCLK is
+ * the debug log's [DIAG] gets the shot timing, so a camera test shows where a quick second shot waits. USCLK is
  * the camera's microsecond counter (it counts down; camera-read since the start-up timing of 2026-11-14 and grain g1b).
  *   - our code at each shutter event (lg_pr to trig_resume, the shutter waits for it): last and longest, and the
  *     longest's event number; a report shows the times up to the event before it (its own is still running);
@@ -12528,6 +12674,12 @@ lg_pmx:                           /* the longest (ms) */
 lg_pme:                           /* its event (lg_n) */
  .long 0
 lg_wt0:                           /* USCLK before the writer's fopen */
+ .long 0
+lg_bt0:                           /* USCLK when lg_write starts a report */
+ .long 0
+lg_bus:                           /* the last report's build (us) */
+ .long 0
+lg_bmx:                           /* the longest (us) */
  .long 0
 lg_wms:                           /* the writer's last CADLOG.TXT write (ms) */
  .long 0
@@ -12720,12 +12872,8 @@ hl_lym:                           /* their time (ms) */
  .long 0
 hl_tn:                            /* photos timed */
  .long 0
-hl_spv:                           /* speed-1: the stack address seen by the last hl_run / tg_fill (debug log) */
- .long 0
 hl_cp:                            /* the colour table hl_run / hr_run add (hl_sel: hl_cb, or hl_c0 for black and white) */
  .long hl_cb
-tg_spv:
- .long 0
 hl_c2:                            /* pass C reached on this photo */
  .byte 0
 .section .ext13,"ax"
@@ -12747,9 +12895,13 @@ lg_bb:                            /* lg_write building lg_buf */
  .byte 0
 lg_bc:                            /* lg_wk copying lg_buf */
  .byte 0
+lg_ckd:                           /* 1: lg_wk has checked the card files (lg_chk) */
+ .byte 0
+lg_kpt:                           /* #202: lg_keep ran this power-on */
+ .byte 0
  .balign 4
 
-/* lg_top: `call lg_top,[d2,d3,a2,a3],24`: START-UP and the card files. */
+/* lg_top: `call lg_top,[d2,d3,a2,a3],24`: STARTUP and the card files. */
 lg_top:
  LGS lg_t4
  PVAL 5f
@@ -12801,7 +12953,6 @@ lg_top:
  LGS lg_miss
  movhu (STATE),d0
  LGD
- LGS lg_k0
 7:
  PVAL 15f                         /* dl6: card files vs this firmware (a2 = P, or 0) */
  bra 16f
@@ -12824,10 +12975,15 @@ lg_top:
  add -1,d3
  cmp 0,d3
  bne 17b
- mov lg_c1,a0
+ mov lg_yes,a0
  cmp 0,d2
- beq 19f
- mov lg_c2,a0
+ beq 18f
+ mov lg_no,a0
+18:
+ mov (lg_ft + 20 * (LG_NF - 1) + 12),d0
+ cmp 0,d0
+ bne 19f
+ mov lg_dash,a0                   /* the writer has not checked them yet */
 19:
  call lg_s,[],0
  mov lg_ft,a3
@@ -12846,14 +13002,16 @@ lg_top:
  mov (a0),a0
  call lg_s,[],0
  cmp 3,d2
- bne 21f
+ beq 22f
+ LGS lg_qt
+ bra 21f
+22:
  LGS lg_c4
  mov (16,a3),d0
  call lg_h,[],0
  LGS lg_c5
  mov (8,a3),d0
  call lg_h,[],0
- LGS lg_k0
 21:
  add 20,a3
  add -1,d3
@@ -12899,6 +13057,7 @@ lg_wst:
  mov lg_wsw,a0
  call lg_nth,[],0
  call lg_s,[],0
+ LGS lg_qt
 9:
  ret [d2,d3,a2,a3],24
 lg_wsp:                           /* `call lg_wsp,[d2,d3],12`: d0 = a shift (fw_pk) -> "A-B n, G-M n" */
@@ -12925,13 +13084,13 @@ lg_wsn:                           /* `call lg_wsn,[d2,d3],12`: d0's low byte, si
  LGD
  ret [d2,d3],12
 lg_ws0:
- .asciz "\r\nWB star: "
+ .asciz "\r\nwb-star: set=\""
 lg_ws1:
- .asciz "; film "
+ .asciz "\" film=\""
 lg_ws2:
- .asciz "; changed "
+ .asciz "\" changed="
 lg_ws3:
- .asciz "; last on a screen: "
+ .asciz " on_screen=\""
 lg_wsa:
  .asciz "A-B "
 lg_wsg:
@@ -12961,7 +13120,6 @@ lg_now:
  mov d3,d0
  lsr 4,d0
  LGD
- LGS lg_k0
  cmp 53,d2                        /* a photo custom mode: its Save Settings (1880..1884) */
  bcs 1f
  cmp 58,d2
@@ -13018,14 +13176,15 @@ lg_now:
  mov d2,d0
  inc d0
  LGD
- LGS lg_c3
+ LGS lg_w9b
  mov 0,a3
  mov d2,d0
  call lg_kf,[d2,d3,a3],16
  cmp 0,d0
  bge 71f
- LGS lg_wa
+ LGS lg_none
 71:
+ LGS lg_qt
  inc d2
  cmp 4,d2
  bcs 7b
@@ -13050,8 +13209,10 @@ lg_now:
  cmp 20,d2
  bcs 72b
  cmp 0,d3
- bne 8f
+ bne 75f
  LGS lg_none
+75:
+ LGS lg_qt
 8:
  LGS lg_k7
  mov (EMARK,a2),d1
@@ -13066,7 +13227,6 @@ lg_now:
  call lg_rzn,[d2,d3,a2,a3],24     /* Halation Radius: each COLOR's (hrrow.s) */
  call lg_swn,[d2,d3,a2,a3],24     /* Channel Swap: each COLOR's Channel Swap (swaprow.s) */
  call lg_wst,[d2,d3,a2,a3],24     /* #208: the WB '*' */
- call pi_txt,[d2,d3,a2,a3],24     /* peaking from the menu's line, then Film ISO's (isocard.s) */
 9:
  ret [d2,d3,a2,a3],24
 
@@ -13100,7 +13260,6 @@ lg_svt:
  LGS lg_x5
  movbu (UB_DIRTY),d0
  LGD
- LGS lg_k0
  LGS lg_x6
  mov (cm_nw),d0
  LGD
@@ -13139,15 +13298,12 @@ cm_txt:
  LGS cm_s2
  movbu (ss_v0),d0
  LGY
- LGS lg_k0
- LGN
- LGS cm_s3
  mov 5,d2                         /* P group first, then C1..C5 */
 1:
- LGN
+ LGS cm_s3
  mov d2,d0
  call lg_gn,[d2,d3],12
- LGT 11
+ LGS cm_s3b
  cmp 5,d2
  bne 2f
  LGS lg_dash
@@ -13168,7 +13324,7 @@ cm_txt:
  mov cm_ram + CM_SPM,a2
  add d2,a2
 3:
- LGT 26
+ LGS cm_s3c
  mov 0x80,d1                      /* the group's flag: bit n (Cn+1), bit 7 the P group */
  cmp 5,d2
  beq 32f
@@ -13184,7 +13340,7 @@ cm_txt:
  mov cm_s5,a0
 31:
  call lg_s,[],0
- LGT 46
+ LGS cm_s3d
  LGS lg_dash
  bra 6f
 4:
@@ -13202,11 +13358,11 @@ cm_txt:
  inc d3
  cmp 4,d3
  bcs 5b
- LGT 46
+ LGS cm_s3d
  movbu (a2),d0
  call lg_ch,[d2,d3],12
 6:
- LGT 59
+ LGS cm_s3e
  mov 1,d1                         /* the per-mode set */
  asl d2,d1
  mov lg_kept,a0
@@ -13220,6 +13376,7 @@ cm_txt:
  mov cm_s7,a0
 7:
  call lg_s,[],0
+ LGS lg_qt
  cmp 5,d2
  bne 8f
  clr d2
@@ -13254,7 +13411,6 @@ cm_txt:
  call lg_s,[],0
  mov d2,d0
  LGD
- LGS lg_k0
  LGS cm_sc                        /* counters */
  mov (cm_na),d0
  LGD
@@ -13303,9 +13459,7 @@ cm_txt:
  mov (ss_ml),d0
  and 0xffff,d0
  LGD
- LGS lg_k0
-9:
- LGS cm_sf                        /* rc_tr: the last 8 cm_go runs, newest first */
+9:                                /* rc_tr: the last 8 cm_go runs, newest first */
  clr d2
 10:
  movbu (rc_ti),d0
@@ -13318,8 +13472,7 @@ cm_txt:
  mov (a3),d0
  cmp 0,d0
  beq 19f
- LGN
- LGS cm_sg                        /* "  after event N" (the low 8 bits kept: the nearest number) */
+ LGS cm_sg                        /* the event number (the low 8 bits kept: the nearest number) */
  movbu (a3),d1
  mov (lg_n),d0
  sub d1,d0
@@ -13328,7 +13481,7 @@ cm_txt:
  sub d0,d1
  mov d1,d0
  LGD
- LGS lg_c3
+ LGS cm_sm
  movbu (1,a3),d0                  /* the code, or 0xc0 | the mode dial's position */
  cmp 0xc0,d0
  bcs 11f
@@ -13358,7 +13511,7 @@ cm_txt:
  beq 13f
  LGS cm_sj
 13:
- LGS cm_sk
+ LGS cm_sd
  movbu (3,a3),d0
  and 0x7f,d0
  LGD
@@ -13372,7 +13525,7 @@ cm_txt:
  bcs 10b
  ret [d2,d3,a2,a3],24
 
-/* lg_evt: `call lg_evt,[d2,d3,a2,a3],24`: the last 32 events, newest first: their stored lines (lg_line, LSLOT B
+/* lg_evt: `call lg_evt,[d2,d3,a2,a3],24`: EVENTS: the last 32 events, newest first: their stored lines (lg_line, LSLOT B
  * each, CR LF included), copied by words (spaces before the header's CR LF bring lg_cur to a 4-byte boundary); only
  * whole lines, while they fit before lg_bend. */
 lg_evt:
@@ -13411,8 +13564,8 @@ lg_evt:
  mov (lg_cur),a1
  mov a1,d0
  add LSLOT,d0
- cmp lg_bend,d0
- bhi 9f
+ cmp lg_bend - LG_ENDR,d0
+ bhi 8f
  mov d2,d0
  and 31,d0
  mov LSLOT,d1
@@ -13430,6 +13583,9 @@ lg_evt:
  mov a1,(lg_cur)
  add -1,d2
  bra 3b
+8:
+ mov 1,d0
+ movbu d0,(lg_cut)
 9:
  ret [d2,d3,a2,a3],24
 
@@ -13546,39 +13702,49 @@ lg_line:
  mov a0,(lg_ls)
  add LSLOT - 4,a0
  mov a0,(lg_lim)
- LGS lg_e1
  mov (a3),d0
  LGD
- LGT 7
+ LGT 5
+ mov (36,a3),d0
+ call lg_sec,[d2,d3],12
+ LGT 15
+ movbu (40,a3),d0
+ mov lg_ha,a0
+ cmp 0,d0
+ beq 5f
+ mov lg_re,a0
+5:
+ call lg_s,[],0
+ LGT 20
  movbu (14,a3),d0
  movbu (15,a3),d1
  call lg_mn,[d2,d3],12
- LGT 16
+ LGT 29
  movhu (32,a3),d0
  call lg_scr,[d2,d3],12
- LGT 24
+ LGT 37
  movhu (16,a3),d0
  exth d0
  call lg_tv,[d2,d3],12
- LGT 32
+ LGT 45
  movhu (18,a3),d0
  exth d0
  call lg_av,[d2,d3],12
- LGT 38
+ LGT 51
  movhu (20,a3),d0
  call lg_iso,[d2,d3],12
- LGT 48
+ LGT 58
  movhu (22,a3),d0
  exth d0
  call lg_ev,[d2,d3],12
- LGT 53
+ LGT 63
  movbu (24,a3),d0
  movbu (25,a3),d1
  call lg_wbn,[d2,d3],12
- LGT 64
+ LGT 75
  mov a3,a0
  call lg_pic,[d2,d3],12
- LGT 73
+ LGT 84
  movhu (26,a3),d0
  call lg_dvh,[d2,d3],12
  LGS lg_sl
@@ -13587,10 +13753,10 @@ lg_line:
  LGS lg_sl
  movhu (30,a3),d0
  call lg_dvh,[d2,d3],12
- LGT 86
+ LGT 96
  movbu (8,a3),d0
  LGY
- LGT 90
+ LGT 100
  movbu (9,a3),d0
  cmp 255,d0
  bne 1f
@@ -13599,7 +13765,7 @@ lg_line:
 1:
  LGD
 2:
- LGT 93
+ LGT 103
  movhu (34,a3),d0
  LGD
  mov (a3),d0                      /* the slot */
@@ -13640,11 +13806,7 @@ lg_new:
  add d0,a3
  ret [],0
 
- .macro LGF s                     /* SUMMARY's "Look at": ", " before all but the first (d3 counts) */
- cmp 0,d3
- beq 1f
- LGS lg_cm
-1:
+ .macro LGF s                     /* a WARN line (d3 counts) */
  LGS \s
  inc d3
  .endm
@@ -13658,147 +13820,26 @@ lg_new:
  LGS lg_rb
  .endm
 
-/* lg_sum: `call lg_sum,[d2,d3,a2,a3],24`: the build, the counters, SUMMARY (now, films, saves, photos, what to look at). */
+/* lg_sum: `call lg_sum,[d2,d3,a2,a3],24`: the title, the log line (the build, the counters), the warnings. */
 lg_sum:
  LGS lg_t1
  LGS lg_ver
+ LGS lg_t1b
+ call lg_new,[],0
+ mov (36,a3),d0
+ call lg_sec,[d2,d3],12
  LGS lg_t2
  mov (lg_n),d0
  LGD
  LGS lg_t3
  mov (lg_w),d0
  LGD
- mov (lg_tid),d0                  /* #85: who writes the file */
- mov lg_t3b,a0
- cmp 0,d0
- bgt 175f
- mov lg_t3c,a0
-175:
- call lg_s,[],0
- LGS tg_l1                        /* better grain g1: our grain tiles */
- mov (tg_n),d0
+ LGS lg_t3d
+ mov (lg_np),d0
  LGD
- LGS tg_l2
- mov (tg_nb),d0
+ LGS lg_t3e
+ movbu (rc_ti),d0
  LGD
- LGS tg_l3
- movbu (tg_w),d0
- LGD
- LGS tg_l4
- mov (tg_ms),d0
- LGD
- LGS tg_l5                        /* g3: tiles made the fast way */
- mov (tg_nf),d0
- LGD
- call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
- call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s) */
- call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
- call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
- call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
- call cv_glog,[d2,d3,a2,a3],24     /* camera test 2: the Curves title's guide object (rgbcurves.inc cv_gfd) */
- LGS vg_l1                        /* gentler Shading s1: our vignettes */
- mov (vg_n),d0
- LGD
- LGS vg_l2
- mov (vg_nt),d0
- LGD
- LGS vg_l3
- mov (vg_nd),d0
- LGD
- LGS vg_l4
- movbu (vg_lvc),d0
- extb d0
- cmp 0,d0
- bge 177f
- LGS vg_mi
- movbu (vg_lvc),d0
- extb d0
- not d0
- inc d0
-177:
- LGD
- LGS vg_l5
- mov (vg_ms),d0
- LGD
- LGS gs1_t1                        /* glow-shots-1: shot timing (ms) */
- mov (lg_pms),d0
- LGD
- LGS gs1_t2
- mov (lg_pmx),d0
- LGD
- LGS gs1_t3
- mov (lg_pme),d0
- LGD
- LGS gs1_t4
- mov (lg_wms),d0
- LGD
- LGS gs1_t2
- mov (lg_wmx),d0
- LGD
- LGS gs1_t5
- mov (pt_n),d0
- LGD
- LGS gs1_t6
- mov (pt_us),d0
- call lg_ums,[],0
- LGD
- LGS gs1_t2
- mov (pt_mx),d0
- call lg_ums,[],0
- LGD
- LGS gs2_t1                       /* glow-shots-2: Halation's last photo, per pass */
- mov (hl_ma),d0
- LGD
- LGS gs2_t2
- mov (hl_mb),d0
- LGD
- LGS gs2_t3
- mov (hl_mc),d0
- LGD
- LGS gs2_t4
- mov (hl_lyn),d0
- LGD
- LGS gs2_t6
- mov (hl_lym),d0
- LGD
- LGS gs2_t5
- LGS sp1_t1                       /* speed-1: where the stacks are (0x6.. cached, 0xa.. uncached) */
- mov (hl_spv),d0
- call lg_h,[],0
- LGS sp1_t2
- mov (tg_spv),d0
- call lg_h,[],0
- call lg_hlx,[d2,d3,a2,a3],20     /* r4: Halation's longest photo and longest single pause */
- LGS lg_y0                        /* now: mode, exposure, WB, picture, screen */
- call lg_new,[],0
- movbu (14,a3),d0
- movbu (15,a3),d1
- call lg_mn,[d2,d3],12
- LGS lg_cm
- movhu (16,a3),d0
- exth d0
- call lg_tv,[d2,d3],12
- LGS lg_sp
- movhu (18,a3),d0
- exth d0
- call lg_av,[d2,d3],12
- LGS lg_sp
- movhu (20,a3),d0
- call lg_iso,[d2,d3],12
- LGS lg_y1
- movhu (22,a3),d0
- exth d0
- call lg_ev,[d2,d3],12
- LGS lg_y2
- movbu (24,a3),d0
- movbu (25,a3),d1
- call lg_wbn,[d2,d3],12
- LGS lg_y3
- mov a3,a0
- call lg_pic,[d2,d3],12
- LGS lg_y4
- movhu (32,a3),d0
- call lg_scr,[d2,d3],12
  call lg_gp,[d3],8                /* a2 = P or 0; the card files that do not match -> lg_mm */
  clr d2
  mov lg_ft,a3
@@ -13816,64 +13857,6 @@ lg_sum:
  cmp 0,d3
  bne 1b
  mov d2,(lg_mm)
- LGS lg_y5                        /* films, card files, saves */
- movbu (ub_st),d0
- mov lg_u0,a0
- cmp 0,d0
- beq 3f
- movbu (ub_src),d0
- asl2 d0
- mov lg_srt,a0
- add d0,a0
- mov (a0),a0
-3:
- call lg_s,[],0
- LGS lg_y6
- mov (lg_mm),d0
- cmp 0,d0
- bne 4f
- LGS lg_c1
- bra 5f
-4:
- LGD
- LGS lg_y6b
-5:
- LGS lg_y7
- mov (lg_ns),d0
- LGD
- LGS lg_y8                        /* photos, mode changes, custom modes with films */
- mov (lg_np),d0
- LGD
- LGS lg_y9
- movbu (rc_ti),d0
- LGD
- LGS lg_ya
- clr d3
- clr d2
-6:
- movbu (cm_ram + CM_FL),d0
- mov 1,d1
- asl d2,d1
- and d1,d0
- beq 8f
- cmp 0,d3
- beq 7f
- LGS lg_sp
-7:
- inc d3
- LGS lg_mC
- mov d2,d0
- inc d0
- LGD
-8:
- inc d2
- cmp 5,d2
- bcs 6b
- cmp 0,d3
- bne 10f
- LGS lg_none
-10:
- LGS lg_yb                        /* what to look at (d3 counts) */
  clr d3
  cmp 0,a2
  bne 21f
@@ -13919,8 +13902,121 @@ lg_sum:
 28:
  cmp 0,d3
  bne 29f
+ mov (lg_ft + 20 * LG_NF - 8),d0   /* the last file's found word: 0 until lg_chk is through */
+ cmp 0,d0
+ bne 30f
+ LGS lg_la9
+ bra 29f
+30:
  LGS lg_la8
 29:
+ ret [d2,d3,a2,a3],24
+
+/* lg_diag: `call lg_diag,[d2,d3,a2,a3],24`: DIAG: each feature's counters, a line each. The Fn lever's are first: up to
+ * 32 lines of events. */
+lg_diag:
+ LGS lg_dh
+ call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s).
+                                   * First: its newest events are last, and a full report cuts the end */
+ LGS tg_l1                        /* better grain g1: our grain tiles */
+ mov (tg_n),d0
+ LGD
+ LGS tg_l2
+ mov (tg_nb),d0
+ LGD
+ LGS tg_l3
+ movbu (tg_w),d0
+ LGD
+ LGS tg_l4
+ mov (tg_ms),d0
+ LGD
+ LGS tg_l5                        /* g3: tiles made the fast way */
+ mov (tg_nf),d0
+ LGD
+ call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
+ call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
+ call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
+ call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
+ call cv_glog,[d2,d3,a2,a3],24     /* camera test 2: the Curves title's guide object (rgbcurves.inc cv_gfd) */
+ LGS vg_l1                        /* gentler Shading s1: our vignettes */
+ mov (vg_n),d0
+ LGD
+ LGS vg_l2
+ mov (vg_nt),d0
+ LGD
+ LGS vg_l3
+ mov (vg_nd),d0
+ LGD
+ LGS vg_l4
+ movbu (vg_lvc),d0
+ extb d0
+ cmp 0,d0
+ bge 177f
+ LGS vg_mi
+ movbu (vg_lvc),d0
+ extb d0
+ not d0
+ inc d0
+177:
+ LGD
+ LGS vg_l5
+ mov (vg_ms),d0
+ LGD
+ LGS gs1_t1                        /* glow-shots-1: shot timing (ms) */
+ mov (lg_pms),d0
+ LGD
+ LGS gs1_t2
+ mov (lg_pmx),d0
+ LGD
+ LGS gs1_t3
+ mov (lg_pme),d0
+ LGD
+ LGS gs1_t7
+ mov (lg_bus),d0
+ LGD
+ LGS gs1_t8
+ mov (lg_bmx),d0
+ LGD
+ LGS gs1_t4
+ mov (lg_wms),d0
+ LGD
+ LGS gs1_t2
+ mov (lg_wmx),d0
+ LGD
+ LGS gs1_t5
+ mov (pt_n),d0
+ LGD
+ LGS gs1_t6
+ mov (pt_us),d0
+ call lg_ums,[],0
+ LGD
+ LGS gs1_t2
+ mov (pt_mx),d0
+ call lg_ums,[],0
+ LGD
+ LGS gs2_t1                       /* glow-shots-2: Halation's last photo, per pass */
+ mov (hl_ma),d0
+ LGD
+ LGS gs2_t2
+ mov (hl_mb),d0
+ LGD
+ LGS gs2_t3
+ mov (hl_mc),d0
+ LGD
+ LGS gs2_t4
+ mov (hl_lyn),d0
+ LGD
+ LGS gs2_t6
+ mov (hl_lym),d0
+ LGD
+ call lg_hlx,[d2,d3,a2,a3],20     /* r4: Halation's longest photo and longest single pause */
+ call lg_gp,[d3],8
+ cmp 0,a2
+ beq 1f
+ call pi_txt,[d2,d3,a2,a3],24     /* peaking from the menu's line, then Film ISO's (isocard.s) */
+1:
+ call cr_txt,[d2,d3,a2,a3],24     /* the crop (crop.s) */
+ call hz_txt,[d2,d3,a2,a3],24     /* #167 lv3: the level (level.s) */
  ret [d2,d3,a2,a3],24
 
 /* lg_cnow: `call lg_cnow,[d2,d3,a2,a3],24`: CAMERA: the newest event's values (lg_cam) and the cached ones (lg_crf). */
@@ -13930,7 +14026,7 @@ lg_cnow:
  movhu (16,a3),d0
  exth d0
  call lg_tv,[d2,d3],12
- LGS lg_sp
+ LGS lg_z0b
  movhu (18,a3),d0
  exth d0
  call lg_av,[d2,d3],12
@@ -13957,14 +14053,13 @@ lg_cnow:
  movbu (24,a3),d0
  movbu (25,a3),d1
  call lg_wbn,[d2,d3],12
- LGS lg_lb
+ LGS lg_z3a
  movbu (24,a3),d0
  LGD
  LGS lg_z3b
  LGC CI_KEL
  LGS lg_z3c
  LGC CI_MWB
- LGS lg_rb
  LGS lg_z4                        /* the rest, as the camera's codes */
  movhu (26,a3),d0
  call lg_dvh,[d2,d3],12
@@ -13990,7 +14085,6 @@ lg_cnow:
  LGC CI_VQ
  LGS lg_z5f
  LGC CI_HS
- LGS lg_rb
  LGS lg_z6                        /* the Fn lever, the arrow pad */
  LGC CI_LEV
  LGS lg_z6b
@@ -13999,17 +14093,17 @@ lg_cnow:
  LGS lg_z6c
  mov (lg_cv + 4 * CI_MPAD),d0
  call lg_pad,[d2,d3],12
+ LGS lg_qt
  LGS lg_z7                        /* the screen */
  movhu (32,a3),d0
  mov d0,d2
  call lg_scr,[d2,d3],12
- LGS lg_lb
+ LGS lg_z7b
  mov d2,d0
  call lg_h4,[],0
- LGS lg_rb
  ret [d2,d3,a2,a3],24
 
-/* lg_btn: `call lg_btn,[d2,d3,a2,a3],24`: BUTTONS AND DIALS from lg_cv: photo and video buttons, our Creative Dial
+/* lg_btn: `call lg_btn,[d2,d3,a2,a3],24`: BUTTONS from lg_cv: photo and video buttons, our Creative Dial
  * rows, the dial functions in P / A / S / M for both Fn lever positions. */
 lg_btn:
  LGS lg_b0
@@ -14059,33 +14153,32 @@ lg_btn:
  inc d2
  cmp 4,d2
  bcs 1b
+ LGS lg_qt
  LGS lg_b3                        /* dials, lever position 1, then 2 */
  mov CI_DIAL,d2
  call lg_dl,[d2,d3,a2,a3],24
+ LGS lg_qt
  LGS lg_b4
  mov CI_DIAL + 2,d2
  call lg_dl,[d2,d3,a2,a3],24
+ LGS lg_qt
  ret [d2,d3,a2,a3],24
 
 /* lg_bl: `call lg_bl,[d2,d3,a2,a3],24`, d2 = the first lg_cv index, a3 = the names (pointers), d3 = how many ->
- * "Name function, ..." */
+ * a name="function" pair each */
 lg_bl:
- mov 0,a2                         /* a2: 0 before the first */
 1:
- cmp 0,a2
- beq 2f
- LGS lg_cm
-2:
- mov 1,a2
+ LGS lg_sp
  mov (a3),a0
  call lg_s,[],0
- LGS lg_sp
+ LGS lg_eq
  mov d2,d0
  asl2 d0
  mov lg_cv,a0
  add d0,a0
  mov (a0),d0
  call lg_fn,[d2,d3],12
+ LGS lg_qt
  inc d2
  inc4 a3
  add -1,d3
@@ -14292,10 +14385,9 @@ lg_av:
 9:
  ret [d2,d3],12
 
-/* lg_iso: `call lg_iso,[d2,d3],12`, d0 = the ISO setting (6): 0 Auto, else APEX Sv x 256 (ISO 100 = 1280) -> "ISO n". */
+/* lg_iso: `call lg_iso,[d2,d3],12`, d0 = the ISO setting (6): 0 Auto, else APEX Sv x 256 (ISO 100 = 1280) -> n. */
 lg_iso:
  mov d0,d2
- LGS lg_iso0
  cmp 0,d2
  bne 1f
  LGS lg_auto
@@ -14483,7 +14575,7 @@ lg_gxv:
 9:
  ret [d2,d3],12
 
-/* Kept section text (dl8): START-UP, CUSTOM MODES and BUTTONS AND DIALS change rarely, so each is made only when its
+/* Kept section text (dl8): STARTUP, CUSTOM MODES and BUTTONS change rarely, so each is made only when its
  * inputs (a key of words: lg_kstb / lg_kcmb / lg_kbtb) differ from the last time, and otherwise copied by words from
  * its kept text (ext11). A section starts and ends on a 4-byte boundary (spaces at the ends of lines). */
 lg_al4:                           /* `call lg_al4,[],0`: spaces up to a 4-byte boundary (uses d0, d1, a1) */
@@ -14535,7 +14627,7 @@ lg_kc:
  bne 1b
  mov a1,d0
  add d2,d0
- cmp lg_bend - 8,d0
+ cmp lg_bend - LG_ENDR,d0
  bhi 8f
  mov (8,a3),a0
  mov d2,d1
@@ -14555,7 +14647,7 @@ lg_ks:
  clr d0
  mov d0,(16,a3)
  mov (lg_cur),d2
- cmp lg_bend - 8,d2
+ cmp lg_bend - LG_ENDR,d2
  bcc 9f
  mov (lg_scs),a0
  mov a0,d0
@@ -14575,7 +14667,7 @@ lg_ks:
 9:
  ret [d2,d3,a2,a3],24
 
-lg_stc:                           /* `call lg_stc,[d2,d3,a2,a3],24`: START-UP (lg_top), kept */
+lg_stc:                           /* `call lg_stc,[d2,d3,a2,a3],24`: STARTUP (lg_top), kept */
  call lg_kstb,[d2,d3,a2,a3],24
  mov lg_sst,a3
  call lg_kc,[d2,d3,a2,a3],24
@@ -14597,7 +14689,7 @@ lg_cmc:                           /* `call lg_cmc,[d2,d3,a2,a3],24`: CUSTOM MODE
  call lg_ks,[d2,d3,a2,a3],24
 9:
  ret [d2,d3,a2,a3],24
-lg_btc:                           /* `call lg_btc,[d2,d3,a2,a3],24`: BUTTONS AND DIALS (lg_btn), kept; a line only until
+lg_btc:                           /* `call lg_btc,[d2,d3,a2,a3],24`: BUTTONS (lg_btn), kept; a line only until
                                    * lg_crf has read them all once (else the text changed at every event meanwhile) */
  mov (lg_cful),d0
  cmp 0,d0
@@ -14619,7 +14711,7 @@ lg_btc:                           /* `call lg_btc,[d2,d3,a2,a3],24`: BUTTONS AND
 9:
  ret [d2,d3,a2,a3],24
 
-/* lg_kstb: `call lg_kstb,[d2,d3,a2,a3],24`: START-UP's inputs -> lg_key (KST_W words): STATE, P's LOOKS / EDITS /
+/* lg_kstb: `call lg_kstb,[d2,d3,a2,a3],24`: STARTUP's inputs -> lg_key (KST_W words): STATE, P's LOOKS / EDITS /
  * code block / guide pictures / NAMES pointers, tg_ptr, the films block's state, each card file's {found, CRC}. */
 lg_kstb:
  mov lg_key,a3
@@ -14772,6 +14864,7 @@ lg_gsn:
  cmp 4,d3
  bcs 1b
 9:
+ LGS lg_qt
  ret [d2,d3,a2,a3],24
 
 /* lg_ckn: `call lg_ckn,[d2,d3,a2,a3],24` (v0.30 test 10): NOW's curves and mix: each COLOR's slot against the
@@ -14806,6 +14899,7 @@ lg_ckn:
  inc d2
  cmp 4,d2
  bcs 1b
+ LGS lg_qt
  call lg_new,[],0                 /* the picture mode's COLOR */
  movbu (11,a3),d2
  cmp 4,d2
@@ -14939,6 +15033,12 @@ lg_chk:                           /* `call lg_chk,[d2,d3,a2,a3],40`: each lg_ft 
  bne 1b
  ret [d2,d3,a2,a3],40
 lg_vd:                            /* `call lg_vd,[],0`: a3 = lg_ft row, a2 = P or 0 -> d0 verdict (lg_vt) */
+ mov (12,a3),d0
+ cmp 0,d0
+ bne 10f
+ mov 12,d0
+ ret [],0
+10:
  mov (4,a3),d1                    /* films in camera memory: LOOKS / EDITS / BUNDLES when the camera has its block */
  cmp 3,d1
  bcs 20f
@@ -15258,6 +15358,8 @@ lg_kf:
  bcs 21f
  cmp 127,d0
  bcc 21f
+ cmp 34,d0                        /* no quote: the value stands in quotes */
+ beq 21f
  movbu d0,(a1)
  inc a1
 21:
@@ -15595,6 +15697,8 @@ lg_on:
  .byte 0
 lg_dty:
  .byte 0
+lg_cut:                           /* 1: this report ran out of room */
+ .byte 0
  .balign 4
 lg_ft:                            /* {path, kind, this build's header CRC (build.py), found, header CRC} (20 B):
                                    * kind 0 GUIDES, 1 LABELS, 2 TONES, 3 LOOKS, 4 written by the camera */
@@ -15606,9 +15710,9 @@ lg_ft:                            /* {path, kind, this build's header CRC (build
  .long lg_f5, 4, 0, 0, 0
  .set LG_NF, 6
 lg_fmt:                           /* sid 897 family -> name */
- .long 901, lg_n1, 988, lg_n2, 899, lg_n3, 900, lg_n4, 898, lg_n5, 0
+ .long 901, lg_n1, 988, lg_n2, 899, lg_n3, 900, lg_n4, 0
 lg_vt:
- .long lg_v0, lg_v1, lg_v2, lg_v3, lg_v4, lg_v5, lg_v6, lg_v7, lg_v8, lg_v9, lg_v10, lg_v11
+ .long lg_v0, lg_v1, lg_v2, lg_v3, lg_v4, lg_v5, lg_v6, lg_v7, lg_v8, lg_v9, lg_v10, lg_v11, lg_v12
 lg_srt:                           /* ub_src: where the films came from */
  .long lg_r0, lg_r1, lg_r2, lg_r3
 lg_cpt:                           /* mode codes 1..4 */
@@ -15671,8 +15775,8 @@ lg_fnt:                           /* button / dial function codes -> name (resea
  .long 1697, lg_fn13, 1699, lg_fn12, 2, lg_fn1, 17, lg_fn14, 1701, lg_fn2, 1578, lg_fn3, 0
 lg_isot:                          /* ISO in 1/3 steps from 64 (Sv x 256 - 1280) x 3 / 256 + 2 */
  .long 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600, 32000, 40000, 51200, 64000, 80000, 102400
-lg_tvs:                           /* shutter in 1/3 steps, 60" (Tv -6) .. 1/32000 (Tv 15) */
- .ascii "60\"\00050\"\00040\"\00030\"\00025\"\00020\"\00015\"\00013\"\00010\"\0008\"\0006\"\0005\"\0004\"\0003.2\"\0002.5\"\0002\"\0001.6\"\0001.3\"\0001\"\0001/1.3\0001/1.6\0001/2\0001/2.5\0001/3\0001/4\0001/5\0001/6\0001/8\0001/10\0001/13\0001/15\0001/20\0001/25\0001/30\0001/40\0001/50\0001/60\0001/80\0001/100\0001/125\0001/160\0001/200\0001/250\0001/320\0001/400\0001/500\0001/640\0001/800\0001/1000\0001/1250\0001/1600\0001/2000\0001/2500\0001/3200\0001/4000\0001/5000\0001/6400\0001/8000\0001/10000\0001/12800\0001/16000\0001/20000\0001/25600\0001/32000\000"
+lg_tvs:                           /* shutter in 1/3 steps, 60s (Tv -6) .. 1/32000 (Tv 15) */
+ .ascii "60s\00050s\00040s\00030s\00025s\00020s\00015s\00013s\00010s\0008s\0006s\0005s\0004s\0003.2s\0002.5s\0002s\0001.6s\0001.3s\0001s\0001/1.3\0001/1.6\0001/2\0001/2.5\0001/3\0001/4\0001/5\0001/6\0001/8\0001/10\0001/13\0001/15\0001/20\0001/25\0001/30\0001/40\0001/50\0001/60\0001/80\0001/100\0001/125\0001/160\0001/200\0001/250\0001/320\0001/400\0001/500\0001/640\0001/800\0001/1000\0001/1250\0001/1600\0001/2000\0001/2500\0001/3200\0001/4000\0001/5000\0001/6400\0001/8000\0001/10000\0001/12800\0001/16000\0001/20000\0001/25600\0001/32000\000"
 lg_avs:                           /* f-number in 1/3 steps, f/1.0 (Av 0) .. f/32 (Av 10) */
  .ascii "1.0\0001.1\0001.2\0001.4\0001.6\0001.8\0002.0\0002.2\0002.5\0002.8\0003.2\0003.5\0004.0\0004.5\0005.0\0005.6\0006.3\0007.1\0008.0\0009.0\00010\00011\00013\00014\00016\00018\00020\00022\00025\00029\00032\000"
  .balign 4
@@ -15685,7 +15789,8 @@ lg_ring:                          /* 32 x 48 B {u32 number, u32 picture mode, u8
                                    * (lg_mode); dl8 (lg_cam): +16 s16 shutter (4000) and +18 aperture (4001) at the
                                    * half-press, +20 ISO (6), +22 exp comp (2), +24 u8 WB (1578 / movie 1579), +25 Custom
                                    * WB / 100 K (107), +26 drive (3265), +28 AF mode (289), +30 image quality (861), +32
-                                   * the screen (GUI state), +34 photos so far (lg_np)} */
+                                   * the screen (GUI state), +34 photos so far (lg_np),
+                                   * +36 u32 ms since power-on (lg_tick), +40 u8 1 a release, 0 a half-press} */
  .space 32 * 48
 lg_buf:
  .space 9216                       /* v0.30 test 10: 8192 -> 9216 (curves / CURVES.BIN / #54 lines) */
@@ -15696,87 +15801,87 @@ lg_pon:
  .asciz "C:\\OM3MOD\\DEBUG.TXT"
 lg_plog:
  .asciz "C:\\OM3MOD\\CADLOG.TXT"
+lg_pprv:                          /* #202: the last power-on's log */
+ .asciz "C:\\OM3MOD\\CADPREV.TXT"
 lg_mr:
  .asciz "r"
 lg_mw:
  .asciz "w"
  .include "lgver.inc"
 lg_t1:
- .asciz "Caduceus for OM-3 debug log\r\nBuild: "
+ .asciz "Caduceus for OM-3 debug log\r\nlog: format=2 build=\""
+lg_t1b:
+ .asciz "\" uptime_s="
 lg_t2:
- .asciz "\r\nWritten at shutter button event "
+ .asciz " events="
 lg_t3:
- .asciz " (a half-press and its release count one each); log writes this power-on: "
-lg_t3b:
- .asciz ", written in the background"
-lg_t3c:
- .asciz ", written in the shutter's task"
+ .asciz " writes="
+lg_t3d:
+ .asciz " photos="
+lg_t3e:
+ .asciz " mode_changes="
 gs1_t1:                            /* glow-shots-1: shot timing (lg_sum) */
- .asciz "\r\nShot timing (ms): our code at shutter events last "
+ .asciz "\r\nshot-timing: last_ms="
 gs1_t2:
- .asciz ", longest "
+ .asciz " max_ms="
 gs1_t3:
- .asciz " (event "
+ .asciz " max_at_event="
+gs1_t7:                           /* the report's build, in the shutter's task */
+ .asciz "\r\nlog-build: last_us="
+gs1_t8:
+ .asciz " max_us="
 gs1_t4:
- .asciz "); log file writes last "
+ .asciz "\r\nlog-writes: last_ms="
 gs1_t5:
- .asciz "; photos with our passes (Halation, Border, CPU grain) "
+ .asciz "\r\nphoto-passes: photos="
 gs1_t6:
- .asciz ", last "
+ .asciz " last_ms="
 gs2_t1:                           /* glow-shots-2 */
- .asciz "; Halation's last photo: pass A "
+ .asciz "\r\nhalation-last: pass_a_ms="
 gs2_t2:
- .asciz ", map "
+ .asciz " map_ms="
 gs2_t3:
- .asciz ", pass C "
+ .asciz " pass_c_ms="
 gs2_t4:
- .asciz ", pauses for the camera "
-gs2_t5:
- .asciz " ms)"
+ .asciz " pauses="
 gs2_t6:
- .asciz " ("
-sp1_t1:                           /* speed-1 */
- .asciz "; stacks at Halation "
-sp1_t2:
- .asciz ", grain tile "
+ .asciz " pause_ms="
 lg_t4:
- .asciz "\r\n\r\nSTART-UP (this power-on)\r\nSettings block: "
+ .asciz "\r\n\r\n[STARTUP]\r\nsettings: block="
 lg_found:
  .asciz "found"
 lg_miss:
- .asciz "missing (state "
-lg_k0:
- .asciz ")"
+ .asciz "missing state="
 lg_u1:
- .asciz "\r\nFilms: "
+ .asciz "\r\nfilms: from=\""
 lg_u0:
- .asciz "not read yet (the first half-press loads them)"
+ .asciz "not read yet\""
 lg_r0:
- .asciz "from the camera's memory"
+ .asciz "the camera"
 lg_r1:
- .asciz "from the card (unlike the films in camera)"
+ .asciz "the card, unlike the camera's"
 lg_r2:
- .asciz "from the card (first time: nothing in the camera yet)"
+ .asciz "the card, first time"
 lg_r3:
- .asciz "none (no films on the card or in the camera)"
+ .asciz "none"
 lg_u2:
- .asciz "; films block in camera memory at power-on: "
+ .asciz "\" camera_block="
 lg_u3:
- .asciz "none or not valid"
+ .asciz "none-or-invalid"
 lg_u4:
- .asciz "valid, generation "
+ .asciz "valid generation="
 lg_k1:
- .asciz "\r\nLoaded: films (LOOKS) "
+ .asciz "\r\nloaded: films="
 lg_k5:
- .asciz ", film changes and pictures (EDITS) "
+ .asciz " edits="
 lg_k4:
- .asciz ", TONES "
+ .asciz " tones="
 lg_k2:
- .asciz "\r\nLoaded: GUIDES code block "
+ .asciz " guides_code="
 lg_k3:
- .asciz ", guide pictures "
+ .asciz " guide_pictures="
 lg_k6:
- .asciz ", NAMES.BIN (optional) "
+ .asciz " names="
 lg_f0:
  .asciz "C:\\OM3MOD\\GUIDES.BIN"
 lg_f1:
@@ -15797,60 +15902,56 @@ lg_n3:
  .asciz "ART"
 lg_n4:
  .asciz "CRT"
-lg_n5:
- .asciz "898 (not a dial position)"
 lg_c0:
- .asciz "\r\nCard files: "
-lg_c1:
- .asciz "all match this firmware"
-lg_c2:
- .asciz "MISMATCH - see the lines marked MISMATCH or MISSING"
+ .asciz "\r\ncard-files: match="
 lg_c6:
- .asciz "\r\n  "
+ .asciz "\r\ncard-file: name="
 lg_c3:
- .asciz ": "
+ .asciz " state=\""
 lg_c4:
- .asciz " (its checksum "
+ .asciz "\" checksum="
 lg_c5:
- .asciz ", this firmware's copy "
+ .asciz " expected="
 lg_v0:
- .asciz "matches this firmware"
+ .asciz "OK"
 lg_v1:
  .asciz "MISSING"
 lg_v2:
- .asciz "MISMATCH - made for a different firmware build"
+ .asciz "MISMATCH: made for a different firmware build"
 lg_v3:
- .asciz "MISMATCH - a different version, not the copy made for this firmware"
+ .asciz "MISMATCH: a different version"
 lg_v4:
- .asciz "MISMATCH - damaged or the wrong format (the camera refused it)"
+ .asciz "MISMATCH: damaged or the wrong format"
 lg_v5:
- .asciz "OK (your own films)"
+ .asciz "OK, your own films"
 lg_v6:
- .asciz "OK (written by the camera)"
+ .asciz "OK, written by the camera"
 lg_v7:
- .asciz "not made yet (normal: the camera makes it when you save edits)"
+ .asciz "not made yet"
 lg_v8:
- .asciz "not checked (no settings block)"
+ .asciz "not checked, no settings block"
 lg_v9:
- .asciz "not needed (kept in the camera's memory)"
+ .asciz "not needed, kept in the camera"
 lg_v10:
- .asciz "on the card (taken when unlike the camera's own films)"
+ .asciz "on the card, taken when unlike the camera's films"
 lg_v11:
- .asciz "on the card, not used (kept in the camera's memory)"
+ .asciz "on the card, not used"
+lg_v12:
+ .asciz "not checked yet"
 lg_w0:
- .asciz "\r\n\r\nNOW\r\nShooting mode: "
+ .asciz "\r\n\r\n[NOW]\r\nmode: name=\""
 lg_w1:
- .asciz " (mode code "
+ .asciz "\" code="
 lg_w1b:
- .asciz " (code "
+ .asciz "\" code="
 lg_w2:
- .asciz ", mode dial position "
+ .asciz " dial="
 lg_w3:
- .asciz ", photo / movie / S&Q switch "
+ .asciz " switch="
 lg_w4:
- .asciz "; Save Settings: "
+ .asciz " save_settings="
 lg_w5:
- .asciz "\r\nPicture mode: "
+ .asciz "\r\npicture: name=\""
 lg_col:
  .asciz "COLOR "
 lg_cm:
@@ -15858,63 +15959,73 @@ lg_cm:
 lg_pmn:
  .asciz "picture mode "
 lg_w6:
- .asciz " (setting 111 = "
+ .asciz "\" setting="
 lg_w7:
- .asciz "); Creative Dial: "
+ .asciz " dial="
 lg_w8:
- .asciz "\r\nCOLOR 1-4: no films loaded"
+ .asciz "\r\nfilms: loaded=no"
 lg_w9:
- .asciz "\r\nCOLOR "
-lg_wa:
- .asciz "its own settings, no film"
+ .asciz "\r\ncolor"
+lg_w9b:
+ .asciz ": film=\""
 lg_wb:
- .asciz "\r\nFilms with changes (a * in the camera): "
+ .asciz "\r\nfilms-changed: films=\""
 lg_none:
  .asciz "none"
 lg_k7:
- .asciz "\r\nEditor opened since power-on: "
+ .asciz "\r\neditor: opened="
 lg_x0:
- .asciz "\r\n\r\nSAVES (this power-on)\r\nEdits waiting to be saved: "
+ .asciz "\r\n\r\n[SAVES]\r\nedits: waiting="
 lg_k9:
- .asciz "; last save result: "
+ .asciz " last_result=\""
 lg_nb:
- .asciz "- (no settings block)"
+ .asciz "- last_result=\"-"
 lg_x1:
- .asciz "; saves at shutter events: "
+ .asciz "\" at_events="
 lg_x2:
- .asciz "\r\nFilms block in camera memory: writes "
+ .asciz "\r\nfilms-block: writes="
 lg_x3:
- .asciz ", generation now "
+ .asciz " generation="
 lg_x4:
- .asciz "; held back for the camera's own save: "
+ .asciz " held="
 lg_x5:
- .asciz " (its changed byte: "
+ .asciz " changed_byte="
 lg_x6:
- .asciz "\r\nCustom-mode record (OM3C): writes "
+ .asciz "\r\ncustom-record: writes="
 lg_x7:
- .asciz ", held back: "
+ .asciz " held="
 lg_x8:
- .asciz "; per-mode record (OM3S): writes "
+ .asciz "\r\nper-mode-record: writes="
 lg_x9:
- .asciz ", not written yet: "
+ .asciz " waiting="
 lg_xa:
- .asciz "\r\nFilms put back after a shooting-mode change: "
+ .asciz "\r\nfilms-put-back: count="
 lg_xb:
- .asciz " (camera settings written: "
+ .asciz " settings_written="
 lg_xc:
- .asciz "); waiting for the next screen event: "
+ .asciz " waiting="
 cm_s1:
- .asciz "\r\n\r\nCUSTOM MODES (records valid at the first look: custom modes "
+ .asciz "\r\n\r\n[CUSTOM MODES]\r\nrecords: custom_valid="
 cm_s2:
- .asciz ", per-mode settings "
+ .asciz " per_mode_valid="
 cm_s3:
- .asciz "Mode       Save Settings  Films on COLOR 1-4  Picture mode Own copy"
+ .asciz "\r\ngroup: name="
+cm_s3b:
+ .asciz " save="
+cm_s3c:
+ .asciz " films=\""
+cm_s3d:
+ .asciz "\" picture=\""
+cm_s3e:
+ .asciz "\" own_copy=\""
+cm_sm:
+ .asciz " mode=\""
 cm_s4:
  .asciz "not assigned"
 cm_s5:
  .asciz "not kept yet"
 cm_s6:
- .asciz "to build from the films"
+ .asciz "to build"
 cm_s7:
  .asciz "not yet"
 lg_kept:
@@ -15923,66 +16034,76 @@ lg_dash:
  .asciz "-"
 lg_sp:
  .asciz " "
+lg_qt:
+ .asciz "\""
+lg_eq:
+ .asciz "=\""
 lg_own:
  .asciz "own"
 cm_s8:
- .asciz "\r\nNow: group "
+ .asciz "\r\ngroup-now: name="
 cm_s9:
- .asciz " (last look: mode code "
+ .asciz " mode_code="
 cm_s9b:
- .asciz " (last look: mode dial position "
+ .asciz " dial="
 cm_sa:
- .asciz "); per-mode set "
+ .asciz " per_mode="
 cm_sb:
- .asciz " (photo check: mode code "
+ .asciz " photo_code="
 cm_sbb:
- .asciz " (photo check: switch position "
+ .asciz " switch="
 cm_sc:
- .asciz "\r\nThis power-on: Assigns "
+ .asciz "\r\ncustom-modes: assigns="
 cm_sd:
- .asciz ", films switched "
+ .asciz " films_switched="
 cm_se:
- .asciz ", picture modes set "
+ .asciz " pictures_set="
 ss_s6:
- .asciz "\r\nPer-mode settings: entries on the camera's own values "
+ .asciz "\r\nper-mode: from_camera="
 ss_s7:
- .asciz ", sets made "
+ .asciz " sets_made="
 ss_s8:
- .asciz ", COLOR rows put back "
+ .asciz " rows_put_back="
 ss_s9:
- .asciz ", sets saved "
+ .asciz " sets_saved="
 ss_s11:
- .asciz ", built from the films "
+ .asciz " from_films="
 ss_s14:
- .asciz ", film changes swapped in "
+ .asciz " changes_swapped="
 ss_s12:
- .asciz "\r\nCamera COLOR values that differed from a Reset custom mode's own: "
+ .asciz "\r\nreset-mismatch: count="
 ss_s13:
- .asciz " (last: set "
+ .asciz " last_set="
 ss_s15:
- .asciz ", COLOR "
+ .asciz " color="
 ss_s16:
- .asciz ", setting "
-cm_sf:
- .asciz "\r\nLast shooting-mode changes (newest first):"
+ .asciz " setting="
 cm_sg:
- .asciz "  after event "
+ .asciz "\r\nmode-change: after_event="
 cm_sh:
- .asciz " (dial position "
+ .asciz "\" dial="
 cm_si:
- .asciz ") -> "
+ .asciz " group="
 cm_sj:
- .asciz ", first look after the films loaded"
-cm_sk:
- .asciz ", films switched "
+ .asciz " first_look=yes"
 cm_sl:
- .asciz ", picture mode set"
+ .asciz " picture_set=yes"
 lg_t7:
- .asciz "\r\n\r\nLAST 32 SHUTTER BUTTON EVENTS (newest first; Drv/AF/Qual: camera codes; Ed: edits waiting; Sv: save result, 1 saved)"
+ .asciz "\r\n\r\n[EVENTS]"
 lg_e0:
- .asciz "#      Mode     Screen  Shutter Aper. ISO       EC   WB         Picture  Drv/AF/Qual  Ed  Sv Photos"
-lg_e1:
- .asciz "#"
+ .asciz "#    Time s    Ev   Mode     Screen  Shutter Aper. ISO    EC   WB          Picture  Drv/AF/Qual Ed  Sv Photos"
+lg_ha:
+ .asciz "half"
+lg_re:
+ .asciz "rel"
+lg_ze:
+ .asciz "0"
+lg_dh:
+ .asciz "\r\n[DIAG]"
+lg_end:
+ .asciz "\r\n[END]"
+lg_tr:
+ .asciz " truncated=yes"
 lg_film:
  .asciz " FILM "
 lg_film0:
@@ -16032,9 +16153,9 @@ lg_gx:
 lg_rst:
  .asciz "Reset"
 lg_q0:
- .asciz "\r\nCurves / mix on COLOR 1-4: "
+ .asciz "\r\ncurves-mix: colors=\""
 lg_gz0:                           /* better grain g2 */
- .asciz "\r\nFilm Grain on COLOR 1-4: "
+ .asciz "\r\nfilm-grain: colors=\""
 lg_gz1:
  .asciz "Off"
 lg_gw:
@@ -16042,161 +16163,143 @@ lg_gw:
 lg_qw:
  .ascii "none\000none (its film has some)\000its film's\000changed\000"
 lg_q1:
- .asciz "\r\nCOLOR "
+ .asciz "\r\ncurves-now: color="
 lg_q2:
- .asciz " curves R "
+ .asciz " r=\""
 lg_q3:
- .asciz ", G "
+ .asciz "\" g=\""
 lg_q4:
- .asciz ", B "
+ .asciz "\" b=\""
 lg_q5:
- .asciz "; mix "
+ .asciz "\" mix=\""
 lg_q6:
- .asciz "; following its film's built-in: curves "
+ .asciz "\" follows_curves="
 lg_q7:
- .asciz ", mix "
+ .asciz " follows_mix="
 lg_q8:
- .asciz " (a slot from before test 9: no follow marks)"
+ .asciz "\" follows_curves=- follows_mix=-"
 lg_q9:
- .asciz "\r\nCURVES.BIN (each film's built-in curves and mix): in camera memory: "
+ .asciz "\r\ncurves-file: in_camera="
 lg_qa:
- .asciz "; this power-on's card: "
+ .asciz " card=\""
 lg_qb:
- .asciz "; films it matches: "
+ .asciz "\" films_matched="
 lg_qc:
- .asciz "\r\nCURVES.BIN: writes to camera memory "
+ .asciz "\r\ncurves-record: writes="
 lg_qst:
- .ascii "none\000taken\000the same\000not valid\000not taken (it matches none of the films), the copy kept\000"
+ .ascii "none\000taken\000the same\000not valid\000matches no film, the copy kept\000"
 lg_qo:                            /* the slot's bytes of the 15 curve values (curvesfile.inc ck_map), then the 6 mix */
  .byte 0, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
 lg_hld:
  .asciz "Hold"
-lg_y0:
- .asciz "\r\n\r\nSUMMARY\r\nNow: "
-lg_y1:
- .asciz ", exp comp "
-lg_y2:
- .asciz ", WB "
-lg_y3:
- .asciz "; "
-lg_y4:
- .asciz "; screen: "
-lg_y5:
- .asciz "\r\nFilms: "
-lg_y6:
- .asciz "; card files: "
-lg_y6b:
- .asciz " not matching this firmware (START-UP)"
-lg_y7:
- .asciz "; saves at shutter events: "
-lg_y8:
- .asciz "\r\nPhotos taken this power-on: "
-lg_y9:
- .asciz "; shooting-mode changes: "
-lg_ya:
- .asciz "; custom modes with films: "
-lg_yb:
- .asciz "\r\nLook at: "
 lg_la0:
- .asciz "no settings block"
+ .asciz "\r\nWARN settings: no settings block"
 lg_la1:
- .asciz "card files"
+ .asciz "\r\nWARN card-files: some do not match this firmware, see [STARTUP]"
 lg_la2:
- .asciz "no films"
+ .asciz "\r\nWARN films: none on the card or in the camera"
 lg_la3:
- .asciz "films block write held back"
+ .asciz "\r\nWARN films: write to camera memory held back"
 lg_la4:
- .asciz "custom-mode record held back"
+ .asciz "\r\nWARN custom-modes: record write held back"
 lg_la5:
- .asciz "per-mode record not written yet"
+ .asciz "\r\nWARN per-mode: record not written yet"
 lg_la6:
- .asciz "films waiting to be put back"
+ .asciz "\r\nWARN films: waiting to be put back"
 lg_la7:
- .asciz "a Reset custom mode's values differ"
+ .asciz "\r\nWARN custom-modes: a Reset custom mode's values differ"
 lg_la8:
- .asciz "nothing unusual"
+ .asciz "\r\nOK no warnings"
+lg_la9:
+ .asciz "\r\nOK no warnings yet, card files not checked"
 lg_z0:
- .asciz "\r\n\r\nCAMERA (its own settings, read only; [n] = the camera's own code)\r\nExposure at the last half-press: "
+ .asciz "\r\n\r\n[CAMERA]\r\nexposure: shutter="
+lg_z0b:
+ .asciz " aperture="
 lg_z1:
- .asciz "; as set: shutter "
+ .asciz " shutter_set="
 lg_z1b:
- .asciz ", aperture "
+ .asciz " aperture_set="
 lg_z2:
- .asciz "\r\n"
+ .asciz " iso="
 lg_z2b:
- .asciz ", exp comp "
+ .asciz " ec="
 lg_z2c:
- .asciz ", flash comp "
+ .asciz " flash_ec="
 lg_z3:
- .asciz "\r\nWhite balance: "
+ .asciz "\r\nwhite-balance: mode=\""
+lg_z3a:
+ .asciz "\" code="
 lg_z3b:
- .asciz "], Custom WB setting "
+ .asciz " kelvin="
 lg_z3c:
- .asciz " K; video WB ["
+ .asciz " video_code="
 lg_z4:
- .asciz "\r\nDrive ["
+ .asciz "\r\ncodes: drive="
 lg_z4b:
- .asciz "], AF mode ["
+ .asciz " af_mode="
 lg_z4c:
- .asciz "], AF target ["
+ .asciz " af_target="
 lg_z4d:
- .asciz "], face / eye ["
+ .asciz " face_eye="
 lg_z4e:
- .asciz "], metering ["
+ .asciz " metering="
 lg_z5:
- .asciz "]\r\nFlash ["
+ .asciz " flash="
 lg_z5b:
- .asciz "], stabiliser ["
+ .asciz " stabilizer="
 lg_z5c:
- .asciz "], aspect ["
+ .asciz " aspect="
 lg_z5d:
- .asciz "], image quality ["
+ .asciz " image_quality="
 lg_z5e:
- .asciz "], video quality ["
+ .asciz " video_quality="
 lg_z5f:
- .asciz "], quick-panel item 1714 ["
+ .asciz " panel_1714="
 lg_z6:
- .asciz "\r\nFn lever ["
+ .asciz "\r\ncontrols: fn_lever="
 lg_z6b:
- .asciz "] (8 = position 2); arrow pad: photo "
+ .asciz " arrows_photo=\""
 lg_z6c:
- .asciz ", video "
+ .asciz "\" arrows_video=\""
 lg_z7:
- .asciz "\r\nScreen at this event: "
+ .asciz "\r\nscreen: name="
+lg_z7b:
+ .asciz " code="
 lg_b0:
- .asciz "\r\n\r\nBUTTONS AND DIALS (read a few at each event, each at most 16 events old)\r\nPhoto buttons: "
+ .asciz "\r\n\r\n[BUTTONS]\r\nphoto:"
 lg_b1:
- .asciz "\r\nVideo buttons: "
+ .asciz "\r\nvideo:"
 lg_b5:
- .asciz "\r\n\r\nBUTTONS AND DIALS: not all read yet (a few at each event, all by the 16th)"
+ .asciz "\r\n\r\n[BUTTONS]\r\nbuttons: read=partial"
 lg_b2:
- .asciz "\r\nCreative Dial rows (ours): "
+ .asciz "\r\ncreative-dial: rows=\""
 lg_b3:
- .asciz "\r\nDials (front / rear), Fn lever position 1: "
+ .asciz "\r\ndials-lever1: front_rear=\""
 lg_b4:
- .asciz "\r\nDials (front / rear), Fn lever position 2: "
+ .asciz "\r\ndials-lever2: front_rear=\""
 lg_bn0:
- .asciz "Fn"
+ .asciz "fn"
 lg_bn1:
- .asciz "REC"
+ .asciz "rec"
 lg_bn2:
- .asciz "|o|"
+ .asciz "o_button"
 lg_bn3:
- .asciz "CP"
+ .asciz "cp"
 lg_bn4:
- .asciz "AF-ON"
+ .asciz "af_on"
 lg_bn5:
- .asciz "Up"
+ .asciz "up"
 lg_bn6:
- .asciz "Left"
+ .asciz "left"
 lg_bn7:
- .asciz "Right"
+ .asciz "right"
 lg_bn8:
- .asciz "Down"
+ .asciz "down"
 lg_bn9:
- .asciz "Delete"
+ .asciz "delete"
 lg_bn10:
- .asciz "L-Fn"
+ .asciz "l_fn"
 lg_dv0:
  .asciz "Normal"
 lg_fn0:
@@ -16259,8 +16362,6 @@ lg_kk:
  .asciz "K"
 lg_wbq:
  .asciz "WB "
-lg_iso0:
- .asciz "ISO "
 lg_auto:
  .asciz "Auto"
 lg_fs:
@@ -16322,7 +16423,7 @@ lg_kcm:
  .space 4 * KCM_W
 lg_kbt:
  .space 4 * KBT_W
-lg_tst:                           /* the kept text of START-UP, CUSTOM MODES, BUTTONS AND DIALS */
+lg_tst:                           /* the kept text of STARTUP, CUSTOM MODES, BUTTONS */
  .space 1024
 lg_tcm:
  .space 2048
@@ -18606,8 +18707,6 @@ dg_sbe:
  * hl_row read these through the frame pointer. */
 hl_run:
  mov a0,(4,sp)
- mov sp,a1                        /* speed-1: this task's stack address, for the debug log */
- mov a1,(hl_spv)
  cmp 1,d0
  bcs 99f
  cmp 5,d0

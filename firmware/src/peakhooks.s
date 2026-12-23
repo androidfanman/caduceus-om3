@@ -417,12 +417,12 @@ pa_v:                             /* "stays on"'s variables, by offset */
 pa_ld:                            /* pa_txt: after each string, a byte variable (0x80 | offset), a word (offset), 0xfe the kind, 0xff end */
  .byte 0x80 | PA_HK, 0x80 | PA_WANT, 0xfe, PA_NON, PA_NFAIL, PA_NOFF, 0xff
 pa_s:
- .asciz "; always on: hooks "
- .asciz ", wanted "
- .asciz ", kind (3 on) "
- .asciz ", brought back "
- .asciz ", refused "
- .asciz ", button offs "
+ .asciz " on_hooks="
+ .asciz " on_wanted="
+ .asciz " on_kind="
+ .asciz " on_back="
+ .asciz " on_refused="
+ .asciz " on_button_offs="
  .asciz ""
  .balign 4
 
@@ -482,17 +482,17 @@ pk_pay:
  .include "peakpic.inc"           /* the build's: PK_PAYLEN and the picture's bytes (build.py, mkicons.peak_picture) */
  .balign 4
 pk_s1:
- .asciz "\r\nPeaking: at half-press (0 Off, 1 Keep on, 2 Half-press only) "
+ .asciz "\r\npeaking: half_press="
 pk_s1b:
- .asciz ", stays on (0 Off, 1 On) "
+ .asciz " stays_on="
 pk_s2:
- .asciz ", hooks (1 in, 2 the camera's bytes differ, 0 none) "
+ .asciz " hooks="
 pk_s3:
- .asciz ", half-presses that kept it "
+ .asciz " kept="
 pk_s4:
- .asciz "; half-press only "
+ .asciz " half_only="
 pk_s5:
- .asciz ", half-presses that showed it "
+ .asciz " half_only_shown="
 pk_s6:
- .asciz "; PEAK on the screen while it is on (1 our picture in, 2 the camera's picture differs, 0 none) "
+ .asciz " peak_sign="
  .balign 4

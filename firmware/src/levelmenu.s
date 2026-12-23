@@ -381,7 +381,7 @@ hz_upd:
  * microsecond counter at the last update's start, +12 updates this power-on, +16 widget boxes put right
  * (hzc_rep), +20 the counter then; +32 .. +51 their complements (lv19 camera: a quick off / on can keep the memory
  * with some bits lost: 'LVB1' found, the counts damaged). At the first update of a power-on the note found there is
- * kept in hz_bprev for the LEVEL line ('LVB1' and every complement right: the camera restarted), then a new one
+ * kept in hz_bprev for the level lines ('LVB1' and every complement right: the camera restarted), then a new one
  * begun. */
 hz_bcin:
  mov (hz_bcd),d0

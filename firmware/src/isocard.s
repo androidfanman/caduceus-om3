@@ -48,9 +48,9 @@ pi_st:                            /* 0 not looked, 1 loaded, 2 no file, 3 bad si
 pi_path:
  .asciz "C:\\OM3MOD\\CODE.BIN"
 pi_l1:
- .asciz "\r\nFilm ISO: code file "
+ .asciz "\r\nfilm-iso: code="
 pi_l2:
- .asciz ", earlier ISO back without it "
+ .asciz " fallback_back="
  .balign 4
 
 /* pi_cs <- the card file's hook at 0x603f1ea1, the camera's Set(d0 id, d1 value) (all of the panel's and the ISO

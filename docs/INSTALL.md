@@ -290,7 +290,7 @@ folder onto the Terminal window, press Return, then type `python3 firmware/patch
 
 **Sending us a debug log.** Download [`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) and put it in the card's `OM3MOD` folder. Switch on,
 use the camera until the problem happens (half-press a few times), then attach the `OM3MOD/CADLOG.TXT` it writes to
-your report. Delete `DEBUG.TXT` afterwards. No `CADLOG.TXT` at all means the camera isn't running v0.27 or later.
+your report, and `OM3MOD/CADPREV.TXT` if it is there. Delete `DEBUG.TXT` afterwards. No `CADLOG.TXT` at all means the camera isn't running v0.27 or later.
 [More about the log](https://github.com/androidfanman/caduceus-om3/tree/main/debug-log).
 
 **Something else.** Copy the card's `OM3MOD` folder to your computer (your films are in it), delete it from the card
