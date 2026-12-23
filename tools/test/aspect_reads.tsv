@@ -62,8 +62,8 @@
 0x60c04e42	269	safe	photo-info aspect code: written as 4:3, nothing found reads it
 0x60c066b7	269	handled	live view / playback size switch: jump table rows for 6 / 7 (crop.py); 5 is a stock row
 0x60c0e135	269	handled	live view / playback size switch: jump table rows for 6 / 7 (crop.py); 5 is a stock row
-0x60c0e18e	269	handled	Magnify place after AF on output types 16 / 17 (probably HDMI): cr_fau hands it the base ratio (emulator, the read run directly)
-0x60c0e207	269	handled	Magnify place after AF, viewfinder Style 1 / 2: table 0x60e905e4 rows 5..7 go to the base ratio's (crop.py; emulator, run directly)
+0x60c0e18e	269	handled	Magnify place after AF on output types 16 / 17 (probably HDMI): cr_fau hands it the base ratio (emulator, the read run directly; HDMI not tested on a camera)
+0x60c0e207	269	handled	Magnify place after AF, viewfinder Style 1 / 2: table 0x60e905e4 rows 5..7 go to the base ratio's (crop.py; camera-tested)
 0x60c14694	269	handled	Magnify base ratio: both callers go through cr_za1 / cr_za2
 0x60c146da	269	handled	returns the raw value to getOutputSize, getTakeAreaSize and others, whose tables have rows 5..7 (crop.py)
 0x60c14f62	269	handled	live view / playback size switch: jump table rows for 6 / 7 (crop.py); 5 is a stock row
@@ -126,16 +126,16 @@
 0x611f93e3	269	safe	Grid Settings > Color of Preset: aspect label slot, not drawn there (emulator)
 0x611f9416	269	safe	Grid Settings > Color of Preset: 5..7 only lose the faint aspect edge lines behind the colour boxes (emulator)
 0x612107d2	269	check	picture by ratio and size for two screens (0x611cf971, 0x6128aa41): 5..7 take entry 0; the screen was not opened in the emulator (all menu pages but My Menu tried)
-0x6122bc2d	269	handled	AF target during sequential shooting: takes the base ratio's area through cr_rb (crop.s; emulator, the read run directly)
-0x6122c2ba	269	handled	AF target during sequential shooting: takes the base ratio's area through cr_rb (crop.s; emulator, the read run directly)
-0x6122c348	269	handled	AF target during sequential shooting: takes the base ratio's area through cr_rb (crop.s; emulator, the read run directly)
+0x6122bc2d	269	handled	AF target during sequential shooting: takes the base ratio's area through cr_rb (crop.s; camera-tested)
+0x6122c2ba	269	handled	AF target during sequential shooting: takes the base ratio's area through cr_rb (crop.s; camera-tested)
+0x6122c348	269	handled	AF target during sequential shooting: takes the base ratio's area through cr_rb (crop.s; camera-tested)
 0x6123232c	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
 0x612356c0	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
 0x612357fb	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
 0x61238152	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
 0x612385d1	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
 0x61238839	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
-0x61238985	269	handled	focus stacking's frame: cr_gvs and the table cr_fss give the crop's (crop.s, crop.py 4d; emulator)
+0x61238985	269	handled	focus stacking's frame: cr_gvs and the table cr_fss give the crop's (crop.s, crop.py 4d; camera-tested)
 0x61238b3c	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
 0x6123907e	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)
 0x612395e7	269	handled	GV_SITES: reads through cr_gv / cr_gvl / cr_gvf (crop.py)

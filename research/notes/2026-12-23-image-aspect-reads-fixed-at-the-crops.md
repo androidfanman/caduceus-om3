@@ -1,13 +1,13 @@
 ---
 date: 2026-12-23
-status: emulator
+status: camera-tested
 areas: [crop]
 branch: claude/project-thread-bwrc20
 issues: [220]
 ---
 
 ## The stock reads of Image Aspect that were wrong at 5:4, XPan and 21:9, fixed (#220)
-Follows [the list of every read](2026-12-23-every-place-that-reads-image-aspect.md). Emulator only, no camera test yet.
+Follows [the list of every read](2026-12-23-every-place-that-reads-image-aspect.md). Camera-tested on `0.42-ia1`, except where it says so below.
 - **The 8 faults are real in the stock code:** each read run directly in om-emu with 5 / 6 / 7 saved gives no area or
   skips the scaling; the stock ratios are right. Test `crop-in-the-stock-reads-of-image-aspect` (caught without the fix).
 - **Area choices of the position guide and sequential shooting** (0x611e429e, 0x611eabe5, 0x611d5187, 0x6122bc2d,
@@ -33,3 +33,8 @@ Follows [the list of every read](2026-12-23-every-place-that-reads-image-aspect.
 - **HDMI:** the emulator has no HDMI output, so only the read above was run. A camera on an HDMI screen has to show it.
 - **Also seen right at XPan:** Keystone Comp. and the Image Aspect screen. Detailed Settings shows the 4:3 pixel count at
   every ratio, stock ones too.
+- **Camera (owner, 2026-12-23, build `0.42-ia1`):** "dndt try hdmi cause i dont have it but eberything else worked well".
+  The steps were: focus stacking's frame at XPan, 5:4 and 21:9 on the screen and in the viewfinder; the AF target with
+  sequential shooting at XPan; Magnify after focusing off-center, viewfinder Style 1 / 2 too; 16:9 and 4:3 as before.
+- **Known gap: HDMI is not tested** (the owner has no HDMI screen). Emulator only as well: the rear panel's position guide
+  (0x611e429e, 0x611eabe5) and 0x611d5187, which no step asked for.
