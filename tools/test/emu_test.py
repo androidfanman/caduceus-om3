@@ -2893,7 +2893,7 @@ TESTS = {
     ],
     # #220: focus stacking's frame (0.86 of the picture) at a crop: rear XPan rows 157 / 440 and none at 16:9's 83; 21:9
     # rows 134 / 464; 5:4 columns 127 / 770 and none at 4:3's 107; 16:9 keeps rows 83 / 516. Viewfinder: XPan rows
-    # 222 / 545, 5:4 columns 100 / 922, 16:9 rows 137 / 631. Before, the crops had 16:9's / 4:3's frame.
+    # 222 / 545, 21:9 rows 196 / 571, 5:4 columns 100 / 922, 16:9 rows 137 / 631. Before, the crops had 16:9's / 4:3's frame.
     'crop-focus-stacking-frame-in-the-strip': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait {STACKING_ON} s1 wait wait {FRAME_AT_ROW(157)} {FRAME_AT_ROW(440)} '
              f'{NO_FRAME_AT_ROW(83)} {SCP_ASPECT(1)} s1 wait wait {FRAME_AT_ROW(134)} {FRAME_AT_ROW(464)} '
@@ -2902,7 +2902,8 @@ TESTS = {
     ],
     'crop-focus-stacking-frame-in-the-viewfinder': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait {STACKING_ON} s1 wait wait eye wait wait {EVF_FRAME_AT_ROW(222)} '
-             f'{EVF_FRAME_AT_ROW(545)} {EVF_NO_FRAME_AT_ROW(137)} {SCP_ASPECT(-1)} s1 wait wait {EVF_FRAME_AT_COL(100)} '
+             f'{EVF_FRAME_AT_ROW(545)} {EVF_NO_FRAME_AT_ROW(137)} {SCP_ASPECT(1)} s1 wait wait {EVF_FRAME_AT_ROW(196)} '
+             f'{EVF_FRAME_AT_ROW(571)} {EVF_NO_FRAME_AT_ROW(137)} {SCP_ASPECT(-2)} s1 wait wait {EVF_FRAME_AT_COL(100)} '
              f'{EVF_FRAME_AT_COL(922)} {SCP_ASPECT(-4)} s1 wait wait {EVF_FRAME_AT_ROW(137)} {EVF_FRAME_AT_ROW(631)} poweroff',
              env=(('DEVICE', 'evf'),)),
     ],

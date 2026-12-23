@@ -712,7 +712,7 @@ def arrow_lists(build, stock):
 
 ASPECT_STATES = ('safe', 'handled', 'fix', 'check')
 ASPECT_OPS = ([bytes([0x2c + r]) for r in range(4)] + [bytes([0x24 + r]) for r in range(4)]     # mov imm16,dN / aN
-              + [bytes([0xfa, op + r]) for op in (0xc0, 0xc8, 0xd8) for r in range(4)])         # add / cmp imm16
+              + [bytes([0xfa, op + r]) for op in (0xc0, 0xc8, 0xd0, 0xd8) for r in range(4)])         # add / cmp imm16
 ASPECT_OPS32 = [bytes([0xfc, 0xcc + r]) for r in range(4)]                                      # mov imm32,dN
 
 

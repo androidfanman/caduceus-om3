@@ -234,7 +234,9 @@ cr_gvs:
  mov d2,d0
  ret [d2,d3,a2,a3],28
 
-/* cr_fst <- 0x6123853c's `ret [d2,d3,a2,a3],52` when cr_gvf sent it here: its caller's registers and sp. The style
+/* Also from cr_gvs: focus stacking's 0x61238902 (`ret [d2,d3,a2,a3],32`, style at +2960). It never writes 2, 4 or 32,
+ * so the cases for those, and their +2962, are 0x6123853c's only.
+ * cr_fst <- 0x6123853c's `ret [d2,d3,a2,a3],52` when cr_gvf sent it here: its caller's registers and sp. The style
  * it wrote -> the crop's (crop.py 4b): rear 16:9 (10) -> XPan 26, 21:9 27; rear 4:3 (8) -> 5:4 29; viewfinder 16:9
  * (16) -> XPan 30, 21:9 31; viewfinder 4:3 (32, no frame; (6916,this) 5) -> 5:4 22; any other style as it is. Back
  * to the caller through MDR (free after a call): d0, d1, a0, a1 as the function left them.
@@ -967,8 +969,8 @@ cr_spn:                           /* specs mapped this power-on (the log) */
 .section .ext12,"ax"
 
 /* #220 (2026-12-23): six more GUI reads of 269 that only know the stock ratios: the panels' AF position guide (three
- * layouts; at 5 / 6 / 7 only a dot at the top left was drawn, om-emu) and the AF target of the sequential shooting
- * screen (its area key). Each site is `mov 269,d0; calls (a2)`, the settings object's read into *a1; the stub does
+ * layouts; on the first, XPan and 5:4 drew only a dot at the top left, om-emu; the other two by analysis) and the AF
+ * target of the sequential shooting screen (its area key). Each site is `mov 269,d0; calls (a2)`, the settings object's read into *a1; the stub does
  * that, then hands the value's place to cr_rb. None of them uses d0, d1, a0 or a1 after the read. The value gets the
  * ratio the crop sits inside, as in cr_gv; cr_akr narrows the area to the strip where a key is used. */
 cr_rb:                            /* a0 -> the ratio read: 5 -> 1, 6 / 7 -> 3 (d0 used) */
@@ -1788,10 +1790,10 @@ cr_za2:
  call cr_zm,[],0
  jmp cr_za2_back                  /* 0x60c13f9c: mov d0,d2 */
  .balign 4
-cr_zn:                            /* zoom table reads given the crop's base (debug log) */
+cr_zn:                            /* zoom table reads, and Magnify places after AF (cr_fau), given the crop's base (debug log) */
  .long 0
 /* fixes2 (2026-11-20): ext6 is full with #99's code: cr_zm goes to the section-4 tail (loaded before section 6, whose
- * zoom code is its only caller), cr_szr to section 6's ext14 (loaded with section 6, before the section-7 GUI code
+ * zoom code calls it, and cr_fau below for section 6's finishedAfUpdate), cr_szr to section 6's ext14 (loaded with section 6, before the section-7 GUI code
  * that jumps there). The code is fix97-1's, camera-tested. */
 .section .ext4,"ax"
 cr_zm:                            /* d0 = the ratio -> the one the zoom tables have (d1 used: free after the call) */

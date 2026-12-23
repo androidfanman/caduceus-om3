@@ -24,7 +24,14 @@
 0x604543bf	12417	safe	the same number, not Image Aspect: an error code
 0x6045822a	12417	safe	factory debug shell command only
 0x6054f6ff	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60550213	269	safe	the same number, not Image Aspect: an offset into a structure
 0x60553ac7	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60554e4f	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60554f42	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60555042	269	safe	the same number, not Image Aspect: an offset into a structure
+0x60555346	269	safe	the same number, not Image Aspect: an offset into a structure
+0x605553db	269	safe	the same number, not Image Aspect: an offset into a structure
+0x605555a1	269	safe	the same number, not Image Aspect: an offset into a structure
 0x60558094	269	safe	the same number, not Image Aspect: an offset into a structure
 0x6056dcfc	269	safe	the same number, not Image Aspect: a source line number for the log
 0x60574cdd	269	safe	the same number, not Image Aspect: a state, message or list index

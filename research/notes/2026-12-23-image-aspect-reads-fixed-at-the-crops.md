@@ -38,3 +38,6 @@ Follows [the list of every read](2026-12-23-every-place-that-reads-image-aspect.
   sequential shooting at XPan; Magnify after focusing off-center, viewfinder Style 1 / 2 too; 16:9 and 4:3 as before.
 - **Known gap: HDMI is not tested** (the owner has no HDMI screen). Emulator only as well: the rear panel's position guide
   (0x611e429e, 0x611eabe5) and 0x611d5187, which no step asked for.
+- **7 more places in the list (173 in all):** the scan did not know `add imm16,aN` (found in the review of the pull
+  request). 0x60550213, 0x60554e4f, 0x60554f42, 0x60555042, 0x60555346, 0x605553db and 0x605555a1 add 269 to a pointer:
+  offsets into a structure, not Image Aspect.

@@ -60,7 +60,7 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 | AF boxes' screen row picker: `.hook_crp` 0x60046a19 -> `cr_rowp` (`.ext1`) | editor.ld, crop.s | camera-tested | [step 5](../2026-12-17-crop-built-in-step-5-focus-in-the-strip.md) |
 | Position guide areas: `.hook_rg1..3` -> `cr_rb` (`.ext12`) | editor.ld, crop.s | emulator | [reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md) |
 | Sequential shooting's AF areas: `.hook_rc1..3` -> `cr_rb` (`.ext12`) | editor.ld, crop.s | camera-tested | [reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md) |
-| Magnify's place after AF: jump table 0x60e905e4 rows 5..7, `cr_fau` (`.ext4`) | crop.py, crop.s | camera-tested | [reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md) |
+| Magnify's place after AF: jump table 0x60e905e4 rows 5..7, `cr_fau` (`.ext4`) | crop.py, crop.s | rows 5..7 camera-tested, `cr_fau` emulator | [reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md) |
 | Focus stacking's frame: `cr_gvs`, `cr_fst`, table 0x603781d4 -> `cr_fss` | crop.py, crop.s | camera-tested | [reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md) |
 | RAW / JPEG Edit: validators 0x6061c50c / 0x6061c520, picture lists 0x616462e8 / 0x61647330 (records `cr_rl0`, `cr_rl1`), labels CR_IC2 0x7d40 + 0..2 | crop.py, crop.s, mkicons | camera-tested | [step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md) |
 | Photo tag: `cr_xmp` (`.ext12`, called from `s_xmp` in editor.s), `.hook_crx` 0x60455cfa (`cr_xsv`, `.ext1`); photo-info maker note AspectRatio at +0x1dc6 | crop.s, editor.s | camera-tested | [step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md) |
@@ -93,9 +93,8 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 - The Version page shows only VERSION's first word: put the step in it ([step 1](../2026-12-17-crop-built-in-step-1-saved-as-themselves.md)).
 
 ## Open
-- Every stock place that names Image Aspect (166) is in `tools/test/aspect_reads.tsv` as safe, handled, fix or check, and `static:aspect-reads` fails on one that is missing (#220). 8 are to fix and 20 not settled ([every read](../2026-12-23-every-place-that-reads-image-aspect.md)).
-- The AF position guide on the rear panel (0x611e429e) draws no area and no target at XPan / 5:4 (emulator, its trigger set by hand); the same choice at 0x611eabe5, 0x611d5187 and in the sequential shooting screen (0x6122bc2d) by analysis ([every read](../2026-12-23-every-place-that-reads-image-aspect.md)).
-- Magnify's place after AF in viewfinder Style 1 / 2 (table 0x60e905e4) and on output types 16 / 17 is not scaled for the crops (analysis, [every read](../2026-12-23-every-place-that-reads-image-aspect.md)).
+- Every stock place that names Image Aspect (173) is in `tools/test/aspect_reads.tsv` as safe, handled or check, and `static:aspect-reads` fails on one that is missing (#220). 5 are not settled ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
+- The position guide's fix (0x611e429e, 0x611eabe5, 0x611d5187) is tested in the emulator only ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
 - A RAW developed in RAW Data Edit to another aspect than Image Aspect gets its Border (and shading) placed for Image Aspect: `cr_bdc` reads CR_A1, not 510 / 511. Since crop round 7, stock ratios too; #214, to fix later (camera-tested, [step 7](../2026-12-18-crop-built-in-step-7-clean-up-and-cb11.md)).
 - The phone app's live view shows a crop in 4:3's shape. Left as it is by the owner ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
 - Photo-info aspect code 0x60c04e42: crops are written as 4:3; nothing found that reads it ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
