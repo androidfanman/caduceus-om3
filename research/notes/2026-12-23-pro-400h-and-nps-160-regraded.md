@@ -7,7 +7,7 @@ issues: [205]
 stock-index: none
 ---
 
-## Pro 400H and NPS 160 regraded with the measured color model (camera model, camera test pending)
+## Pro 400H and NPS 160 regraded with the measured color model (camera model, not camera-tested)
 
 - The 15 color-matched films that still use our own grades were checked against their chart references with the
   measured model (`webapp/src/camcolour.ts`, `renderColours`). The references stay outside the repo. Error = mean Lab
@@ -29,5 +29,6 @@ stock-index: none
 - The owner's own films (`OWNER` in `webapp/scripts/films.py`: Portra 400, Gold 200, Velvia 50, Kodachrome 64,
   CineStill 800T and others) are not touched.
 - `webapp/scripts/films.py` `GRADED` and `CURVES_MIX`, `webapp/src/data/om3films.json`. LookLab's tests pass.
-- **Open:** the owner's camera test. The tour's film pictures (`research/showcase/mklooks.ts`), the release
+- Accepted by the owner from the LookLab before / after previews, without a camera test (2026-12-23).
+- **Open:** the tour's film pictures (`research/showcase/mklooks.ts`), the release
   `FILMS.BIN` and `looklab/` still have the old two.
