@@ -128,7 +128,7 @@ or change the paths to yours.
 | `colourmix/` | live | `model.py`, the exact model of the colour mix matrix `mx_go` (`firmware/src/colourmix.inc`). |
 | `rgbcurves/` | live | `model.py`, the exact model of the per-film R / G / B curves (`cv_prm` / `cv_d`). |
 | `grain/` | live | `model.py` (v0.21 in-camera grain), `tile_model.py` (our colour grain tile, `tg_fill`, g1..g4), `g4_measure.py` (g4 against g3 and g2c), `glog3.py` (decodes GLOG.BIN), `fg3_logs.txt`. |
-| `halation/` | live | `model.py`, the exact model of `hl_run`; `hr_model.py`, Halation Radius; `emu_check.py` + `emu_hl.mjs` and `emu_hr_check.py` run the pass in om-emu and check every byte against the models (`--profile`: instruction counts per function). |
+| `halation/` | live | `hr_model.py`, the exact model of `hr_run` (`model.py`, the first pass's model, has its blur); `emu_hl.mjs`, `emu_hr_check.py`, and `emu_two_check.py` run the pass in om-emu on `glow_frames.py`'s test frames and check every byte |
 | `shading/` | live | `emu_check.py`: the gentler Shading vignette (`vg_run`) against `firmware/shading.py`, in om-emu. |
 | `splittone/` | live | `curves.py` (the camera's RGB gamma curves and their grey tints), `model.py` (our split-tone curves and preview), `probe_test.py`, `mk_ncall_sel.py`, `copier_test.py`, `stage_test.py` (emulator runs of the stock selector, copier and stage via `ncall`). |
 | `film-grading/` | live | Film looks graded on the camera (2026-11-11): the measured slider response, the camera model and the solver behind `webapp/scripts/films.py` `GRADED`. See its README. |
