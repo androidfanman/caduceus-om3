@@ -43,17 +43,15 @@ Follows [lv1 to lv19](2026-12-14-level-gauge-lv1-the-horizon-line.md). Two chang
 ### Tests
 - `level-line-green-when-level-side-to-side` and `level-line-refreshed-faster` are new, both caught on the build before.
   `level-line-moves-with-forward-back-tilt` now expects the green line with white marks.
-
 - lv21: `level-line-pointing-down` and `level-line-pointing-up-and-upside-down` check the line 10 degrees short of
   straight down and up (green, marks white); both caught on lv20's build.
 
 ### Camera
 - lv20, the owner's OM-3 (2026-12-23): mostly works, except pointing down (above). The log just after a start:
   12 gaps, 7 of them 50 to 100 ms and 2 shorter, 7 extra refreshes, so the faster timer runs on the camera.
-
 - lv21, the owner's OM-3 (2026-12-23): "that test build works".
-- lv20's log also said `level-before: restarted=yes stage=0 last_us=68992277`: a restart outside the level's code or a
-  quick off / on with the memory kept whole, not known which.
+- lv20's log also said `level-before: restarted=yes stage=0 last_us=68992277`: the owner saw no
+  restarts on either build, so a quick off / on with the memory kept whole: `restarted=yes` alone is not proof of one.
 
 ### Not measured
 - How smooth it looks, the real refresh rate (`level-intervals`), and any cost to live view or the battery.
