@@ -6,13 +6,16 @@ branch: claude/project-thread-8nunui
 issues: [206, 167]
 ---
 
-## Level line lv20: green when level side to side, and refreshed every 50 ms (emulator only, camera test pending)
+## Level line lv20 / lv21: green when level side to side, and refreshed every 50 ms (lv20 camera-tested, lv21 emulator)
 Follows [lv1 to lv19](2026-12-14-level-gauge-lv1-the-horizon-line.md). Two changes from #206, `firmware/src/level.s`.
 
 ### Colour
 - With Level Line Shows on Both, the line has the level colour when the side tilt is within 0.2 degree, whatever the
   forward / back tilt. The end marks have it only when both are (owner, 2026-12-23: "Yes, marks when fully level").
-- Unchanged: Horizontal, Vertical, and pointing up or down (`hz_kd` 2 / 3), where line and marks still need both.
+- Unchanged: Horizontal and Vertical.
+- lv20 kept the old rule (both ways) for pointing up or down (`hz_kd` 2 / 3). The owner's camera test (2026-12-23):
+  "it mostly works, the exception is if the lens is pointed straight downwards. that does not work the same". lv21
+  uses the same rule there too (up as well as down; up was our choice, to match).
 - `hz_cm` is the marks' colour, `hz_cs` the one `hz_seg` draws with (in portrait both go through it).
 
 ### Why the line trailed the camera
@@ -40,6 +43,13 @@ Follows [lv1 to lv19](2026-12-14-level-gauge-lv1-the-horizon-line.md). Two chang
 ### Tests
 - `level-line-green-when-level-side-to-side` and `level-line-refreshed-faster` are new, both caught on the build before.
   `level-line-moves-with-forward-back-tilt` now expects the green line with white marks.
+
+- lv21: `level-line-pointing-down` and `level-line-pointing-up-and-upside-down` check the line 10 degrees short of
+  straight down and up (green, marks white); both caught on lv20's build.
+
+### Camera
+- lv20, the owner's OM-3 (2026-12-23): mostly works, except pointing down (above). The log just after a start:
+  12 gaps, 7 of them 50 to 100 ms and 2 shorter, 7 extra refreshes, so the faster timer runs on the camera.
 
 ### Camera-only
 - How smooth it looks, the real refresh rate (`level-intervals`), and any cost to live view or the battery.

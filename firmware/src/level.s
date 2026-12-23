@@ -672,13 +672,10 @@ hz_bld:
  movbu (hzc_rec + 13),d1
  mov d1,d3
  bra 1f
-6:                                /* only side to side: the line, but not with Vertical (the side tilt is not read) */
- movbu (hzc_rec + 14),d2          /* nor facing up / down (hz_kd 2 / 3: neither way is the horizon), as before */
- cmp 2,d2
+6:                                /* only side to side: the line, but not with Vertical (the side tilt is not read); */
+ movbu (hzc_rec + 14),d2          /* lv21: also facing up / down (owner, lv20: "straight downwards ... does not work */
+ cmp 2,d2                         /* the same") */
  beq 1f
- movbu (hz_kd),d2
- cmp 2,d2
- bcc 1f
  movbu (hzc_rec + 13),d1
 1:
  and LV_NC - 1,d1                 /* lv11: never past the table (hzc_ld / hzc_put keep both < LV_NC) */

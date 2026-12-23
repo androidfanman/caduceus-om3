@@ -2827,14 +2827,19 @@ TESTS = {
     ],
     # #167 lv13 (owner: "when the camera is pointing straight down, the old level guage is there instead of the new
     # one"): pointing straight down (display 11), the line, level and green across the middle (200,299), and no old
-    # bar (450,416); 10 degrees short of straight down, the line off level and white, up by the lean (row 220).
+    # bar (450,416); 10 degrees short of straight down, the line up by the lean (row 220). #206 lv21 (owner, lv20: "if the
+    # lens is pointed straight downwards ... does not work the same"): there green too while level side to side, the end
+    # marks white; leaning sideways as well (roll 5), the line white.
     'level-line-pointing-down': [
         Boot(f'{LEVEL_ON} s1 wait wait info wait tilt:0,90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
-             'tilt:0,80 wait wait expect:pxy:200,220,240,255 expect:pxy:200,299,0,20 poweroff'),
+             'tilt:0,80 wait wait expect:pxy:200,220,140,160 expect:pxy:200,299,0,20 '
+             'expect:pxy:120,299,240,255 tilt:5,80 wait wait expect:pxy:200,217,240,255 poweroff'),
     ],
-    # ... pointing straight up (10) and upside down (5): the line, level and green, no old bar or arc.
+    # ... pointing straight up (10) and upside down (5): the line, level and green, no old bar or arc. lv21: 10 degrees
+    # short of straight up, the line down by the lean (row 378) and green, the marks white.
     'level-line-pointing-up-and-upside-down': [
         Boot(f'{LEVEL_ON} s1 wait wait info wait tilt:0,-90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
+             'tilt:0,-80 wait wait expect:pxy:200,378,140,160 expect:pxy:120,299,240,255 '
              'tilt:0,0 wait wait tilt:180,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 poweroff'),
     ],
     # #167 lv14 (owner: "allow me to choose default level gauges or cadiceus level gauges"); lv17 (owner: "I want the
