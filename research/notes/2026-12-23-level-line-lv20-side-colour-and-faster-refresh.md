@@ -1,0 +1,45 @@
+---
+date: 2026-12-23
+status: emulator
+areas: [screen-info, performance]
+branch: claude/project-thread-8nunui
+issues: [206, 167]
+---
+
+## Level line lv20: green when level side to side, and refreshed every 50 ms (emulator only, camera test pending)
+Follows [lv1 to lv19](2026-12-14-level-gauge-lv1-the-horizon-line.md). Two changes from #206, `firmware/src/level.s`.
+
+### Colour
+- With Level Line Shows on Both, the line has the level colour when the side tilt is within 0.2 degree, whatever the
+  forward / back tilt. The end marks have it only when both are (owner, 2026-12-23: "Yes, marks when fully level").
+- Unchanged: Horizontal, Vertical, and pointing up or down (`hz_kd` 2 / 3), where line and marks still need both.
+- `hz_cm` is the marks' colour, `hz_cs` the one `hz_seg` draws with (in portrait both go through it).
+
+### Why the line trailed the camera
+- The level is read only when the shooting screen's updater runs, and a camera timer sets that pace (om-emu, traced).
+- Software timer 11, periodic, is made at 0x6109ff56 when live view starts (`mov 200,d1; mov 0x610a0184,a0`, then
+  0x60b3938c makes it and 0x60b39420 starts it). 0x6109ffb1 stops it for the menu, the panel, playback and the eye
+  sensor's switch. The flag 0x6036e9a0 is 1 while it runs.
+- Its callback 0x610a0184 posts application event 0x3000065, which becomes GUI event 0xf001, then the updater
+  0x6122fb93. In om-emu that is one level update each 200 ms.
+- This fits the camera's logs (lv6, lv7: most gaps 100 to 400 ms). That it is the whole cause there is analysis.
+
+### lv20
+- `.hook_lvt` at 0x6109ff66 (9 B) makes the same timer at 50 ms with our callback `hz_tcb`. Every fourth tick runs the
+  camera's callback, so its own 200 ms pace stays.
+- The other ticks run it only while the line is on the screen (`hz_on`), the switch is at photo, and the refresh asked
+  for before has reached `hz_upd0` (`hz_tp`). A busy GUI task gets no more than the camera's own.
+- The extra refreshes update the whole shooting screen. Memory compared over idle refreshes (om-emu): the only stock
+  counter that steps with them is the GUI's message log index 0x62cef388, so nothing seen there blinks faster.
+- The 0.2 degree step before a new picture is unchanged.
+- The log: `level-shown` has `marks=` (palette index), `level-intervals` has `extra=` (refreshes added).
+- om-emu, line on: 191 of 198 gaps between 50 and 100 ms, 147 extra. Standard gauge: `extra=0`.
+- SD card build: the timer made at power-on, before the card's code is in, stays at 200 ms until live view starts
+  again (menu, playback, eye sensor). Analysis.
+
+### Tests
+- `level-line-green-when-level-side-to-side` and `level-line-refreshed-faster` are new, both caught on the build before.
+  `level-line-moves-with-forward-back-tilt` now expects the green line with white marks.
+
+### Camera-only
+- How smooth it looks, the real refresh rate (`level-intervals`), and any cost to live view or the battery.

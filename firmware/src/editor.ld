@@ -102,6 +102,7 @@ SECTIONS {
   .hook_rdb     0x611d1725 : { *(.hook_rdb) }
   .hook_si      0x6123043d : { *(.hook_si) }
   .hook_lv2     0x611d33d8 : { *(.hook_lv2) }
+  .hook_lvt     0x6109ff66 : { *(.hook_lvt) }
   .hook_wbt     0x611d1efd : { *(.hook_wbt) }   /* #208: the WB menu's WB row, its '*' test -> fw_ttl */
   .hook_bga     0x6123825e : { *(.hook_bga) }   /* border preview: the grid builders' grid read -> bl_gv */
   .hook_bgb     0x611cb433 : { *(.hook_bgb) }
@@ -136,6 +137,8 @@ PA_B9         = 0x610b9eb7;   /* ... the GUI loop's first handler */
 si_get44      = 0x610fd8ef;   /* screen info: the shooting-screen updater's settings getter (d0 id, a0 out) */
 si_sv0        = 0x60b8781f;   /* screen info: the facade's stock SetValue (vtable +4) */
 si_back       = 0x61230443;   /* screen info: after the hook's replaced mov 0x62ceeb54,a0 */
+hz_backt      = 0x6109ff6f;   /* #206 lv20: after .hook_lvt (mov 200,d1; mov 0x610a0184,a0) */
+HZ_TCB0       = 0x610a0184;   /* #206 lv20: the refresh timer's stock callback, a0 = the machine, `calls` */
 hz_back2      = 0x611d33dd;   /* #167 lv4: after .hook_lv2 (mov 2664,a2; add d3,a2) */
 pm_back       = 0x611bd90f;
 stock_sel     = 0x60b86a01;
