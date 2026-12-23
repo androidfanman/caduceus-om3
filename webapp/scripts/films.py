@@ -231,7 +231,7 @@ GRADED = {
  'CineStill 800T': dict(hue=[0, 0, 0, 0, -1, -2, 0, 0, 0, 1, 1, 1], light=[0, -1, 1, 0, 0, 0, -1, 1, -1, -1, 0, -1], sat=[0, 2, 0, 0, 0, 0, 3, 1, 0, 0, -2, -1], ab=-1, gm=-2, hl=-1, sh=-1, blk=-1, split=('Y', 0, 'GC', 1)),
  'Ektar 100': dict(hue=[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, -1, 0], light=[1, 0, 0, 0, -1, 1, 0, -2, 1, 1, -2, 0], sat=[0, 2, 1, 0, 1, 2, 1, 2, 0, 0, 2, 0], ab=-1, con=1, hl=-2, wht=-1, split=('BC', 1, 'Y', 0)),
  'Ultramax 400': dict(hue=[0, 0, 0, 0, 0, 1, 1, -1, 0, 0, 1, 0], light=[0, -1, 0, 0, 0, -1, -1, 1, 1, 0, 0, 0], sat=[-1, 0, 1, 0, 5, 3, 2, -3, -1, 1, -1, 0], ab=-1, blk=1, split=None),
- 'Pro 400H': dict(hue=[0, 1, 0, 0, -1, 1, 1, 1, 0, 0, -1, 0], light=[1, 1, 0, 0, 0, 0, -2, -2, 0, 0, 0, 0], sat=[-2, 0, 0, 0, 0, -2, 0, 1, 0, 2, 1, -1], ab=-2, hl=-1, sh=2, mid=1, blk=-1, split=None),
+ 'Pro 400H': dict(hue=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -2, 0], light=[0, 0, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0], sat=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], ab=-1, hl=-1, sh=2, mid=1, blk=-1, split=None),  # chart-graded 2026-12-23 with the measured color model (#205; camera model, not shot)
  'Velvia 50': dict(hue=[0, -1, 1, 0, 0, 0, 0, -1, 0, 2, -1, -2], light=[0, -2, -1, 0, 0, 1, 2, 2, -1, -1, 1, -1], sat=[4, 5, 1, 0, 2, 0, 1, 4, 3, -1, -1, 4], ab=1, con=2, hl=-1, sh=-2, blk=-2, wht=1, split=('BC', 1, 'B', 1)),
  'Superia 400': dict(hue=[0, 0, 0, 0, 0, 1, -1, 1, 0, 1, 0, 1], light=[1, 0, 1, 0, 0, -1, 1, 0, 0, 0, -1, 0], sat=[3, 0, 0, 0, 0, 0, -1, 0, 1, 1, 0, 1], ab=2, hl=2, sh=3, blk=2, split=None),
  'ColorPlus 200': dict(hue=[-1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], light=[-1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], sat=[-1, -1, -1, 0, -1, 0, 0, -3, 0, 0, 0, 0], ab=3, gm=1, hl=1, sh=4, mid=1, wht=-2, split=('OR', 1, 'Y', 0)),
@@ -290,7 +290,7 @@ GRADED = {
  'Fujifilm 400': dict(hue=[-1, 0, 0, 0, 0, -1, -1, 0, 0, 1, 2, 1], light=[1, 0, 2, 0, -1, 1, 1, 2, 1, 1, -1, -1], sat=[4, 0, 0, 0, -2, 5, 1, -1, 1, -2, 1, 3], ab=2, con=1, sh=2, mid=1, blk=-1, wht=-1, split=('OR', 1, 'BC', 1)),  # chart-graded 2026-11-13 (camera model, not shot)
  'Natura 1600': dict(hue=[0, 1, 0, 0, -1, -2, 1, 1, 0, 0, 0, 0], light=[0, -1, 1, 0, 0, -1, -1, 0, 2, 1, 1, 0], sat=[-1, 0, 1, -1, 1, -1, 0, -1, 0, 0, 0, -1], con=1, sh=1, mid=1, wht=-1, split=('OR', 1, 'BC', 1)),  # chart-graded 2026-11-13 (camera model, not shot)
  'NHG II 800': dict(hue=[0, 1, 0, 0, 0, -1, 1, 0, 1, -1, 0, 0], light=[0, -1, 0, 0, -2, -2, -1, -1, 0, 0, -1, -1], sat=[0, -1, 0, 0, 0, 3, -1, -2, 1, 0, 1, 1], ab=1, gm=1, sh=2, mid=2, blk=1, split=('O', 1, 'Y', 0)),  # chart-graded 2026-11-13 (camera model, not shot)
- 'NPS 160': dict(hue=[1, 1, 0, 0, -1, -1, 1, 1, 1, 0, 0, -1], light=[0, -1, 2, 0, 0, 1, 0, -1, -1, 0, 0, 0], sat=[-2, 0, 0, 0, 2, -1, 0, 1, 4, -1, -1, -2], ab=1, gm=1, hl=2, sh=2, blk=2, wht=-1, split=None),  # chart-graded 2026-11-13 (camera model, not shot)
+ 'NPS 160': dict(hue=[0, 0, 0, 0, 0, 0, -1, 0, 0, -1, -2, 0], light=[0, 0, 1, 0, 0, 0, 0, 1, 2, 0, 1, 0], sat=[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], hl=2, sh=2, blk=2, wht=-1, split=None),  # chart-graded 2026-12-23 with the measured color model (#205; camera model, not shot)
  'Pro 160S': dict(hue=[0, 0, 0, 0, 1, -1, 0, 2, 0, 0, 0, 1], light=[0, -1, 0, 0, -1, 1, 0, 0, 1, 1, 0, 0], sat=[1, 0, 0, 0, 0, 3, 0, 0, 0, -1, 1, 0], ab=1, gm=2, hl=-1, sh=2, mid=1, split=('G', 1, 'M', 1)),  # chart-graded 2026-11-13 (camera model, not shot)
 }
 # Colour matched (2026-11-13): graded against film scans of a colour chart (camera model; the camera's 20 among them also
@@ -304,9 +304,9 @@ TUNED_SHARP = {'Gold 200': -1}
 # to the films' colour-chart reference (Kodachrome 64 / CineStill 800T: the mix only, to reference-photo statistics);
 # research/NOTES.md "LookLab: RGB curves and colour mix". Not in LOOKS.BIN: the camera's films don't carry them yet.
 CURVES_MIX = {
-    'Pro 400H': ([0, -3, -1, 2, 0], [0, 0, 1, 0, 0], [-1, 1, 0, -1, 0], [1, 1, 0, -1, 0, 1]),
+    'Pro 400H': ([0, -3, 0, 0, 0], [0, -1, 1, 0, 0], [0, -1, 0, -1, 0], [0, 0, 0, -1, 0, 0]),   # #205, 2026-12-23
     'Pro 160S': ([1, -1, -3, -2, -1], [0, -1, 2, 1, -1], [-1, 2, 1, 1, 0], [0, 0, -2, -2, 1, 0]),
-    'NPS 160': ([1, 1, 3, 1, 1], [1, -1, 0, 1, -2], [1, -1, -1, 2, 0], [1, 1, 0, 1, 1, 1]),
+    'NPS 160': ([0, 0, 2, 0, 0], [1, -2, 1, 1, 0], [0, 0, 0, 0, 0], [0, 1, 0, 0, -1, 1]),   # #205, 2026-12-23
     'Provia 100F': ([-1, -4, -4, 2, -2], [1, 1, -1, 2, -1], [2, 0, -3, -1, -3], [0, 0, 2, -1, 1, 0]),
     'Velvia 50': ([-1, 0, -2, 1, 4], [1, 0, -2, 0, 2], [3, 0, -4, 2, -1], [1, 1, 7, 0, 2, -1]),
     'Fujifilm 200': ([0, 1, 3, -1, -5], [1, -1, 2, 0, 1], [-1, -4, -1, -1, 1], [0, 0, -1, -1, 0, 1]),
