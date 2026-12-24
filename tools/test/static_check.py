@@ -749,9 +749,41 @@ def aspect_reads(build, stock):
     return fails
 
 
+# A push right before a call, read by hand: the register lost is one the caller sets again or restores from its own frame.
+CALL_SLOT_REVIEWED = {
+    ('isoblock.s', 'pb_reloc'),          # a3: pi_hp sets it from d0 right after
+    ('xblock.s', 'xb_reloc'),            # a3: x_load does not use it, gd_load restores it from its own frame
+}
+
+
+def call_slot(build, stock):
+    """`call` and `calls` write the return address at (0,sp). After a `movm [...],(sp)` that is the last register pushed,
+    so our code makes room first (`add -4,sp`). Flags a call with no stack move between the push and it: 2026-12-24,
+    cf_draw gave the camera's picture service a wrong a2 back. Reads the source, so it covers the card's code blocks."""
+    fails = []
+    src = REPO / 'firmware'
+    for f in sorted(p for d in ('src', 'sdcard') for p in (src / d).iterdir() if p.suffix in ('.s', '.inc')):
+        text = re.sub(r'/\*.*?\*/', lambda c: '\n' * c[0].count('\n'), f.read_text(), flags=re.S)
+        label = push = None
+        for i, line in enumerate(text.split('\n'), 1):
+            if (m := re.match(r'([A-Za-z_]\w*):', line)):
+                label = m[1]
+            ins = line.strip()
+            if re.match(r'movm \[\w.*\],\(sp\)', ins):
+                push = i
+            elif re.match(r'(add .*,sp$|mov \w+,sp$|movm \(sp\)|ret|rti)', ins):
+                push = None
+            elif push and re.match(r'calls? ', ins):
+                if (f.name, label) not in CALL_SLOT_REVIEWED:
+                    fails.append(f'{f.relative_to(REPO)}:{i}: {label}: {ins!r} overwrites the last register pushed on '
+                                 f'line {push}: `add -4,sp` first')
+                push = None
+    return fails
+
+
 CHECKS = {'release-rebuild': release_rebuild, 'hook-list': hook_list, 'hook-sections': hook_sections,
           'changed-bytes': changed_bytes, 'loader-end': loader_end, 'start-up-copy': start_up_copy,
-          'section-order': section_order, 'comment-swallow': comment_swallow, 'set-names': set_names, 'bar-hues': bar_hues,
+          'section-order': section_order, 'comment-swallow': comment_swallow, 'set-names': set_names, 'call-slot': call_slot, 'bar-hues': bar_hues,
           'bar-saturation': bar_saturation, 'bar-tints': bar_tints,
           'arrow-lists': arrow_lists, 'aspect-reads': aspect_reads}
 
