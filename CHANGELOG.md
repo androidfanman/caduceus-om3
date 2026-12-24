@@ -8,6 +8,7 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 | Version | Released | What's new |
 |---|---|---|
+| [v0.42](#v042) | 2026-12-24 | Everything from v0.42-beta, plus crop modes built in (5:4, XPan, 21:9); Color Channels with the camera's Color Filter for black and white films; a Color Mix wheel; a level line that turns green side to side; faster photos with Halation and Film Grain; Clarity in live view; many fixes; one release with both builds |
 | [v0.42-beta](#v042-beta-test-version) | 2026-12-16 (test version) | Picture Mode's new row pages in the camera's own look (by crombach); Picture Mode on a button; black and white films on Channel Swap; even hue steps (#172); the whole look in each photo's XMP (by iancw); a Level Gauge choice: Standard or a Caduceus horizon line; fixes for #184 and custom modes saved on stock firmware; one release with both builds (flashed and SD card) |
 | [v0.41.1](#v0411) | 2026-12-12 | The Fn lever's Drive and Subject Detection kept for each custom mode (#144); also as a new **SD card release** (only a small loader flashed, Caduceus read from the card) |
 | [v0.41](#v041) | 2026-12-11 | Everything from the v0.41 test versions: new Picture Mode pages, photo code om3.2, Film ISO, peaking from the menu, the Fn lever keeping Drive and Subject Detection (#31), Dial Swap, ISO-A Lowest S/S and Upper Limit on a dial, the whole Border band in live view (#127), plus Channel Swap and one films file (FILMS.BIN, CODE.BIN); fixes for #105, #114, #116, #117, #124, #125 |
@@ -66,6 +67,32 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 
 Versions are named v0.N from v0.18 on. Earlier builds were called "test N" while they were tried on the camera; the
 same number is used here (test 17 = v0.17).
+
+## v0.42
+
+2026-12-24. Everything merged since v0.41.1: v0.42-beta (below) plus the changes here. One release holds the flashed
+build and the SD card build; the SD card build has a new loader, so flash it once. [Notes](releases/v0.42/NOTES.md).
+
+New since v0.42-beta:
+- **Crop modes built in** (#204, #210): 5:4, XPan and 21:9 are saved as ratios of their own, so they stay set over
+  power off and in custom modes. Focus targets, subject frames (#197, by feffef), Magnify, focus stacking, playback,
+  RAW Data Edit and JPEG Edit follow the crop. Eight more places that read Image Aspect are right (#220, #228).
+- **Color Channels** (#233, #237, by crombach): Channel Swap's new name, with one B&W choice and the camera's own Color
+  Filter page under it, eight filters each with a level.
+- **A Color Mix wheel** (#234, #238, by crombach); INFO steps red, blue, green.
+- **Level line** (#206, #235): green as soon as the camera is level side to side, and refreshed four times as often.
+- **Faster photos with Halation and Film Grain** (#217, #227, by crombach): the longest photo in our passes went from
+  4.2 s to 1.0 s in the debug logs. Halation Radius loses Bloom.
+- **Live view** (#216, #222, by crombach): Clarity shows, and setting changes cost less. Glow / Clarity turned round:
+  plus is Clarity; saved settings keep their look.
+- **Colors** (#195, #200, by crombach): Hue steps and the H / S / L bars follow colors measured on the camera, and so
+  do the Hue numbers of Portra 400 and Gold 200. Pro 400H and NPS 160 regraded (#205, #231).
+- **Debug log** (#230, by crombach): `topic: key=value` lines, warnings first, the log before as `CADPREV.TXT`.
+- **Fixes:** arrow buttons' long press and second press (#213, #215); the WB `*` on films (#208, #218); the COLOR's `*` and
+  Reset (#201, #211); the Border band on other screens (#207, #212), all by crombach; the dial marks for Lowest S/S and
+  ISO-A Upper Limit at viewfinder Styles 1 / 2 (#198, #199, by feffef).
+- **Taken out:** the unused Film Rolls code (#225).
+- **Different from v0.41.1:** see the [notes](releases/v0.42/NOTES.md).
 
 ## v0.42-beta (test version)
 A test version (a GitHub pre-release; v0.41.1 stays the current version). Everything merged since v0.41.1,

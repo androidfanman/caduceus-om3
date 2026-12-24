@@ -4,7 +4,7 @@
 // CRC-32 equals the entry's check; firmware before v0.30 never reads it.
 // v2 (card grain, firmware v0.41-b6): the same with each entry's byte 18 = the film's G, its Film Grain strength, Grain
 // Size and Halation Radius as the camera keeps them; older firmware refuses v2, so it is written only for fw 41.
-// v2 byte 19 (Channel Swap, firmware v0.41): the film's Color Channels value (curves.ts; 0 = Off; 6..10 black and white need v0.42-beta, above 10 newer firmware). Firmware up to v0.41-beta9 refuses
+// v2 byte 19 (Channel Swap, firmware v0.41): the film's Color Channels value (curves.ts; 0 = Off; 6..10 black and white need v0.42-beta, above 10 v0.42). Firmware up to v0.41-beta9 refuses
 // a file with it set, so it is nonzero only for a film that has a swap.
 import { crc32 } from './format';
 import { profilesBin, grainStrength, setGrainStrength, GRAIN_FROM_LEVEL, OM3, type Bank } from './om3';
@@ -28,7 +28,7 @@ export function grainByte(l: Look): number {
 
 /** CURVES.BIN for `bank` (COLOR k, look v at 5k + v, as LOOKS.BIN), checked against `looksBin` (the LOOKS.BIN written
  *  with it). `grain`: v2, with each film's Film Grain strength, Grain Size and Halation Radius (firmware v0.41-b6 and
- *  later; older firmware refuses the whole file). `levels`: every Color Filter and level (firmware after v0.42-beta). */
+ *  later; older firmware refuses the whole file). `levels`: every Color Filter and level (firmware v0.42). */
 export function curvesBin(looksBin: Uint8Array, bank: Bank, grain = false, levels = false): Uint8Array {
   if (looksBin.length !== 1632 || String.fromCharCode(...looksBin.subarray(0, 4)) !== 'OM3P') throw new Error('CURVES.BIN needs a v1 LOOKS.BIN');
   const out = new Uint8Array(CURVES_LEN), dv = new DataView(out.buffer);
