@@ -42,7 +42,8 @@ Follows [lv1 to lv19](2026-12-14-level-gauge-lv1-the-horizon-line.md). Two chang
 
 ### Tests
 - `level-line-green-when-level-side-to-side` and `level-line-refreshed-faster` are new, both caught on the build before.
-  `level-line-moves-with-forward-back-tilt` now expects the green line with white marks.
+  The first takes over lv10's `level-line-moves-with-forward-back-tilt` (the line moved, off its level rows).
+- The second also boots on the video switch (`extra=0`): caught on a build without `hz_tcb`'s `UI_PSW` check.
 - lv21: `level-line-pointing-down` and `level-line-pointing-up-and-upside-down` check the line 10 degrees short of
   straight down and up (green, marks white); both caught on lv20's build.
 

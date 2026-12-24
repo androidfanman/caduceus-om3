@@ -405,7 +405,7 @@ hz_tcb:
  mov (hz_tn),d0
  inc d0
  mov d0,(hz_tn)
- and 3,d0
+ and 200 / HZ_TMS - 1,d0          /* 200 ms / HZ_TMS: a power of two */
  beq 2f                           /* the camera's own tick */
  mov (hz_on),d0
  cmp 0,d0
