@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-23
+through: 2026-12-24
 ---
 
 # Stock routines and assets we can reuse
@@ -30,6 +30,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Color Filter page (item 5396): object lookup 0x611c3058 (table 0x615366cc, {picture mode, object}), '*' lookup 0x611d18c1 (table 0x6154cb70, {mode, filter id, level id}). `build.py` points both at tables of ours with 8 entries. It changes the pointers at 0x611c306e and 0x611d18d9 and the counts at 0x611c3083 and 0x611d1907. Page update 0x611d14d6. Emulator ([Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
 - Picture Mode row's own four step cases 0x611c23ca, 0x611c2525, 0x611c2688, 0x611c27e9: step the value, then make the row list again. Our cases jump there. Emulator (same entry).
 - Picture service 0x60b1ced8: draws the page pictures by type (7 = Color Filter). It reads settings with 0x603f039d and returns 0xF0000001 when setting 989 (the MONO profile) is 0. `build.py` points its three reads at 0x60b1d375, 0x60b1d391 and 0x60b1d3f0 at `cf_draw`. Emulator (same entry).
+- Color Filter picture 0x61051129: draws the wheel, the level's ring, the spoke and the knob from the level (0..3) and the filter's place (0..8); names by place at 0x6154b890. Read only, not called by us ([wheel](../2026-12-24-the-color-filter-page-s-wheel.md)).
 
 ## Files and card
 - fopen 0x608d4d22, fclose 0x608d4d2b, fseek 0x608d4fb1 (2 SET, 0 CUR, 1 END), ftell 0x608d4f47, fread 0x608d4eb7, fwrite 0x608d4da9. Camera-tested ([proven on the camera](../2026-11-04-proven-on-the-camera.md)). The camera's fopen "w" does not truncate ([curves build](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).

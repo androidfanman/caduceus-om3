@@ -86,3 +86,4 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - `2026-12-24` `cf_draw` gave its caller a wrong a2 back while the Color Filter picture was drawn; fixed, `static:call-slot` (emulator, [a2](../2026-12-24-color-filter-picture-read-lost-the-callers-a2.md)).
 - `2026-12-23` #205: Pro 400H and NPS 160 regraded with the measured color model (analysis, [#205](../2026-12-23-pro-400h-and-nps-160-regraded.md)).
 - `2026-12-23` The Color Mix page's own wheel ([wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
+- `2026-12-24` The Color Filter page's wheel, read for LookLab (browser, [filter wheel](../2026-12-24-the-color-filter-page-s-wheel.md)).

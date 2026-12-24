@@ -19,6 +19,7 @@ import { lrProfile } from './lrprofile';
 import { previewToneLut } from './tone';
 import { satAllValue, shiftSat } from './wheel';
 import { MIX_WHEEL, mixDot, mixWheelPixels } from './mixwheel';
+import { FILTER_ORDER, FILTER_WHEEL, filterAt, filterKnob, filterWheelPixels } from './filterwheel';
 import { collect, countBackup, decodeBackup, encodeBackup, restore, type Counts } from './backup';
 import { STORE_SAVED, fromSaved, putSaved, readSaved, savedIndex, savedSourceOf, writeSaved } from './saved';
 import { JobQueue, MAX_OWN, TILE_PX, fitSize, takeFiles } from './photos';
@@ -43,11 +44,11 @@ import { compareRows } from './compare';
 import { captureOneExtras, captureOneTransform, cubeApply, fitLook, lightroomExtras, lightroomProfileName, lightroomTable, lightroomTransform, looksLikeLog, parseCaptureOne, parseCube, parseLightroom, type RGB, type Transform } from './convert';
 import { lookFromPhoto } from './xmp';
 // ---------------------------------------------------------------- state
-/** The firmware chosen under Export › Firmware on the camera (v0.41 – v0.41.1 by default, from 2026-12-16, until v0.42
- *  is a full release; 2026-12-15 v0.42 for a day; v0.41 from 2026-12-12, v0.28 before that). #172: it sets the hue steps first (v0.42: 860 raw a Hue step for every colour), as
+/** The firmware chosen under Export › Firmware on the camera (v0.42 or later by default, from 2026-12-24;
+ *  v0.41 from 2026-12-12, v0.28 before that). #172: it sets the hue steps first (v0.42: 860 raw a Hue step for every colour), as
  *  the films' Hue numbers (filmLook) and the preview follow them. */
 const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43', '44', '45'];
-const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 43; };
+const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 45; };
 const fwHueSteps = (fw: Fw) => setHueSteps(fw >= 44 ? 'even' : 'flat');
 fwHueSteps(fwSetting());
 const LIBRARY = parsePack(libraryJson);
@@ -1063,7 +1064,7 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     'Mixes the camera\'s red, green and blue into each other, before the curves and the colour wheel, so whole families of colours move together. Sat makes a colour stronger or weaker (its dot moves out or in); Hue turns it: red toward yellow, green toward cyan, blue toward purple (counterclockwise on the wheel). Greys stay grey.',
     'How to use: pick R, G or B, or click its dot on the wheel, then use the Sat and Hue sliders (−7 to +7). Reset clears the mix.',
     fwLine('Firmware v0.30', 'saved with your looks as OM3MOD/CURVES.BIN (Export › Save to the SD card); the camera takes it at the next half-press, for each film that is still as you saved it.'),
-    'On the camera: Picture Mode › Mix: INFO steps red, blue, green, the front dial Hue, the rear dial Sat.']);
+    'On the camera: Picture Mode › Color Mix: INFO steps red, blue, green, the front dial Hue, the rear dial Sat.']);
   return h('div', { class: 'group cam' },
     h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon('mix'), 'Color Mix', hp.q), reset),
     hp.box,
@@ -1071,10 +1072,77 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     h('div', { class: 'cam-screen-wrap' }, top, svg), rowsBox);
 }
 
+/** The camera's Color Filter page, on B&W: a wheel with a spoke for each filter and a knob on it, further out for a higher
+ *  level. Click or drag on the wheel, or use the filter's list (the camera's front dial) and the level (the rear dial). */
+const filterWheelImages: string[] = [];
+function filterWheelUrl(colored: boolean): string {
+  return filterWheelImages[+colored] ??= (() => {
+    const c = document.createElement('canvas'); c.width = c.height = FILTER_WHEEL.size;
+    c.getContext('2d')!.putImageData(new ImageData(filterWheelPixels(colored), c.width), 0, 0);
+    return c.toDataURL();
+  })();
+}
+function filterPanel(l: Look, changed: () => void): HTMLElement {
+  const W = FILTER_WHEEL, SZ = W.size, C = SZ / 2;
+  const filter = () => bwFilter(l.swap!), level = () => bwLevel(l.swap!);
+  const svg = svgEl('svg', { viewBox: `0 0 ${SZ} ${SZ}`, width: 220, height: 220, class: 'filter-wheel cam-screen', role: 'img', 'aria-label': 'Color Filter, as on the camera: a knob on the filter\'s spoke, further out for a higher level' });
+  const ground = svgEl('image', { width: SZ, height: SZ });
+  const id = `fw${++pmIds}`, shade = svgEl('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 });
+  const ball = svgEl('radialGradient', { id: `${id}k`, cx: 0.35, cy: 0.3, r: 0.75 });
+  ball.append(svgEl('stop', { offset: 0, 'stop-color': '#efefef' }), svgEl('stop', { offset: 0.6, 'stop-color': '#ccc' }), svgEl('stop', { offset: 1, 'stop-color': '#a8a8a8' }));
+  shade.append(svgEl('stop', { offset: 0, 'stop-color': '#c0c0c0' }), svgEl('stop', { offset: 1, 'stop-color': '#424242' }));
+  const defs = svgEl('defs', {}); defs.append(shade, ball);
+  const ticks = FILTER_ORDER.slice(1).map((_, i) => {
+    const a = ((i + 1) * W.step * Math.PI) / 180, [r0, r1] = W.tick, at = (r: number) => `${(C + r * Math.sin(a)).toFixed(1)},${(C - r * Math.cos(a)).toFixed(1)}`;
+    return `M${at(r0)}L${at(r1)}`;
+  }).join('');
+  const none = svgEl('rect', { x: C - W.bar / 2, y: C - W.rim[1], width: W.bar, height: W.rim[1] + W.bar / 2, rx: 1.5, fill: `url(#${id})`, stroke: '#111', 'stroke-opacity': 0.6 });
+  const spoke = svgEl('g', { class: 'fw-spoke' });
+  spoke.append(svgEl('line', { x1: C, y1: C, x2: C, y2: C - W.level[3] - 3 }), ...W.level.map((r) => svgEl('circle', { cx: C, cy: C - r, r: W.dot })));
+  const ring = svgEl('circle', { cx: C, cy: C, fill: 'none', 'stroke-width': 1.2 });
+  const knob = svgEl('g', { class: 'fw-knob' });
+  knob.append(svgEl('path', { d: 'M-17,0H17M0,-17V17', class: 'fw-edge' }), svgEl('path', { d: 'M-17,0H17M0,-17V17', class: 'fw-arm' }), svgEl('circle', { r: 8, fill: `url(#${id}k)` }));
+  svg.append(defs, ground, svgEl('path', { d: ticks, stroke: '#646464', 'stroke-width': 1.2 }), svgEl('circle', { cx: C, cy: C, r: W.level[2], fill: 'none', stroke: '#646464', 'stroke-opacity': 0.6 }), none, spoke, ring, knob);
+  const name = h('span', { class: 'on' }), levelName = h('span', { class: 'on' });
+  const list = h('select', { 'aria-label': 'Color Filter for this film', onchange: (e: Event) => { set(Number((e.target as HTMLSelectElement).value), level()); done(); } },
+    ...FILTER_ORDER.map((v) => h('option', { value: String(v) }, BW_FILTERS[v])));
+  const reset = h('button', { type: 'button', class: 'link', onclick: () => { set(0, BW_LEVEL); done(); } }, 'Reset');   // shown once changed, as the camera's
+  const { inp, out } = slider(0, 3, level(), (v) => { set(filter(), v); }, (v) => BW_LEVELS[v], 'Color Filter level');
+  inp.onchange = () => done();
+  inp.ondblclick = () => { set(filter(), BW_LEVEL); done(); };          // the camera's own level, not Off
+  function draw() {
+    const f = filter(), v = level(), [x, y] = filterKnob(f, v);
+    ground.setAttribute('href', filterWheelUrl(f > 0));
+    none.setAttribute('opacity', f ? '0.75' : '1');
+    for (const dot of spoke.querySelectorAll('circle')) dot.setAttribute('visibility', f ? 'visible' : 'hidden');   // None's spoke is plain
+    spoke.setAttribute('transform', `rotate(${FILTER_ORDER.indexOf(f as 0) * W.step} ${C} ${C})`);
+    ring.setAttribute('r', String(W.level[v])); ring.setAttribute('visibility', v === 1 || v === 2 ? 'visible' : 'hidden');   // on Off and +3 the camera draws none
+    ring.setAttribute('stroke', v === 1 ? '#808080' : '#fff');
+    knob.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`);
+    name.textContent = BW_FILTERS[f]; levelName.textContent = `Level ${BW_LEVELS[v]}`;
+    list.value = String(f); inp.value = String(v); out.textContent = BW_LEVELS[v]; inp.disabled = !f; reset.style.visibility = f ? 'visible' : 'hidden';
+  }
+  function set(f: number, v: number) {
+    const s = bwSwap(f, f ? v : BW_LEVEL);
+    if (s === l.swap) return;
+    l.swap = s; draw(); changed();
+  }
+  const done = () => { checkpoint(); renderEditor(); };   // renderEditor: the notes about the firmware follow the filter
+  const point = (e: PointerEvent) => { const b = svg.getBoundingClientRect(), p = filterAt(((e.clientX - b.left) * SZ) / b.width, ((e.clientY - b.top) * SZ) / b.height); set(p.level ? p.filter : filter(), p.level); };
+  svg.addEventListener('pointerdown', (e) => { svg.setPointerCapture(e.pointerId); point(e); });
+  svg.addEventListener('pointermove', (e) => { if (svg.hasPointerCapture(e.pointerId)) point(e); });
+  svg.addEventListener('pointerup', done); svg.addEventListener('pointercancel', done);
+  draw();
+  return h('div', {},
+    h('div', { class: 'cam-screen-wrap fw-wrap' }, h('div', { class: 'fw-top' }, h('span', {}, 'Color Filter'), name), svg, h('div', { class: 'fw-top' }, levelName, reset)),
+    h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Color Filter'), list),
+    h('div', { class: 'crow', title: 'Rear dial on the camera: how strong the filter is' }, h('span', { class: 'cname' }, 'Filter level'), steps(inp), out));
+}
+
 /** Color Channels (the camera's Picture Mode row): black and white with the camera's Color Filter and its level, or two of
  *  the camera's color channels swapped, or the three turned round, before the color mix. Saved in CURVES.BIN v2 (byte 19). */
 function swapRow(l: Look, changed: () => void): HTMLElement {
-  const cur = l.swap ?? 0, bw = isBwSwap(cur), filter = bw ? bwFilter(cur) : 0, level = bw ? bwLevel(cur) : BW_LEVEL;
+  const cur = l.swap ?? 0, bw = isBwSwap(cur);
   const pick = (label: string, options: readonly (readonly [number, string])[], value: number, to: (v: number) => number) =>
     h('select', { 'aria-label': `${label} for this film`, onchange: (e: Event) => {
       const s = to(Number((e.target as HTMLSelectElement).value));
@@ -1082,20 +1150,18 @@ function swapRow(l: Look, changed: () => void): HTMLElement {
       renderEditor(); changed(); checkpoint();
     } }, ...options.map(([v, t]) => h('option', { value: String(v), selected: v === value }, t)));
   const row = (label: string, sel: HTMLElement) => h('div', { class: 'crow' }, h('span', { class: 'cname' }, label), sel);
-  const listed = (names: string[]) => names.map((t, v) => [v, t] as const);
   return h('div', { class: 'group cam rows' },
     withHelp(row('Color Channels', pick('Color Channels', CHANNEL_CHOICES, bw ? 6 : cur, (v) => v)), 'Color Channels', [
       'B&W makes the film black and white. Color Filter then uses the camera\'s own filters (strong colors can differ a little from its Monochrome modes): Yellow darkens blue a little, Orange more, Red a lot (dramatic skies, lighter skin), Green lightens leaves and darkens reds. Color Mix acts as your own colour filter, split toning tints the greys (sepia, cool) and Halation glows grey. The colour wheel has no colour left to change.',
       'The others swap the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
-      'How to use: pick one, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
-      fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Color Channels row (Channel Swap up to v0.42-beta) in Picture Mode. B&W needs v0.42-beta, the filter\'s level and the filters after Green newer firmware.')]),
-    bw ? row('Color Filter', pick('Color Filter', listed(BW_FILTERS), filter, (v) => bwSwap(v, v ? level : BW_LEVEL))) : null,
-    filter ? row('Filter level', pick('Color Filter level', listed(BW_LEVELS), level, (v) => bwSwap(filter, v))) : null,
+      'How to use: pick one, then shape the colours with Color Mix, the curves and the colour wheel as usual. For B&W, click a filter\'s place on the wheel or drag the knob: outward is stronger. On the camera the front dial picks the filter and the rear dial its level.',
+      fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Color Channels row (Channel Swap up to v0.42-beta) in Picture Mode. B&W needs v0.42-beta, the filter\'s level and the filters after Green v0.42.')]),
+    bw ? filterPanel(l, changed) : null,
     cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save Color Channels to the card.') : null,
     bw && om3Fw41() && !om3Fw44() ? h('p', { class: 'warn' }, h('b', {}, 'Needs newer firmware: '),
       'v0.41 to v0.41.1 take no B&W and ignore every film\'s curves, mix and grain when one film has it. Choose the firmware your camera has under Export › Firmware on the camera.') : null,
     om3Fw44() && !om3Fw45() && cur !== swapBeforeLevels(cur) ? h('p', { class: 'warn' }, h('b', {}, 'Needs newer firmware: '),
-      `the export is set to v0.42-beta, so the card gets ${swapName(swapBeforeLevels(cur))} for this film. Choose "After v0.42-beta" under Export › Firmware on the camera.`) : null,
+      `the export is set to v0.42-beta, so the card gets ${swapName(swapBeforeLevels(cur))} for this film. Choose "v0.42 or later" under Export › Firmware on the camera.`) : null,
     bw && bwFilter(swapBeforeLevels(cur)) && om3Fw44() && !om3Fw45() ? h('p', { class: 'help' }, 'v0.42-beta uses slightly different filter weights than this preview.') : null);
 }
 
@@ -1198,7 +1264,7 @@ function wbModeRow(l: Look, changed: () => void): HTMLElement {
     mode !== 'auto' && odd ? h('p', { class: 'help' }, 'Not shown in the preview (it follows the water or your own measurement).') : null);
 }
 
-/** The firmware chosen under Export › Firmware on the camera (v0.41 or later by default, from 2026-12-12; v0.28 or later before). Settings a firmware can't
+/** The firmware chosen under Export › Firmware on the camera. Settings a firmware can't
  *  take are left out of the preview as they are left out of its LOOKS.BIN: split toning before v0.26; Halation, Tone
  *  Balance, the film's WB mode and Blacks / Whites past ±5 before v0.28 (split toning then in whole v0.26 steps). */
 const om3Fw25 = () => fwSetting() >= 25;
@@ -3003,7 +3069,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
     try { localStorage.setItem('caduceus.om3.fw', String(fw)); } catch { /* storage blocked */ }
     fwHueSteps(fw);
     renderEditor(); schedulePreview(); wbNote();   // v0.26: split toning shows only with the v0.26 export; v0.28 its settings
-  } }, h('option', { value: '45', selected: fw === 45 }, 'After v0.42-beta (every Color Filter and level)'), h('option', { value: '44', selected: fw === 44 }, 'v0.42-beta (even hue steps)'), h('option', { value: '43', selected: fw === 43 }, 'v0.41 – v0.41.1 (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
+  } }, h('option', { value: '45', selected: fw === 45 }, 'v0.42 or later (one FILMS.BIN)'), h('option', { value: '44', selected: fw === 44 }, 'v0.42-beta (even hue steps)'), h('option', { value: '43', selected: fw === 43 }, 'v0.41 – v0.41.1 (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
   const wbBig = O.bank.flat().filter((l) => l?.wb && Math.max(Math.abs(l.wb.a_b), Math.abs(l.wb.g_m)) > 5).map((l) => l!.name);
   const wbBox = h('p', { class: 'warn' });
   const v28 = O.bank.flat().filter((l) => l && v28Parts(l).length).map((l) => `${l!.name} (${v28Parts(l!).join(', ')})`);
@@ -3051,7 +3117,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
       ? h('div', { class: 'problems-box' }, h('b', {}, `${probs.length} problem(s) to fix first:`), h('ul', { class: 'problems' }, ...probs.slice(0, 12).map((p) => h('li', {}, fmt(p)))))
       : h('p', { class: 'ok' }, `✓ ${n} looks pass the camera's checks (Caduceus for OM-3 v0.19 or later; NR, Glow / Clarity and Art Effects need v0.20, Grain and lens correction v0.21, Sharp v0.22, split toning v0.26, Halation, Tone Balance, the WB mode and Blacks / Whites past ±5 v0.28; the export leaves out what the chosen firmware can't take; on v0.17–v0.18 use the PROFILES.BIN file below).`),
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.42 changes how far each colour turns a Hue step: the preview follows the firmware you pick here, and so do the film sims\' Hue numbers when you add one or Reset look (looks already in your list keep their numbers). v0.41 reads the films\' card files from one OM3MOD/FILMS.BIN (and Film ISO\'s code is CODE.BIN); v0.41-beta8 adds FILMISO.BIN (each film\'s ISO; the camera needs that release\'s ISOLOCK.BIN in OM3MOD too); v0.41-beta6 Film Grain, Grain Size and Halation Radius in CURVES.BIN; v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
+      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.42 changes how far each colour turns a Hue step: the preview follows the firmware you pick here, and so do the film sims\' Hue numbers when you add one or Reset look (looks already in your list keep their numbers). v0.42 also takes B&W with every Color Filter and level. v0.41 reads the films\' card files from one OM3MOD/FILMS.BIN (and Film ISO\'s code is CODE.BIN); v0.41-beta8 adds FILMISO.BIN (each film\'s ISO; the camera needs that release\'s ISOLOCK.BIN in OM3MOD too); v0.41-beta6 Film Grain, Grain Size and Halation Radius in CURVES.BIN; v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
       fwSel),
     wbBox,
     h('div', { class: 'ex-row' },
