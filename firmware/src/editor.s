@@ -2509,8 +2509,15 @@ x_tagref:
 /* pm_color <- the Picture Mode column builder 0x611bd814, its switch on the picture mode (table 0x61533520: the
  * COLOR 1-4 entries, stock 0x611bd8fd `mov 0x61530758,a3` and the shared `mov 6,d0`): our list, our count. */
 pm_color:
+ call cf_blue,[d2,d3,a2,a3],20    /* our cells' blue, opaque */
+ call cf_bw,[d2,d3,a2],16         /* Color Filter's row, below Color Channels, only on a black and white COLOR */
  mov pm_list,a3
+ cmp 0,d0
  mov PM_N,d0
+ beq 1f
+ mov pm_listf,a3
+ inc d0
+1:
  jmp pm_back                      /* 0x611bd90f: stores the count, copies the list */
 .balign 4
 pm_list:                          /* item ids, in Lightroom's panel order (menu-order, 2026-12-12): Picture Mode, then
@@ -2523,6 +2530,11 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
                                    * the WB grid (no G-M row). tools/test/emu_test.py PM_ROWS lists the same order. */
  .long 111, 5398, 5397, ST_IT, MX_IT, SW_IT, AB_IT, 8, 7, VF_IT, 5399, GL_IT, HL_IT, GS_IT, FR_IT
 .set PM_N, (. - pm_list) / 4
+pm_listf:                         /* pm_list with the camera's Color Filter row (filterrow.s) */
+ .long 111, 5398, 5397, ST_IT, MX_IT, SW_IT, CF_IT, AB_IT, 8, 7, VF_IT, 5399, GL_IT, HL_IT, GS_IT, FR_IT
+.if . - pm_listf - 4 - 4 * PM_N
+ .error "pm_listf is not pm_list and Color Filter"
+.endif
 
 /* Picture Mode rows of COLOR 1-4 that are Extras settings of the selected look (slot k = P + 32 + 64k):
  *   class 1 Sharp:  the stock Sharpness slider (item 7), slot +54, -5..+2; its bar is setting 904 + k (stock)
@@ -2571,11 +2583,13 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
  .endm
 .set GSB, 0x7e90                  /* g2: their bar ids + k (row 9: the films' FLB rows end at 0x7e83) */
 .set SZB, 0x7e98
-.set SW_IT, 5374                  /* Channel Swap: the Channel Swap row (class 18: 0 Off .. 5 BRG, 6..10 B&W and its filters; swaprow.s) */
+.set SW_IT, 5374                  /* Channel Swap: the Color Channels row (class 18: its places 0 Off, 1 B&W, 2 R-G .. 6 BRG; swaprow.s) */
+.set CF_IT, 5396                  /* Color Filter: the camera's own row and page (MONO 1-4's), filterrow.s */
+.set CFB, 0x7eec                  /* its '*' ids + k (after SWB + 0..3) */
 .set SWB, 0x7ee8                  /* its bar ids + k (after TBB + 0..3) */
-.set ST_SWT, 0x7f80               /* its strings: "Channel Swap", ST_SW0 + s "Channel Swap: Off" .., ST_SWS + s "Off" .. */
+.set ST_SWT, 0x7f80               /* its strings: "Color Channels", ST_SW0 + s "Color Channels: Off" .., ST_SWS + s "Off" .. */
 .set ST_SW0, 0x7f81
-.set ST_SWS, 0x7f8c               /* black and white: was 0x7f87 (ST_SW0 + 0..10 now) */
+.set ST_SWS, 0x7f88
 .set ST_IT, 5375                  /* the Split toning row: the wheel row (5397) again, on its Shadows / Highlights pages (splitrow.s) */
 .set IC_SP, 0x7f7d                 /* its cell picture (mkicons PICTURES[23], ic_ent 23) */
 .set RZB, 0x7ed8                  /* its bar ids + k (row 13, after Halation's HLB + 0..3; fl_isdef sends them to rz_def) */
@@ -2600,7 +2614,7 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set IC_GM, 0x7f83
 .set IC_V0, 0x7f84                /* "Corrections" for both values (left column, 100 x 76); IC_V1: Channel Swap's B&W cell (mkicons bw_cell) */
 .set IC_V1, 0x7f85
-.set IC_N0, 0x7f86                /* Channel Swap's B&W Yellow / Orange / Red / Green cells (mkicons bw_cell; were "Noise / Off" .. "/ High": the Noise Filter row, out of the list since menu-order) */
+.set IC_N0, 0x7f86                /* IC_N0 .. IC_N3: unused (the Noise Filter row's cells; that row is out of the list) */
 .set IC_N1, 0x7f87
 .set IC_N2, 0x7f88
 .set IC_N3, 0x7f89
@@ -2690,7 +2704,7 @@ it_tab:                           /* the stock 17 item entries (filled by build.
  .long HL_IT, 0, 0, 0, hl_title, 0, 10 << 16, 0, 0, 0          /* v0.28: icon 10 = IC_HL */
  .long GS_IT, 0, 0, 0, gs_title, 0, 12 << 16, 0, 0, 0          /* g2: a slider as Halation; icon 12 = IC_GR */
  .long MX_IT, 0, 0, 0, 0x6154bd18, 0x1b, 0, 0, 0, 0             /* colour mix: as H&S's entry (item 5398) */
- .long SW_IT, sw_title, sw_l0, 11, 0, sw_l1, 11, 0, sw_l2, 11    /* Channel Swap: a choice row as Noise Filter */
+ .long SW_IT, sw_title, sw_l0, 7, 0, sw_l1, 7, 0, sw_l2, 7    /* Channel Swap: a choice row as Noise Filter */
  .long ST_IT, 0, 0, 0, 0, 0, 0, sp_cell, 0, 0                  /* Split toning: as the wheel row's entry (item 5397), its own cell picture */
 .section .ext11,"ax"
 ab_title:
@@ -2819,7 +2833,7 @@ gr_lc:
 st_get:
  cmp ST_SWT,d0                    /* Channel Swap: its strings (swaprow.s sw_str) */
  bcs 47f
- cmp ST_SWS + 11,d0
+ cmp ST_SWS + 7,d0
  bcc 47f
  jmp sw_str
 47:
@@ -3140,9 +3154,9 @@ sl_slot:
 
 /* sl_val: d1 class, a0 slot -> d0 the row's value (Sharp -5..+2, Grain 0..3, NR -2..+1, VigFix -1..0). */
  .macro SL_VAL
- cmp 18,d1                        /* Channel Swap: Channel Swap 0..10 */
+ cmp 18,d1                        /* Channel Swap: its places 0..6 */
  bne 78f
- call sw_eff,[d2,d3,a2],16        /* keeps a3 */
+ call sw_val,[d2,d3,a2],16        /* keeps a3 */
  bra 99f
 78:
  cmp 17,d1                        /* Halation Radius 0..3 (rz_eff: the curves record's spare byte, bits 5..6) */
@@ -3295,6 +3309,14 @@ sl_get:
                                    * v0.25), but our row once after MENU from the WB fine-tune screen (gr_bk) */
  bne 1f
  mov 111,d1
+ movbu (cf_keep),d0
+ cmp 2,d0                         /* Color Channels' dial step made the rows again: the cursor stays on it */
+ bne 3f
+ clr d0
+ movbu d0,(cf_keep)
+ mov SW_IT,d1
+ bra 2f
+3:
  movbu (gr_bk),d0
  cmp 0,d0
  beq 2f
@@ -3304,7 +3326,7 @@ sl_get:
  clr d0
  rets
 1:
- jmp fl_get                       /* v0.24 film list: 901 for the list / left column, FLB + j (film j there?) */
+ jmp cf_get                       /* Color Filter on COLOR 1-4, then fl_get. v0.24 film list: 901 for the list / left column, FLB + j (film j there?) */
 sl_gb:
  movm [d2,d3,a2,a3],(sp)
  add -4,sp                        /* (0,sp): the return address slot of our own call */
@@ -3496,7 +3518,7 @@ sl_cnt:
  mov 4,d0                         /* 17 Halation Radius Bloom / Tight / Medium / Wide */
  cmp 17,a3
  beq 6f
- mov 11,d0                        /* Channel Swap: 18 Channel Swap Off .. BRG, B&W .. B&W Green */
+ mov 7,d0                         /* 18 Color Channels Off, B&W, R-G .. BRG */
  cmp 18,a3
  beq 6f
  mov 11,d0                        /* v0.28: 13 Tone Balance -5..+5 */
@@ -3549,7 +3571,7 @@ sl_cnt:
  mov 4,d1                         /* 17 Halation Radius 0, 4 */
  cmp 17,a3
  beq 99f
- mov 11,d1                        /* Channel Swap: 18 Channel Swap 0, 11 (black and white 6..10) */
+ mov 7,d1                         /* 18 Color Channels 0, 7 */
  cmp 18,a3
  beq 99f
  mov -5,d0                        /* v0.28: 13 Tone Balance -5, 11 */
@@ -3741,7 +3763,7 @@ sl_set:
 3:
  movhu d2,(gr_row)
 1:
- jmp sx_set                       /* v0.24 901 (films, COLOR 1-4) -> fl_set; v0.27 897 (the Creative Dial) -> dm_set */
+ jmp cf_set                       /* Color Filter on COLOR 1-4, then sx_set. v0.24 901 (films, COLOR 1-4) -> fl_set; v0.27 897 (the Creative Dial) -> dm_set */
 sl_set0:
  mov d0,d2                        /* a stills WB fine-tune (1580..1605) the camera's screens write -> fw_ued (on a film: into it) */
  add -1580,d2                     /* (d2 is free here: sl_set0b sets it from MDR) */
@@ -8732,6 +8754,15 @@ fl_isdef0:
  call sw_def,[d2,d3,a2],16
  ret [d2,d3,a2],24
 44:
+ mov (4,sp),d0                    /* Color Filter: its '*' ids -> cf_def (filterrow.s) */
+ exthu d0
+ mov d0,d1
+ add -CFB,d1
+ cmp 4,d1
+ bcc 45f
+ call cf_def,[d2,d3,a2],16
+ ret [d2,d3,a2],24
+45:
  mov (4,sp),d0                    /* g2: the Film Grain / Grain Size bars -> gs_def */
  exthu d0
  mov d0,d1
@@ -10990,7 +11021,7 @@ s_xmp:
  *   +79..+84 the colour mix (hue R, strength R, hue G, strength G, hue B, strength B), -7..7 as the slot keeps them,
  *   +85 Film Grain strength 0..5 (0 when the record's grain level +51 is 0; else the slot's grain byte G's 1..5 when
  *       given (bit 7), else the level's 2 / 3 / 5), +86 Grain Size 1 Fine, 2 Medium, 3 Coarse (Medium unless G gives it),
- *   +87 the Channel Swap row's value 0..10 (sw_of; black and white: 6 + its filter, the slot's +1, sw_flt).
+ *   +87 the Color Channels value (sw_of 0..5; black and white: 6 + the filter byte, the slot's +1, sw_flt).
  * Uses d0, d1, a0, a1, MDR; d2, d3, a2, a3 come back. */
 xm_ext:
  mov d2,d0
@@ -17150,8 +17181,8 @@ ex_cd1:
 2:
  mov ex_nb + 32,a1
  movbu d1,(12,a1)
- cmp 6,d0                         /* photo-code-4: byte 45 = the Channel Swap row's value 0..10 (black and white: 6 + */
- bcs 5f                           /* its filter 0..4, the slot's +1); bytes 46 / 47 stay 0 (spare) */
+ cmp 6,d0                         /* photo-code-4: byte 45 = the Color Channels value 0..5 (black and white: 6 + */
+ bcs 5f                           /* its filter byte, the slot's +1); bytes 46 / 47 stay 0 (spare) */
  movbu (1,a0),d1
  call sw_flt,[],0
  add d1,d0
@@ -22001,7 +22032,7 @@ vf_def:
  bcs 3f
  movm (sp),[d2]
 2:
- jmp stock_default
+ jmp cf_deft                      /* Color Filter on COLOR 1-4, then stock_default */
 1:
  movm (sp),[d2]
  mov 1,d0
@@ -24268,6 +24299,7 @@ bb_l:
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */
  .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */
+.include "filterrow.s"             /* Color Filter on COLOR 1-4: the camera's row and page (ext12) */
 .include "swaprow.s"              /* Channel Swap: the Channel Swap row (ext16) */
 .include "pmbtn.s"                /* #137: Picture Mode on a button (ext16) */
 .include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */

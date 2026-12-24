@@ -140,17 +140,26 @@ camera; the whole-profile reset makes it follow again. Firmware v0.30 .. v0.41-b
 the version 1), so LookLab writes v2 only when its export is set to v0.41-b6 or later; `card/mkcurves.py` writes v2
 when a film has a `"grain"`.
 
-**CURVES.BIN v2 byte +19, Channel Swap (firmware v0.41):** the film's Channel Swap, 0 Off, 1 R-G, 2 G-B, 3 R-B,
-4 GBR, 5 BRG (the Picture Mode row of that name; output channel i takes the camera's channel p[i] before the colour
-mix: R-G p = 1,0,2, G-B 0,2,1, R-B 2,1,0, GBR 1,2,0, BRG 2,0,1), and black and white (feature/color-processing): 6 B&W,
-7 B&W Yellow, 8 B&W Orange, 9 B&W Red, 10 B&W Green (the camera's Monochrome filters), where every output channel is
-w x Mix (w = R, G, B weights out of 256: 54, 183, 19 / 77, 179, 0 / 128, 128, 0 / 192, 64, 0 / 26, 218, 12), so the
-photo is grey, the mix acts as a colour filter and Halation glows grey. It goes with the film's mix part: picking the
-film sets the row; a swap set on the camera makes the mix the user's own until the film is picked again or the Mix row
-is reset. The camera keeps the swap in the curves record's flags byte, bits 3..5 (6 = black and white), and the filter
-0..4 in the slot's red value 1 (unused by the curves). Byte +19 above 10 (above 5 in firmware without black and white),
-or set in a v1 file, makes the file ignored whole. Firmware up to v0.41-beta9 needs byte +19 zero, so
-LookLab sets it only for a film that has a swap.
+**CURVES.BIN v2 byte +19, Color Channels (firmware v0.41, where the row is called Channel Swap):**
+
+| Bits | Holds |
+|---|---|
+| 0–3 | 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 B&W, 7 to 14 B&W with a Color Filter: Yellow, Orange, Red, Green, Yellow-Green, Magenta, Blue, Cyan |
+| 4–5 | B&W only: the filter's level, 0 (Off) to 3, XOR 2. The camera's own level +2 is 0 here |
+| 6–7 | 0 |
+
+- **Swaps:** output channel i takes the camera's channel p[i] before the color mix. R-G p = 1,0,2, G-B 0,2,1, R-B 2,1,0,
+  GBR 1,2,0, BRG 2,0,1.
+- **Black and white:** every output channel is w x Mix, so the photo is gray, the mix acts as a color filter and
+  Halation glows gray. w is the brightness (54, 183, 19 out of 256) of the camera's own matrix for the filter at its level.
+  `webapp/src/data/bwfilters.json` lists the results.
+- **With the film:** the value goes with the film's mix part. Picking the film sets the rows. A choice, filter, or level
+  set on the camera makes the mix the user's own until the film is picked again or the Mix row is reset.
+- **In the camera:** the curves record's flags byte, bits 3..5, holds the choice (6 = black and white). The slot's red
+  value 1 holds the filter and level. The saved record packs values into 4 bits, so it keeps the level in green's value 1.
+- **Older firmware:** a value out of range, or one set in a v1 file, makes the camera ignore the whole file. v0.42-beta
+  takes 0 to 10, v0.41 takes 0 to 5, and v0.41-beta9 and older take 0. For 11 and up LookLab writes the closest value
+  that v0.42-beta takes, when the export is set to v0.42-beta or older. So v0.41 ignores a file with any B&W value.
 
 ## FILMISO.BIN v1 (176 bytes, Film ISO, from v0.41-beta8)
 
@@ -247,7 +256,7 @@ What changes from v1:
 | `Mix` | +79..+84 | the colour mix: 6 comma-separated numbers, hue R, strength R, hue G, strength G, hue B, strength B, −7..7 |
 | `GrainStrength` | +85 | Film Grain strength 1..5, `0` off |
 | `GrainSize` | +86 | Grain Size 1 Fine, 2 Medium, 3 Coarse (2 when there is no grain) |
-| `ChannelSwap` | +87 | the Channel Swap row: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 black and white, 7 B&W Yellow, 8 B&W Orange, 9 B&W Red, 10 B&W Green |
+| `ChannelSwap` | +87 | the Color Channels value, as `CURVES.BIN` v2 byte +19 above |
 
 Sources at the shot: the same COLOR k and record as v1, and COLOR k's curves slot as it is now (`live[k]`, the slot
 the om3.2 photo code reads at the half-press, `ex_cd1`): its 18 curve values (a curve's points are its values 0, 2,

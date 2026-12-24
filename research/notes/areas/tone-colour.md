@@ -28,14 +28,15 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 | What | Where | Status | Entry |
 |---|---|---|---|
 | Curves record: COLOR k's live slot at `cv_ram` + 0x10 + 26k. Curves +0..17, mix +18..23, flags +24, G +25 | rgbcurves.inc, curvesfile.inc | camera-tested | [RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md), [card grain](../2026-12-01-card-grain-cg1-film-grain-grain-size-and.md) |
-| Flags +24: bit 0 curves, bit 1 mix, bit 2 G follow the film. Bits 3..5 Channel Swap, 6 = black and white with the filter at +1. Bits 6 and 7: flags known | curvesfile.inc `ck_fl`, `ck_fix`, `ck_own` | emulator | [card grain](../2026-12-01-card-grain-cg1-film-grain-grain-size-and.md), [filters](../2026-12-13-black-and-white-filters-and-grey-halation.md) |
+| Flags +24: bit 0 curves, bit 1 mix, bit 2 G follow the film. Bits 3..5 Channel Swap, 6 = black and white with the filter and its level at +1 (saved in values 1 and 7). Bits 6 and 7: flags known | curvesfile.inc `ck_fl`, `ck_fix`, `ck_own` | emulator | [card grain](../2026-12-01-card-grain-cg1-film-grain-grain-size-and.md), [filters](../2026-12-13-black-and-white-filters-and-grey-halation.md) |
 | Compare and reset: `ck_kset` (film), `ck_k0` (zero), `ck_star` (a row), `ck_zp` (a part's reset) | curvesfile.inc | camera-tested | [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md) |
 | `ed_pmod`, the COLOR's own "changed?" (from `fl_pmod`, `fl_sw`) | editor.s | camera-tested | [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md) |
 | Curve pages: `cv_on` 0 the camera's, 1 RGB, 2 Mix, 3 Tone. `cv_ev` events, `cv_sv` writes, `cv_dflt` defaults, `cv_zx` reset, `cv_rst` reset state | rgbcurves.inc, colourmix.inc, curve5.inc | camera-tested | [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md) |
 | `mx_go` (`.hook_mx` 0x6051485a), the matrix | `.ext16` | camera-tested | [RGB curves and mix](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
 | `gs_c` (`.hook_gs` 0x60516c89), kept curves for the stock gamma stage. `tw_go`, the kept Blacks / Whites table. `lv_ref`, the change check | livetone.s, colourmix.inc | emulator | [#216](../2026-12-19-live-view-keeps-its-tone-tables.md) |
 | Cost table and old / new sweep | `research/perf/emu_perf.py`, `research/perf/sweep.py` | emulator | [#216](../2026-12-19-live-view-keeps-its-tone-tables.md) |
-| `sw_bw`, `sw_bww`, `sw_eff`, Channel Swap and the filters' weights | swaprow.s | camera-tested | [filters](../2026-12-13-black-and-white-filters-and-grey-halation.md) |
+| `sw_bw`, `sw_wt`, `sw_eff`: Color Channels (Channel Swap) and black and white's weights from the camera's filter matrix | swaprow.s | camera-tested | [Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md) |
+| `cf_get`, `cf_set`, `cf_draw`, `cf_def`, `cf_bw`: the camera's Color Filter row on COLOR 1-4, only on B&W | filterrow.s | camera-tested | [Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md) |
 | `hue_tab`, made by `research/hue-steps/hue_table.py` | editor.s | camera-tested | [test 4](../2026-12-15-172-even-hue-steps-test-4-camera-result.md) |
 | H/S/L bar: `hb_rd`, palette 62 entries 108..120. Gradients: `hv_pub` (CPU 0), `hv_view` (CPU 1) | hbar.s, hvbars.s, `card/mkhbar.py` | camera-tested | [bar round 3](../2026-11-22-the-h-s-l-bar-round-3-h3-solid-colours-400-x.md), [gradients](../2026-12-14-openvg-function-table-and-gradient-bars.md) |
 | WB shift: `fw_wbg` (photo reads), `fw_get` / `fw_ued` (the camera's screens) | editor.s | camera-tested | [separate shifts](../2026-11-21-separate-wb-shifts-for-films-and-the-camera.md) |
@@ -60,7 +61,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - The Color Mix page's Reset guide compares with zero, not with the film's built-in mix ([#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md)).
 - A photo taken on a film with a WB shift was not checked on the camera ([separate shifts](../2026-11-21-separate-wb-shifts-for-films-and-the-camera.md)).
 - The fine-tune screen's title shows the '*' for any shift that is not 0, also on an unchanged film. The code that draws it is not found ([#208](../2026-12-18-wb-star-on-a-film-means-changed.md)).
-- The filters' weights are guesses, not measured from the camera's Monochrome mode ([filters](../2026-12-13-black-and-white-filters-and-grey-halation.md)).
+- Black and white takes the brightness before the tone curve, the camera's MONO after it. How far they differ on strong colors is not checked on the camera ([Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
 - A color's dark and bright shades turn by different amounts at the same Hue step ([RAW check](../2026-12-15-172-even-hue-steps-raw-check.md)).
 
 ## History
@@ -76,4 +77,6 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - `2026-12-17` #201: the '*', the COLOR's reset and the curve pages' shared reset ([#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md)).
 - `2026-12-18` #208: the WB '*' on a film means changed ([#208](../2026-12-18-wb-star-on-a-film-means-changed.md)).
 - `2026-12-19` #216: kept tone tables in live view, four live view bugs fixed ([#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
+- `2026-12-23` #233: our left cells' see-through blue, orange and grays made opaque, and the B&W cell drawn as the swap cells ([see-through colors](../2026-12-23-left-column-colors-see-through.md)).
+- `2026-12-23` #233: Color Channels and the camera's Color Filter page (camera-tested, [Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
 - `2026-12-23` #205: Pro 400H and NPS 160 regraded with the measured color model (analysis, [#205](../2026-12-23-pro-400h-and-nps-160-regraded.md)).

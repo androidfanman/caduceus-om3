@@ -643,14 +643,23 @@ cv_load:
  mov CV_C + 16,a1
  call cv_upk,[d2,d3],12
  mov cv_ram + 16,a0               /* test 4: value 1 of each curve (tests 1..2b's 10 % point) unused: cleared; red's
-                                     (+1) is the black and white filter since feature/color-processing: kept 0..4 */
+                                     (+1) is the black and white filter byte (sw_flt), which cv_pk kept as two
+                                     nibbles: the filter in +1, the level's bits in +7. Out of range: 0 */
  mov CV_NE,d1
  clr d0
 7:
  movbu (1,a0),d2
- cmp 5,d2
- bcs 6f
  movbu d0,(1,a0)
+ and 15,d2
+ cmp 9,d2
+ bcc 6f
+ movbu (7,a0),d3
+ and 15,d3
+ cmp 4,d3
+ bcc 6f
+ asl 4,d3
+ or d3,d2
+ movbu d2,(1,a0)
 6:
  movbu d0,(7,a0)
  movbu d0,(13,a0)
@@ -717,7 +726,8 @@ cv_put:
  ret [d2],8
 
 /* cv_pk: `call cv_pk,[d2,d3],12`, a0 = M's slots, a1 = cv_ram's: each slot's 18 curve values two to a byte (low
- * nibble first), then its 8 kept bytes. cv_upk: the other way (a0 = cv_ram's, a1 = M's), nibbles sign-extended.
+ * nibble first), then its 8 kept bytes. The filter byte (+1, sw_flt) has 6 bits: its level's go in the unused value 7
+ * (cv_load puts them back). cv_upk: the other way (a0 = cv_ram's, a1 = M's), nibbles sign-extended.
  * Use d0, d1, a0, a1. */
 cv_pk:
  mov CV_NE,d3
@@ -734,6 +744,11 @@ cv_pk:
  inc a0
  add -1,d2
  bne 2b
+ movbu (-17,a1),d0
+ and 0x30,d0
+ movbu (-6,a0),d1
+ or d0,d1
+ movbu d1,(-6,a0)
  mov 8,d2
 3:
  movbu (a1),d0

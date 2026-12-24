@@ -659,6 +659,17 @@ def build(defaults, testfile, out):
     GS_IT = 5388                                  # better grain g2: the Film Grain slider
     SW_IT = 5374                                  # Channel Swap: the Channel Swap row (swaprow.s)
     assert sy['SW_IT'] == SW_IT
+    # Color Filter on COLOR 1-4 (filterrow.s): the camera's two lookups by picture mode, 4 entries -> ours with 8
+    for ins, op, old, new, cnt in ((0x611c306e, b'\xfc\xdc', 0x615366cc, 'cf_ids', 0x611c3083),
+                                   (0x611d18d9, b'\xfc\xde', 0x6154cb70, 'cf_stars', 0x611d1907)):
+        assert bytes(m[o(ins):o(ins) + 6]) == op + struct.pack('<I', old), hex(ins)
+        struct.pack_into('<I', m, o(ins) + 2, sy[new])
+        assert bytes(m[o(cnt):o(cnt) + 2]) == b'\xaa\x04', hex(cnt)
+        m[o(cnt) + 1] = 8
+    for a in (0x60b1d375, 0x60b1d391, 0x60b1d3f0):   # the picture's reads: the MONO profile, its level, its filter
+        assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == sy['aget'], hex(a)
+        assert bytes(m[o(a) + 5:o(a) + 7]) == b'\x00\x04', hex(a)
+        m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy['cf_draw'] - a)
     def sw_add(base, n, item, target):
         key = item - 6
         ents = [struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)]
@@ -787,6 +798,11 @@ def build(defaults, testfile, out):
         for j in (i, i + 128):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, rgbpics.wheel_argb()[c])
+    # The left column's blue (palette 62's entry 53, the only blue its pictures can show; om-emu) is 80% opaque in stock,
+    # so the picture behind showed through our cells' blue: opaque, the same color. filterrow.s cf_blue sends it.
+    assert sy['CF_BLUE'] == 53 and sy['CF_BLUEP'] == 0x614a67f0 + 4 * 53
+    assert struct.unpack_from('<I', m, o(sy['CF_BLUEP']))[0] == 0xcc3334ff
+    struct.pack_into('<I', m, o(sy['CF_BLUEP']), 0xff3334ff)
     # wheel-hsl-view h3: the bars and row pages write their colours into the guide plane's palette (GUI layer 1, palette
     # 62: record 0x614a6bf0 -> 0x614a67f0) at run time (hvbars.s hv_sw, rowpages.s pg_spal), at entries 108..120, which nothing else uses
     # (0x01010101, not drawn; om-emu: made magenta they changed none of 21 stock screens). Nothing written here.
