@@ -1,13 +1,13 @@
 ---
 date: 2026-12-24
-status: emulator
+status: camera-tested
 areas: [buttons-dials, menus]
 branch: claude/project-thread-1vdzig
 issues: [250]
 stock-index: none
 ---
 
-## #250 Dial Swap and Picture Mode before Off in the Button Function lists (emulator only, camera test pending)
+## #250 Dial Swap and Picture Mode before Off in the Button Function lists (new order camera-tested)
 Owner's ask: the two choices we add come before Off, not after it. The order is now Dial Swap (3990), Picture Mode
 (3991), Off (3200), in the stills and the movie lists.
 
@@ -36,3 +36,8 @@ Owner: "dial swap and picture mode look really squished in their boxes".
   and the button's row (also 62 px high): nothing clipped in either.
 - **Left alone:** the other `value_picture` labels (Normal, CRT, ART, COLOR, MONO, Lowest S/S, ISO Limit) are the same
   pixel for pixel. No new hook. `ds_buf` has about 2.8 KB free (0.4 KB before): the new pictures pack smaller.
+
+### Camera test (2026-12-24): PASS
+Test build 0.43-t1 (this branch combined with two other fixes, E1479999 e5f86436...). Owner: "everything else worked, the
+slider and the changed positions of the dial swap and picture mode". Not said: which buttons, the movie list, the
+viewfinder, how the two-line labels look, and whether buttons set before the update kept their function.
