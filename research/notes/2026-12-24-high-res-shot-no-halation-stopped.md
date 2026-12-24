@@ -17,8 +17,8 @@ issues: [229]
   and 0x24053 is only the small picture beside it. Lowering the width limit would put the glow on the preview only.
 - **Film Grain is probably missing too:** a plain dark wall has a spread of 3.40 on the normal photo and 0.02 on the High Res Shot (measured; the
   exposure and the merging differ).
-- **Shading, not tested (analysis):** `xb_sh` clears the camera's own Shading at the shot, and our vignette never draws on a High Res Shot, so
-  Shading on COLOR 1-4 may be lost there, in v0.42 too. A fix would leave the camera's Shading on for these shots.
+- **Shading and Border (owner, on the camera, 2026-12-24):** the camera locks Shading out in High Res Shot mode, and the Border does not
+  show on these photos either. The owner is fine with both; no fix is wanted.
 - **The one way left, not tried:** let the pass at 0x604c848c write 0x0c02 into a full-size buffer, draw there, then make the JPEG with a second pass.
   Unknown: whether that pass takes a picture wider than 5184. A failure could lose the photo or freeze the camera.
 - **Decision (owner, 2026-12-24): stop.** High Res Shot photos stay without Halation, as in v0.42. The code on this branch is not for merging.
