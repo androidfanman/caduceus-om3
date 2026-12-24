@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Claude Code PreToolUse hook (.claude/settings.json): refuses to open a pull request whose branch changes
-TESTED_PATHS until tools/test/emu_test.py has passed on the branch's HEAD commit."""
+TESTED_PATHS until tools/test/emu_test.py has passed on the branch's HEAD commit, or on one that differs from it
+only in notes and Markdown files."""
 import json, pathlib, re, subprocess, sys
 
 # Stdlib only: emu_test imports numpy, which the system python3 running this hook lacks.
 # test_pr_gate.py checks these two match emu_test.
 TESTED_PATHS = ('firmware/', 'card/', 'tools/emulator/', 'tools/test/')
 PASS_FILE = 'emu-test-pass.json'
+# The suite reads neither, so a pass survives a change to them. It reads other files outside TESTED_PATHS.
+UNREAD_DIR, UNREAD_SUFFIX = 'research/notes/', '.md'
 
 # `gh [global flags] pr create|new`, the alias included.
 PR_CREATE = re.compile(r'\bgh\b[^\n;&|]*?\bpr\s+(?:create|new)\b')
@@ -46,6 +49,14 @@ def changed_paths(cwd):
     return None if out is None else out.splitlines()
 
 
+def changed_since_pass(passed_head, cwd):
+    """The files that end a pass on passed_head. None when git cannot compare it with HEAD."""
+    out = git('diff', '--name-only', '--no-renames', passed_head, 'HEAD', '--', cwd=cwd) if passed_head else None
+    if out is None:
+        return None
+    return [p for p in out.splitlines() if not (p.startswith(UNREAD_DIR) or p.endswith(UNREAD_SUFFIX))]
+
+
 def reason(cwd):
     paths = changed_paths(cwd)
     if paths is None:
@@ -57,7 +68,11 @@ def reason(cwd):
     if not passed:
         return f'the emulator suite has not passed on this branch. {HOW}'
     if passed.get('head') != head:
-        return f'the emulator suite last passed on {passed.get("head", "?")[:12]}, not on HEAD {head[:12]}. {HOW}'
+        changed = changed_since_pass(passed.get('head'), cwd)
+        if changed != []:
+            since = f' ({changed[0]} changed since)' if changed else ''
+            return (f'the emulator suite last passed on {passed.get("head", "?")[:12]}, '
+                    f'not on HEAD {head[:12]}{since}. {HOW}')
     return None
 
 

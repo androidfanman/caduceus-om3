@@ -53,6 +53,37 @@ class ReasonTests(Repo):
         pr_gate.pass_path(self.cwd).write_text(json.dumps({'head': head(self.cwd)}))
         self.assertIsNone(pr_gate.reason(self.cwd))
 
+    def pass_then_commit(self, path):
+        commit(self.cwd, FIRMWARE_FILE)
+        pr_gate.pass_path(self.cwd).write_text(json.dumps({'head': head(self.cwd)}))
+        commit(self.cwd, path)
+
+    def test_pass_survives_unread_files(self):
+        for path in ('research/notes/2026-01-01-a.md', DOCS_FILE):
+            with self.subTest(path):
+                self.pass_then_commit(path)
+                self.assertIsNone(pr_gate.reason(self.cwd))
+                git(self.cwd, 'reset', '-q', '--hard', 'main')
+
+    def test_pass_ends_with_files_the_suite_reads(self):
+        for path in ('firmware/b.txt', 'webapp/src/data/a.json', 'docs/xmp-golden.json'):
+            with self.subTest(path):
+                self.pass_then_commit(path)
+                self.assertIn(f'{path} changed since', pr_gate.reason(self.cwd))
+                git(self.cwd, 'reset', '-q', '--hard', 'main')
+
+    def test_pass_ends_when_code_is_renamed_to_markdown(self):
+        commit(self.cwd, FIRMWARE_FILE)
+        pr_gate.pass_path(self.cwd).write_text(json.dumps({'head': head(self.cwd)}))
+        git(self.cwd, 'mv', FIRMWARE_FILE, 'firmware/a.md')
+        git(self.cwd, 'commit', '-q', '-m', 'rename')
+        self.assertIn(f'{FIRMWARE_FILE} changed since', pr_gate.reason(self.cwd))
+
+    def test_unknown_passed_commit_is_refused(self):
+        commit(self.cwd, FIRMWARE_FILE)
+        pr_gate.pass_path(self.cwd).write_text(json.dumps({'head': 'f' * 40}))
+        self.assertIn('last passed', pr_gate.reason(self.cwd))
+
     def test_untested_change_is_allowed(self):
         commit(self.cwd, DOCS_FILE)
         self.assertIsNone(pr_gate.reason(self.cwd))

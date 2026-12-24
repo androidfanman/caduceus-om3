@@ -11,10 +11,11 @@ address, result and dead end.
 
 Start from the area's summary, [`notes/areas/AREA.md`](notes/areas/), if it has one yet. It says what is true now, what is proven and
 how, the code and addresses, the dead ends and what is still open, each fact linked to its entries. Open an entry
-only for its detail. To search the entries, use [`notes/INDEX.md`](notes/INDEX.md), one line per entry, newest first:
+only for its detail. To search the entries, list them, one line per entry, newest first:
 
 ```sh
-grep ' halation' research/notes/INDEX.md            # every entry on an area
+python3 research/tools/notes.py list                 # every entry
+python3 research/tools/notes.py list halation        # every entry on an area
 grep -l 'Picture-mode sliders' research/notes/*.md   # a section title quoted in a source comment or an older doc
 grep -l '0x60415216' research/notes/*.md             # every entry naming an address
 ```
@@ -52,8 +53,7 @@ except to correct it. A new file per entry means two branches never conflict ove
    from the old notebook also carry `seq`, their place in it, and `dated` when their date was worked out.
 3. Update the summary of each area the entry names that has one, `notes/areas/AREA.md` (below), and set its
    `through:` to the entry's date.
-4. Run `python3 research/tools/notes.py index`, then `python3 research/tools/notes.py check`. Commit the entry,
-   `INDEX.md` and the summaries together.
+4. Run `python3 research/tools/notes.py check`. Commit the entry and the summaries together.
 5. A camera result for an earlier build gets its own short entry pointing to the build's entry by file name.
 
 ### Status
@@ -95,7 +95,7 @@ gives for that fact, never a stronger one.
 
 ### If `check` fails
 
-- `INDEX.md is stale`: run `python3 research/tools/notes.py index`.
+- `INDEX.md is retired`: a merge from an older branch brought the file back. Run `git rm -f research/notes/INDEX.md`.
 - `areas/AREA.md is through DATE, but AREA has entries up to DATE`: read the newer entries, fold what they change
   into the summary, then set `through:` to the date `check` names.
 - `dead link`: an entry was renamed. Fix the link to the entry's new file name.
@@ -120,10 +120,10 @@ or change the paths to yours.
 
 | Path | Kind | What it is |
 |---|---|---|
-| [`notes/`](notes/) | live | The lab notebook, one file per entry. [`areas/`](notes/areas/) holds a summary per area, [`INDEX.md`](notes/INDEX.md) lists every entry. |
+| [`notes/`](notes/) | live | The lab notebook, one file per entry. [`areas/`](notes/areas/) holds a summary per area, `tools/notes.py list` lists every entry. |
 | [`TESTING.md`](TESTING.md) | live | Deterministic firmware tests (emulator only): how to run `tools/test/emu_test.py` (emulator tests plus the static build checks of `tools/test/static_check.py`), the pull request check, what om-emu can check, what to test next, and which past regressions it would catch. |
 | [`setup.sh`](setup.sh) | live | Sets up the firmware workspace. See "Setting up" below. |
-| `tools/` | live | `notes.py` (the notebook's index and checks), `notes_hook.py` (the Claude Code hook that runs them), `oe_decode.py` (decode the firmware container), `sections.py` (its sections and free tails), `check_anchors.py` (check anchor addresses), `dis.sh` (disassemble a range), `parity/` (the E-P7 / OM-3 feature table, 2026-11-09). |
+| `tools/` | live | `notes.py` (the notebook's list and checks), `notes_hook.py` (the Claude Code hook that runs them), `oe_decode.py` (decode the firmware container), `sections.py` (its sections and free tails), `check_anchors.py` (check anchor addresses), `dis.sh` (disassemble a range), `parity/` (the E-P7 / OM-3 feature table, 2026-11-09). |
 | `border/` | live | Photo borders: `model.py`, the exact model of `bd_run`; `emu_check.py` checks the firmware against it in om-emu. |
 | `colourmix/` | live | `model.py`, the exact model of the colour mix matrix `mx_go` (`firmware/src/colourmix.inc`). |
 | `rgbcurves/` | live | `model.py`, the exact model of the per-film R / G / B curves (`cv_prm` / `cv_d`). |

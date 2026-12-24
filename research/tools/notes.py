@@ -1,24 +1,25 @@
 #!/usr/bin/env python3
-"""The lab notebook in research/notes/: one file per entry, an index made from their headers.
+"""The lab notebook in research/notes/: one file per entry, listed from their headers.
 
   notes.py split [FILE]  move the "## " sections below the marker in research/NOTES.md (or FILE) into entries
-  notes.py index         write research/notes/INDEX.md from the entries
-  notes.py check         exit 1 if an entry's header is wrong, INDEX.md is stale, NOTES.md holds sections, or an
-                         area summary has a dead link or is older than its area's newest entry
+  notes.py list [AREA]   print one line per entry, newest first: "- DATE STATUS AREAS [title](file)"
+  notes.py check         exit 1 if an entry's header is wrong, the retired INDEX.md exists, NOTES.md holds sections,
+                         or an area summary has a dead link or is older than its area's newest entry
 
 An entry is research/notes/YYYY-MM-DD-slug.md: a header, then the section as written, starting at its "## " line.
 An area summary is research/notes/areas/AREA.md: what is true now in that area, each fact linked to its entries.
 """
+import os
 import re
 import sys
 from pathlib import Path
 
 RESEARCH = Path(__file__).resolve().parent.parent
 NOTES_DIR = RESEARCH / "notes"
-INDEX = NOTES_DIR / "INDEX.md"
+RETIRED_INDEX = NOTES_DIR / "INDEX.md"
 NOTEBOOK = RESEARCH / "NOTES.md"
 SUMMARIES = NOTES_DIR / "areas"
-NO_SUMMARY = ("misc", "releases", "bugs")  # cut across every area: the index serves them
+NO_SUMMARY = ("misc", "releases", "bugs")  # cut across every area: `notes.py list` serves them
 MARKER = "<!-- notes.py split: sections below this line become entries -->"
 
 STATUSES = ("camera-tested", "emulator", "browser", "analysis", "record", "unstated")
@@ -178,23 +179,21 @@ def entries():
     return out
 
 
-def render_index():
-    es = entries()
+def list_lines(area=None):
+    es = [e for e in entries() if e[1] is not None and (area is None or area in e[1]["areas"])]
     es.sort(key=lambda e: (e[1]["date"], int(e[1].get("seq", 10**6)), e[0].name), reverse=True)
-    counts = {}
-    for _, f, _ in es:
-        for a in f["areas"]:
-            counts[a] = counts.get(a, 0) + 1
-    lines = ["# Lab notebook index", "",
-             "Made by `python3 research/tools/notes.py index`: do not edit. One line per entry, newest first:",
-             "`date status areas [title](file)`. Grep it: `grep ' grain' research/notes/INDEX.md`, or",
-             "`grep -l 'TITLE' research/notes/*.md` for a section title quoted elsewhere. Statuses and areas:",
-             "[`../README.md`](../README.md).", "",
-             "Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.", "",
-             "Areas: " + ", ".join(f"{a} ({n})" for a, n in sorted(counts.items())), ""]
-    for p, f, heading in es:
-        lines.append(f"- {f['date']} {f['status']} {','.join(f['areas'])} [{short_title(heading)}]({p.name})")
-    return "\n".join(lines) + "\n"
+    return [f"- {f['date']} {f['status']} {','.join(f['areas'])} [{short_title(heading)}]({p.name})"
+            for p, f, heading in es]
+
+
+def print_list(area=None):
+    known = (*AREAS, "misc")
+    if area is not None and area not in known:
+        sys.exit(f"unknown area '{area}' (known: {', '.join(known)})")
+    try:
+        print("\n".join(list_lines(area)), flush=True)
+    except BrokenPipeError:  # piped to head: keep Python's exit-time flush from failing too
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 def check():
@@ -212,8 +211,9 @@ def check():
             bad.append(f"{p.name}: areas missing or unknown {unknown} (known: {', '.join(AREAS)}, misc)")
         if heading == "## ?":
             bad.append(f"{p.name}: no '## ' heading")
-    if INDEX.exists() and INDEX.read_text() != render_index():
-        bad.append("INDEX.md is stale: run python3 research/tools/notes.py index")
+    if RETIRED_INDEX.exists():
+        bad.append("INDEX.md is retired: run git rm -f research/notes/INDEX.md (list the entries with "
+                   "python3 research/tools/notes.py list)")
     if NOTEBOOK.exists():
         text = NOTEBOOK.read_text()
         above, _, below = text.partition(MARKER)
@@ -284,9 +284,8 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "split":
         split(Path(sys.argv[2]) if len(sys.argv) > 2 else NOTEBOOK)
-        INDEX.write_text(render_index())
-    elif cmd == "index":
-        INDEX.write_text(render_index())
+    elif cmd == "list":
+        print_list(sys.argv[2] if len(sys.argv) > 2 else None)
     elif cmd == "check":
         sys.exit(check())
     else:

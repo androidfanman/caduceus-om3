@@ -154,7 +154,7 @@ AUDIT_TOKENS = 'wait:100'
 LOG_PATH = 'OM3MOD/CADLOG.TXT'
 PREV_LOG_PATH = 'OM3MOD/CADPREV.TXT'           # #202: the last power-on's log
 LOG_BYTES = 9216                               # both files, always (editor.s lg_bend - lg_buf)
-# A branch that changes these needs a suite pass on its HEAD before a pull request (tools/test/pr_gate.py).
+# A branch that changes these needs a suite pass before a pull request (tools/test/pr_gate.py).
 TESTED_PATHS = ('firmware/', 'card/', 'tools/emulator/', 'tools/test/')
 PASS_FILE = 'emu-test-pass.json'
 EMU_PIN = REPO / 'tools/emulator/om-emu.pin'   # the om-emu commit the tests expect (research/TESTING.md)
