@@ -7,10 +7,11 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (24), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (30), looklab (32), menus (73), misc (2), performance (24), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (4), tone-colour (96), tooling (14), video (4)
+Areas: borders (24), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (30), looklab (32), menus (73), misc (2), performance (25), releases (82), screen-info (15), shading (6), split-tone (23), start-up (23), stock-reuse (4), tone-colour (96), tooling (14), video (4)
 
 - 2026-12-23 emulator halation,code-space,performance [Second Halation photo waits, Bloom removed](2026-12-23-second-halation-photo-waits-bloom-removed.md)
 - 2026-12-23 analysis films,tone-colour,looklab [Pro 400H and NPS 160 regraded with the measured color model (camera model, not camera-tested)](2026-12-23-pro-400h-and-nps-160-regraded.md)
+- 2026-12-23 camera-tested screen-info,performance [Level line lv20 / lv21: green when level side to side, and refreshed every 50 ms (camera-tested)](2026-12-23-level-line-lv20-side-colour-and-faster-refresh.md)
 - 2026-12-23 camera-tested tone-colour,menus,stock-reuse [See-through colors in our left-column cells: fixed (camera-tested)](2026-12-23-left-column-colors-see-through.md)
 - 2026-12-23 camera-tested crop [The stock reads of Image Aspect that were wrong at 5:4, XPan and 21:9, fixed (#220)](2026-12-23-image-aspect-reads-fixed-at-the-crops.md)
 - 2026-12-23 emulator crop [Every place in the stock firmware that reads Image Aspect, checked for 5:4, XPan and 21:9 (#220)](2026-12-23-every-place-that-reads-image-aspect.md)

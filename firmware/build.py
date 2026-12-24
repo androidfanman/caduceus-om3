@@ -89,6 +89,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_rdb': (0x611d1725, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),
          '.hook_si': (0x6123043d, bytes.fromhex('fcdc54ebce62')),   # screen info: the shooting screen's updater before its change check (mov 0x62ceeb54,a0)
          '.hook_lv2': (0x611d33d8, bytes.fromhex('26680af16e')),   # #167 lv4: the second shooting-screen updater before its change check (mov 2664,a2; add d3,a2)
+         '.hook_lvt': (0x6109ff66, bytes.fromhex('2dc800fcdc84010a61')),   # #206 lv20: the shooting screen's refresh timer is made (mov 200,d1; mov 0x610a0184,a0)
          '.hook_pg': (0x611d07a4, bytes.fromhex('aa05c316f8bc68a005c00a5a5480052afbca08008a05ca03')),  # v0.23: 3+ pages of rows
          '.hook_pg2': (0x611c3709, bytes.fromhex('af04c3052bfb8c')),
          '.hook_arw': (0x611d0be0, bytes.fromhex('5c148001fa507503')),

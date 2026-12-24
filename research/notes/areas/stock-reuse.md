@@ -54,6 +54,8 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - GUI state dispatcher 0x610f5f88: the next state in d0 at 0x610f6016 (0x0403 the control panel, 0x0418 Picture Mode). It frees and makes the screens. Emulator (same entry).
 - Panel asked for last, u16 0x6037a360: cleared at 0x611d04ec, Picture Mode's update shows its panel (500) anew through ShowPanelEx 0x61296e8e (d0 the panel, d1 1; we do not call it). The screen's constructor 0x611c76db sets the number to the panel on the screen. Emulator (same entry).
 - Data cache write back and empty 0x60070e69: `call ..,[d2,d3],16`, no arguments, this CPU only. It leaves the instruction cache alone, and no stock routine empties that after start-up. Emulator (same entry).
+- Software timers of the application: make 0x60b3938c (`call ..,[d2,d3,a2,a3],36`, d0 the number 1..32, d1 the period in ms, a0 the callback, a1 its argument, (4,sp) 2 = periodic), start 0x60b39420 (`call ..,[d2,a2],24`, d0 the number), stop 0x60b394ae (`call ..,[d2],20`, d0). We change what the camera passes, we do not call them. Emulator ([level line lv20](../2026-12-23-level-line-lv20-side-colour-and-faster-refresh.md)).
+- Shooting screen refresh 0x610a0184: `calls` with a0 the state machine (0: nothing), posts event 0x3000065, ends in GUI event 0xf001 and the updater 0x6122fb93; uses d0 / d1 / a0 / a1. Run by timer 11 every 200 ms in live view. `hz_tcb` jumps to it. Emulator (same entry).
 - LOCK 0x60075f73 / UNLOCK 0x60075fbc: `call ..,[d2],8`. Emulator (same entry).
 - Image processor copy 0x604b0d0b: `call ..,[d2,a2],64`, d0 bytes, a0 / a1 destination bus address (low / high), (4,sp) / (8,sp) source. Returns a u16, 0 = done. Never with LOCK held: it may sleep. FLUSH first when the CPU wrote the source through its cache. It waits for its last byte: about 75 us a call plus 0.6 us a KB. `tg_dup` makes the grain tile's lower half with it. Camera-tested in the probe ([probe](../2026-12-22-copy-engine-probe-camera-result.md)).
 - Image processor fill 0x604b0d41: `call ..,[d2,d3,a2,a3],136`, d0 bytes, d1 a 32-bit pattern, a0 / a1 destination. Same return, rule and speed. `bd_run` fills the Border's top and bottom with it. Camera-tested in the probe (same entry).
@@ -75,7 +77,7 @@ Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9;
 
 ## Patch sites
 
-Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 112 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
+Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 113 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
 
 | Address | Hook | Stock code there | Our use | Source |
 |---|---|---|---|---|
@@ -124,6 +126,7 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x610836d8 | hook_dss | cmp 8,d0, beq +5, jmp 0x6108376c in the Fn Lever Function selector. | ds_sel picks the position 1 or position 2 tables for the lever. | dialswap.s |
 | 0x6108c7a4 | hook_fl* | changeLeverSwitch: mov d2,(0x62b7f7d8). | fnl_g runs our Fn Lever handling. | fnlever.s |
 | 0x6109355f | hook_dmg | The Creative Dial handler: cmp d2,d0, beq +0x16 skipped writing 897 when the family was unchanged. | Patched to never skip, so a mapped dial position acts even then. | editor.s |
+| 0x6109ff66 | hook_lvt | The shooting screen's refresh timer is made: mov 200,d1; mov 0x610a0184,a0 (d0 = timer 11, a1 loaded after). | hz_tmk makes it at 50 ms with hz_tcb: the camera's callback every fourth tick, and between them while the level line shows. | level.s |
 | 0x610ba015 | hook_dl | The state block walk's end: cmp 0,a2, beq, mov sp,a0. | pm_look handles Picture Mode on a button, then dl_look. | editor.s |
 | 0x610cdf05 | hook_sc | A holder element gets its scene: mov d0,a3, mov a0,d3, mov 1,d0. | sc_cap remembers the start-up holder of scene 485 (WB fine-tune grid) for our row. | editor.s |
 | 0x610dabe4 | hook_rt | mov (36,sp),a0, mov a3,a1, call 0x610e59ef,[],4. | rt_draw draws the title of our row pages. | rowtitle.s |
