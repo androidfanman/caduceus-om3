@@ -961,12 +961,34 @@ def value_picture(txt, cap=31, maxw=150):
     cov = np.zeros((H, W))
     y0 = int(round(34.5 - b)); h = min(small.shape[0], H - 1 - y0)
     cov[y0:y0 + h, 3:3 + tw] = small[:h, :]
-    fill = cov >= 0.4
+    return value_shade(cov)
+
+
+def value_picture2(top, bottom, cap=21, pitch=25, maxw=158):
+    """The same style on two centred lines, 60 px high, for names too long for one line of a Button Function box (170 x 62;
+    the camera's widest label is 158 px): letters at their natural width, never squeezed, and a little heavier (fill
+    from 0.25) so that the small strokes keep up with the one-line labels beside them."""
+    lines = [word(t, cap, 10 ** 6) for t in (top, bottom)]
+    tw = max(a.shape[1] for a, _ in lines)
+    assert tw <= maxw, (top, bottom, tw)
+    H, W = cap + pitch + 14, tw + 6
+    cov = np.zeros((H, W))
+    for i, (a, b) in enumerate(lines):
+        y0, x0 = int(round(7 + cap + i * pitch - b)), (W - a.shape[1]) // 2
+        part = cov[y0:y0 + a.shape[0], x0:x0 + a.shape[1]]
+        assert part.shape == a.shape, (top, bottom, 'clipped')
+        np.maximum(part, a, out=part)
+    return value_shade(cov, 0.25)
+
+
+def value_shade(cov, lo=0.4):
+    """Ink coverage -> the value-picture style's palette indices (filled from `lo`)."""
+    fill = cov >= lo
     cross = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool)
     o1 = ndimage.binary_dilation(fill, structure=cross) & ~fill
     o2 = ndimage.binary_dilation(fill | o1, structure=cross) & ~(fill | o1)
     o2d = ndimage.binary_dilation(fill | o1, structure=np.ones((3, 3), bool)) & ~(fill | o1 | o2)
-    px = np.zeros((H, W), dtype=np.uint8)
+    px = np.zeros(cov.shape, dtype=np.uint8)
     px[o2d] = 9
     px[o2] = 8
     px[o1] = 7

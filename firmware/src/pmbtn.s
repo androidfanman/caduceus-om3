@@ -26,7 +26,7 @@
  *   handler refuses (the camera is busy), the camera stays where it was and the release is left as it is.
  * - The dispatcher answers PM_CODE itself with action 0 (dialswap.s ds_val), so its other callers (the key handler's
  *   checks) see a button with nothing to run.
- * - The menu: build.py dial_swap_menu puts PM_CODE right after Dial Swap in every Button Function list, with our name
+ * - The menu: build.py dial_swap_menu puts PM_CODE between Dial Swap and Off in every Button Function list, with our name
  *   and help line (pm_str) and the row's value picture (pm_ic).
  * - The debug log: "picture-mode-button: presses=N opened=M panel_turned=K checked=C". */
  .set PM_CODE, 3991               /* our function code (no stock table holds it; Dial Swap is 3990) */
