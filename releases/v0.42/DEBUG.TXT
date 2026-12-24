@@ -1,0 +1,9 @@
+Caduceus for OM-3: debug log switch (optional, v0.27 and later)
+
+While this file is in the OM3MOD folder on the card, the camera writes a plain-text report,
+OM3MOD/CADLOG.TXT, after you let go of the shutter button: any problems it found, the camera's
+settings, films, saves, custom modes and buttons, and the last 32 shutter button events. The
+report from the time before you last switched on is kept as OM3MOD/CADPREV.TXT.
+The camera only reads settings for this. Attach both files to a bug report if you are asked for them.
+
+To turn the log off, delete this file from the card. Its contents do not matter.
