@@ -11,7 +11,7 @@ address, result and dead end.
 
 Start from the area's summary, [`notes/areas/AREA.md`](notes/areas/), if it has one yet. It says what is true now, what is proven and
 how, the code and addresses, the dead ends and what is still open, each fact linked to its entries. Open an entry
-only for its detail. To search the entries, list them, one line per entry, newest first:
+only for its detail. To search the entries, list them. Each is one line, newest first, and its file is in `research/notes/`:
 
 ```sh
 python3 research/tools/notes.py list                 # every entry
@@ -95,7 +95,7 @@ gives for that fact, never a stronger one.
 
 ### If `check` fails
 
-- `INDEX.md is retired`: a merge from an older branch brought the file back. Run `git rm -f research/notes/INDEX.md`.
+- `INDEX.md is retired`: a merge from an older branch brought the file back. Delete it, with `git rm -f research/notes/INDEX.md` if git tracks it.
 - `areas/AREA.md is through DATE, but AREA has entries up to DATE`: read the newer entries, fold what they change
   into the summary, then set `through:` to the date `check` names.
 - `dead link`: an entry was renamed. Fix the link to the entry's new file name.
@@ -123,7 +123,7 @@ or change the paths to yours.
 | [`notes/`](notes/) | live | The lab notebook, one file per entry. [`areas/`](notes/areas/) holds a summary per area, `tools/notes.py list` lists every entry. |
 | [`TESTING.md`](TESTING.md) | live | Deterministic firmware tests (emulator only): how to run `tools/test/emu_test.py` (emulator tests plus the static build checks of `tools/test/static_check.py`), the pull request check, what om-emu can check, what to test next, and which past regressions it would catch. |
 | [`setup.sh`](setup.sh) | live | Sets up the firmware workspace. See "Setting up" below. |
-| `tools/` | live | `notes.py` (the notebook's list and checks), `notes_hook.py` (the Claude Code hook that runs them), `oe_decode.py` (decode the firmware container), `sections.py` (its sections and free tails), `check_anchors.py` (check anchor addresses), `dis.sh` (disassemble a range), `parity/` (the E-P7 / OM-3 feature table, 2026-11-09). |
+| `tools/` | live | `notes.py` (the notebook's list and checks), `notes_hook.py` (the Claude Code hook that runs the check), `oe_decode.py` (decode the firmware container), `sections.py` (its sections and free tails), `check_anchors.py` (check anchor addresses), `dis.sh` (disassemble a range), `parity/` (the E-P7 / OM-3 feature table, 2026-11-09). |
 | `border/` | live | Photo borders: `model.py`, the exact model of `bd_run`; `emu_check.py` checks the firmware against it in om-emu. |
 | `colourmix/` | live | `model.py`, the exact model of the colour mix matrix `mx_go` (`firmware/src/colourmix.inc`). |
 | `rgbcurves/` | live | `model.py`, the exact model of the per-film R / G / B curves (`cv_prm` / `cv_d`). |

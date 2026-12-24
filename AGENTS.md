@@ -90,7 +90,7 @@ Keep our code slim. The stock firmware is far better tested than ours, so each r
 code we do not write, fit into scarce space, or test.
 
 - **Look for a stock version first.** Before you write a routine, table, string, icon, font or layout, search the
-  decoded firmware and the notes (`research/notes/areas/stock-reuse.md` first, then `python3 research/tools/notes.py list`) for one that does the job. Call it from a hook
+  decoded firmware and the notes (`research/notes/areas/stock-reuse.md` first, then `python3 research/tools/notes.py list | grep -i WORD`) for one that does the job. Call it from a hook
   instead of rewriting it.
 - **It covers everything:** routines (drawing, text, menus, row pages, card and file handling, setting storage), data
   (tables, strings, translations, setting values) and graphics (icons, pictures, fonts, colors). Draw with stock text

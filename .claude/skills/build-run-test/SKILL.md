@@ -21,7 +21,7 @@ description: How to build, run and test this repo. Read before any build, run or
 - `build-firmware`: package into `BUILD_DIR` (default `~/om3-work/out-make`), about 240 MB. `build.json` `package_sha256`.
 - `test-emu`: emulator suite on `BUILD_DIR`. Jobs from cores and free memory. Takes many minutes. Exit 1 on any `FAIL`. Run on a clean committed tree to record the pass `tools/test/pr_gate.py` needs.
 - Never run two emulator suites or a toolchain build side by side: CPU and memory contention, OOM risk.
-- `test-unit`: unittest cases for the PR gate and provenance, needs numpy.
+- `test-unit`: unittest cases for the PR gate, provenance, log format and notes, needs numpy.
 - `test-webapp`: vitest, offline. Needs `python3` on PATH (`om3.test.ts` runs `card/mkprofiles.py`). 3 tone tests skip: E-P7 tools absent.
 - `build-webapp`: `tsc --noEmit` + `vite build` into `webapp/dist`.
 - `run`: Vite dev server http://localhost:5173.

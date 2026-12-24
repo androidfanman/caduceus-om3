@@ -54,7 +54,7 @@ not fail the run. When a listed test passes, the runner says to remove it from t
 ### Before a pull request
 
 A pull request that changes `firmware/`, `card/`, `tools/emulator/`, or `tools/test/` needs a pass on its last commit.
-A later commit that changes only `research/notes/` or `*.md` files keeps the pass. To record one:
+A later commit that changes only `research/notes/` or `*.md` files keeps the pass. To record a pass:
 
 1. Commit everything.
 2. Build that commit with `firmware/build.py`.
@@ -62,8 +62,8 @@ A later commit that changes only `research/notes/` or `*.md` files keeps the pas
 
 A full run that exits 0 on a clean checkout records the commit in `emu-test-pass.json` in the git folder. A
 `FAIL` removes the record. The hook in `.claude/settings.json` runs `tools/test/pr_gate.py` before `gh pr create`
-and before an MCP tool that creates a pull request. It refuses the call when the record is missing, or when
-a file other than notes and Markdown changed after the recorded commit.
+and before an MCP tool that creates a pull request. It refuses the call when the record is missing, when
+a file other than notes and Markdown changed after the recorded commit, or when git cannot compare the recorded commit with HEAD.
 
 `firmware/build.py` writes `source_sha256` into the build's `build.json`. It is `source_digest(repo)` from
 `firmware/provenance.py`, a sha256 over every file in `firmware/` and `card/` (it skips `__pycache__` and `*.pyc`).

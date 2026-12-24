@@ -59,7 +59,7 @@ class ReasonTests(Repo):
         commit(self.cwd, path)
 
     def test_pass_survives_unread_files(self):
-        for path in ('research/notes/2026-01-01-a.md', DOCS_FILE):
+        for path in ('research/notes/2026-01-01-a.md', 'research/notes/photo.png', 'docs/é.md', DOCS_FILE):
             with self.subTest(path):
                 self.pass_then_commit(path)
                 self.assertIsNone(pr_gate.reason(self.cwd))

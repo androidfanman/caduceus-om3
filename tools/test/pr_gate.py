@@ -15,7 +15,7 @@ UNREAD_DIR, UNREAD_SUFFIX = 'research/notes/', '.md'
 PR_CREATE = re.compile(r'\bgh\b[^\n;&|]*?\bpr\s+(?:create|new)\b')
 BASES = ('upstream/main', 'origin/main', 'main')
 HOW = ('Build this commit (firmware/build.py --out DIR), run python3 tools/test/emu_test.py DIR on it '
-       '(research/TESTING.md), commit nothing in between, then open the pull request.')
+       '(research/TESTING.md), commit nothing until it passes and only notes or Markdown after it, then open the pull request.')
 
 
 def opens_pr(call):
@@ -51,10 +51,12 @@ def changed_paths(cwd):
 
 def changed_since_pass(passed_head, cwd):
     """The files that end a pass on passed_head. None when git cannot compare it with HEAD."""
-    out = git('diff', '--name-only', '--no-renames', passed_head, 'HEAD', '--', cwd=cwd) if passed_head else None
+    out = (git('diff', '-z', '--name-only', '--no-renames', passed_head, 'HEAD', '--', cwd=cwd)
+           if passed_head else None)
     if out is None:
         return None
-    return [p for p in out.splitlines() if not (p.startswith(UNREAD_DIR) or p.endswith(UNREAD_SUFFIX))]
+    paths = [p for p in out.split('\0') if p]
+    return [p for p in paths if not (p.startswith(UNREAD_DIR) or p.endswith(UNREAD_SUFFIX))]
 
 
 def reason(cwd):

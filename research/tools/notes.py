@@ -180,9 +180,9 @@ def entries():
 
 
 def list_lines(area=None):
-    es = [e for e in entries() if e[1] is not None and (area is None or area in e[1]["areas"])]
-    es.sort(key=lambda e: (e[1]["date"], int(e[1].get("seq", 10**6)), e[0].name), reverse=True)
-    return [f"- {f['date']} {f['status']} {','.join(f['areas'])} [{short_title(heading)}]({p.name})"
+    es = [e for e in entries() if e[1] is not None and (area is None or area in e[1].get("areas", []))]
+    es.sort(key=lambda e: (e[1].get("date", ""), int(e[1].get("seq", 10**6)), e[0].name), reverse=True)
+    return [f"- {f.get('date', '?')} {f.get('status', '?')} {','.join(f.get('areas', ['?']))} [{short_title(heading)}]({p.name})"
             for p, f, heading in es]
 
 
@@ -192,7 +192,8 @@ def print_list(area=None):
         sys.exit(f"unknown area '{area}' (known: {', '.join(known)})")
     try:
         print("\n".join(list_lines(area)), flush=True)
-    except BrokenPipeError:  # piped to head: keep Python's exit-time flush from failing too
+    except BrokenPipeError:
+        # A reader such as head closed the pipe. Stop Python's exit-time flush from failing too.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
@@ -202,7 +203,9 @@ def check():
         if f is None:
             bad.append(f"{p.name}: no header")
             continue
-        if not re.fullmatch(r"20\d\d-\d\d-\d\d-[a-z0-9-]+\.md", p.name) or not p.name.startswith(f.get("date", "?")):
+        date = f.get("date", "")
+        named = re.fullmatch(r"20\d\d-\d\d-\d\d-[a-z0-9-]+\.md", p.name)
+        if not re.fullmatch(r"20\d\d-\d\d-\d\d", date) or not named or not p.name.startswith(date + "-"):
             bad.append(f"{p.name}: name must be DATE-slug.md with the header's date")
         if f.get("status") not in STATUSES:
             bad.append(f"{p.name}: status must be one of {', '.join(STATUSES)}")
@@ -211,9 +214,12 @@ def check():
             bad.append(f"{p.name}: areas missing or unknown {unknown} (known: {', '.join(AREAS)}, misc)")
         if heading == "## ?":
             bad.append(f"{p.name}: no '## ' heading")
+    for p in sorted(NOTES_DIR.iterdir()):
+        if p.is_file() and not p.name.startswith(".") and not p.match("2*.md") and p != RETIRED_INDEX:
+            bad.append(f"{p.name}: name must be DATE-slug.md, or list and check do not read it")
     if RETIRED_INDEX.exists():
-        bad.append("INDEX.md is retired: run git rm -f research/notes/INDEX.md (list the entries with "
-                   "python3 research/tools/notes.py list)")
+        bad.append("INDEX.md is retired: delete research/notes/INDEX.md, with git rm -f if git tracks it "
+                   "(list the entries with python3 research/tools/notes.py list)")
     if NOTEBOOK.exists():
         text = NOTEBOOK.read_text()
         above, _, below = text.partition(MARKER)
@@ -241,7 +247,7 @@ def check_stock_index():
     through, listed = (fields or {}).get("through", ""), body.lower()
     bad = []
     for p, f, _ in entries():
-        if f.get("date", "") <= through or f.get("stock-index") == "none":
+        if f is None or f.get("date", "") <= through or f.get("stock-index") == "none":
             continue
         text = read_header(p)[1]
         missing = sorted({a.lower() for a in STOCK_ADDR.findall(text)
@@ -257,7 +263,7 @@ def check_summaries():
     bad, newest = [], {}
     for p, f, _ in entries():
         for a in (f or {}).get("areas", []):
-            newest[a] = max(newest.get(a, ""), f["date"])
+            newest[a] = max(newest.get(a, ""), f.get("date", ""))
     for area in AREAS:
         path = SUMMARIES / f"{area}.md"
         if area in NO_SUMMARY:

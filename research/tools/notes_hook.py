@@ -29,7 +29,7 @@ def main():
     run = subprocess.run([sys.executable, notes.__file__, "check"], capture_output=True, text=True)
     if run.returncode:
         print(json.dumps({"decision": "block", "reason":
-                          f"The lab notebook check failed. Fix it before you go on ({GUIDE}):\n{run.stdout}"}))
+                          f"The lab notebook check failed. Fix it before you go on ({GUIDE}):\n{run.stdout}{run.stderr}"}))
 
 
 if __name__ == "__main__":
