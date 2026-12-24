@@ -196,6 +196,7 @@ cf_set:
  * answer as MONO 1 with the COLOR's own values. Else the camera's read. Keeps d2/d3/a2/a3. */
 cf_draw:
  movm [d2,d3,a2],(sp)
+ add -4,sp                        /* (0,sp): the return address slot of our own call */
  mov d0,d3
  exthu d3
  call cf_fl,[d2,d3,a2],16
@@ -219,10 +220,12 @@ cf_draw:
  bcs 9f
  clr d0
 9:
+ add 4,sp
  movm (sp),[d2,d3,a2]
  ret [],4
 8:
  mov d3,d0
+ add 4,sp
  movm (sp),[d2,d3,a2]
  jmp aget
 

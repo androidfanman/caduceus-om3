@@ -14,8 +14,11 @@
 # v0.40's screens: IMG = a v0.40 build (the Firmware Version page shows VERSION's first word: use the release's build).
 # WHEEL_IMG (default IMG) makes the five wheel pages: on v0.40 om-emu leaves the wheel's dial label (Sat / Hue / Lum /
 # Tint, #64) blank, so the page keeps v0.30's (WHEEL_IMG=$OM3_WORK/out-NAME/main.bin of v0.30.3, its "Vivid" label).
+# v0.42 moved the rows, so step 2 below still walks v0.41's order and would overwrite the page's screens with wrong ones:
+# they were shot by hand with shoot.sh and finished by wheel42.py (README.md, "v0.42"). It stops unless SCREENS=old.
 # Work files go to SHOWCASE_WORK (default $OM3_WORK/showcase).
 set -e
+[ "$SCREENS" = old ] || { echo "make.sh: the screen walks are for v0.41 and older, see README.md (v0.42)"; exit 1; }
 H="$(cd "$(dirname "$0")" && pwd)"
 : "${OM3_REPO:?load ~/om3-work/env.sh first}"
 export SHOWCASE_WORK=${SHOWCASE_WORK:-$OM3_WORK/showcase}

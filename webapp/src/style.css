@@ -489,6 +489,16 @@ dialog.modal:has(.replace-grid) { width: min(780px, calc(100vw - 32px)); }
 @media (max-width: 600px) { .grade-pv { grid-template-columns: 1fr; } }
 
 /* Color Mix wheel (the camera's page; its gradient is mixwheel.ts's) */
+.filter-wheel { cursor: pointer; }
+.filter-wheel .fw-spoke line { stroke: #333; stroke-width: 7; stroke-linecap: round; filter: drop-shadow(0 0 2px #000); }
+.filter-wheel .fw-spoke circle { fill: #a0a0a0; }
+.filter-wheel .fw-knob path { fill: none; stroke-linecap: round; }
+.filter-wheel .fw-knob .fw-edge { stroke: #000; stroke-opacity: .55; stroke-width: 6.5; }
+.filter-wheel .fw-knob .fw-arm { stroke: #cfcfcf; stroke-width: 5; }
+.filter-wheel .fw-knob circle { stroke: #505050; stroke-width: 1; }
+.fw-top { display: flex; flex-direction: column; align-items: center; font-size: 12.5px; line-height: 1.35; color: var(--cs-ink); }
+.fw-top .on { font-weight: 600; }
+.fw-wrap { padding-bottom: 8px; }
 .mix-wheel .mx-dot { cursor: pointer; }
 .mix-wheel .mx-spoke { stroke: #000; stroke-opacity: .8; stroke-width: 2; }
 .mix-wheel .mx-chosen { fill: #fff; stroke: #000; stroke-width: 1.5; }
