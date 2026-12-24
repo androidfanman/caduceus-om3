@@ -1817,7 +1817,7 @@ def second_updater_ran(hits):
 
 # ... then Delete set to Dial Swap from there (the menu opens again on Custom Menu 1, Dial Settings: Button Settings is
 # just above; DS_DELETE's own path starts from the P menu's first page and does not reach it after LS_SET2).
-LS_DEL = (' menu wait up wait ok wait ok wait' + ' down' * 10 + ' wait ok wait right wait ok wait s1 wait wait')
+LS_DEL = (' menu wait up wait ok wait ok wait' + ' down' * 10 + ' wait ok wait left wait left wait ok wait s1 wait wait')
 PK_CLEAR_16 = '60c0cf20'
 PK_ENV = (('CAMAPP', '3'),)
 PK_STOCK = ('expect:mem:60cc3c75=dd6ea20200e020 expect:mem:60cc49ae=a501c80e expect:mem:60cc5057=a501c80d '

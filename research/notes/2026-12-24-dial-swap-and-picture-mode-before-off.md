@@ -19,8 +19,9 @@ Owner's ask: the two choices we add come before Off, not after it. The order is 
 - The movie arrow pad's own short lists still have neither choice, as before.
 - **Seen in om-emu:** the Delete row's picker opens on Off with Dial Swap, Picture Mode, Off on its last line, each with
   its own name, picture and help line. The tour's Delete walk still lands on the Digital Tele-converter.
-- **Tests:** the 33 tests that walk the Delete, |o| or arrow rows and the 15 static checks pass. The 10 `dial-swap-*` and
-  `picture-mode-button-*` tests with a changed walk are `caught` on the v0.42 build (the old order).
+- **Tests:** the 35 tests that walk the Delete, |o| or arrow rows and the 15 static checks pass. The 10 `dial-swap-*` and
+  `picture-mode-button-*` tests with a changed walk and `lowest-ss-on-position-2-follows-dial-swap` are `caught` on the
+  v0.42 build (the old order). That last one has its own walk to Dial Swap (`LS_DEL`), which the first full run found.
 
 ### The two labels on two lines
 Owner: "dial swap and picture mode look really squished in their boxes".
