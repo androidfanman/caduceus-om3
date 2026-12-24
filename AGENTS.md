@@ -22,7 +22,7 @@ contributor's. Send "the owner's call" items to the owner through the contributo
 | `devkit/photo-code/` | The photo code kit (om3.1 and om3.2) for other developers (reader, examples, demo). |
 | `releases/vX/` | Each release: `patch.json`, card files, `SHA256SUMS`, `NOTES.md`. A new folder merged into `main` publishes a GitHub release. |
 | `docs/` | User docs, `DEVELOPER_NOTES.md` (per-release technical summary), `DESIGN.md` (the design language for the camera pages), `FILM_SIMULATION_ROADMAP.md`, `PHOTO_TO_LOOK.md`. |
-| `research/` | `notes/` = the lab notebook, one file per entry (every address, test and dead end; `notes/INDEX.md` lists them), tools, emulator scripts, archived experiments. See `research/README.md`. |
+| `research/` | `notes/` = the lab notebook, one file per entry (every address, test and dead end; `research/tools/notes.py list` lists them), tools, emulator scripts, archived experiments. See `research/README.md`. |
 | `CHANGELOG.md`, `ROADMAP.md` | Released changes; planned features. |
 | `pages/` | The guide pages on GitHub Pages. They render `docs/INSTALL.md`, `docs/USING.md`, `docs/FAQ.md`, `ROADMAP.md` and `CHANGELOG.md`: edit those, not the pages. The tour is the front page (`index.html`, pictures in `pages/showcase/img/`). |
 
@@ -35,7 +35,7 @@ No long-lived beta branches.
 
 1. Read `research/notes/areas/AREA.md` for the area you will touch, then the entries it links for the part you
    change, and `docs/DEVELOPER_NOTES.md` for the current release. If the area has no summary yet, read its entries
-   (`grep ' AREA' research/notes/INDEX.md`) and write one (`research/README.md`, "Area summaries").
+   (`python3 research/tools/notes.py list AREA`) and write one (`research/README.md`, "Area summaries").
 2. Check `docs/FILM_SIMULATION_ROADMAP.md` and `ROADMAP.md` for status, and the branch list for work in progress.
    A page the firmware draws on the camera's screens (menus, row pages, hints, left-column cells) follows
    `docs/DESIGN.md`, the design language for the camera pages; read it before you design or change one.
@@ -57,8 +57,7 @@ No long-lived beta branches.
   included: every change, releases and the LookLab site rebuild too, goes in as a pull request merged with **Squash
   and merge**, one commit per pull request. GitHub enforces it (ruleset "Protect Main": pull request required, linear
   history, no force-push, no deletion, no bypass; squash is the only merge button). A pull request that conflicts
-  with `main`: ask its author to merge `main` into their branch (a conflict only in `research/notes/INDEX.md`: they
-  rerun `python3 research/tools/notes.py index`). Never push to their branch. If they can't, open our own pull request
+  with `main`: ask its author to merge `main` into their branch. Never push to their branch. If they can't, open our own pull request
   from a new branch off `main` with their changes and a `Co-authored-by` line for them, and link it on theirs.
 - **Commits:** use the git identity of the person doing the work. Add no tool attribution (no trailers, no footers).
 - **Privacy:** no personal photos, personal data, names, emails or card dumps in the repo. Sample photos must be
@@ -91,7 +90,7 @@ Keep our code slim. The stock firmware is far better tested than ours, so each r
 code we do not write, fit into scarce space, or test.
 
 - **Look for a stock version first.** Before you write a routine, table, string, icon, font or layout, search the
-  decoded firmware and the notes (`research/notes/areas/stock-reuse.md` first, then `grep` `research/notes/INDEX.md`) for one that does the job. Call it from a hook
+  decoded firmware and the notes (`research/notes/areas/stock-reuse.md` first, then `python3 research/tools/notes.py list | grep -i WORD`) for one that does the job. Call it from a hook
   instead of rewriting it.
 - **It covers everything:** routines (drawing, text, menus, row pages, card and file handling, setting storage), data
   (tables, strings, translations, setting values) and graphics (icons, pictures, fonts, colors). Draw with stock text

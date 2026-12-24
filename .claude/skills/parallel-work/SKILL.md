@@ -21,7 +21,7 @@ description: Which parts of this repo are safe to edit at the same time. Read be
 ## Shared files, edit on one branch only
 
 - `CHANGELOG.md`, `ROADMAP.md`, `README.md` "Latest" line, `releases/README.md`, `docs/FILM_SIMULATION_ROADMAP.md`, `docs/DEVELOPER_NOTES.md`.
-- `research/NOTES.md`: append-only dated sections. Parallel appends conflict at file end. Resolve by keeping both.
+- `research/notes/areas/*.md`: area summaries. Parallel notes in one area can conflict on `through:` and shared facts. Keep both facts and the later date. New entry files never conflict.
 - `looklab/`: hashed asset names. Rebuild (`make looklab`) only on the release branch, never in feature branches.
 
 ## Workspace `~/om3-work`

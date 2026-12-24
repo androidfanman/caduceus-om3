@@ -5,7 +5,7 @@ stock straight out of the camera, and that load and shoot like a roll of film.
 
 Last updated 2026-12-11 (checked against v0.41). Update the
 status column as work moves, and add findings to the research log at the end (details go in
-[`research/notes/`](../research/notes/INDEX.md)). The general roadmap is [`ROADMAP.md`](../ROADMAP.md).
+[`research/notes/`](../research/notes/)). The general roadmap is [`ROADMAP.md`](../ROADMAP.md).
 
 **Effort:** Low = a few sessions on known hooks · Medium = new firmware work on parts we already understand ·
 Large = a new area of the firmware · Hard = no camera feature to borrow, everything drawn or computed by us.
@@ -108,7 +108,7 @@ Efforts are estimates from what we know of the firmware today.
 
 ## Research log
 
-Newest first. Full details in [`research/notes/`](../research/notes/INDEX.md).
+Newest first. Full details in [`research/notes/`](../research/notes/).
 
 | Date | Topic | Finding |
 |---|---|---|
