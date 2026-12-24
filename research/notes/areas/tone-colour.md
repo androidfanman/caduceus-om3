@@ -83,6 +83,6 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - `2026-12-19` #216: kept tone tables in live view, four live view bugs fixed ([#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 - `2026-12-23` #233: our left cells' see-through blue, orange and grays made opaque, and the B&W cell drawn as the swap cells ([see-through colors](../2026-12-23-left-column-colors-see-through.md)).
 - `2026-12-23` #233: Color Channels and the camera's Color Filter page (camera-tested, [Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
-- `2026-12-24` `cf_draw` kept its caller's a2 wrong while the Color Filter picture was drawn; fixed, `static:call-slot` (analysis, [a2](../2026-12-24-color-filter-picture-read-lost-the-callers-a2.md)).
+- `2026-12-24` `cf_draw` gave its caller a wrong a2 back while the Color Filter picture was drawn; fixed, `static:call-slot` (emulator, [a2](../2026-12-24-color-filter-picture-read-lost-the-callers-a2.md)).
 - `2026-12-23` #205: Pro 400H and NPS 160 regraded with the measured color model (analysis, [#205](../2026-12-23-pro-400h-and-nps-160-regraded.md)).
 - `2026-12-23` The Color Mix page's own wheel ([wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).

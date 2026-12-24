@@ -9,7 +9,7 @@ Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linke
 
 Areas: borders (24), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (30), looklab (32), menus (74), misc (2), performance (25), releases (82), screen-info (15), shading (6), split-tone (23), start-up (23), stock-reuse (4), tone-colour (98), tooling (14), video (4)
 
-- 2026-12-24 analysis tone-colour,menus [Color Filter page: the picture's read gave the camera a wrong a2 back](2026-12-24-color-filter-picture-read-lost-the-callers-a2.md)
+- 2026-12-24 emulator tone-colour,menus [Color Filter page: the picture's read gave the camera a wrong a2 back](2026-12-24-color-filter-picture-read-lost-the-callers-a2.md)
 - 2026-12-23 emulator halation,code-space,performance [Second Halation photo waits, Bloom removed](2026-12-23-second-halation-photo-waits-bloom-removed.md)
 - 2026-12-23 analysis films,tone-colour,looklab [Pro 400H and NPS 160 regraded with the measured color model (camera model, not camera-tested)](2026-12-23-pro-400h-and-nps-160-regraded.md)
 - 2026-12-23 camera-tested screen-info,performance [Level line lv20 / lv21: green when level side to side, and refreshed every 50 ms (camera-tested)](2026-12-23-level-line-lv20-side-colour-and-faster-refresh.md)
