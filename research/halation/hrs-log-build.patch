@@ -32,17 +32,17 @@ index 620fc24..a5543a8 100644
  OS_FCLOSE     = 0x608d4d2b;
  OS_FSEEK      = 0x608d4fb1;
 diff --git a/firmware/src/editor.s b/firmware/src/editor.s
-index 4e262c0..454027b 100644
+index 4e262c0..e79f259 100644
 --- a/firmware/src/editor.s
 +++ b/firmware/src/editor.s
-@@ -13753,6 +13753,7 @@ lg_diag:
-  LGS gs1_ta
-  mov (pt_gn),d0
-  LGD
-+ call hj_txt,[d2,d3,a2,a3],24     /* #229 log build: the combined photos' jobs (hrlog.s) */
-  LGS gs2_t1                       /* glow-shots-2: Halation's last photo, per pass */
-  mov (hl_ma),d0
-  LGD
+@@ -12060,6 +12060,7 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
+  movbu d0,(lg_cut)
+  call lg_sum,[d2,d3,a2,a3],24     /* the build, the counters, the warnings */
+  call lg_now,[d2,d3,a2,a3],24     /* NOW (ours) */
++ call hj_txt,[d2,d3,a2,a3],24     /* #229 log build: the combined photos' jobs, early: a full log loses its end (hrlog.s) */
+  call lg_stc,[d2,d3,a2,a3],24     /* STARTUP (kept text while its inputs are the same) */
+  call lg_cnow,[d2,d3,a2,a3],24    /* CAMERA */
+  call lg_svt,[d2,d3,a2,a3],24     /* SAVES */
 @@ -24259,6 +24260,7 @@ bb_l:
   .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */
   .include "peakmenu.s"            /* peaking from the menu: the MF Assist rows, the hooks, PEAK, stays on (ext16) */
@@ -53,14 +53,14 @@ index 4e262c0..454027b 100644
   .include "rowpages.s"            /* menu-order: the row pages (Halation, Film Grain, Corrections, Glow / Clarity), all values at once (ext11) */
 diff --git a/firmware/src/hrlog.s b/firmware/src/hrlog.s
 new file mode 100644
-index 0000000..b552d8b
+index 0000000..c35d8e3
 --- /dev/null
 +++ b/firmware/src/hrlog.s
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,185 @@
 +/* #229, logging only (test build 0.42-hr2, not for a release): what the camera asks for when it makes a combined photo
 + * (High Res Shot). 0x604b57c6 sends a job whose request byte +45 is not 0 or 4 to 0x604bf149, which picks a short work
 + * list of its own. hj_g sits on that call: it copies values of the job into hj_buf (the last 8 jobs) and goes on to the
-+ * stock function with every register as it was, so no photo changes. The debug log prints them (hj_txt).
++ * stock function with every register as it was, so no photo changes. The debug log prints them (hj_txt), the newest first.
 + * A record: +0 key, +4 byte +45, +8 kind (halfword +40), +12 effect flags, +16 size class, +20 bytes of the job's memory
 + * pool, +24 source format, +28 / +32 source w, h, then five outputs of 16 B from +48: format, w | h << 16, work size,
 + * address (low word). */
@@ -130,27 +130,25 @@ index 0000000..b552d8b
 + movm (sp),[d2,d3,a2,a3]
 + jmp hj_stock
 +
-+hj_txt:                           /* `call hj_txt,[d2,d3,a2,a3],24` from the log, after photo-passes */
++hj_txt:                           /* `call hj_txt,[d2,d3,a2,a3],24` from lg_write, after NOW: the newest job first */
 + LGS hj_t0
 + mov (hj_n),d0
 + LGD
-+ mov (hj_n),d2
-+ clr d3
-+ cmp HJ_MAX,d2
-+ bls 1f
-+ mov d2,d3
-+ add -HJ_MAX,d3                   /* the oldest record kept */
++ mov (hj_n),d3
++ mov HJ_MAX,d2                    /* lines left */
 +1:
-+ cmp d2,d3
-+ bcc 9f
++ cmp 0,d3
++ beq 9f
++ cmp 0,d2
++ beq 9f
 + mov d3,d0
++ add -1,d0
 + and HJ_MAX - 1,d0
 + asl 7,d0
 + mov hj_buf,a2
 + add d0,a2
 + LGS hj_t1
 + mov d3,d0
-+ inc d0
 + LGD
 + LGS hj_t2
 + mov (4,a2),d0
@@ -206,7 +204,8 @@ index 0000000..b552d8b
 + add -1,a3
 + cmp 0,a3
 + bne 2b
-+ inc d3
++ add -1,d3
++ add -1,d2
 + bra 1b
 +9:
 + ret [d2,d3,a2,a3],24
@@ -217,11 +216,11 @@ index 0000000..b552d8b
 +hj_buf:
 + .fill HJ_SZ * HJ_MAX,1,0
 +hj_t0:
-+ .asciz "\r\ncombined-photo jobs="
++ .asciz "\r\ncombined-photo: jobs="
 +hj_t1:
-+ .asciz "\r\n job "
++ .asciz "\r\ncombined-job: n="
 +hj_t2:
-+ .asciz ": b45="
++ .asciz " b45="
 +hj_t3:
 + .asciz " key="
 +hj_t4:
@@ -244,16 +243,16 @@ index 0000000..b552d8b
 + .asciz "x"
 + .balign 4
 diff --git a/tools/test/emu_test.py b/tools/test/emu_test.py
-index d4444a0..0044baf 100644
+index d4444a0..fdfa81e 100644
 --- a/tools/test/emu_test.py
 +++ b/tools/test/emu_test.py
-@@ -5897,6 +5897,60 @@ def run_artbkt(emu, build, out, card0):
+@@ -5897,6 +5897,61 @@ def run_artbkt(emu, build, out, card0):
      return ARTBKT, errors
  
  
 +# #229 log build: hj_g sits on the call that picks a combined photo's work list (0x604b57de). Called there on fake jobs:
 +# the stock 0x604bf149 must be reached with every register it gets in stock, the job must not change, and the log text
-+# must hold the values of the last 8 jobs.
++# must hold the values of the last 8 jobs, newest first, in the log's format.
 +HRLOG = 'combined-photo-jobs-are-only-logged'
 +HRLOG_JOBS = 10
 +
@@ -296,19 +295,20 @@ index d4444a0..0044baf 100644
 +        mem = bytes.fromhex(r['mem'][0])
 +        if (mem[49], struct.unpack_from('<I', mem, 9080)[0], sum(mem[:44])) != (7, 300000000 + i, 0x80):
 +            errors.append(f'job {i}: the job was changed')
-+    want = f'\r\ncombined-photo jobs={HRLOG_JOBS}' + ''.join(
-+        f'\r\n job {i}: b45=7 key=11 kind=4096 flags=128 class=0 pool={300000000 + i} src=1034,8180x6132'
-+        ' out=3074,1600x1200,0 out=7170,8160x6120,49939200,none' for i in range(HRLOG_JOBS - 7, HRLOG_JOBS + 1))
++    want = f'\r\ncombined-photo: jobs={HRLOG_JOBS}' + ''.join(
++        f'\r\ncombined-job: n={i} b45=7 key=11 kind=4096 flags=128 class=0 pool={300000000 + i} src=1034,8180x6132'
++        ' out=3074,1600x1200,0 out=7170,8160x6120,49939200,none' for i in range(HRLOG_JOBS, HRLOG_JOBS - 8, -1))
 +    got = bytes.fromhex(res['text']['mem'][0]).split(b'\0')[0].decode('latin1')
 +    if got != want:
 +        errors.append(f'log text {got!r}, not {want!r}')
++    errors += [f'not in the log format: {line!r}' for line in got.split('\r\n')[1:] if not log_format.TOPIC_LINE.fullmatch(line)]
 +    return HRLOG, errors
 +
 +
  # #217 (camera, 2026-12-22): the first photo of a burst got the CPU grain on top of its grain texture and took 4165 ms.
  # xb_gs asked xb_tx, which the next photo's set-up (xb_su) clears. It now asks the photo's own job (job+8324, its texture
  # object). Called as in ARTBKT, COLOR 1 with Grain only: the stock setup alone, or our passes (the CPU grain).
-@@ -6794,7 +6848,7 @@ def run_mixhalf(emu, build, out, card0):
+@@ -6794,7 +6849,7 @@ def run_mixhalf(emu, build, out, card0):
  
  DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
            PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
