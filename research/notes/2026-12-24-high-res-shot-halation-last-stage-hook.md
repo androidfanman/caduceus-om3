@@ -7,6 +7,8 @@ issues: [229]
 ---
 
 ## High Res Shot has no Halation: our pass hooks a stage its photos do not have
+- **Wrong cause, failed on the camera (2026-12-24):** High Res Shot jobs never reach this work list. See
+  `2026-12-24-high-res-shot-has-its-own-development-route.md`. The big-photo drawing below still stands (emulator).
 - **Seen on the camera (#229):** a combined High Res Shot photo (8160x6120) has no glow, and the debug log counts none of our
   passes on it. A normal photo, or a High Res Shot that failed to combine (5184x3888), has the glow.
 - **Cause (analysis):** the work-list builder (0x604b8c80, called at 0x604b9293 for Soft Focus) takes a pair of routines for

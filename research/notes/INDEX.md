@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (25), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (31), looklab (32), menus (71), misc (2), performance (25), releases (82), screen-info (15), shading (7), split-tone (23), start-up (23), stock-reuse (3), tone-colour (94), tooling (14), video (4)
+Areas: borders (26), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (32), looklab (32), menus (71), misc (2), performance (25), releases (82), screen-info (15), shading (8), split-tone (23), start-up (23), stock-reuse (4), tone-colour (94), tooling (14), video (4)
 
+- 2026-12-24 camera-tested halation,borders,shading,stock-reuse [High Res Shot: the last-stage hook fails on the camera; the photo has its own development route](2026-12-24-high-res-shot-has-its-own-development-route.md)
 - 2026-12-24 analysis halation,borders,shading,stock-reuse [High Res Shot has no Halation: our pass hooks a stage its photos do not have](2026-12-24-high-res-shot-halation-last-stage-hook.md)
 - 2026-12-23 emulator halation,code-space,performance [Second Halation photo waits, Bloom removed](2026-12-23-second-halation-photo-waits-bloom-removed.md)
 - 2026-12-23 analysis films,tone-colour,looklab [Pro 400H and NPS 160 regraded with the measured color model (camera model, not camera-tested)](2026-12-23-pro-400h-and-nps-160-regraded.md)
