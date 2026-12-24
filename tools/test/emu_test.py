@@ -2787,9 +2787,28 @@ TESTS = {
     # #167 lv10 (owner, after mock-ups: "A: line moves"): the forward / back tilt moves the whole line, 8 px a degree of
     # the reading (om-emu's reading is a third of its pitch input: pitch 9 -> 3 degrees -> 24 px), up for a positive
     # reading: at x 200 the line on rows 276..277, nothing on its level rows; the end marks stay on rows 299..300.
-    'level-line-moves-with-forward-back-tilt': [
-        Boot(f'{LEVEL_ON} wait wait info wait tilt:0,9 wait expect:pxy:200,276,240,255 expect:pxy:200,299,0,20 '
-             'expect:pxy:120,299,240,255 poweroff'),
+    # #206 lv20 (owner: with Both "you can't tell when you're level side to side"; "Yes, marks when fully level"): the
+    # line has the level colour when level side to side, whatever the forward / back tilt; the end marks only when level
+    # both ways. Off side to side (roll 5) both white, level forward / back or not. The same in portrait (roll -90: the
+    # line 24 px to the left at x 426, its top mark at 449,50).
+    'level-line-green-when-level-side-to-side': [
+        Boot(f'{LEVEL_ON} wait wait info wait tilt:0,9 wait expect:pxy:200,276,140,160 expect:pxy:700,276,140,160 '
+             'expect:pxy:200,299,0,20 expect:pxy:120,299,240,255 expect:pxy:775,300,240,255 tilt:0,0 wait '
+             'expect:pxy:200,299,140,160 expect:pxy:120,299,140,160 tilt:5,0 wait expect:pxy:120,299,240,255 expect:pxy:200,299,0,20 '
+             'tilt:-90,9 wait wait expect:pxy:426,150,140,160 expect:pxy:449,50,240,255 s1 wait wait poweroff',
+             expect=[r'^level-shown: palette=22 marks=10 ']),
+    ],
+    # #206 lv20 ("the line still feels laggy"): the camera refreshes the shooting screen every 200 ms, so the line moved
+    # at most 5 times a second (every update 200 ms or more after the last in om-emu). While the line shows, a refresh
+    # every 50 ms: many updates less than 100 ms apart. Standard (the first boot, the default): the camera's own only.
+    # So too on the video switch (the last boot, the line still chosen).
+    'level-line-refreshed-faster': [
+        Boot('s1 wait wait info wait wait wait tilt:3 wait wait s1 wait wait poweroff',
+             expect=[r'^level: .* gauge=0 ', r'^level-intervals: .* extra=0$']),
+        Boot(f'{LEVEL_ON} wait wait info wait tilt:3 wait wait wait tilt:0 wait wait wait s1 wait wait poweroff',
+             expect=[r'^level-intervals: lt50=\d+ lt100=[1-9]\d+ .* extra=[1-9]\d+$']),
+        Boot('s1 wait wait info wait tilt:3 wait wait wait tilt:0 wait wait wait s1 wait wait poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO, expect=[r'^level: .* gauge=1 ', r'^level-intervals: .* extra=0$']),
     ],
     # #167 lv10 (owner: "when you flip the camera to portrait orientation the old style level gauges come back"): in
     # portrait the same line stands up through the middle: level (roll -90) green at x 449 (rows 150 and 50, the line
@@ -2816,14 +2835,19 @@ TESTS = {
     ],
     # #167 lv13 (owner: "when the camera is pointing straight down, the old level guage is there instead of the new
     # one"): pointing straight down (display 11), the line, level and green across the middle (200,299), and no old
-    # bar (450,416); 10 degrees short of straight down, the line off level and white, up by the lean (row 220).
+    # bar (450,416); 10 degrees short of straight down, the line up by the lean (row 220). #206 lv21 (owner, lv20: "if the
+    # lens is pointed straight downwards ... does not work the same"): there green too while level side to side, the end
+    # marks white; leaning sideways as well (roll 5), the line white.
     'level-line-pointing-down': [
         Boot(f'{LEVEL_ON} s1 wait wait info wait tilt:0,90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
-             'tilt:0,80 wait wait expect:pxy:200,220,240,255 expect:pxy:200,299,0,20 poweroff'),
+             'tilt:0,80 wait wait expect:pxy:200,220,140,160 expect:pxy:200,299,0,20 '
+             'expect:pxy:120,299,240,255 tilt:5,80 wait wait expect:pxy:200,217,240,255 poweroff'),
     ],
-    # ... pointing straight up (10) and upside down (5): the line, level and green, no old bar or arc.
+    # ... pointing straight up (10) and upside down (5): the line, level and green, no old bar or arc. lv21: 10 degrees
+    # short of straight up, the line down by the lean (row 378) and green, the marks white.
     'level-line-pointing-up-and-upside-down': [
         Boot(f'{LEVEL_ON} s1 wait wait info wait tilt:0,-90 wait wait expect:pxy:200,299,140,160 expect:pxy:450,416,0,20 '
+             'tilt:0,-80 wait wait expect:pxy:200,378,140,160 expect:pxy:120,299,240,255 '
              'tilt:0,0 wait wait tilt:180,0 wait wait expect:pxy:200,299,140,160 expect:pxy:450,430,0,20 poweroff'),
     ],
     # #167 lv14 (owner: "allow me to choose default level gauges or cadiceus level gauges"); lv17 (owner: "I want the
