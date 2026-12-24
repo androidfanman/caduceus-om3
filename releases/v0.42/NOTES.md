@@ -30,7 +30,8 @@ for both builds.** Everything merged since v0.41.1, the v0.42-beta test version 
   fields in the photo's XMP.
 - **A clearer debug log** ([#230](https://github.com/androidfanman/caduceus-om3/pull/230), by crombach): one line format, warnings at the top, and the log from the time before
   kept as `CADPREV.TXT`.
-- **Films:** Pro 400H and NPS 160 are regraded ([#205](https://github.com/androidfanman/caduceus-om3/issues/205), [#231](https://github.com/androidfanman/caduceus-om3/pull/231)), and the other films' Hue numbers follow the new steps.
+- **Films:** Pro 400H and NPS 160 are regraded ([#205](https://github.com/androidfanman/caduceus-om3/issues/205), [#231](https://github.com/androidfanman/caduceus-om3/pull/231)), and the Hue numbers of
+  Portra 400 and Gold 200 follow the new steps.
 
 **Fixes**
 - Long press and a second press work on the arrow buttons ([#213](https://github.com/androidfanman/caduceus-om3/issues/213), [#215](https://github.com/androidfanman/caduceus-om3/pull/215), by crombach).

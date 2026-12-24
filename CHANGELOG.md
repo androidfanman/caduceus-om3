@@ -85,8 +85,8 @@ New since v0.42-beta:
   4.2 s to 1.0 s in the debug logs. Halation Radius loses Bloom.
 - **Live view** (#216, #222, by crombach): Clarity shows, and setting changes cost less. Glow / Clarity turned round:
   plus is Clarity; saved settings keep their look.
-- **Colors** (#195, #200, by crombach): Hue steps, the H / S / L bars and the films' Hue numbers follow colors measured on
-  the camera. Pro 400H and NPS 160 regraded (#205, #231).
+- **Colors** (#195, #200, by crombach): Hue steps and the H / S / L bars follow colors measured on the camera, and so
+  do the Hue numbers of Portra 400 and Gold 200. Pro 400H and NPS 160 regraded (#205, #231).
 - **Debug log** (#230, by crombach): `topic: key=value` lines, warnings first, the log before as `CADPREV.TXT`.
 - **Fixes:** arrow buttons' long press and second press (#213, #215); the WB `*` on films (#208, #218); the COLOR's `*` and
   Reset (#201, #211); the Border band on other screens (#207, #212), all by crombach; the dial marks for Lowest S/S and
