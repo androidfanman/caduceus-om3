@@ -21,7 +21,7 @@ CW, CH = 100, 76                   # choice-row cell picture
 PICTURES = [
     ([('Blk', 18, 30), ('Wht', 18, 60)], CW, CH), ([], 8, 2), ([], 8, 2), ([], W, H),  # v0.28 the Blacks / Whites grid row's left cell before it is drawn with its values (was the Blk / Wht slider icons); A-B unused (the WB grid row shows the camera's WB± picture); borders b1c: the Border row's icon in G-M's place (border_icon)
     ([], CW, CH), ([], 82, 62),   # menu-order: the Corrections row's cell for both values (corr_icon); Channel Swap B&W (bw_cell; was "Vignette" On)
-    ([], 82, 62), ([], 82, 62), ([], 82, 62), ([], 82, 62),   # Channel Swap B&W Yellow / Orange / Red / Green (bw_cell; ids IC_N0..N3, the Noise Filter row's cells until menu-order)
+    ([], 8, 2), ([], 8, 2), ([], 8, 2), ([], 8, 2),   # unused (ids IC_N0..N3, the Noise Filter row's cells until menu-order)
     ([('HSL', 26, 44)], 82, 62),   # v0.24 film test 7 (owner): the Color row's cell, stock "Color / Vivid" (82 x 62)
     ([('Glow', 20, 33)], W, H),    # v0.25: the Glow (+) / Clarity (-) slider's icon (owner: named for the + side)
     ([('Halo', 20, 33)], W, H), ([('Bal', 20, 33)], W, H),  # v0.28: the Halation and Tone Balance sliders' icons (Frame Off / On's places)
@@ -467,8 +467,8 @@ def encode11(px, w, h):
 # left column's palette (om-emu, 2026-11-15, a 16 x 16 probe in a cell): 0 clear, 7 black, 10 white, 11 / 12 soft
 # greys, greys 43..60 / 93 / 97..100 / 121 / 124, orange 34 (253,104,0) / 55 / 102 / 17 / 18 (darker), red 122, yellow
 # 123, yellow-green 38, green 40 / 41 / 54, blue 53; no cyan, magenta or purple (those are two colours alternated).
-GREYS = [(10, 254), (98, 235), (99, 198), (46, 178), (11, 170), (97, 147), (43, 115), (44, 90), (12, 85), (58, 77),
-         (100, 64), (51, 60), (59, 45), (45, 40), (60, 33)]
+GREYS = [(10, 254), (98, 235), (99, 198), (46, 178), (11, 170), (97, 147), (43, 115), (44, 90), (12, 85), (51, 60),
+         (45, 40)]              # opaque ones only: 58, 59, 60 and 100 are 60 to 73% opaque, so the picture behind shows
 
 
 def _grey(v):
@@ -552,7 +552,7 @@ def halo_icon():
             if q > 0.75:
                 px[y, x] = 34
             elif q > 0.5:
-                px[y, x] = 55
+                px[y, x] = 102
             elif q > 0.28:
                 px[y, x] = 17
             elif q > 0.1:
@@ -578,7 +578,7 @@ def border_icon(frame=10, line=7, hill=None):
     with a white border, the same width all round: white frame 4 px, a grey picture inside (light sky, a darker hill),
     a 1 px dark line between them and a 2 px dark edge round the outside, as the other icons.
     `frame` and `line` are palette indices for the frame and for the line and outer ring (white and dark by default).
-    `hill` replaces the hill's gray (58, only 60% opaque in the slider pictures' palette) with an opaque index."""
+    `hill` replaces the hill's gray with another index."""
     px = np.zeros((46, 46), dtype=np.uint8)
     x0, x1, y0, y1 = 6, 40, 10, 36                 # the print: 34 x 26
     px[y0:y1, x0:x1] = frame
@@ -605,7 +605,7 @@ def grain_icon():
             c = _grey(min(254, max(40, v)))
             r = rng.random()
             if r < 0.03:
-                c = 55                             # orange
+                c = 102                            # orange
             elif r < 0.055:
                 c = 53                             # blue
             elif r < 0.07:
@@ -629,12 +629,6 @@ def swap_cell(k):
     arrow over three squares, red, green and blue in the order the swap gives the photo's channels; the value's word
     right of it; a 2 px dark edge round them"""
     word_, order = SWAPS[k]
-    w, h = 82, 62
-    cov = np.zeros((h, w))
-    small, b = word(word_, 23, 40, 0.86)
-    x0, y0 = 41 + (40 - small.shape[1]) // 2, int(round(43 - b))
-    cov[y0:y0 + small.shape[0], x0:x0 + small.shape[1]] = small[:h - y0, :w - x0]
-    px = quant(cov, STYLE[10][1])
     S = 4
     im = Image.new('L', (36 * S, 10 * S), 0); d = ImageDraw.Draw(im)
     xa, xb, y = 2 * S, 34 * S, 5 * S
@@ -642,46 +636,38 @@ def swap_cell(k):
     d.polygon([(xa, y), (xa + 6 * S, y - 4.5 * S), (xa + 6 * S, y + 4.5 * S)], fill=255)
     d.polygon([(xb, y), (xb - 6 * S, y - 4.5 * S), (xb - 6 * S, y + 4.5 * S)], fill=255)
     arrow = np.array(im.resize((36, 10), Image.LANCZOS)) > 110
-    icon = np.zeros(px.shape, dtype=np.uint8)
+    icon = np.zeros((62, 82), dtype=np.uint8)
     icon[17:27, 2:38][arrow] = 10
     for i, c in enumerate(order):
         icon[30:41, 4 + 11 * i:4 + 11 * i + 10] = SWAP_COL[c]
-    m = icon > 0
-    px[m] = icon[m]
-    ring = ndimage.binary_dilation(m, structure=np.ones((3, 3)), iterations=2) & ~m & (px == 0)
-    px[ring] = 7
-    return px
+    return channel_cell(word_, icon)
 
 
-BWS = (('B&W', None, (54, 183, 19)), ('Yellow', 123, (77, 179, 0)), ('Orange', 34, (128, 128, 0)),
-       ('Red', 122, (192, 64, 0)), ('Green', 40, (26, 218, 12)))   # swaprow.s sw_bww: the filters' weights out of 256
-
-
-def bw_cell(k):
-    """Channel Swap's black and white cells (82 x 62, as swap_cell's): a filter disc in its colour (B&W: an empty white
-    ring, no filter) over three grey squares, how red, green and blue come out through that filter (the weight on
-    linear light, shown with gamma 2.2; at least a dark grey, so the square shows), a 2 px dark edge round them; the
-    filter's word below (cap 19, baseline 54)"""
-    word, col, wts = BWS[k]
+def channel_cell(word_, icon):
+    """a Color Channels cell: `icon` (82 x 62) at the left with a 2 px dark edge, the value's word right of it"""
     w, h = 82, 62
-    px = picture([(word, 19, 54)], w, h, *STYLE.get(10, ()))
-    S = 4
-    im = Image.new('L', (w * S, 18 * S), 0); d = ImageDraw.Draw(im)
-    cx, cy, r = 41 * S, 9 * S, 7 * S
-    if col is None:
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=255, width=2 * S)
-    else:
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
-    disc = np.array(im.resize((w, 18), Image.LANCZOS)) > 110
-    icon = np.zeros(px.shape, dtype=np.uint8)
-    icon[1:19][disc] = 10 if col is None else col
-    for i, wt in enumerate(wts):
-        icon[20:31, 23 + 13 * i:23 + 13 * i + 10] = _grey(max(45, round(255 * (wt / 256) ** (1 / 2.2))))
+    cov = np.zeros((h, w))
+    small, b = word(word_, 23, 40, 0.86)
+    x0, y0 = 41 + (40 - small.shape[1]) // 2, int(round(43 - b))
+    cov[y0:y0 + small.shape[0], x0:x0 + small.shape[1]] = small[:h - y0, :w - x0]
+    px = quant(cov, STYLE[10][1])
     m = icon > 0
     px[m] = icon[m]
     ring = ndimage.binary_dilation(m, structure=np.ones((3, 3)), iterations=2) & ~m & (px == 0)
     px[ring] = 7
     return px
+
+
+BW_W = (54, 183, 19)   # swaprow.s SWL_R / SWL_G / SWL_B: black and white's weights out of 256
+
+
+def bw_cell():
+    """Color Channels' black and white cell, laid out as swap_cell's: the three grays that red, green and blue come
+    out as (the weight on linear light, shown with gamma 2.2), centered on "B&W" at their right"""
+    icon = np.zeros((62, 82), dtype=np.uint8)
+    for i, wt in enumerate(BW_W):
+        icon[26:37, 4 + 11 * i:4 + 11 * i + 10] = _grey(round(255 * (wt / 256) ** (1 / 2.2)))
+    return channel_cell('B&W', icon)
 
 
 def corr_icon():
@@ -715,7 +701,7 @@ def corr_icon():
 
 CUSTOM = {3: border_icon, 4: corr_icon, 10: hsl_pie, 11: glow_icon, 12: halo_icon, 13: bal_icon, 14: grain_icon, 23: split_icon}
 CUSTOM.update({k: (lambda i=i: swap_cell(i)) for i, k in enumerate((15, 16, 17, 18, 19, 20))})   # menu-order: ids IC_RZ0 + 0..3, IC_RZS + 0..1
-CUSTOM.update({k: (lambda i=i: bw_cell(i)) for i, k in enumerate((5, 6, 7, 8, 9))})   # black and white: ids IC_V1, IC_N0..N3
+CUSTOM[5] = bw_cell                                                                  # black and white: id IC_V1
 
 
 def streams():
@@ -733,7 +719,7 @@ if __name__ == '__main__':
     print([len(s) for _, _, s in streams()], 'bytes')
     if a.preview:
         pal = {0: (40, 40, 40), 7: (10, 10, 10), 10: (255, 255, 255), 11: (170, 170, 170), 12: (85, 85, 85),
-               34: (253, 104, 0), 55: (206, 86, 1), 17: (168, 69, 0), 18: (82, 34, 0), 122: (254, 0, 0),
+               34: (253, 104, 0), 102: (204, 84, 0), 17: (168, 69, 0), 18: (82, 34, 0), 122: (254, 0, 0),
                123: (254, 255, 0), 38: (140, 170, 0), 40: (0, 254, 0), 41: (0, 170, 0), 53: (40, 44, 205)}
         pal.update({g: (v, v, v) for g, v in GREYS})
         sheet = Image.new('RGB', (len(PICTURES) * (CW + 10), CH), (40, 40, 40))

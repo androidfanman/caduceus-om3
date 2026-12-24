@@ -27,6 +27,9 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - GUI variable setter 0x610cd5c4. Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md); its hook went with Film Rolls, [2026-12-21](../2026-12-21-film-rolls-taken-out-of-main.md)).
 - WB menu, WB row on the left 0x611d1efd: 12 stock bytes hooked to `fw_ttl` (the '*' follows our film shift). Camera-tested ([WB '*'](../2026-12-18-wb-star-on-a-film-means-changed.md)).
 - Colour-profile descriptor table 0x615ae61c, router 0x61223ca6, child refresh 0x611b20ea. Emulator only ([emulator traces](../2026-11-04-colour-profile-editor-emulator-traces-om-emu.md)).
+- Color Filter page (item 5396): object lookup 0x611c3058 (table 0x615366cc, {picture mode, object}), '*' lookup 0x611d18c1 (table 0x6154cb70, {mode, filter id, level id}). `build.py` points both at tables of ours with 8 entries. It changes the pointers at 0x611c306e and 0x611d18d9 and the counts at 0x611c3083 and 0x611d1907. Page update 0x611d14d6. Emulator ([Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
+- Picture Mode row's own four step cases 0x611c23ca, 0x611c2525, 0x611c2688, 0x611c27e9: step the value, then make the row list again. Our cases jump there. Emulator (same entry).
+- Picture service 0x60b1ced8: draws the page pictures by type (7 = Color Filter). It reads settings with 0x603f039d and returns 0xF0000001 when setting 989 (the MONO profile) is 0. `build.py` points its three reads at 0x60b1d375, 0x60b1d391 and 0x60b1d3f0 at `cf_draw`. Emulator (same entry).
 
 ## Files and card
 - fopen 0x608d4d22, fclose 0x608d4d2b, fseek 0x608d4fb1 (2 SET, 0 CUR, 1 END), ftell 0x608d4f47, fread 0x608d4eb7, fwrite 0x608d4da9. Camera-tested ([proven on the camera](../2026-11-04-proven-on-the-camera.md)). The camera's fopen "w" does not truncate ([curves build](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
@@ -39,13 +42,14 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Validator table 0x6061912c: 1712 records of 20 B. Analysis ([arrow keys](../2026-11-09-arrow-keys-and-button-function.md)).
 
 ## Other
+- Color Filter matrix lookup 0x60514687: `call ..,[],0`, d0 id 0x80 | level << 4 | filter, returns a0 = 3 x 3 s16 (rows sum to 256) or 0, uses d1 / a1 / MDR. Called by the matrix function 0x605147a2. Emulator ([Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
 - Colour builder 0x60518381 (records at output + 836, stride 24). Camera-tested (proven on the camera).
 - Stock 12 colour areas, table 0x606ba608. Camera-tested ([colour areas](../2026-12-17-stock-colour-areas-found.md)).
 - The firmware's clock 0x60023c0d: 0x7fffffff minus the microsecond down-counter at 0x98900284 = time since power-on. Camera-tested ([films at start-up](../2026-11-14-films-at-start-up-from-the-camera-s-memory.md)); `cr_sdr` reads the counter the same way ([review 2](../2026-12-20-crop-built-in-review-2-playback-label-and-start-up-log.md)).
 - Section loader 0x60045ed5, loaded-end word 0x60045e9c. Camera-tested (proven on the camera).
-- OpenVG calls (vgCreatePath 0x617b4958, vgDrawPath 0x617b4b80, vgSetPaint 0x617b4beb, eglSwapBuffers 0x617997b3): arguments unknown. Analysis, not opened in the sweep.
+- OpenVG calls (vgCreatePath 0x617b4958, eglSwapBuffers 0x617997b3): arguments unknown. Analysis, not opened in the sweep.
 - Gamma curve copier 0x605169a4: `call ..,[d2,d3,a2,a3],32`, a0 the output block (tables go to +1252, 640 bytes apart), a1 / d0 / d1 the R / G / B curve objects (256 entries at +144). Called from the RGB gamma stage 0x60516ad9, which skips it when the curves are the last pass's. Emulator ([live tone](../2026-12-19-live-view-keeps-its-tone-tables.md)).
-- GPISetPalette 0x610f717b: d0 the first entry, d1 how many, a0 a layer object ((72) gives the layer number), a1 the ARGB words, `calls`. The curve pages' 256 entries are at 0x614a5fe0, their record at 0x614a63e0. Emulator ([menu before the hooks](../2026-12-19-half-press-restart-from-the-color-mix-page.md)).
+- GPISetPalette 0x610f717b: d0 the first entry, d1 how many, a0 a layer object ((72) gives the layer number), a1 the ARGB words, `calls`. The curve pages' 256 entries are at 0x614a5fe0, their record at 0x614a63e0. Palette 62 (Picture Mode's left column and guide) is at 0x614a67f0; `cf_blue` sends its entry 53 ([see-through colors](../2026-12-23-left-column-colors-see-through.md)). Emulator ([menu before the hooks](../2026-12-19-half-press-restart-from-the-color-mix-page.md)).
 - GUI message builder 0x610f48c3: `call ..,[d2,d3,a2,a3],44`, d0 the event, d1 its parameter, a0 = a1 = 0, (4,sp) where the 7 words go. Sender 0x610f48ef: `call ..,[d2,d3,a2,a3],24`, d0 0, the 7 words at (4,sp). Emulator (same entry).
 - GUI state dispatcher 0x610f5f88: the next state in d0 at 0x610f6016 (0x0403 the control panel, 0x0418 Picture Mode). It frees and makes the screens. Emulator (same entry).
 - Panel asked for last, u16 0x6037a360: cleared at 0x611d04ec, Picture Mode's update shows its panel (500) anew through ShowPanelEx 0x61296e8e (d0 the panel, d1 1; we do not call it). The screen's constructor 0x611c76db sets the number to the panel on the screen. Emulator (same entry).
@@ -57,8 +61,22 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Image processor fill 0x604b0d41: `call ..,[d2,d3,a2,a3],136`, d0 bytes, d1 a 32-bit pattern, a0 / a1 destination. Same return, rule and speed. `bd_run` fills the Border's top and bottom with it. Camera-tested in the probe (same entry).
 - Their submitter 0x604b5b44: `call ..,[d2,d3,a2],56`, a0 the request, a1 0. It waits in 0x604b5937, and its slot allocator 0x604b0005 sleeps through 0x60031581. We do not call these. Analysis ([photo cost table](../2026-12-22-photo-pass-cost-table.md)).
 - Sleep `sdl_dly_tsk` 0x60031581: `call ..,[d2,a2,a3],16`, d0 ticks (about 1 ms each). Never with LOCK held: it does nothing with dispatch off. Camera-tested in the photo task and the log writer ([pauses](../2026-11-19-glow-shots-2-halation-gives-its-cpu-back.md), [waiting photo](../2026-12-23-second-halation-photo-waits-bloom-removed.md)).
-- Soft Focus blend of a still: with a stage after it 0x604be2aa (makes a new buffer 0x1000), as the last stage 0x604be445 (blends into the JPEG). `calls`, a0 the job, d0 returns 0 or an error; both `ret [d2,(d3,)a2,a3]`. Buffer index by id 0x604afdf9: `call ..,[d2,d3],8`, a0 the job, d0 the id (0x1000 the picture), returns 0..47, or 48 for none; records of 104 B from the word at job+10276. Analysis for the last stage ([High Res Shot](../2026-12-24-high-res-shot-halation-last-stage-hook.md)).
+- Soft Focus blend of a still: with a stage after it 0x604be2aa (makes a new buffer 0x1000), as the last stage 0x604be445 (blends into the JPEG; we do not call it). `calls`, a0 the job, d0 returns 0 or an error; both `ret [d2,(d3,)a2,a3]`. Buffer index by id 0x604afdf9: `call ..,[d2,d3],8`, a0 the job, d0 the id (0x1000 the picture, 0x24053 High Res Shot's), returns 0..47, or 48 for none; records of 104 B from the word at job+10276, the id at +92. Analysis ([High Res Shot](../2026-12-24-high-res-shot-glow-before-the-files-are-made.md)).
+- High Res Shot, a job's outputs from its picture 0x604c8ab2: `call ..,[d2,d3,a2,a3],52`, a0 the job, d0 an output to leave out (0 none), d0 returns 0 or an error. Reads buffer 0x24053 (0x0c02) and frees it. Analysis (same entry).
 - CPU address to bus address 0x60070fd4: `call ..,[d2],4`, d0 in and out, uses d1. Analysis (same entry).
+
+## Wheel view (command 13, CPU 1)
+- Wheel picture draw 0x61051804: `call ..,[d2,d3,a2],32`, d0 2, d1 sprite, a0 / a1 float x / y, (4,sp) horizontal scale. 350 is the wheel, 351..362 the dots, 12 more the chosen dot. Camera-tested ([Color Mix wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
+- The view's 13-point path *(0x62f49160) and dark line paint *(0x62f49164), made as it opens. Camera-tested (same entry).
+- The view's 15 picture handles 0x62f490d4 and their memory 0x62f49110: zeroed as it opens (0x61050337), freed as it closes (0x61050591). Slot 0 is unused here. Camera-tested (same entry).
+- Graphics memory 0x6104e12a: `[d2],8`, d0 bytes, d1 alignment, returns a0 (0 none). The view frees it as it closes, with or without a picture on it (0x610505a9). Camera-tested (same entry).
+- vgCreateImageStandardDataDMP 0x617b552c: `[d2,d3,a2,a3],36`, d0 format (1 = A, B, G, R bytes), d1 / a1 width / height in 16s / 8s, a0 pixels aligned to 128, (4,sp) bytes, (8,sp) 7. Returns d0 the handle, or 0, 0x1001 or 0x1004 on failure. Camera-tested (same entry).
+- vgDrawSubImageDMP 0x617b53c4: `[d2,d3,a2,a3],32`, d0 picture, d1 / a0 x / y, a1 width, (4,sp) height. Camera-tested (same entry).
+- vgModifyPathCoords 0x617b4a5b: `[d2,d3,a2,a3],28`, d0 path, d1 first segment, a0 floats, a1 count. Camera-tested (same entry).
+- vgScale 0x617b422b and vgSetf 0x617b4277: `[d2,d3],12`, d0 / d1 the arguments. Camera-tested (same entry).
+- vgTranslate 0x617b4211: `[d2,d3],12`, d0 / d1 the floats x / y. vgLoadIdentity 0x617b41b3: `[],4`, no arguments. Camera-tested (same entry).
+- vgSetPaint 0x617b4bf0: `[d2,d3],12`, d0 paint, d1 what it is for (1 lines, 2 fills). vgDrawPath 0x617b4b85: `[d2,d3,a2],20`, d0 path, d1 the same. Both addresses are past the routine's own prologue. Camera-tested (same entry).
+- Floats in d0 and d1, result d0, `[],0`: from a whole number 0x6004c256, add 0x6004c188, multiply 0x6004c1ad. Round to a whole float 0x61051866, `[d2,d3],12`. Camera-tested (same entry).
 
 ## Crop modes (Image Aspect 5:4, XPan, 21:9)
 Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9; ids 6 / 7 are the stock's hidden 7:6 / 6:5, which the stock menus cannot pick). `firmware/crop.py` asserts the stock bytes at each site before it changes them. Camera-tested on the crop built-in builds ([crop built-in review fixes](../2026-12-19-crop-built-in-review-fixes-cb13.md), [the crop at the first frame](../2026-12-20-sd-card-build-the-crop-at-the-first-frame.md)).
@@ -93,7 +111,7 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x604b7730 | hook_su | The still set-up thunk calls 0x604b97db,[d2,d3,a2,a3],136. | xs_su runs the stock set-up, then the code block adds a grain texture for COLOR stills with Grain. | editor.s |
 | 0x604b8d91 | hook_wl | The work-list builder reads the job key: mov d3,a0, mov (a0),a0, mov (5352,a0),d2. | s_wl lets the code block give Grainy Film II's key for the list pick only. | editor.s |
 | 0x604b9288 | word, `g_sf` | The work list's Soft Focus blend when a stage follows: 0x604be2aa, `calls`, a0 = job. | The code block's xb_gs runs it, then our passes on its output (buffer 0x1000). | editor.s |
-| 0x604b928e | word, `g_sl` | The same blend as the last stage: 0x604be445, `calls`, a0 = job (High Res Shot, #229). | sl_run runs our passes on its input, then jumps to it. | hradius.s |
+| 0x604c98ac | call, `g_sl` | High Res Shot's stage 0x604c9808 makes the photo's files: mov a3,a0, mov d2,d0, call 0x604c8ab2,[d2,d3,a2,a3],52 (#229). | sl_run runs our passes on the picture (buffer 0x24053), then goes on to 0x604c8ab2. | editor.s, hradius.s |
 | 0x604cf156 | hook_trs | The texture builder 0x604cf0b9 calls 0x601d7546,[d2,d3,a2],16 for the grain tile size. | tr_sz returns our 1536 x 1536 tile size and format while our texture is asked for. | editor.s |
 | 0x604cf1a4 | hook_trl | The texture builder calls 0x604ce6c9,[d2,d3,a2,a3],24 to load the grain tile. | tr_ld writes our own grain tile into the buffer instead, while our texture is asked for. | editor.s |
 | 0x605048c1 | hook_wt | mov (48,a0),a1, mov 600,d0 in the combiner context (job key at +48). | s_wt handles job key 11 (COLOR) through the code block, else the stock path. | editor.s |
@@ -117,6 +135,7 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x61042760 | hook_crf | The subject frame drawing's ratio compare (CPU 3). | cr_sf hands XPan / 21:9 16:9's row and 5:4 4:3's, so the face / eye frames draw at the crops (#197). | crop.s |
 | 0x610427a0 | hook_csf | The frame hand-over after its row pick (CPU 3): mov d1,(12,sp); movhu (16,sp),d3. | cr_sfr cuts the subject frames to the crop's strip. | crop.s |
 | 0x61050bbb | hook_hv | The command 13 renderer calls 0x610502fc,[],16 just before its frame swap, then ret [a2,a3],28. | hv_c13 draws the sliders' gradients when the guide shows the published buffer. | hvbars.s |
+| 0x61050dbf | hook_hvw | Command 13's wheel drawing calls 0x61051804,[d2,d3,a2],32 for the background picture (sprite 350). | hv_wbg skips it on the Color Mix page and draws the Color Mix wheel instead. | hvbars.s |
 | 0x61050dcf | hook_hvb | Command 13's wheel drawing calls vg_seti,[d2,d3],12 after the background picture (sprite 350). | hv_bg dims the wheel background for Split toning's Balance step. | hvbars.s |
 | 0x61083040 | hook_dsk | The key dispatcher: mov d3,d0, call 0x610830c9,[d2,d3,a2,a3],20. | ds_k1 records the key event and the key handler's questions, then the stock code. | dialswap.s |
 | 0x61083052 | hook_dsv | mov d0,d2, mov d3,d0, call 0x610831c2,[d2,d3],8. | ds_val logs the button's function code and setting, then goes on. | dialswap.s |

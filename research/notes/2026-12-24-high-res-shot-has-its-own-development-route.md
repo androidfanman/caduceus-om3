@@ -7,6 +7,7 @@ issues: [229]
 ---
 
 ## High Res Shot: the last-stage hook fails on the camera; the photo has its own development route
+**Corrected** by `2026-12-24-high-res-shot-glow-before-the-files-are-made.md`: the stage does leave a full-size picture in memory for this job.
 - **Camera (owner, 0.42-hr1 = 770dc7e, 2026-12-24): no glow on High Res Shot.** COLOR 1, Halation 5, Wide: three normal photos have
   the glow, two handheld High Res Shots (8160x6120) have none. Log: `photo-passes: photos=3 ... last_stage=0`. Neither `xb_gs`
   nor `sl_run` drew on them. Everything below is analysis (static reading), not seen on the camera.

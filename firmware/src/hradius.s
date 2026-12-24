@@ -1209,26 +1209,62 @@ hr_busy:                          /* bit 0: hr_run has the work area. Uncached a
 
  .section .ext15,"ax"             /* a big photo's own parts (.ext14 is full) */
  .balign 4
-/* #229: a photo whose Soft Focus blend is its work list's last stage: High Res Shot's combined photo, whose request has
- * no stage after it, so the stock list has 0x604be445 (sl_stock, which blends straight into the JPEG) and not
- * 0x604be2aa, the setup that the block's xb_gs wraps. Our passes run first, on the blend's sharp input, buffer 0x1000
- * itself: it is complete (the blur stage before this one waited for it), and the blend at w 1024 hands it on unchanged.
- * sl_run: from g_sl (jmp), as `calls`ed by the work list, a0 = job, a1 = the block: xb_gs with SL_TAG in d3, then the
- * stock stage. xb_gs calls or jumps to sf_sw where it had 0x604be2aa; it keeps d3 and has no use of its own for it.
- * sf_sw: with SL_TAG no setup, d0 = 0 for a photo (SL_MINW wide or more), else 1 (xb_gs then runs no pass). Its
- * caller's (8,sp), xb_gs's CPU grain level, is set to 0: that pass would take 10 s or more at 50 MP. */
+/* #229: High Res Shot. Its job (request byte +45 = 7) has one stage, 0x604c98d0, and no Soft Focus stages, so xb_gs never
+ * saw it. The stage makes the picture (0x604c848c -> buffer SL_ID, YCbYCr as buffer 0x1000), then calls 0x604c8ab2, which
+ * makes the photo's files from it. g_sl sits on that call (0x604c98ac): sl_run runs xb_gs's passes on the picture first.
+ * xb_gs and its xb_rec look for buffer 0x1000, so the picture's record has that id meanwhile (the job has no 0x1000).
+ * SL_TAG in d3 tells sf_sw, which xb_gs calls or jumps to as the stock blend's setup, that there is no blend to set up;
+ * xb_gs keeps d3 and has no use of its own for it. sf_sw also sets its caller's (8,sp), xb_gs's CPU grain level, to 0:
+ * that pass would take 10 s or more at 50 MP.
+ * sl_run: from g_sl (jmp) in the call's own frame of 52: (0) call slot, (4) job, (8) sf_sw's 0 when xb_gs has nothing to
+ * do, (12) the record, (16) the block, (20) the stock call's d0, (24) pt_n before. */
  .set SL_TAG, 0x6c617374
+ .set SL_ID, 0x24053
  .set SL_MINW, 2560
 sl_run:
- movm [d2,d3,a2,a3],(sp)
- add -12,sp                       /* (0) call slot, (4) job, (8) sf_sw's 0 when xb_gs has nothing to do */
- mov a0,(4,sp)
+ mov a1,(16,sp)
+ mov (sl_n),d0
+ inc d0
+ mov d0,(sl_n)
+ mov (4,sp),a0
+ mov SL_ID,d0
+ call bufidx,[d2,d3],8
+ exthu d0
+ cmp 48,d0
+ bcc 9f
+ mov 104,d1
+ mul d1,d0
+ mov (4,sp),a0
+ mov (10276,a0),a1
+ add d0,a1
+ mov a1,(12,sp)
+ mov (20,a1),d0                   /* W | H << 16, for the debug log */
+ mov d0,(sl_wh)
+ exthu d0
+ cmp SL_MINW,d0
+ bcs 9f
+ mov 4096,d0
+ mov d0,(92,a1)
+ mov (pt_n),d0
+ mov d0,(24,sp)
+ mov (16,sp),a1
  add 56,a1
+ mov (4,sp),a0
  mov SL_TAG,d3
  calls (a1)
+ mov (12,sp),a1
+ mov SL_ID,d0
+ mov d0,(92,a1)
+ mov (pt_n),d0                    /* counted when a pass of ours ran */
+ mov (24,sp),d1
+ cmp d1,d0
+ beq 9f
+ mov (sl_dn),d0
+ inc d0
+ mov d0,(sl_dn)
+9:
  mov (4,sp),a0
- add 12,sp
- movm (sp),[d2,d3,a2,a3]
+ mov (20,sp),d0
  jmp sl_stock
 
 sf_sw:
@@ -1236,34 +1272,41 @@ sf_sw:
  beq 1f
  jmp sf_stock
 1:
- add -8,sp                        /* (0) call slot, (4) job */
- mov a0,(4,sp)
- mov 4096,d0
- call bufidx,[d2,d3],8
- exthu d0
- cmp 48,d0
- bcc 8f
- mov 104,d1
- mul d1,d0
- mov (4,sp),a0
- mov (10276,a0),a1
- cmp 0,a1
- beq 8f
- add d0,a1
- movhu (20,a1),d0
- cmp SL_MINW,d0
- bcs 8f
- mov (pt_ln),d0                   /* for the debug log */
- inc d0
- mov d0,(pt_ln)
  clr d0
- mov d0,(8 + 8,sp)
- bra 9f
-8:
- mov 1,d0
-9:
- add 8,sp
+ mov d0,(8,sp)
  rets
+
+sl_txt:                           /* `call sl_txt,[d2,d3,a2,a3],24` from lg_write, after NOW (a full log loses its end) */
+ LGS sl_t0
+ mov (sl_n),d0
+ LGD
+ LGS sl_t1
+ mov (sl_dn),d0
+ LGD
+ LGS sl_t2
+ movhu (sl_wh),d0
+ LGD
+ LGS sl_t3
+ movhu (sl_wh + 2),d0
+ LGD
+ ret [d2,d3,a2,a3],24
+
+ .balign 4
+sl_n:                             /* High Res Shot jobs at our hook, those we drew on, the last picture's W, H */
+ .long 0
+sl_dn:
+ .long 0
+sl_wh:
+ .long 0
+sl_t0:
+ .asciz "\r\nhigh-res-shot: jobs="
+sl_t1:
+ .asciz " drawn="
+sl_t2:
+ .asciz " last_size="
+sl_t3:
+ .asciz "x"
+ .balign 4
 
  .set HR_SZB, 44                  /* a record of hr_sizes */
 /* hr_szs: `call hr_szs,[d2,d3,a2,a3],20`, a0 = hr_run's frame: the size's record in hr_sizes -> E6's grid (hr_gw6 x

@@ -10,8 +10,8 @@ the curves themselves are drawn by the firmware at run time (cv_draw) on the cur
 - a 2 x 2 clear picture (the camera's curve halves while our page shows).
 - colour menu test 7 (spec section 4): white "Sat", "Hue", "Level" header labels, the colour's name ("Red", "Green",
   "Blue") for the header's middle; the "Mix" row cell; clear pictures for the header's middle and RGB's right sign.
-  menu-order: the pages' titled guides, the curve pages' graph, the Mix page's wheel; and mixtables(): the Mix page's
-  direction tables (editor's colourmix.inc).
+  menu-order: the pages' titled guides, the curve pages' graph, mixtables(): the Mix page's direction
+  tables (editor's colourmix.inc); mixwheel(): its wheel's tables (hvbars.s mw_gen).
 usage: rgbpics.py [--preview PNG]     (build.py imports streams())"""
 import argparse, os, sys
 import numpy as np
@@ -133,7 +133,6 @@ def titled(word, g):
     return out
 
 
-ORANGE = 34                   # colour menu (test 7): the cells' red-orange (the left column's 34, as the page's red dot)
 
 
 def _disc(px, cx, cy, r, c):
@@ -159,14 +158,14 @@ def small_label(t, fill, cap=17, maxw=30):
     return a
 
 
-def name_label(t, fill, cap=20):
+def name_label(t, fill, cap=24):
     """colour menu (test 7, spec section 4): the colour in its colour in the header's middle slot (the camera's "Mid"
-    label place, a 50 px box), ink inside 2..47. v0.30 (owner: "lets make it just say R, G, B in the same colors but
-    slightly bigger text"): the letter at cap 20 (the words "Red" / "Green" / "Blue" were cap 16, squeezed).
+    label place, a 50 px box), ink inside 2..47. The letter is as tall as the values' digits
+    beside it (24 rows), on their line.
     Test 11 (owner: "center the r,g,b ... its off center"): the box (the layout record's, the same on the camera) sits
     at x 655..704 and the page's middle (the panel 542..845, the midpoint of the two values too) at 693.5 (om-emu), so
     the letter is centred at the box's column MID_CX, not its middle (it was 14 px left); ink inside the box's 50."""
-    a = letters([(t, fill)], round(2 * MID_CX) + 1, 30, cap, 26, maxw=42)[:, :50]   # + 1: its centring floors
+    a = letters([(t, fill)], round(2 * MID_CX) + 1, 30, cap, 27, maxw=42)[:, :50]   # + 1: its centring floors
     cols = np.nonzero(a.any(axis=0))[0]
     assert cols.min() >= 2 and cols.max() <= 49, (t, cols.min(), cols.max())
     return a
@@ -176,20 +175,29 @@ MID_CX = 38.5                 # test 11: the header's middle (x 693.5) less the 
 
 
 def mixcell():
-    """the Mix row's cell (colour menu, test 7): a small picture of its page, a thin grey ring with spokes to three
-    dots, red-orange (top, larger), green (lower right), blue (lower left)"""
+    """the Color Mix row's cell: its page's wheel, small, in the HSL row's style (mkicons.hsl_pie: the same size, white
+    rim and dark edge): a third each in red, green and blue, thin gray lines between, black lines to the three dots.
+    Flat colors: the left column's palette holds no hues between them, and its free entries are the row pages'."""
     import math
+    thirds = RED, 41, BLUE     # 41: the HSL cell's green
     px = np.zeros((76, 100), dtype=np.uint8)
-    cx, cy, R = 50, 38, 19
+    cx, cy, R, reach = 50, 38, 24, 14
+    turn = lambda a, r: (cx + r * math.cos(math.radians(a)), cy - r * math.sin(math.radians(a)))
     for y in range(76):
         for x in range(100):
-            if abs(math.hypot(x + 0.5 - cx, y + 0.5 - cy) - R) <= 1.0:
-                px[y, x] = 97
-    for ang, c, r in ((-90, ORANGE, 6.0), (30, GREEN, 4.6), (150, BLUE, 4.6)):
-        ex, ey = cx + R * math.cos(math.radians(ang)), cy + R * math.sin(math.radians(ang))
-        _line(px, [(cx, cy), (ex, ey)], c, 2.0)
-        _disc(px, ex, ey, r + 1.3, 7)
-        _disc(px, ex, ey, r, c)
+            dx, dy = x + 0.5 - cx, cy - y - 0.5
+            r, a = math.hypot(dx, dy), math.degrees(math.atan2(dy, dx))
+            if r > R + 2:
+                continue
+            third = min(range(3), key=lambda j: abs((a - MX_ANG[j] + 180) % 360 - 180))
+            px[y, x] = EDGE if r > R + 0.5 else WHITE if r > R - 1.5 else thirds[third]
+    for a in MX_ANG:
+        _line(px, [(cx, cy), turn(a + 180, R - 2)], 97, 1.5)
+    for a in MX_ANG:
+        _line(px, [(cx, cy), turn(a, reach)], EDGE, 2.0)
+    for a, c in zip(MX_ANG, thirds):
+        for r, fill in ((5.2, EDGE), (4.0, WHITE), (3.0, c)):
+            _disc(px, *turn(a, reach), r, fill)
     return px
 
 
@@ -242,9 +250,9 @@ def pictures():
            [('graph', rgb_graph())] + \
            [('guide ' + n, titled('Curves', guide5(n))) for n in ('Red', 'Green', 'Blue')] + \
            [('Mix guide ' + n, titled('Color Mix', guide5(n))) for n in ('Red', 'Green', 'Blue')] + \
-           [('Mix wheel', mix_wheel())]
+           [('Mix clear', np.zeros((GRAPH_W, GRAPH_W), dtype=np.uint8))]
     # 16 the Tone page's guide, 17 the curve pages' graph, 18..20 the RGB pages' guides, 21..23 the Mix
-    # page's (menu-order: each names its page's colour, as "Tone"), 24 the Mix page's wheel
+    # page's (menu-order: each names its page's color, as "Tone"), 24 the Mix page's clear graph
 
 
 def streams():
@@ -255,49 +263,98 @@ def streams():
     return out
 
 
-MX_ANG = (-90, 30, 150)      # the Mix page: red at the top; clockwise yellow, green, cyan, blue, purple (screen y down)
-MX_DEG = 5                    # degrees a hue step
-MXR = 98                      # the ring's radius (editor's MXR); centre 150, 150 (menu-order: was 90)
-MX_RS = 5                     # the radius a strength step (editor's MXR + MXRS s; menu-order: was 4, the wheel
-                              # as tall as the curve graph: the +7 ring at 133, the chosen dot (16) to the box's edge)
-MX_RINGS = (MXR - 7 * MX_RS, MXR, MXR + 7 * MX_RS)   # menu-order: strength -7, 0, +7
+MX_ANG = (30, 150, -90)      # the Mix page's dots: red, green, blue where the camera's color wheel has them (y up)
+MX_DEG = 7                    # degrees a hue step, counterclockwise: red toward yellow, green toward cyan, blue toward purple
+MX_R, MX_RS64 = 87, 467       # a dot's radius at strength 0, a strength step x 64: keep in sync with colourmix.inc MXR, MXRS64
+MX_SIZE = 320                 # the wheel's picture, square
+MX_GREY = 219                 # the gradient's gray, and its full colors' brightest channel
+MX_SAT = (0.05, 0.62)         # the color's part at strength -7 and +7, the rest is gray: about the camera's color wheel's
+MX_ALPHA = (34, 128, 86)      # the gradient's alpha at the center, further out, and from which radius: the camera's color wheel's
+MX_MARK = (4, 0.75)           # a start mark: a ring's radius and half its line, in pixels, drawn as a divider is
+# the camera's color wheel's look: 12 flat sides, an opaque rim, a soft shadow, thin gray lines
+MX_RIM = (148.5, 10.3)        # the radius of the corners, one at 0 degrees, and the rim's width, in pixels
+MX_SHADOW = (0.37, 11, 1.8)   # its alpha at the edge, its width in pixels, the power it fades with
+MX_DIV = (1, 100, 0.86)       # a divider: half its width in pixels, its gray, how opaque
+
+def mix_hue(j, h):
+    """The full color of the hue Color Mix gives a muted color j at hue h: colourmix.inc's matrix on linear light."""
+    main, rest = 0.6, 0.19    # the matrix clips neither at hue -7..+7
+    lin = [0.0] * 3
+    lin[j] = main
+    lin[(j + 1) % 3] = rest + h * 8 / 256 * (main - rest)
+    lin[(j + 2) % 3] = rest - h * 8 / 256 * (main - rest)
+    c = [1.055 * v ** (1 / 2.4) - 0.055 for v in lin]
+    hi, lo = max(c), min(c)
+    return [round(MX_GREY * (v - lo) / (hi - lo)) for v in c]
 
 
-WHEEL0 = 34                   # menu-order: the Mix wheel's thirds, curve layer entries WHEEL0 + R / G / B (build.py)
-WHEEL_ALPHA = 0x55            # the thirds' alpha: more see-through than the graph's 0x99, so the dim dots stand out
+def mix_alpha(r):
+    """The gradient's alpha at radius r, eased from the center's to the outer one."""
+    inner, outer, full = MX_ALPHA
+    t = min(1.0, r / full)
+    return inner + (outer - inner) * t * t * (3 - 2 * t)
 
 
-def wheel_argb():
-    """the Mix wheel's thirds (ARGB), R, G, B: the RGB graph's tint toward each colour, at WHEEL_ALPHA"""
-    return [WHEEL_ALPHA << 24 | t & 0xffffff for t in tint_argb()[0:6:2]]
-
-
-def mix_wheel():
-    """menu-order: the Mix page's wheel, shown in the graph's place (picture 4145, rgbcurves.inc): on the graph's 304 x
-    304, centre (152, 152), each colour's third (MX_ANG +- 60) out to the outer ring in its tint (as the RGB graph's
-    toward it), three 1 px grey rings as the curve grid (strength -7, 0, +7), the splits between the colours to the outer ring, each colour's
-    start mark and the centre. The spokes and dots are drawn live over it (colourmix.inc mx_line)."""
+def mixwheel():
+    """The tables of hvbars.s mw_gen, which paints the Mix page's wheel: MW_* the gradient's numbers, mw_hue the full color
+    (B, G, R) of 512 angles, mw_atan the angle of 0..256 / 256, mw_alpha the gradient's alpha by the radius in pixels, a
+    line's word (what it leaves uncovered, its gray, its share of the full hue): mw_rim from MW_RIM out, mw_div by the
+    distance from a divider, both in 1/8 pixels, mw_mark by the distance from a start mark's middle, squared, in pixels,
+    and mw_edge from MW_EDGE out in 1/8 pixels (the alpha, and the color's part in it, of 256: the rest is shadow)."""
     import math
-    c0 = GRAPH_IN + 150
-    y, x = np.mgrid[0:GRAPH_W, 0:GRAPH_W] + 0.5 - c0
-    d, a = np.hypot(x, y), np.degrees(np.arctan2(y, x))
-    third = np.argmin([np.abs((a - m + 180) % 360 - 180) for m in MX_ANG], axis=0)
-    px = np.where(d <= MX_RINGS[-1] + 1.5, WHEEL0 + third, 0).astype(np.uint8)
-    for r in MX_RINGS:
-        px[np.abs(d - r) <= 0.5] = GRID
-    pt = lambda ang, r: (c0 + r * math.cos(math.radians(ang)), c0 + r * math.sin(math.radians(ang)))
-    for m in MX_ANG:
-        _line(px, [pt(m + 60, 0), pt(m + 60, MX_RINGS[-1])], GRID, 1.2)   # the split after colour m: 1 to 2 px, the centre on a pixel corner
-        _line(px, [pt(m, MXR - 9), pt(m, MXR + 9)], GRID, 1.2)            # its start mark
-    px[c0 - 1:c0 + 2, c0 - 1:c0 + 2] = GRID
-    return px
+
+    def cover(v):
+        return min(1.0, max(0.0, v + 0.5))
+
+    def line(over, gray=0, hue=0):
+        return round(255 * (1 - over)) | round(gray * over) << 8 | round(255 * hue * over) << 16
+
+    corner, width = MX_RIM
+    side = corner * math.cos(math.radians(15))              # the middle of a side
+    rim0, edge0 = math.floor(8 * (side - width - 0.5)), math.floor(8 * (side - 0.5))
+    div, gray, opaque = MX_DIV
+    radius, half_line = MX_MARK
+
+    def edge(i):
+        out = (edge0 + i + 0.5) / 8 - side
+        inside, (dark, reach, power) = cover(-out), MX_SHADOW
+        alpha = inside + (1 - inside) * dark * min(1, max(0, 1 - out / reach)) ** power
+        return round(255 * alpha) | round(256 * inside / alpha if alpha else 0) << 8
+
+    def words(name, values):
+        return [f'{name}:'] + [f' .long 0x{v:x}' for v in values]
+
+    hue = []
+    for i in range(512):
+        deg = (i * 360 / 512 + 30) % 360                   # from the start of red's third
+        j, d = int(deg // 120), deg % 120 - 60
+        r, g, b = mix_hue(j, max(-7, min(7, d / MX_DEG)))
+        hue.append(f' .byte {b}, {g}, {r}')
+    inner, outer = (round(16 * (MX_R + s * MX_RS64 / 64)) for s in (-7, 7))
+    sat0, sat1 = (round(256 * s) for s in MX_SAT)
+    half = MX_SIZE - 1                                      # half pixels from the middle to the last pixel's
+    marks = [(round(2 * MX_R * math.cos(math.radians(a))), round(2 * MX_R * math.sin(math.radians(a)))) for a in MX_ANG]
+    rims, edges, divs, rings = 10, 8 * MX_SHADOW[1] + 5, 8 * div + 4, 28    # the tables' lengths
+    return [f' .set {n}, {v}' for n, v in (
+        ('MW_SIZE', MX_SIZE), ('MW_HALF', half), ('MW_IN', inner), ('MW_SAT0', sat0), ('MW_GREY', MX_GREY),
+        ('MW_SATK', round(1024 * (sat1 - sat0) / (outer - inner))), ('MW_M0X', marks[0][0]),
+        ('MW_M0Y', marks[0][1]), ('MW_M1X', marks[1][0]), ('MW_M1Y', marks[1][1]), ('MW_M2X', marks[2][0]),
+        ('MW_M2Y', marks[2][1]), ('MW_RIM', rim0), ('MW_RIMN', rims), ('MW_EDGE', edge0), ('MW_EDGEN', edges),
+        ('MW_DIVN', divs), ('MW_MARKN', rings))] + [' .balign 4'] + \
+        words('mw_rim', (line(cover((rim0 + i + 0.5) / 8 - side + width), MX_GREY * (1 - MX_SAT[1]), MX_SAT[1]) for i in range(rims))) + \
+        words('mw_edge', (edge(i) for i in range(edges))) + \
+        words('mw_div', (line(opaque * cover(div - (i + 0.5) / 8), gray) for i in range(divs))) + \
+        words('mw_mark', (line(opaque * cover(half_line - abs(math.sqrt(i + 0.25) - radius)), gray) for i in range(rings))) + \
+        ['mw_alpha:'] + [f' .byte {round(mix_alpha(r + 0.5))}' for r in range(MX_SIZE // 2)] + \
+        ['mw_hue:'] + hue + ['mw_atan:'] + \
+        [f' .byte {round(math.atan(i / 256) * 256 / math.pi)}' for i in range(257)] + [' .balign 4']
 
 
 def mixtables():
     import math
     ux = [round(1024 * math.cos(math.radians(MX_ANG[j] + MX_DEG * h))) for j in range(3) for h in range(-7, 8)]
     uy = [round(1024 * math.sin(math.radians(MX_ANG[j] + MX_DEG * h))) for j in range(3) for h in range(-7, 8)]
-    assert len(ux) == 45 and MX_RINGS[-1] + 2 < 150
+    assert len(ux) == 45
     return [' .balign 4', 'mx_ux:', ' .short ' + ', '.join(map(str, ux)), 'mx_uy:', ' .short ' + ', '.join(map(str, uy)),
             ' .balign 4']
 

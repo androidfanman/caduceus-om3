@@ -7,16 +7,20 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (27), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (33), looklab (32), menus (71), misc (2), performance (25), releases (82), screen-info (15), shading (9), split-tone (23), start-up (23), stock-reuse (5), tone-colour (94), tooling (14), video (4)
+Areas: borders (28), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (34), looklab (32), menus (73), misc (2), performance (25), releases (82), screen-info (15), shading (10), split-tone (23), start-up (23), stock-reuse (8), tone-colour (97), tooling (14), video (4)
 
 - 2026-12-24 camera-tested halation,borders,shading,stock-reuse [High Res Shot: the log build's camera result, and the memory of the develop job](2026-12-24-high-res-shot-log-build-camera-result.md)
 - 2026-12-24 camera-tested halation,borders,shading,stock-reuse [High Res Shot: the last-stage hook fails on the camera; the photo has its own development route](2026-12-24-high-res-shot-has-its-own-development-route.md)
 - 2026-12-24 analysis halation,borders,shading,stock-reuse [High Res Shot has no Halation: our pass hooks a stage its photos do not have](2026-12-24-high-res-shot-halation-last-stage-hook.md)
+- 2026-12-24 analysis halation,borders,shading,stock-reuse [High Res Shot: the glow is drawn on the stage's own picture, before the files are made (hook 0x604c98ac)](2026-12-24-high-res-shot-glow-before-the-files-are-made.md)
 - 2026-12-23 emulator halation,code-space,performance [Second Halation photo waits, Bloom removed](2026-12-23-second-halation-photo-waits-bloom-removed.md)
 - 2026-12-23 analysis films,tone-colour,looklab [Pro 400H and NPS 160 regraded with the measured color model (camera model, not camera-tested)](2026-12-23-pro-400h-and-nps-160-regraded.md)
 - 2026-12-23 camera-tested screen-info,performance [Level line lv20 / lv21: green when level side to side, and refreshed every 50 ms (camera-tested)](2026-12-23-level-line-lv20-side-colour-and-faster-refresh.md)
+- 2026-12-23 camera-tested tone-colour,menus,stock-reuse [See-through colors in our left-column cells: fixed (camera-tested)](2026-12-23-left-column-colors-see-through.md)
 - 2026-12-23 camera-tested crop [The stock reads of Image Aspect that were wrong at 5:4, XPan and 21:9, fixed (#220)](2026-12-23-image-aspect-reads-fixed-at-the-crops.md)
 - 2026-12-23 emulator crop [Every place in the stock firmware that reads Image Aspect, checked for 5:4, XPan and 21:9 (#220)](2026-12-23-every-place-that-reads-image-aspect.md)
+- 2026-12-23 camera-tested tone-colour [The Color Mix page's own wheel (camera-tested)](2026-12-23-color-mix-wheel-as-one-picture.md)
+- 2026-12-23 camera-tested tone-colour,menus,stock-reuse [Color Filter page and filter matrices on COLOR 1-4](2026-12-23-color-filter-page-on-color-1-to-4.md)
 - 2026-12-23 camera-tested performance,halation,grain [Burst timeline with each effect](2026-12-23-burst-timeline-with-each-effect.md)
 - 2026-12-22 emulator code-space,halation [Unused code and pictures stored twice](2026-12-22-unused-code-and-pictures-stored-twice.md)
 - 2026-12-22 emulator performance,halation,grain,borders [Photo passes with less CPU work](2026-12-22-photo-passes-with-less-cpu-work.md)

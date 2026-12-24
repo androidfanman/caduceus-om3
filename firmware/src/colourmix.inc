@@ -164,12 +164,12 @@ mx_go:
  add 4,a0
  cmp 6,d0                         /* black and white (6): every row of ours = w x ours, so R = G = B (sw_bw) */
  bcs 6f
- movbu (-17,a1),d1                /* its filter: the slot's +1 (a1 = +18) */
+ movbu (-17,a1),d1                /* its filter byte: the slot's +1 (a1 = +18) */
  call sw_flt,[],0
  mov d1,d0
  mov sp,a0
  add 4,a0
- call sw_bw,[d2,d3,a2,a3],32
+ call sw_bw,[d2,d3,a2,a3],36
  bra 5f
 6:
  call sw_perm,[d2,d3,a2,a3],56
@@ -372,25 +372,28 @@ lv_ref:
  * Row MX_IT under the RGB row: the RGB page's machinery (rgbcurves.inc) with cv_on = 2. INFO = the colour (cv_c,
  * shared with the RGB page), the sub dial (event 0x9031) its hue (Hi, the right header slot under that dial's symbol,
  * label "Hue" in that colour), the main dial (0x9032) its strength (Sh, the left slot, "Sat"), as the camera's own page
- * pairs them (om-emu); hold OK = COLOR k's mix off. The picture: a ring with the three
- * colours as dots (where each sits now: angle = its start + MX_DEG x hue, radius MXR + MXRS x strength), marks where they
- * start, spokes from the centre; three rings (strength -7, 0, +7) and the splits between the colours out to the last; the chosen one bigger, ringed white (mx_pre, mx_line, from cv_draw).
- * menu-order: the rings, splits, start marks and centre are a picture in the graph's place, each colour's third in
- * its tint (rgbpics.mix_wheel); mx_line draws the spokes and dots. */
+ * pairs them (om-emu); hold OK = COLOR k's mix off. The picture is a wheel on the camera's color wheel view
+ * (hvbars.s hv_mx) in thirds, with a dot per color: angle = the middle of its third + MX_DEG x hue, radius MXR + 7.3 x
+ * strength. */
 .section .ext12,"ax"
- .set MXC, 150                    /* the ring's centre and radius in the 300 x 300 picture */
- .set MXR, 98                     /* rgbpics.MXR / MX_RS: the wheel as tall as the curve graph (menu-order) */
- .set MXRS, 5
- .set MXW, 14                     /* curve-layer white */
+ .set MXR, 87                     /* keep in sync with rgbpics.py MX_R, MX_RS64 */
+ .set MXRS64, 467                 /* a strength step, x 64 */
 
-/* mx_case: the column's update switch for MX_IT (as H&S's case 0x611d04e5, our page marked on) */
+/* mx_case: the column's update switch for MX_IT: H&S's case (0x611d04e5) with our page marked on, and the word that asks
+ * the display for the wheel's view (as the wheel's own case 0x611d1308) */
 mx_case:
  mov 2,d0
  mov d0,(cv_on)
  mov (cv_gen),d0
  inc d0
  mov d0,(cv_gen)
- jmp HS_CASE
+ mov a3,a0
+ mov a0,a1
+ call HS_UPD,[],4
+ mov (8,sp),a0
+ mov 1,d0
+ mov d0,(268,a0)
+ jmp WH_END
 
 /* lc_mx: the column's left-cell switch for MX_IT (our "Mix" cell) */
 lc_mx:
@@ -506,9 +509,9 @@ cv_zx:
  mov d2,d0
  jmp b5_zk
 
-/* mx_pre: `call mx_pre,[d2,d3,a2,a3],20` (cv_draw, before the rows): each colour's dot centre -> mx_px / mx_py.
- * Uses d0, d1, a0, a1, MDR. */
-mx_pre:
+/* mx_pub: `call mx_pub,[d2,d3,a2,a3],20` (cv_pu, on the Mix row, before the display update): each color's dot, from the
+ * wheel's center (y up), and the chosen color -> hv_mxs, which CPU 1 reads (hv_mx). Uses d0, d1, a0, a1, MDR. */
+mx_pub:
  mov (cv_k),d0
  cmp 4,d0
  bcs 1f
@@ -516,55 +519,52 @@ mx_pre:
 1:
  call mx_lk,[],4
  mov a0,a2
+ mov hv_mxs + 8 + HV_UC,a3
  clr d3                           /* j */
 2:
+ movbu (1,a2),d0                  /* strength -> the radius */
+ extb d0
+ call mx_c7,[],0
+ mov MXRS64,d1
+ mul d1,d0
+ asr 6,d0
+ add MXR,d0
+ mov d0,d2
  movbu (a2),d0                    /* hue -> the angle's entry j x 15 + 7 + h */
  extb d0
  call mx_c7,[],0
  add 7,d0
- mov d3,d1
- mov 15,d2
- mul d2,d1
+ mov d0,a1
+ mov d3,d0
+ mov 15,d1
+ mul d1,d0
+ mov a1,d1
  add d1,d0
  add d0,d0
- mov d0,a3                        /* its offset in mx_ux / mx_uy */
- movbu (1,a2),d0                  /* strength -> the radius MXR + MXRS s */
- extb d0
- call mx_c7,[],0
- mov MXRS,d1
- mul d1,d0
- add MXR,d0
- mov d0,d2
+ mov d0,a1
  mov mx_ux,a0
- add a3,a0
- movhu (a0),d1
- exth d1
- mov d2,d0
- mul d1,d0
+ add a1,a0
+ movhu (a0),d0
+ exth d0
+ mul d2,d0
  asr 10,d0
- add MXC,d0
- mov d3,d1
- asl2 d1
- mov mx_px,a1
- add d1,a1
- mov d0,(a1)
+ mov d0,(a3)
  mov mx_uy,a0
- add a3,a0
- movhu (a0),d1
- exth d1
- mov d2,d0
- mul d1,d0
+ add a1,a0
+ movhu (a0),d0
+ exth d0
+ mul d2,d0
  asr 10,d0
- add MXC,d0
- mov d3,d1
- asl2 d1
- mov mx_py,a1
- add d1,a1
- mov d0,(a1)
+ mov d0,(4,a3)
+ add 8,a3
  add 2,a2
  inc d3
  cmp 3,d3
  bcs 2b
+ movbu (cv_c),d0
+ mov d0,(hv_mxs + 4 + HV_UC)
+ mov 1,d0
+ mov d0,(hv_mxs + HV_UC)
  ret [d2,d3,a2,a3],20
 
 /* mx_c7: `call mx_c7,[],0`: d0 clamped to -7..+7 */
@@ -579,216 +579,8 @@ mx_c7:
 2:
  ret [],0
 
-/* mx_line: `call mx_line,[d2,d3,a2,a3],20`, d0 = the row y: the Mix picture's row into CV_WRK + CW_ROW (cleared by
- * cv_draw): the spokes (white), the two other dots, the chosen dot (white ring, then its colour). The rings, splits, start
- * marks and centre are a picture under it (rgbpics.mix_wheel). Uses d0, d1, a0, a1, MDR. */
-mx_line:
- mov d0,(mx_y)
- clr d3                           /* the spokes, white as the curve line */
-6:
- mov MXC,d0
- mov d0,(mx_sg)
- mov d0,(mx_sg + 4)
- mov d3,d0
- asl2 d0
- mov mx_px,a0
- add d0,a0
- mov (a0),d1
- mov d1,(mx_sg + 8)
- mov mx_py,a0
- add d0,a0
- mov (a0),d1
- mov d1,(mx_sg + 12)
- mov MXW,a1
- call mx_seg,[d2,d3,a2,a3],20
- inc d3
- cmp 3,d3
- bcs 6b
- clr d3                           /* the two other dots: radius 8, dim */
-7:
- movbu (cv_c),d0
- cmp d0,d3
- beq 8f
- mov d3,d0
- asl 1,d0
- mov cv_col,a0
- add d0,a0
- movbu (a0),d0
- mov d0,a1
- mov 8,d1
- mov d3,d0
- call mx_dot,[d2,d3,a2,a3],20
-8:
- inc d3
- cmp 3,d3
- bcs 7b
- movbu (cv_c),d3                  /* the chosen one: radius 16 white, then 13 bright */
- cmp 3,d3
- bcc 9f
- mov MXW,a1
- mov 16,d1
- mov d3,d0
- call mx_dot,[d2,d3,a2,a3],20
- mov d3,d0
- asl 1,d0
- inc d0
- mov cv_col,a0
- add d0,a0
- movbu (a0),d0
- mov d0,a1
- mov 13,d1
- mov d3,d0
- call mx_dot,[d2,d3,a2,a3],20
-9:
- ret [d2,d3,a2,a3],20
-
-/* mx_dot: `call mx_dot,[d2,d3,a2,a3],20`, d0 = colour j (its centre mx_px / mx_py), d1 = radius r, a1 = palette
- * index: the disc's span on row mx_y. Uses d0, d1, a0, a1, MDR. */
-mx_dot:
- mov d1,d3                        /* r */
- asl2 d0
- mov mx_px,a0
- add d0,a0
- mov (a0),a2                      /* cx */
- mov mx_py,a0
- add d0,a0
- mov (a0),d2
- mov (mx_y),d0
- sub d2,d0                        /* dy */
- bge 1f
- not d0
- inc d0
-1:
- cmp d3,d0
- bgt 9f
- mul d0,d0                        /* dy^2 */
- mov d3,d2
- mov d3,d1
- mul d1,d1
- add d3,d1                        /* r^2 + r (rounder) */
- sub d0,d1                        /* the room for w^2 */
-2:
- mov d2,d0                        /* w from r down while w^2 > room */
- mul d0,d0
- cmp d1,d0
- ble 3f
- add -1,d2
- bra 2b
-3:
- mov a2,d0
- sub d2,d0
- mov a2,d1
- add d2,d1
- call mx_fill,[d2,d3],12
-9:
- ret [d2,d3,a2,a3],20
-
-/* mx_seg: `call mx_seg,[d2,d3,a2,a3],20`, mx_sg = x0, y0, x1, y1 (words), a1 = palette index: the line's span on row
- * mx_y, 2 px wide. Uses d0, d1, a0, a1, MDR. */
-mx_seg:
- mov (mx_sg + 4),d0               /* y0 <= y1 (swap the ends) */
- mov (mx_sg + 12),d1
- cmp d1,d0
- ble 1f
- mov (mx_sg),d2
- mov (mx_sg + 8),d3
- mov d3,(mx_sg)
- mov d2,(mx_sg + 8)
- mov d1,(mx_sg + 4)
- mov d0,(mx_sg + 12)
-1:
- mov (mx_y),d2
- mov (mx_sg + 4),d0
- cmp d0,d2
- blt 9f
- mov (mx_sg + 12),d1
- cmp d1,d2
- bgt 9f
- cmp d0,d1
- bne 2f
- mov (mx_sg),d0                   /* flat: the whole span */
- mov (mx_sg + 8),d1
- bra 5f
-2:
- mov d2,d0                        /* x at y */
- call mx_xat,[d2,d3],12
- mov d0,a2
- mov (mx_y),d0                    /* x at min(y + 1, y1) */
- inc d0
- mov (mx_sg + 12),d1
- cmp d1,d0
- ble 3f
- mov d1,d0
-3:
- call mx_xat,[d2,d3],12
- mov d0,d1
- mov a2,d0
-5:
- cmp d1,d0                        /* d0 <= d1 */
- ble 6f
- mov d0,d2
- mov d1,d0
- mov d2,d1
-6:
- add -1,d0                        /* 2 px wide */
- call mx_fill,[d2,d3],12
-9:
- ret [d2,d3,a2,a3],20
-
-/* mx_xat: `call mx_xat,[d2,d3],12`, d0 = y (y0 <= y <= y1, y0 < y1) -> d0 = x0 + (x1 - x0)(y - y0) / (y1 - y0).
- * Uses d0, d1, MDR. */
-mx_xat:
- mov (mx_sg + 4),d1
- sub d1,d0                        /* y - y0 */
- mov (mx_sg + 8),d2
- mov (mx_sg),d1
- sub d1,d2                        /* x1 - x0 */
- mul d2,d0
- mov (mx_sg + 12),d2
- mov (mx_sg + 4),d1
- sub d1,d2                        /* y1 - y0 > 0 */
- ext d0
- div d2,d0
- mov (mx_sg),d1
- add d1,d0
- ret [d2,d3],12
-
-/* mx_fill: `call mx_fill,[d2,d3],12`, d0..d1 (inclusive, clipped to 0..299), a1 = palette index: the row's pixels.
- * Uses d0, d1, a0. */
-mx_fill:
- cmp 0,d0
- bge 1f
- clr d0
-1:
- cmp 299,d1
- ble 2f
- mov 299,d1
-2:
- cmp d1,d0
- bgt 9f
- mov a1,d2
- mov CV_WRK + CW_ROW,a0
- add d0,a0
- sub d0,d1
- inc d1
-3:
- movbu d2,(a0)
- inc a0
- add -1,d1
- bne 3b
-9:
- ret [d2,d3],12
-
  .balign 4
-mx_y:
- .long 0
-mx_sg:
- .long 0, 0, 0, 0
-mx_px:
- .long 0, 0, 0
-mx_py:
- .long 0, 0, 0
- .include "mixtab.inc"            /* mx_ux / mx_uy (each colour's direction for hue -7..+7, x 1024): firmware/rgbpics.py */
+ .include "mixtab.inc"            /* mx_ux / mx_uy (each colour's direction for hue -7..+7, x 1024, y up): firmware/rgbpics.py */
  .balign 4
  .include "rgbpics2.inc"          /* the Mix page's pictures ("Sat", "Hue", the "Mix" cell; rgbpics.py, cv_ent) */
  .balign 4

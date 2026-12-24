@@ -52,9 +52,12 @@ for (const f of ex.om32Swap) {
   check(findCode(f.comment) === f.code && same(decodeBytes(f.code), f.bytes), `Channel Swap bytes: ${f.note.slice(76)}`);
   for (const [k, v] of Object.entries(f.expect)) check(same(decode(f.code)[k], v), `Channel Swap ${k}: ${f.note.slice(76)}`);
 }
-check(describe(decode(ex.om32Swap[1].code)).includes('Channel swap B&W Red'), 'Channel Swap is described');
+check(describe(decode(ex.om32Swap[1].code)).includes('Channel swap B&W Red +2'), 'Channel Swap is described');
 check(decode(ex.om32.code).channelSwap === 'Off' && !decode(ex.om32.code).blackAndWhite, 'a 60-character om3.2 code: Channel Swap Off');
-check(decode(ex.om32Swap[0].code.slice(0, -4) + 'CwAA').channelSwap === 'Off', 'a Channel Swap value above 10 reads as Off');
+const swapCode = (v) => ex.om32Swap[0].code.slice(0, -4) + btoa(String.fromCharCode(v, 0, 0)).replace(/\+/g, '-').replace(/\//g, '_');
+for (const v of [15, 0x13, 0x46]) check(decode(swapCode(v)).channelSwap === 'Off', `Channel Swap value ${v} is out of range: Off`);
+check(same([decode(swapCode(0x1c)).channelSwap, decode(swapCode(0x1c)).colorFilterLevel], ['B&W Magenta', 3]), 'a Color Filter with its level');
+check(decode(swapCode(6)).colorFilterLevel === null && decode(swapCode(1)).colorFilterLevel === null, 'no filter: no level');
 check(same({ ...decode(ex.om32Swap[3].code), code: 0 }, { ...decode(ex.om32.code), code: 0 }), 'the 64-character code reads as the 60-character one otherwise');
 const o1 = decode(ex.films[0].code);
 check(o1.version === 'om3.1' && o1.rgbCurves.red.every((v) => v === 0) && o1.colourMix.green.strength === 0 && o1.grainSize === 'Medium'

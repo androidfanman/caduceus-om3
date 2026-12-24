@@ -194,6 +194,6 @@
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/ChannelSwap">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
     <rdfs:label>ChannelSwap</rdfs:label>
-    <rdfs:comment>v2. Channel Swap, 0 to 10: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 black and white, 7 B&amp;W Yellow, 8 B&amp;W Orange, 9 B&amp;W Red, 10 B&amp;W Green.</rdfs:comment>
+    <rdfs:comment>v2. Color Channels (Channel Swap), 0 to 62: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 B&amp;W, 7 to 14 B&amp;W with a Color Filter (Yellow, Orange, Red, Green, Yellow-Green, Magenta, Blue, Cyan), and for B&amp;W bits 4 and 5 the filter's level (0 Off to 3) XOR 2, so the level +2 adds nothing.</rdfs:comment>
   </rdf:Description>
 </rdf:RDF>

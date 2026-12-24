@@ -29,9 +29,10 @@ om3.2 (2026-11-24, owner: a new code that carries every Picture Mode row; the Us
                 the level's strength (Low 2, Medium 3, High 5), Medium.
 A longer code (more groups of 4 characters) may come: read the bytes you know. decode() reads both codes.
 om3.2 with Channel Swap (2026-12-14, owner: extend om3.2, no new version): 64 characters = 48 bytes. Byte 45 = the
-Channel Swap row's value: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 B&W, 7 B&W Yellow, 8 B&W Orange, 9 B&W Red,
-10 B&W Green. Bytes 46 / 47 spare (0). A 60-character code (v0.41 .. v0.41.1) has no Channel Swap: Off. (With a
-B&W choice the camera's spare curve value 1 holds the filter 0..4, as its slot does: still not to be read.)
+Color Channels value: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 B&W, 7 to 14 B&W with a Color Filter: Yellow, Orange,
+Red, Green, Yellow-Green, Magenta, Blue, Cyan, and for B&W bits 4..5 the filter's level (0 Off to 3) XOR 2, so the
+camera's own level +2 adds nothing. Bytes 46 / 47 spare (0). A 60-character code (v0.41 .. v0.41.1) has no Channel Swap:
+Off. (With a B&W choice the spare curve value 1 holds the filter byte's low 4 bits: still not to be read.)
 """
 import base64
 
@@ -39,7 +40,8 @@ PREFIX = 'om3.1.'
 PREFIX2 = 'om3.2.'
 POINTS = [0, 2, 3, 4, 5]          # om3.2: a curve's 5 points among its 6 values
 GRAIN_SIZES = ['Fine', 'Medium', 'Coarse']
-SWAPS = ['Off', 'R-G', 'G-B', 'R-B', 'GBR', 'BRG', 'B&W', 'B&W Yellow', 'B&W Orange', 'B&W Red', 'B&W Green']
+SWAPS = ['Off', 'R-G', 'G-B', 'R-B', 'GBR', 'BRG', 'B&W', 'B&W Yellow', 'B&W Orange', 'B&W Red', 'B&W Green', 'B&W Yellow-Green',
+         'B&W Magenta', 'B&W Blue', 'B&W Cyan']            # byte 45 & 15
 LEVEL_STRENGTH = [0, 2, 3, 5]    # value 51's level -> Film Grain strength (the camera's gs_dv)
 UNSIGNED = {36, 49, 50, 51, 53, 55, 57, 63}   # v0.40: 48 (the Border) is signed
 WB_MODES = ['Auto', 'Sunny', 'Shade', 'Cloudy', 'Incandescent', 'Fluorescent', 'Underwater', 'Flash',
@@ -52,10 +54,15 @@ def encode(rec: bytes) -> str:
     return PREFIX + base64.urlsafe_b64encode(data).decode().rstrip('=')
 
 
+def swap_ok(v: int) -> bool:
+    """Byte 45 in range: 0..5, or black and white 6..14 | (level XOR 2) << 4."""
+    return v < 6 or v < 0x40 and 6 <= v & 15 < len(SWAPS)
+
+
 def encode2(rec: bytes, curves=None, mix=None, grain=None, size='Medium', swap=0) -> str:
     """om3.2. rec: the 64 values; curves: {'r': 5 values, 'g': ..., 'b': ...} (missing = flat); mix: 6 values; grain:
     the Film Grain strength 1..5, or None for not given (then size is not written either); swap: the Channel Swap
-    row's value 0..10 (SWAPS). 64 characters."""
+    value (swap_ok). 64 characters."""
     nib = [b & 15 for b in rec[:64]] + [0] * 18 + [v & 15 for v in (mix or [0] * 6)]
     for k, c in enumerate('rgb'):
         for p, v in zip(POINTS, (curves or {}).get(c, [0] * 5)):
@@ -80,7 +87,7 @@ def _body2(code: str):
 
 def extras(code: str) -> dict:
     """-> {'curves': {'r','g','b': 5 values}, 'mix': 6 values, 'grain': strength 0..5, 'size': name, 'swap': the
-    Channel Swap row's value 0..10}; an om3.1 code gives flat curves, no mix, its level's strength, Medium and 0; a
+    Color Channels value (swap_ok)}; an om3.1 code gives flat curves, no mix, its level's strength, Medium and 0; a
     60-character om3.2 code gives swap 0."""
     rec, b = decode(code), _body2(code)
     level = LEVEL_STRENGTH[min(rec[51], 3)]
@@ -91,7 +98,7 @@ def extras(code: str) -> dict:
     return {'curves': {c: [x[6 * k + p] for p in POINTS] for k, c in enumerate('rgb')}, 'mix': x[18:24],
             'grain': g & 7 if 1 <= g & 7 <= 5 else level,
             'size': GRAIN_SIZES[(g >> 3) & 3] if g and (g >> 3) & 3 < 3 else 'Medium',
-            'swap': b[45] if len(b) > 45 and b[45] <= 10 else 0}
+            'swap': b[45] if len(b) > 45 and swap_ok(b[45]) else 0}
 
 
 def decode(code: str) -> bytes:

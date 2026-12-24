@@ -70,6 +70,11 @@ No long-lived beta branches.
 - **Images in LookLab:** send any new or changed image to the owner for approval before publishing.
 - **Film sims are our own designs:** no copied looks, LUTs or presets; no grain, Glow / Clarity or Art Effects in
   film sims (the user adds those). One exception (owner, 2026-12-13): CineStill 800T keeps its Halation 5.
+- **Clean up `~/om3-work` as you go:** a build is about 270 MB. Delete your own build folders, emulator runs, logs and
+  scratch files there once their result is recorded, before you make the next build and before you finish. When a
+  branch is merged or dropped, remove its worktree with `git worktree remove`, only if it has no uncommitted or
+  unpushed work. Never delete what another session made or still uses, or a build under camera test: ask first.
+  Always keep `stock`, `decoded`, `toolchain`, `venv`, `om-emu`, `fonts`, `card.omsd`, `card-blank.omsd` and `env.sh`.
 - **Do not touch** cakelesscoder's repositories (Caduceus for the E-P7); credit them where their work is used.
 
 ## Firmware safety

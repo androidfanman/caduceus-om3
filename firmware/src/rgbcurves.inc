@@ -643,14 +643,23 @@ cv_load:
  mov CV_C + 16,a1
  call cv_upk,[d2,d3],12
  mov cv_ram + 16,a0               /* test 4: value 1 of each curve (tests 1..2b's 10 % point) unused: cleared; red's
-                                     (+1) is the black and white filter since feature/color-processing: kept 0..4 */
+                                     (+1) is the black and white filter byte (sw_flt), which cv_pk kept as two
+                                     nibbles: the filter in +1, the level's bits in +7. Out of range: 0 */
  mov CV_NE,d1
  clr d0
 7:
  movbu (1,a0),d2
- cmp 5,d2
- bcs 6f
  movbu d0,(1,a0)
+ and 15,d2
+ cmp 9,d2
+ bcc 6f
+ movbu (7,a0),d3
+ and 15,d3
+ cmp 4,d3
+ bcc 6f
+ asl 4,d3
+ or d3,d2
+ movbu d2,(1,a0)
 6:
  movbu d0,(7,a0)
  movbu d0,(13,a0)
@@ -717,7 +726,8 @@ cv_put:
  ret [d2],8
 
 /* cv_pk: `call cv_pk,[d2,d3],12`, a0 = M's slots, a1 = cv_ram's: each slot's 18 curve values two to a byte (low
- * nibble first), then its 8 kept bytes. cv_upk: the other way (a0 = cv_ram's, a1 = M's), nibbles sign-extended.
+ * nibble first), then its 8 kept bytes. The filter byte (+1, sw_flt) has 6 bits: its level's go in the unused value 7
+ * (cv_load puts them back). cv_upk: the other way (a0 = cv_ram's, a1 = M's), nibbles sign-extended.
  * Use d0, d1, a0, a1. */
 cv_pk:
  mov CV_NE,d3
@@ -734,6 +744,11 @@ cv_pk:
  inc a0
  add -1,d2
  bne 2b
+ movbu (-17,a1),d0
+ and 0x30,d0
+ movbu (-6,a0),d1
+ or d0,d1
+ movbu d1,(-6,a0)
  mov 8,d2
 3:
  movbu (a1),d0
@@ -1193,11 +1208,10 @@ cv_ev5:
  movbu (b5_pg),d2                 /* menu-order: on the H&S row cv_inf steps the colour */
  cmp 1,d2
  beq 80f
- movbu (cv_c),d2
- inc d2
- cmp 3,d2
- bcs 51f
- clr d2
+ movbu (cv_c),d2                  /* red, blue, green: clockwise round the wheel */
+ add -1,d2
+ bge 51f
+ mov 2,d2
 51:
  movbu d2,(cv_c)
  jmp 80f                          /* ... and goes on to the camera: its panel toggles 2191 (cv_inf lets it reach */
@@ -1306,11 +1320,13 @@ cv_ic:
  beq 0f                           /* from before grown at once, or looked for in this caller's frame (cv_gear), so */
  mov mdr,d1                       /* the page's first draw has it too. MDR kept and put back. */
  mov d1,(cv_gmd)
+ mov a0,(cv_ga0)                  /* the header draw's layout record, read below */
  mov sp,a0
  mov a0,(cv_gsp)
  call cv_gear,[d2,d3,a2,a3],24
  mov (cv_gmd),d1
  mov d1,mdr
+ mov (cv_ga0),a0
 0:
  mov d0,d1
  exthu d1
@@ -1349,9 +1365,6 @@ cv_ic:
  beq 12f
  mov 0,d1
  mov d1,(cv_sgn)
- mov (cv_on),d1
- cmp 2,d1                         /* RGB and Tone */
- beq 12f
  mov cv_ent + 4 * (CVI_N + 1),a0
  retf [],0
 15:
@@ -1363,6 +1376,8 @@ cv_ic:
  bcc 12f
  cmp HS_MLAB - HS_MID0,d1         /* test 7: the "Mid" label's record -> the colour's name in its colour */
  beq 16f
+ mov 1,d1                         /* the sign and digits: the second lookup's picture is the one drawn */
+ mov d1,(cv_sgn)
  mov cv_ent + 4 * CVI_N,a0        /* a clear picture the size of the slot (a small one left old pixels, om-emu) */
  retf [],0
 16:
@@ -1421,9 +1436,9 @@ cv_ic:
  mov d0,d1
  exthu d1
  mov (cv_on),a0                   /* the curve pages: our graph (rgbpics.py rgb_graph), the camera's grey one's place, */
- cmp 2,a0                         /* tinted for the page (cv_tset); the Mix page its wheel (rgbpics.mix_wheel; the */
- bne 142f                         /* spokes and dots over it: mx_line) */
- mov cv_ent + 4 * CV_WHEEL,a0
+ cmp 2,a0                         /* tinted for the page (cv_tset); the Mix page a clear one: our wheel */
+ bne 142f                         /* shows through (hvbars.s hv_mx) */
+ mov cv_ent + 4 * CV_CLEAR,a0
  retf [],0
 142:
  cmp 0,a0
@@ -1910,6 +1925,8 @@ cv_glog:
  ret [d2,d3,a2,a3],24
 
  .balign 4
+cv_ga0:
+ .long 0                          /* cv_ic's a0, kept over cv_gear */
 cv_gmd:
  .long 0                          /* the guide frame lookup's MDR (put back after cv_gfd) */
 cv_gfo:
@@ -2015,7 +2032,7 @@ cv_pfw:
  .set CV_GRAPH, 17                /* cv_ent: the curve pages' graph, its tints the page's (cv_tset; rgbpics.py) */
  .set CV_RGUIDE, 18               /* the RGB pages' guides, R / G / B, with their title */
 
- .set CV_WHEEL, 24                /* the Mix page's wheel */
+ .set CV_CLEAR, 24                /* the Mix page: a clear picture the graph's size */
  .set CV_MGUIDE, 21               /* the Mix page's guides, R / G / B, with its title */
  .set CV_GFID, 10172              /* the H&S page's guide frame picture (om-emu), its object 966 */
  .set CV_GDID, 967                /* the guide picture's object: x 360, y 528, 180 x 50 as stock */
@@ -2023,6 +2040,12 @@ cv_pfw:
  .set CV_GD1Y, 528 - 70
  .set CV_GD1, (50 + 70) << 16 | CV_GD1Y
 cv_box:
+ mov (cv_on),a0                   /* the Mix page draws nothing on this layer */
+ cmp 2,a0
+ bne 1f
+ mov cv_ent + 4 * CV_CLEAR,a0
+ retf [],0
+1:
  mov mdr,d1
  cmp HS_HDRAW,d1
  bne cv_pic
@@ -2055,13 +2078,13 @@ cv_pic:
  * their copies 128 on) the page's (cv_tint, rgbpics.tint_argb: the RGB pages' colour, the Tone page's grey), in the
  * table and on the screen (GPISetPalette, as hb_spal), when they changed. Uses d0, d1, a0, a1. */
  .set CV_TINT0, 32
- .set CV_PAL0, 29                  /* 29, 30 blue, 32, 33 the graph's tints, 34..36 the Mix wheel's thirds */
- .set CV_PALN, 8
+ .set CV_PAL0, 29                  /* 29, 30 blue, 32, 33 the graph's tints */
+ .set CV_PALN, 5
  .set CV_PALT, 0x614a5fe0 + 4 * CV_TINT0
 cv_tset:
  mov (cv_palk),d0                 /* once: all our colors of this palette (CV_PAL0.., build.py) to the screen. The */
  cmp 0,d0                         /* camera sends the palette when the control panel or Picture Mode opens: on the SD */
- bne 2f                           /* card build that can be before our code is in (no blue, no wheel tints) */
+ bne 2f                           /* card build that can be before our code is in (no blue) */
  mov 1,d0
  mov d0,(cv_palk)
  mov CV_PAL0,d0
@@ -2127,14 +2150,6 @@ cv_lnum:
  .set CV_RS, 9
  .set CV_PW, 300 + 2 * CV_PM
 cv_draw:
- mov (cv_on),d0                   /* colour mix: the Mix page's picture (mx_pre, mx_line) */
- cmp 2,d0
- bne cvd_rgb
- call mx_pre,[d2,d3,a2,a3],20
- movbu (cv_c),d0
- mov d0,(8,sp)
- jmp cvd_st
-cvd_rgb:
  mov (cv_on),d0                   /* the Tone page's made-up record (b5_dr -> cvd_go) */
  cmp 3,d0
  bne 2f
@@ -2393,7 +2408,6 @@ cvd_go:
  inc d2
  cmp 5,d2
  bcs 20b
-cvd_st:
  mov CV_WRK + CW_ST,a0            /* 3. the stream: its header, then row by row */
  mov 0x0b000000 | (CV_PW - 1) << 12 | (CV_PW - 1),d0   /* CV_PW x CV_PW, type 11 */
  mov d0,(a0)
@@ -2416,22 +2430,10 @@ cvd_st:
  bcs 312f
  mov CV_WRK + CW_RP,a0
  call cv_clr,[],0
- mov (cv_on),d0
- cmp 2,d0
- bne 313f
- jmp cvd_enc
-313:
  jmp 371f
 312:
  mov CV_WRK + CW_RP,a0
  call cv_clr,[],0
- mov (cv_on),d0                   /* colour mix: its row instead */
- cmp 2,d0
- bne cvd_crv
- mov (16,sp),d0
- call mx_line,[d2,d3,a2,a3],20
- jmp cvd_enc
-cvd_crv:
  mov CV_WRK + CW_ROW,a0           /* the diagonal */
  mov 299,d0
  mov (16,sp),d1

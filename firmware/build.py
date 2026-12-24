@@ -119,6 +119,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_fl': (0x6108c7a4, bytes.fromhex('fc89d8f7b762')),     # #31 listening fl1: changeLeverSwitch's end, mov d2,(0x62b7f7d8)
          # Dial Swap (src/dialswap.s): the button dispatcher's key event and function code, the dial-job table pick
          '.hook_pmp': (0x6119a063, bytes.fromhex('3e22244b04900091')),   # #137 Picture Mode on a button (pmbtn.s): mov sp,a2; add 36,a2; mov a2,(4,sp); mov 0,a0; mov a0,a1
+         '.hook_hvw': (0x61050dbf, bytes.fromhex('cd450ae020')),   # hvbars.s hv_wbg: the wheel drawing's background picture, call 0x61051804,[d2,d3,a2],32
          '.hook_hvb': (0x61050dcf, bytes.fromhex('ddc4347600c00c')),  # hsl-swatches (hv_bg): the wheel drawing's vgSeti after its background
          '.hook_hv': (0x61050bbb, bytes.fromhex('cd41f70010')),   # hsl-swatches (hvbars.s): command 13's call 0x610502fc,[],16 (the frame swap)
          '.hook_dsk': (0x61083040, bytes.fromhex('8ccd8800f014')),     # mov d3,d0; call 0x610830c9,[d2,d3,a2,a3],20
@@ -460,6 +461,7 @@ def build(defaults, testfile, out):
     (out / 'curve5pics.inc').write_text('\n'.join(rg5) + '\n')
     (out / 'rgbpics.inc').write_text('\n'.join(rg) + '\n')
     (out / 'rgbpics2.inc').write_text('\n'.join(rg2) + '\n')
+    (out / 'mixwheel.inc').write_text('\n'.join(rgbpics.mixwheel()) + '\n')   # color mix: its wheel's shapes and colors
     (out / 'mixtab.inc').write_text('\n'.join(rgbpics.mixtables()) + '\n')   # colour mix: the Mix page's tables
     import gridlines                          # #104 framing-lines-3: the Cross / Ticks list pictures (.ext16)
     (out / 'fgpics.inc').write_text(gridlines.pics_inc())
@@ -568,9 +570,10 @@ def build(defaults, testfile, out):
     # v0.21 grain (CPU route, Glow / Art Effect shots): the classes 0-3 Soft Focus blend setup word -> g_sf
     assert bytes(m[o(0x604b9286):o(0x604b928c)]) == b'\xfc\xdd' + struct.pack('<I', 0x604be2aa)
     struct.pack_into('<I', m, o(0x604b9288), sy['g_sf'])
-    # #229: the same blend when it is the work list's last stage (High Res Shot's combined photo) -> g_sl
-    assert bytes(m[o(0x604b928c):o(0x604b9292)]) == b'\xfc\xcd' + struct.pack('<I', 0x604be445)
-    struct.pack_into('<I', m, o(0x604b928e), sy['g_sl'])
+    # #229: High Res Shot's stage makes the photo's files from its picture: mov a3,a0, mov d2,d0, call 0x604c8ab2 (a near
+    # call, so all 7 bytes) -> call g_sl, our passes first
+    assert bytes(m[o(0x604c98ac):o(0x604c98b3)]) == bytes.fromhex('9c88cd04f2f034')
+    m[o(0x604c98ac):o(0x604c98b3)] = b'\xdd' + struct.pack('<i', sy['g_sl'] - 0x604c98ac) + b'\xf0\x34'
     ISDEF_SITES = [0x611d18a7, 0x611d18e8, 0x611d18f6, 0x611d1939, 0x611d1946, 0x611d1953, 0x611d1ac3]   # 0x6129ba33 (near call) via .hook_pmod
     for a in ISDEF_SITES:
         assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == 0x6129bad6, hex(a)
@@ -663,6 +666,17 @@ def build(defaults, testfile, out):
     GS_IT = 5388                                  # better grain g2: the Film Grain slider
     SW_IT = 5374                                  # Channel Swap: the Channel Swap row (swaprow.s)
     assert sy['SW_IT'] == SW_IT
+    # Color Filter on COLOR 1-4 (filterrow.s): the camera's two lookups by picture mode, 4 entries -> ours with 8
+    for ins, op, old, new, cnt in ((0x611c306e, b'\xfc\xdc', 0x615366cc, 'cf_ids', 0x611c3083),
+                                   (0x611d18d9, b'\xfc\xde', 0x6154cb70, 'cf_stars', 0x611d1907)):
+        assert bytes(m[o(ins):o(ins) + 6]) == op + struct.pack('<I', old), hex(ins)
+        struct.pack_into('<I', m, o(ins) + 2, sy[new])
+        assert bytes(m[o(cnt):o(cnt) + 2]) == b'\xaa\x04', hex(cnt)
+        m[o(cnt) + 1] = 8
+    for a in (0x60b1d375, 0x60b1d391, 0x60b1d3f0):   # the picture's reads: the MONO profile, its level, its filter
+        assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == sy['aget'], hex(a)
+        assert bytes(m[o(a) + 5:o(a) + 7]) == b'\x00\x04', hex(a)
+        m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy['cf_draw'] - a)
     def sw_add(base, n, item, target):
         key = item - 6
         ents = [struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)]
@@ -785,12 +799,13 @@ def build(defaults, testfile, out):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
     assert sy['CV_PALT'] == PAL + 4 * rgbpics.TINT0 and sy['CV_TINT0'] == rgbpics.TINT0
-    assert sy['CV_PAL0'] == 29 and sy['CV_PAL0'] + sy['CV_PALN'] == rgbpics.WHEEL0 + 3
-    for c in range(3):   # menu-order: the Mix wheel's thirds (rgbpics.mix_wheel), each colour's tint, more see-through
-        i = rgbpics.WHEEL0 + c
-        for j in (i, i + 128):
-            assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
-            struct.pack_into('<I', m, o(PAL) + 4 * j, rgbpics.wheel_argb()[c])
+    assert (sy['MXR'], sy['MXRS64']) == (rgbpics.MX_R, rgbpics.MX_RS64)
+    assert sy['CV_PAL0'] == 29 and sy['CV_PAL0'] + sy['CV_PALN'] == rgbpics.TINT0 + 2
+    # The left column's blue (palette 62's entry 53, the only blue its pictures can show; om-emu) is 80% opaque in stock,
+    # so the picture behind showed through our cells' blue: opaque, the same color. filterrow.s cf_blue sends it.
+    assert sy['CF_BLUE'] == 53 and sy['CF_BLUEP'] == 0x614a67f0 + 4 * 53
+    assert struct.unpack_from('<I', m, o(sy['CF_BLUEP']))[0] == 0xcc3334ff
+    struct.pack_into('<I', m, o(sy['CF_BLUEP']), 0xff3334ff)
     # wheel-hsl-view h3: the bars and row pages write their colours into the guide plane's palette (GUI layer 1, palette
     # 62: record 0x614a6bf0 -> 0x614a67f0) at run time (hvbars.s hv_sw, rowpages.s pg_spal), at entries 108..120, which nothing else uses
     # (0x01010101, not drawn; om-emu: made magenta they changed none of 21 stock screens). Nothing written here.

@@ -45,8 +45,9 @@ The rows under Picture Mode change the film (or the COLOR) you're on, straight a
 | **Tone Curve** (Highlight & Shadow) | A five-point tone curve, then a curve for each of red, green and blue. It opens on **Tone**, the five-point curve: the front dial picks a point, from black to white (Blacks, Shadows, Midtones, Highlights, Whites), and the rear dial moves it (−7 to +7). On Blacks and Whites plus lifts the blacks or brightens the whites, minus deepens or softens them. **INFO** steps on to **Red**, **Green** and **Blue**, which work the same way, and back to Tone; the colour curves are for photos only. Until the next release the red, green and blue curves had their own **RGB** row, and INFO stepped the five-point curve through Sh / Hi, Mid and Blk / Wht pages. |
 | **Color wheel (HSL)** | The colour wheel: change each colour's saturation, hue and brightness, and split toning (see below). |
 | **Split toning** | From v0.41: its own row. A bar for the tint's colour, **Shadows**, **Balance** and **Highlights**; **INFO** steps them. Shadows and Highlights each tint the dark or the bright parts toward one colour (front dial: the colour, rear dial: the strength, 0 to 10, 0 = off). On **Balance** the rear dial moves where the two meet (−5 to +5). |
-| **Color Mix** | Red, green and blue as dots on a ring: the rear dial makes the chosen colour stronger or weaker (Sat), the front dial turns it toward its neighbour (Hue), −7 to +7; **INFO** picks the colour. Greys stay grey. Photos only. |
-| **Channel Swap** | From v0.41: Off, R-G, G-B, R-B, GBR or BRG. Swaps the camera's colour channels before the film's Color Mix, for false-colour looks such as infrared film (with R-G, green leaves turn red). In test builds after v0.41.1 also black and white: B&W, B&W Yellow, Orange, Red and Green. Photos only. See [Channel Swap](#channel-swap-from-v041). |
+| **Color Mix** | Red, green and blue as dots on a color wheel: the rear dial makes the chosen colour stronger or weaker (Sat), the front dial turns it toward its neighbour (Hue), −7 to +7; **INFO** steps from red to blue to green, clockwise round the wheel. Greys stay grey. Photos only. Until the next release the page shows the dots on a plain ring, and INFO steps red, green, blue. |
+| **Color Channels** | Called Channel Swap from v0.41 to v0.42-beta. Off, B&W, R-G, G-B, R-B, GBR or BRG. B&W makes the film black and white. The others swap the camera's colour channels before the film's Color Mix, for false-colour looks such as infrared film (with R-G, green leaves turn red). Photos only. See [Color Channels](#color-channels). |
+| **Color Filter** | Only while Color Channels is on B&W: the camera's own Color Filter page, None or one of eight colours, each with a level. |
 | **WB Compensation** | Shifts the colour balance: A–B (amber to blue) and G–M (green to magenta), −7 to +7. It is the camera's own WB compensation for the film's white balance mode, so the super control panel's White Balance screen shows the same value. Press **OK** to open the camera's own grid; **MENU** or **OK** brings you back. |
 | **Contrast** | The camera's own contrast. |
 | **Sharpness** | −5 = off, −4 to −1 softer, 0 the camera's normal, +1 and +2 crisper. |
@@ -145,7 +146,7 @@ computer, with a preview. It starts with the same 20 film sims.
 1. Make or change your films in LookLab.
 2. Under **Export › Firmware on the camera** choose **v0.41 or later (one FILMS.BIN)**.
 3. **Save to card** (Chrome or Edge): it writes `OM3MOD/FILMS.BIN`, your films with their names, curves, grain,
-   Halation Radius, Channel Swap and ISOs in one file. (Or download the card folder and copy it to the card.) Then
+   Halation Radius, Color Channels, and ISOs in one file. (Or download the card folder and copy it to the card.) Then
    switch on and half-press once.
 
 The camera takes the card's films into its own memory when they differ from its own. Swapping cards swaps the films;
@@ -289,24 +290,36 @@ ISO-A Upper/Default, the first number: the highest ISO Auto ISO may use). Choose
 - Only with ISO Auto. Together with ISO-A Lowest S/S on the other dial: the shutter stays at or faster than the
   minimum while the ISO rises to the limit; past it, the shutter goes slower.
 
-## Channel Swap (from v0.41)
+## Color Channels
 
-The last row in COLOR 1–4 › Picture Mode, after Border: **Off**, **R-G**, **G-B**, **R-B**, **GBR** or **BRG**. It swaps
-two of the camera's colour channels (or turns all three round) before the film's Color Mix, for false-colour looks
-such as infrared film: with **R-G**, green leaves turn red and red things turn green. Greys stay grey.
+This row is under Color Mix in COLOR 1–4 › Picture Mode. From v0.41 to v0.42-beta it is called Channel Swap.
 
-- Each COLOR and film keeps its own. Photos only, like Color Mix; video is left alone.
-- A film made in LookLab can carry its own swap (under Color Mix): picking the film sets the row. A swap you change on
-  the camera stays until the film is picked again or the Mix row is reset.
+- **Off:** the film's own colors.
+- **B&W:** a black and white film.
+- **R-G**, **G-B**, **R-B**, **GBR**, and **BRG** swap two of the camera's color channels, or turn all three round, before
+  the film's Color Mix. They give false-color looks such as infrared film. With **R-G**, green leaves turn red and red
+  things turn green. Grays stay gray.
 
-**Black and white** (test builds after v0.41.1): after BRG come **B&W**, **B&W Yellow**, **B&W Orange**, **B&W Red** and
-**B&W Green** (on the strip `B&W`, `BWY`, `BWO`, `BWR`, `BWG`), like the colour filters of the camera's Monochrome
-mode. B&W keeps each colour's natural brightness; Yellow darkens blue skies a little, Orange more, Red a lot (lighter
-skin and reds); Green lightens leaves and darkens reds.
+Each COLOR and film keeps its own. The row works on photos only, like Color Mix, and leaves video alone. A film made in
+LookLab can carry its own choice, and picking the film sets the row. A choice that you change on the camera stays until you
+pick the film again or reset the Mix row.
 
-- The film's Color Mix still works first, as a colour filter of your own; the curves, contrast and split toning (a
-  warm or cool tint on the greys) work as usual. The colour wheel has no colour left to change.
-- Halation glows grey and Film Grain is grey on a black and white film.
+**Color Filter:** on B&W, the row **Color Filter** appears right under Color Channels. Its cell in the
+left column reads "Color Level", as on MONO 1–4. It opens the page that the camera's own MONO 1–4 use. Turn one dial for the filter and the other for its level, Off to +3. Hold OK to go back to
+the film's own filter, or to None without a film. The filter is kept while another choice is on, and MONO 1–4 keep
+their own.
+
+| Filter | Effect |
+|---|---|
+| None | Keeps each color's natural brightness |
+| Yellow, Orange, Red | Darken blue skies: a little, more, and a lot. Skin and reds get lighter |
+| Green, Yellow-Green | Lighten leaves and darken reds |
+| Magenta | Lightens reds and blues, darkens greens |
+| Blue, Cyan | Lighten blues and darken reds |
+
+- The film's Color Mix still works first, as a color filter of your own; the curves, contrast and split toning (a
+  warm or cool tint on the grays) work as usual. The color wheel has no color left to change.
+- Halation glows gray and Film Grain is gray on a black and white film.
 ## The look in the photo's XMP (test builds after v0.41.1)
 
 The camera writes the settings a JPEG was shot with on COLOR 1–4 into the photo's XMP (`cad:` fields: the film's

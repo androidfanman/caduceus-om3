@@ -384,11 +384,11 @@
    "kind": "num",
    "off": 87,
    "ranges": {
-    "om3": [0, 10]
+    "om3": [0, 62]
    },
    "since": 2,
    "shared": "swap",
-   "description": "Channel Swap, {range}: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 black and white, 7 B&W Yellow, 8 B&W Orange, 9 B&W Red, 10 B&W Green."
+   "description": "Color Channels (Channel Swap), {range}: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 B&W, 7 to 14 B&W with a Color Filter (Yellow, Orange, Red, Green, Yellow-Green, Magenta, Blue, Cyan), and for B&W bits 4 and 5 the filter's level (0 Off to 3) XOR 2, so the level +2 adds nothing."
   }
  ]
 }

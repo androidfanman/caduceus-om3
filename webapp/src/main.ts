@@ -18,6 +18,7 @@ import { c1Style, lightroomZip, lrProfilePreset } from './presetexport';
 import { lrProfile } from './lrprofile';
 import { previewToneLut } from './tone';
 import { satAllValue, shiftSat } from './wheel';
+import { MIX_WHEEL, mixDot, mixWheelPixels } from './mixwheel';
 import { collect, countBackup, decodeBackup, encodeBackup, restore, type Counts } from './backup';
 import { STORE_SAVED, fromSaved, putSaved, readSaved, savedIndex, savedSourceOf, writeSaved } from './saved';
 import { JobQueue, MAX_OWN, TILE_PX, fitSize, takeFiles } from './photos';
@@ -34,7 +35,7 @@ import {
 } from './om3';
 import { namesBin } from './om3names';
 import { SPLIT_COLOURS, SPLIT_STEPS, fromSteps, toSteps, type Split } from './split';
-import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, SWAP_NAMES, curveDelta, flatCurves, flatMix, hasCurves, hasMix, type Channel } from './curves';
+import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, BW_FILTERS, BW_LEVEL, BW_LEVELS, CHANNEL_CHOICES, bwFilter, bwLevel, bwSwap, isBwSwap, swapBeforeLevels, swapName, curveDelta, flatCurves, flatMix, hasCurves, hasMix, type Channel } from './curves';
 import { CAMERA_FILMS, filmByName, filmLook, filmOf } from './om3films';
 import { LIB_GROUPS, byName, librarySections } from './library';
 import { parseLook } from './pack';
@@ -45,7 +46,7 @@ import { lookFromPhoto } from './xmp';
 /** The firmware chosen under Export › Firmware on the camera (v0.41 – v0.41.1 by default, from 2026-12-16, until v0.42
  *  is a full release; 2026-12-15 v0.42 for a day; v0.41 from 2026-12-12, v0.28 before that). #172: it sets the hue steps first (v0.42: 860 raw a Hue step for every colour), as
  *  the films' Hue numbers (filmLook) and the preview follow them. */
-const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43', '44'];
+const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43', '44', '45'];
 const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 43; };
 const fwHueSteps = (fw: Fw) => setHueSteps(fw >= 44 ? 'even' : 'flat');
 fwHueSteps(fwSetting());
@@ -216,6 +217,25 @@ document.addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 });
+// R / G / B and the other pick-one buttons: the arrow keys step through them, and the picked one keeps the focus when the
+// pick draws them anew
+const radiosOf = (g: Element) => [...g.querySelectorAll<HTMLElement>('[role=radio]')];
+document.addEventListener('keydown', (e) => {
+  const at = e.target instanceof Element ? e.target.closest<HTMLElement>('[role=radio]') : null, group = at?.closest('[role=radiogroup]');
+  const by = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
+  if (!at || !group || !by || e.ctrlKey || e.metaKey || e.altKey) return;
+  const all = radiosOf(group);
+  e.preventDefault();
+  all[(all.indexOf(at) + by + all.length) % all.length].click();
+});
+document.addEventListener('click', (e) => {
+  const path = e.composedPath().filter((n): n is HTMLElement => n instanceof HTMLElement);   // as it was before the redraw
+  const group = path.find((n) => n.getAttribute('role') === 'radiogroup');
+  if (e.detail || !group || !path.some((n) => n.getAttribute('role') === 'radio')) return;                 // a mouse click leaves the arrow keys to scrolling
+  const name = group.getAttribute('aria-label');
+  const now = group.isConnected ? group : [...document.querySelectorAll('[role=radiogroup]')].find((g) => g.getAttribute('aria-label') === name);
+  if (now) radiosOf(now).find((r) => r.getAttribute('aria-checked') === 'true')?.focus({ preventScroll: true });
+});
 const cur = (): Look | undefined => slotGet(O.k, O.v) ?? undefined;
 
 // ---------------------------------------------------------------- DOM helpers
@@ -365,7 +385,7 @@ function fitText(t: HTMLTextAreaElement) {
 // ---- the film's sections fold open and closed (owner 2026-12-02: they "can collapse"), remembered, with Fold all /
 // Open all / One at a time
 const SEC_FOLD_KEY = 'caduceus.om3.secfold', SEC_SOLO_KEY = 'caduceus.om3.secsolo';
-let secFolded = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(SEC_FOLD_KEY) ?? '[]') as string[]; } catch { return []; } })());
+let secFolded = new Set<string>((() => { try { return (JSON.parse(localStorage.getItem(SEC_FOLD_KEY) ?? '[]') as string[]).map((n) => (n === 'Channel Swap' ? 'Color Channels' : n)); } catch { return []; } })());
 let secSolo = (() => { try { return localStorage.getItem(SEC_SOLO_KEY) === '1'; } catch { return false; } })();
 const keepSecFold = () => { try { localStorage.setItem(SEC_FOLD_KEY, JSON.stringify([...secFolded])); localStorage.setItem(SEC_SOLO_KEY, secSolo ? '1' : ''); } catch { /* not kept */ } };
 /** A section's name: its heading, or for the groups of camera rows, what they hold. */
@@ -373,7 +393,7 @@ function sectionName(g: Element): string {
   const lbl = g.querySelector(':scope > .cam-head .lbl');
   if (lbl) return [...lbl.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim();
   const rows = [...g.querySelectorAll('.cname')].map((c) => c.textContent ?? '');
-  if (rows.some((r) => r.startsWith('Channel Swap'))) return 'Channel Swap';
+  if (rows.some((r) => r.startsWith('Color Channels'))) return 'Color Channels';
   if (rows.some((r) => r.startsWith('Contrast'))) return 'Contrast';
   if (rows.some((r) => r.startsWith('Sharpness'))) return 'Detail & Lens';
   if (rows.some((r) => r.startsWith('Shading'))) return 'Shading, Glow & Halation';
@@ -516,11 +536,13 @@ function pmIcon(kind: 'mix' | 'rgb' | 'wheel' | 'tb' | 'glow' | 'halo'): SVGSVGE
     for (const [o, c, a] of stops) add('stop', { offset: o, 'stop-color': c, 'stop-opacity': a }, g);
     return `url(#${id})`;
   };
-  if (kind === 'mix') {
-    add('circle', { cx: 12, cy: 12, r: 8.5, fill: 'none', stroke: 'currentColor', 'stroke-opacity': 0.45, 'stroke-width': 1.2 });
-    for (const [x, y, c, r] of [[12, 3.5, '#f0603a', 2.8], [19.4, 16.3, '#30a46c', 2.2], [4.6, 16.3, '#3e8ef7', 2.2]] as [number, number, string, number][]) {
-      add('line', { x1: 12, y1: 12, x2: x, y2: y, stroke: c, 'stroke-width': 1 }); add('circle', { cx: x, cy: y, r, fill: c });
-    }
+  if (kind === 'mix') {                  // the wheel's thirds, lines between them, black lines to the dots
+    const at = (a: number, r: number) => [12 + r * Math.cos((a * Math.PI) / 180), 12 - r * Math.sin((a * Math.PI) / 180)].map((v) => +v.toFixed(2));
+    const thirds = MIX_WHEEL.start.map((a, k) => [a, ['#de2f2f', '#3aac45', '#3b5fe0'][k]] as const);
+    for (const [a, fill] of thirds) add('path', { d: `M12 12L${at(a - 60, 10).join(' ')}A10 10 0 0 0 ${at(a + 60, 10).join(' ')}Z`, fill, stroke: '#646464', 'stroke-width': 0.6 });
+    add('circle', { cx: 12, cy: 12, r: 10, fill: 'none', stroke: '#fff', 'stroke-width': 0.8 });
+    for (const [a] of thirds) { const [x2, y2] = at(a, 6); add('line', { x1: 12, y1: 12, x2, y2, stroke: '#000', 'stroke-width': 1 }); }
+    for (const [a, fill] of thirds) { const [cx, cy] = at(a, 6); add('circle', { cx, cy, r: 2, fill, stroke: '#fff', 'stroke-width': 0.8 }); }
   } else if (kind === 'rgb') {
     add('rect', { x: 3, y: 3, width: 18, height: 18, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.3 });
     add('path', { d: 'M3 21Q7 7 21 3', fill: 'none', stroke: '#f0603a', 'stroke-width': 1.6 });
@@ -926,12 +948,23 @@ function rgbPanel(l: Look, changed: () => void): HTMLElement {
 /** Tone Curve (menu-order, 2026-12-12): the camera's Highlight & Shadow row, whose INFO steps Tone (the five points),
  *  Red, Green and Blue. Here: Tone (the five points) or R / G / B, a '*' on each one that is changed. */
 function toneCurvePanel(l: Look, changed: () => void): HTMLElement {
-  const pages: [string, string, boolean][] = [['tone', 'Tone', toneChanged(l)], ...CHANNELS.map((c): [string, string, boolean] => [c, c.toUpperCase(), !!l.rgb?.[c].some((x) => x)])];
+  const pages: [string, string, () => boolean][] = [['tone', 'Tone', () => toneChanged(l)], ...CHANNELS.map((c): [string, string, () => boolean] => [c, c.toUpperCase(), () => !!l.rgb?.[c].some((x) => x)])];
   const at = S.toneRgb ? S.rgb : 'tone';
-  const chips = h('div', { class: 'seg rgb-ch', role: 'radiogroup', 'aria-label': 'Tone Curve page' }, ...pages.map(([k, name, ch]) => h('button', {
-    role: 'radio', 'aria-checked': String(k === at), class: `rc-chip rc-${k}${k === at ? ' on' : ''}`, title: `${k === 'tone' ? 'Five-point tone curve' : `${RGB_NAME[k as Channel]} curve`}${ch ? ' (changed)' : ''}`,
+  const buttons = pages.map(([k]) => h('button', {
+    role: 'radio', 'aria-checked': String(k === at), class: `rc-chip rc-${k}${k === at ? ' on' : ''}`,
     onclick: () => { S.toneRgb = k !== 'tone'; if (S.toneRgb) S.rgb = k as Channel; renderEditor(); },
-  }, name, ch ? '*' : '')));
+  }));
+  const chips = h('div', { class: 'seg rgb-ch', role: 'radiogroup', 'aria-label': 'Tone Curve page' }, ...buttons);
+  const reset = h('button', { class: 'link', onclick: () => { for (const [k] of TONE_KEYS) l.tone[k] = 0; delete l.rgb; renderEditor(); changed(); } }, 'Reset');
+  const mark = () => {   // what is changed: a '*' on its button, and the Reset
+    pages.forEach(([k, name, isChanged], i) => {
+      buttons[i].textContent = `${name}${isChanged() ? '*' : ''}`;
+      buttons[i].title = `${k === 'tone' ? 'Five-point tone curve' : `${RGB_NAME[k as Channel]} curve`}${isChanged() ? ' (changed)' : ''}`;
+    });
+    reset.hidden = !toneChanged(l) && !hasCurves(l);
+  };
+  const edited = () => { mark(); changed(); };
+  mark();
   const hp = helpParts('Tone Curve', [
     'Tone: the camera\'s tone curve for this film, five points: Blacks and Whites (the curve\'s two ends) and Shadows, Midtones and Highlights between them. + brightens that part of the picture, − darkens it; Shadows − and Highlights + together give more contrast, the other way round a softer, flatter look. Blacks + lifts the darkest tones (faded blacks), Whites − tones the lightest down.',
     'R, G, B: a curve each for red, green and blue, 5 points from black (0 %) to white (100 %), −7 to +7 each. Raise a colour\'s points to add that colour where those points are; lower them to take it away (above the diagonal the picture moves toward the colour, below it toward its opposite). For example, blue up at the shadows and down at the highlights gives cool shadows and warm lights.',
@@ -940,17 +973,25 @@ function toneCurvePanel(l: Look, changed: () => void): HTMLElement {
     fwLine('Firmware v0.30', 'R, G, B saved with your looks as OM3MOD/CURVES.BIN (Export › Save to the SD card).'),
     'On the camera: Picture Mode › Tone Curve (the Highlight & Shadow row): INFO steps Tone, Red, Green and Blue; on each the front dial picks the point (1–5), the rear dial its level. Up to v0.41 the colours had their own RGB row, and INFO stepped the five points through Sh / Hi, Mid and Blk / Wht pages.']);
   return h('div', { class: 'group cam' },
-    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, 'Tone Curve', hp.q),
-      toneChanged(l) || hasCurves(l) ? h('button', { class: 'link', onclick: () => { for (const [k] of TONE_KEYS) l.tone[k] = 0; delete l.rgb; renderEditor(); changed(); } }, 'Reset') : null),
+    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, 'Tone Curve', hp.q), reset),
     hp.box, chips,
-    S.toneRgb ? rgbPanel(l, changed) : tonePanel(l, changed));
+    S.toneRgb ? rgbPanel(l, edited) : tonePanel(l, edited));
 }
 
 /** Colour mix (the camera's Mix row; feature/rgb-curves, camera-tested test 6, 2026-11-15): for red, green and blue a
  *  strength (Sat) and a hue, −7..+7 each. On the camera INFO picks the colour (shared with the RGB row), the front dial
- *  the hue, the rear dial the strength; its page is a ring with the three colours as dots (angle = hue, distance =
- *  strength). Here the same ring, R / G / B and two sliders. Preview only: not in LOOKS.BIN yet. */
+ *  the hue, the rear dial the strength; its page is a wheel with the three colors as dots (angle = hue, distance =
+ *  strength). Here the same wheel, R / G / B and two sliders. Saved in CURVES.BIN, not LOOKS.BIN. */
 const MIX_TOWARD: Record<Channel, string> = { r: 'yellow', g: 'cyan', b: 'purple' };
+let mixWheelImage = '';
+function mixWheelUrl(): string {
+  if (!mixWheelImage) {
+    const c = document.createElement('canvas'); c.width = c.height = MIX_WHEEL.size;
+    c.getContext('2d')!.putImageData(new ImageData(mixWheelPixels(), c.width), 0, 0);
+    mixWheelImage = c.toDataURL();
+  }
+  return mixWheelImage;
+}
 function mixPanel(l: Look, changed: () => void): HTMLElement {
   const ch = () => S.rgb, j = (c: Channel) => CHANNELS.indexOf(c);
   const get = (c: Channel, k: 0 | 1) => l.mix?.[2 * j(c) + k] ?? 0;          // k 0 = hue, 1 = strength
@@ -961,50 +1002,37 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     if (!hasMix(l)) delete l.mix;
     return true;
   };
-  // the camera's page (firmware mx_pre / mx_line, rgbpics.py MX_ANG, mix_wheel): no box, each third tinted toward its colour, three grey lines from the centre to the
-  // outer ring splitting it in thirds between the colours (-30, 90, 210 deg), rings r 63, 98, 133 (Sat -7, 0, +7),
-  // red at the top, green lower right, blue lower left (screen y down: -90, 30, 150 deg); each colour's dot at its start
-  // + 5 deg per Hue step (+ = clockwise, toward the next colour) and radius 98 + 5 per Sat step; start marks,
-  // white spokes from the centre; the chosen dot r 13 in its bright colour on a white r 16, the others r 8, dim.
-  // Lines in the curve graph's style: rings, splits and marks thin as its grid, spokes the curve's ink.
-  const S0 = 300, C = 150, R = 98, RS = 5, START = [-90, 30, 150];
+  // the camera page's wheel (mixwheel.ts, firmware rgbpics.py mixwheel): the gradient with its rim and shadow, a gray ring at
+  // each start point, the gray dividers, then a line to each dot
+  const W = MIX_WHEEL, SZ = W.size, C = SZ / 2, [divHalf, divGray, divOpacity] = W.divider;
+  const gray = { fill: 'none', stroke: `rgb(${divGray},${divGray},${divGray})`, 'stroke-opacity': divOpacity };
   const BRIGHT: Record<Channel, string> = { r: '#ff6a2a', g: '#22e83a', b: '#4d7dff' }, DIM: Record<Channel, string> = { r: '#b3470f', g: '#1f8f2a', b: '#2e4f9f' };
-  const svg = svgEl('svg', { viewBox: `0 0 ${S0} ${S0}`, width: 200, height: 200, class: 'mix-ring cam-screen', role: 'img', 'aria-label': 'Colour mix, as on the camera: each colour as a dot, turned by its hue, out or in by its saturation' });
-  const at = (deg: number, r: number) => [C + r * Math.cos((deg * Math.PI) / 180), C + r * Math.sin((deg * Math.PI) / 180)];
-  const RINGS = [R - 7 * RS, R, R + 7 * RS];   // Sat -7, 0, +7 (firmware MX_RINGS); the splits end at the outer one
-  // each colour's third (its start +- 60 deg) out to the outer ring in its tint (firmware rgbpics.wheel_argb)
-  const THIRD: Record<Channel, string> = { r: '#6b2a2a', g: '#2a6b2a', b: '#2e416b' }, R3 = RINGS[2] + 1.5;
-  START.forEach((a, i) => {
-    const [x1, y1] = at(a - 60, R3), [x2, y2] = at(a + 60, R3);
-    svg.append(svgEl('path', { d: `M${C},${C}L${x1.toFixed(1)},${y1.toFixed(1)}A${R3},${R3} 0 0 1 ${x2.toFixed(1)},${y2.toFixed(1)}Z`, fill: THIRD[CHANNELS[i]], 'fill-opacity': 0.33 }));
-  });
-  START.forEach((a) => {
-    const [x2, y2] = at(a + 60, RINGS[2]);
-    svg.append(svgEl('line', { x1: C, y1: C, x2, y2, class: 'tc-grid' }));
-  });
-  RINGS.forEach((r) => svg.append(svgEl('circle', { cx: C, cy: C, r, fill: 'none', class: 'tc-grid' })));
-  START.forEach((a) => { const [x1, y1] = at(a, R - 9), [x2, y2] = at(a, R + 9); svg.append(svgEl('line', { x1, y1, x2, y2, class: 'tc-grid' })); });
+  const svg = svgEl('svg', { viewBox: `0 0 ${SZ} ${SZ}`, width: 220, height: 220, class: 'mix-wheel cam-screen', role: 'img', 'aria-label': 'Color Mix, as on the camera: each color as a dot, turned by its hue, out or in by its saturation' });
+  svg.append(svgEl('image', { href: mixWheelUrl(), width: SZ, height: SZ }));
+  CHANNELS.forEach((_, i) => { const [cx, cy] = mixDot(i, 0, 0); svg.append(svgEl('circle', { cx, cy, r: W.mark[0], ...gray, 'stroke-width': 2 * W.mark[1] })); });
+  const thirds = W.start.map((a) => { const t = ((a + 60) * Math.PI) / 180; return `M${C},${C}L${(C + W.rim[0] * Math.cos(t)).toFixed(1)},${(C - W.rim[0] * Math.sin(t)).toFixed(1)}`; }).join('');
+  svg.append(svgEl('path', { d: thirds, ...gray, 'stroke-width': 2 * divHalf }));
   const spokes = CHANNELS.map(() => svgEl('line', { x1: C, y1: C, class: 'mx-spoke' }));
   spokes.forEach((sp) => svg.append(sp));
-  svg.append(svgEl('circle', { cx: C, cy: C, r: 1.5, class: 'mx-centre' }));
   const dots = CHANNELS.map((c) => {
     const g = svgEl('g', { class: 'mx-dot' });
-    const ring = svgEl('circle', { r: 16, fill: '#fff' }), pip = svgEl('circle', { r: 8, fill: DIM[c] });
+    const ring = svgEl('circle', { r: 14, class: 'mx-chosen' }), pip = svgEl('circle', { r: 8, class: 'mx-pip' });
     g.append(svgEl('circle', { r: 20, fill: 'transparent' }), ring, pip);
     g.addEventListener('click', () => { S.rgb = c; buildRows(); draw(); });
     return { g, ring, pip };
   });
-  const top = h('div', { class: 'tc-top mx-top' });   // the letter centred over the ring, as the camera's header (test 11)
+  const top = h('div', { class: 'tc-top mx-top' });   // the letter centered over the wheel, as the camera's header (test 11)
   const chips = h('div', { class: 'seg rgb-ch', role: 'radiogroup', 'aria-label': 'Mix colour' });
+  const reset = h('button', { class: 'link', onclick: () => { delete l.mix; renderEditor(); changed(); } }, 'Reset');
   const rowsBox = h('div', {});
   const syncs: (() => void)[] = [];
   function draw() {
     CHANNELS.forEach((c, i) => {
-      const [x, y] = at(START[i] + 5 * get(c, 0), R + RS * get(c, 1)), sel = c === ch();
+      const [x, y] = mixDot(i, get(c, 0), get(c, 1)), sel = c === ch();
       spokes[i].setAttribute('x2', x.toFixed(1)); spokes[i].setAttribute('y2', y.toFixed(1));
       dots[i].g.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`);
       dots[i].ring.setAttribute('visibility', sel ? 'visible' : 'hidden');
-      dots[i].pip.setAttribute('r', sel ? '13' : '8'); dots[i].pip.setAttribute('fill', sel ? BRIGHT[c] : DIM[c]);
+      dots[i].pip.setAttribute('r', sel ? '10' : '8'); dots[i].pip.setAttribute('fill', sel ? BRIGHT[c] : DIM[c]);
     });
     svg.append(...dots.filter((_, i) => CHANNELS[i] !== ch()).map((d) => d.g), dots[j(ch())].g);
     const val = (v: number) => (v ? signed(v) : '±0');
@@ -1016,6 +1044,7 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
       role: 'radio', 'aria-checked': String(c === ch()), class: `rc-chip rc-${c}${c === ch() ? ' on' : ''}`, title: `${RGB_NAME[c]}${changedC(c) ? ' (changed)' : ''}`,
       onclick: () => { S.rgb = c; buildRows(); draw(); },
     }, c.toUpperCase(), changedC(c) ? '*' : '')));
+    reset.hidden = !hasMix(l);
     syncs.forEach((f) => f());
   }
   function buildRows() {
@@ -1031,34 +1060,43 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
   }
   buildRows(); draw();
   const hp = helpParts('Color Mix', [
-    'Mixes the camera\'s red, green and blue into each other, before the curves and the colour wheel, so whole families of colours move together. Sat makes a colour stronger or weaker (its dot moves out or in); Hue turns it: red toward yellow, green toward cyan, blue toward purple (clockwise on the ring). Greys stay grey.',
-    'How to use: pick R, G or B, then drag its dot on the ring, or use the Sat and Hue sliders (−7 to +7). Reset clears the mix.',
+    'Mixes the camera\'s red, green and blue into each other, before the curves and the colour wheel, so whole families of colours move together. Sat makes a colour stronger or weaker (its dot moves out or in); Hue turns it: red toward yellow, green toward cyan, blue toward purple (counterclockwise on the wheel). Greys stay grey.',
+    'How to use: pick R, G or B, or click its dot on the wheel, then use the Sat and Hue sliders (−7 to +7). Reset clears the mix.',
     fwLine('Firmware v0.30', 'saved with your looks as OM3MOD/CURVES.BIN (Export › Save to the SD card); the camera takes it at the next half-press, for each film that is still as you saved it.'),
-    'On the camera: Picture Mode › Mix: INFO picks R / G / B, the front dial Hue, the rear dial Sat.']);
+    'On the camera: Picture Mode › Mix: INFO steps red, blue, green, the front dial Hue, the rear dial Sat.']);
   return h('div', { class: 'group cam' },
-    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon('mix'), 'Color Mix', hp.q),
-      hasMix(l) ? h('button', { class: 'link', onclick: () => { delete l.mix; renderEditor(); changed(); } }, 'Reset') : null),
+    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon('mix'), 'Color Mix', hp.q), reset),
     hp.box,
     chips,
     h('div', { class: 'cam-screen-wrap' }, top, svg), rowsBox);
 }
 
-/** Channel Swap (the camera's Picture Mode row, firmware v0.41): swaps two of the camera's colour channels, or
- *  turns the three round, before the colour mix; for infrared-film looks. Saved in CURVES.BIN v2 (byte 19). */
+/** Color Channels (the camera's Picture Mode row): black and white with the camera's Color Filter and its level, or two of
+ *  the camera's color channels swapped, or the three turned round, before the color mix. Saved in CURVES.BIN v2 (byte 19). */
 function swapRow(l: Look, changed: () => void): HTMLElement {
-  const cur = l.swap ?? 0;
-  const sel = h('select', { 'aria-label': 'Channel Swap for this film', onchange: (e: Event) => {
-    const s = Number((e.target as HTMLSelectElement).value);
-    if (s) l.swap = s; else delete l.swap;
-    renderEditor(); changed(); checkpoint();
-  } }, ...SWAP_NAMES.map((t, i) => h('option', { value: String(i), selected: i === cur }, t)));
+  const cur = l.swap ?? 0, bw = isBwSwap(cur), filter = bw ? bwFilter(cur) : 0, level = bw ? bwLevel(cur) : BW_LEVEL;
+  const pick = (label: string, options: readonly (readonly [number, string])[], value: number, to: (v: number) => number) =>
+    h('select', { 'aria-label': `${label} for this film`, onchange: (e: Event) => {
+      const s = to(Number((e.target as HTMLSelectElement).value));
+      if (s) l.swap = s; else delete l.swap;
+      renderEditor(); changed(); checkpoint();
+    } }, ...options.map(([v, t]) => h('option', { value: String(v), selected: v === value }, t)));
+  const row = (label: string, sel: HTMLElement) => h('div', { class: 'crow' }, h('span', { class: 'cname' }, label), sel);
+  const listed = (names: string[]) => names.map((t, v) => [v, t] as const);
   return h('div', { class: 'group cam rows' },
-    withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Channel Swap'), sel), 'Channel Swap', [
-      'Swaps the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
-      'B&W makes the film black and white, with the camera\'s Monochrome filters: B&W keeps the colours\' natural brightness, Yellow darkens blue a little, Orange more, Red a lot (dramatic skies, lighter skin), Green lightens leaves and darkens reds. Color Mix then acts as your own colour filter, split toning tints the greys (sepia, cool) and Halation glows grey. The colour wheel has no colour left to change.',
-      'How to use: pick a swap, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
-      fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Channel Swap row at the end of Picture Mode. Older firmware ignores the whole CURVES.BIN while a film has a swap.')]),
-    cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save the swap to the card.') : null);
+    withHelp(row('Color Channels', pick('Color Channels', CHANNEL_CHOICES, bw ? 6 : cur, (v) => v)), 'Color Channels', [
+      'B&W makes the film black and white. Color Filter then uses the camera\'s own filters (strong colors can differ a little from its Monochrome modes): Yellow darkens blue a little, Orange more, Red a lot (dramatic skies, lighter skin), Green lightens leaves and darkens reds. Color Mix acts as your own colour filter, split toning tints the greys (sepia, cool) and Halation glows grey. The colour wheel has no colour left to change.',
+      'The others swap the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
+      'How to use: pick one, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
+      fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Color Channels row (Channel Swap up to v0.42-beta) in Picture Mode. B&W needs v0.42-beta, the filter\'s level and the filters after Green newer firmware.')]),
+    bw ? row('Color Filter', pick('Color Filter', listed(BW_FILTERS), filter, (v) => bwSwap(v, v ? level : BW_LEVEL))) : null,
+    filter ? row('Filter level', pick('Color Filter level', listed(BW_LEVELS), level, (v) => bwSwap(filter, v))) : null,
+    cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save Color Channels to the card.') : null,
+    bw && om3Fw41() && !om3Fw44() ? h('p', { class: 'warn' }, h('b', {}, 'Needs newer firmware: '),
+      'v0.41 to v0.41.1 take no B&W and ignore every film\'s curves, mix and grain when one film has it. Choose the firmware your camera has under Export › Firmware on the camera.') : null,
+    om3Fw44() && !om3Fw45() && cur !== swapBeforeLevels(cur) ? h('p', { class: 'warn' }, h('b', {}, 'Needs newer firmware: '),
+      `the export is set to v0.42-beta, so the card gets ${swapName(swapBeforeLevels(cur))} for this film. Choose "After v0.42-beta" under Export › Firmware on the camera.`) : null,
+    bw && bwFilter(swapBeforeLevels(cur)) && om3Fw44() && !om3Fw45() ? h('p', { class: 'help' }, 'v0.42-beta uses slightly different filter weights than this preview.') : null);
 }
 
 /** WB: the camera's fine-tune grid, A–B across and G–M up and down (−7..+7). Click a square, or use the arrow keys. */
@@ -1167,6 +1205,8 @@ const om3Fw25 = () => fwSetting() >= 25;
 const om3Fw28 = () => fwSetting() >= 28;
 const om3Fw41 = () => fwSetting() >= 41;   // card grain: CURVES.BIN v2 carries Film Grain 1..5, Grain Size and Halation Radius
 const om3Fw42 = () => fwSetting() >= 42;   // Film ISO: FILMISO.BIN with the card files
+const om3Fw44 = () => fwSetting() >= 44;   // CURVES.BIN byte 19 with black and white
+const om3Fw45 = () => fwSetting() >= 45;   // CURVES.BIN byte 19 with every Color Filter and level
 function splitPv(l: Look): Look {
   const fw = fwSetting();
   if (fw >= 28) return l;
@@ -2963,7 +3003,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
     try { localStorage.setItem('caduceus.om3.fw', String(fw)); } catch { /* storage blocked */ }
     fwHueSteps(fw);
     renderEditor(); schedulePreview(); wbNote();   // v0.26: split toning shows only with the v0.26 export; v0.28 its settings
-  } }, h('option', { value: '44', selected: fw === 44 }, 'v0.42 or later (even hue steps)'), h('option', { value: '43', selected: fw === 43 }, 'v0.41 – v0.41.1 (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
+  } }, h('option', { value: '45', selected: fw === 45 }, 'After v0.42-beta (every Color Filter and level)'), h('option', { value: '44', selected: fw === 44 }, 'v0.42-beta (even hue steps)'), h('option', { value: '43', selected: fw === 43 }, 'v0.41 – v0.41.1 (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
   const wbBig = O.bank.flat().filter((l) => l?.wb && Math.max(Math.abs(l.wb.a_b), Math.abs(l.wb.g_m)) > 5).map((l) => l!.name);
   const wbBox = h('p', { class: 'warn' });
   const v28 = O.bank.flat().filter((l) => l && v28Parts(l).length).map((l) => `${l!.name} (${v28Parts(l!).join(', ')})`);
@@ -2979,7 +3019,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
   const filmFiles = async () => {
     const lb = looksBin();
     return [{ name: 'LOOKS.BIN', data: lb }, { name: 'NAMES.BIN', data: await namesBin(O.bank) as Uint8Array },
-      ...(fw >= 28 ? [{ name: 'CURVES.BIN', data: curvesBin(lb, O.bank, fw >= 41) }] : []),
+      ...(fw >= 28 ? [{ name: 'CURVES.BIN', data: curvesBin(lb, O.bank, fw >= 41, fw >= 45) }] : []),
       ...(fw >= 42 ? [{ name: 'FILMISO.BIN', data: filmIsoBin(lb, O.bank) }] : [])];
   };
   // v0.41: the four in one OM3MOD/FILMS.BIN
@@ -3024,7 +3064,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
       h('div', {}, h('b', {}, 'Single files'), h('p', { class: 'help' }, 'LOOKS.BIN: the 20 looks. NAMES.BIN: their names as the camera shows them under the wheel ("Empty" for unused numbers). CURVES.BIN (v0.30): each film\'s RGB curves and colour mix, made for this LOOKS.BIN: save them together. FILMISO.BIN (v0.41-beta8): each film\'s ISO, made for this LOOKS.BIN too. FILMS.BIN (v0.41): all of these in one file. To bring a card\'s films back here with their curves, mix and ISOs, Open… its FILMS.BIN, or its LOOKS.BIN with CURVES.BIN and FILMISO.BIN together. All go in OM3MOD/. Still on firmware v0.17–v0.18? It reads the same looks as PROFILES.BIN.')),
       h('div', { class: 'ex-btns' },
         h('button', { disabled: probs.length > 0, onclick: () => download('LOOKS.BIN', looksBin()) }, 'LOOKS.BIN'),
-        h('button', { disabled: probs.length > 0 || fw < 28, title: 'Firmware v0.30: the films\' RGB curves and colour mix, for the LOOKS.BIN above', onclick: () => download('CURVES.BIN', curvesBin(looksBin(), O.bank, fw >= 41)) }, 'CURVES.BIN'),
+        h('button', { disabled: probs.length > 0 || fw < 28, title: 'Firmware v0.30: the films\' RGB curves and colour mix, for the LOOKS.BIN above', onclick: () => download('CURVES.BIN', curvesBin(looksBin(), O.bank, fw >= 41, fw >= 45)) }, 'CURVES.BIN'),
         h('button', { disabled: probs.length > 0 || fw < 42, title: 'Firmware v0.41-beta8: each film\'s ISO, for the LOOKS.BIN above', onclick: () => download('FILMISO.BIN', filmIsoBin(looksBin(), O.bank)) }, 'FILMISO.BIN'),
         h('button', { disabled: probs.length > 0 || fw < 43, title: 'Firmware v0.41: the four files above in one', onclick: () => filmFiles().then((f) => download(FILMS_BIN, filmsBin(f)), (e) => toast((e as Error).message, 'err')) }, 'FILMS.BIN'),
         h('button', { disabled: probs.length > 0, title: 'For firmware v0.17–v0.18', onclick: () => download('PROFILES.BIN', profilesBin(O.bank, 20)) }, 'PROFILES.BIN'),
