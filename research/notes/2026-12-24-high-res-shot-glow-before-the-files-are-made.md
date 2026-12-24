@@ -7,6 +7,7 @@ issues: [229]
 ---
 
 ## High Res Shot: the glow is drawn on the stage's own picture, before the files are made (hook 0x604c98ac)
+**Wrong, failed on the camera:** see `2026-12-24-high-res-shot-no-halation-stopped.md`.
 Static reading of the stock code, after the log build (`2026-12-24-high-res-shot-log-build-camera-result.md`). Not camera-tested.
 - **Corrects two earlier entries:** they said that the +45 = 7 stage writes the big JPEG directly, so no pixels are in memory, and that a
   fix needs a full-size buffer and a second pass of its own. That path (0x604c848c with d0 not 0) is taken only when an output of a JPEG

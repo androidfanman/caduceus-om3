@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (28), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (34), looklab (33), menus (74), misc (2), performance (25), releases (82), screen-info (15), shading (10), split-tone (23), start-up (23), stock-reuse (8), tone-colour (99), tooling (14), video (4)
+Areas: borders (29), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (35), looklab (33), menus (74), misc (2), performance (25), releases (82), screen-info (15), shading (11), split-tone (23), start-up (23), stock-reuse (9), tone-colour (99), tooling (14), video (4)
 
 - 2026-12-24 browser tone-colour,looklab [The Color Filter page's wheel, and LookLab's copy of its layout](2026-12-24-the-color-filter-page-s-wheel.md)
+- 2026-12-24 camera-tested halation,borders,shading,stock-reuse [High Res Shot: the third try draws nothing; work stopped (owner)](2026-12-24-high-res-shot-no-halation-stopped.md)
 - 2026-12-24 camera-tested halation,borders,shading,stock-reuse [High Res Shot: the log build's camera result, and the memory of the develop job](2026-12-24-high-res-shot-log-build-camera-result.md)
 - 2026-12-24 camera-tested halation,borders,shading,stock-reuse [High Res Shot: the last-stage hook fails on the camera; the photo has its own development route](2026-12-24-high-res-shot-has-its-own-development-route.md)
 - 2026-12-24 analysis halation,borders,shading,stock-reuse [High Res Shot has no Halation: our pass hooks a stage its photos do not have](2026-12-24-high-res-shot-halation-last-stage-hook.md)
