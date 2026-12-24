@@ -43,11 +43,11 @@ import { compareRows } from './compare';
 import { captureOneExtras, captureOneTransform, cubeApply, fitLook, lightroomExtras, lightroomProfileName, lightroomTable, lightroomTransform, looksLikeLog, parseCaptureOne, parseCube, parseLightroom, type RGB, type Transform } from './convert';
 import { lookFromPhoto } from './xmp';
 // ---------------------------------------------------------------- state
-/** The firmware chosen under Export › Firmware on the camera (v0.41 – v0.41.1 by default, from 2026-12-16, until v0.42
- *  is a full release; 2026-12-15 v0.42 for a day; v0.41 from 2026-12-12, v0.28 before that). #172: it sets the hue steps first (v0.42: 860 raw a Hue step for every colour), as
+/** The firmware chosen under Export › Firmware on the camera (v0.42 or later by default, from 2026-12-24;
+ *  v0.41 from 2026-12-12, v0.28 before that). #172: it sets the hue steps first (v0.42: 860 raw a Hue step for every colour), as
  *  the films' Hue numbers (filmLook) and the preview follow them. */
 const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43', '44', '45'];
-const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 43; };
+const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 45; };
 const fwHueSteps = (fw: Fw) => setHueSteps(fw >= 44 ? 'even' : 'flat');
 fwHueSteps(fwSetting());
 const LIBRARY = parsePack(libraryJson);
@@ -1063,7 +1063,7 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     'Mixes the camera\'s red, green and blue into each other, before the curves and the colour wheel, so whole families of colours move together. Sat makes a colour stronger or weaker (its dot moves out or in); Hue turns it: red toward yellow, green toward cyan, blue toward purple (counterclockwise on the wheel). Greys stay grey.',
     'How to use: pick R, G or B, or click its dot on the wheel, then use the Sat and Hue sliders (−7 to +7). Reset clears the mix.',
     fwLine('Firmware v0.30', 'saved with your looks as OM3MOD/CURVES.BIN (Export › Save to the SD card); the camera takes it at the next half-press, for each film that is still as you saved it.'),
-    'On the camera: Picture Mode › Mix: INFO steps red, blue, green, the front dial Hue, the rear dial Sat.']);
+    'On the camera: Picture Mode › Color Mix: INFO steps red, blue, green, the front dial Hue, the rear dial Sat.']);
   return h('div', { class: 'group cam' },
     h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon('mix'), 'Color Mix', hp.q), reset),
     hp.box,
@@ -1088,14 +1088,14 @@ function swapRow(l: Look, changed: () => void): HTMLElement {
       'B&W makes the film black and white. Color Filter then uses the camera\'s own filters (strong colors can differ a little from its Monochrome modes): Yellow darkens blue a little, Orange more, Red a lot (dramatic skies, lighter skin), Green lightens leaves and darkens reds. Color Mix acts as your own colour filter, split toning tints the greys (sepia, cool) and Halation glows grey. The colour wheel has no colour left to change.',
       'The others swap the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
       'How to use: pick one, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
-      fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Color Channels row (Channel Swap up to v0.42-beta) in Picture Mode. B&W needs v0.42-beta, the filter\'s level and the filters after Green newer firmware.')]),
+      fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Color Channels row (Channel Swap up to v0.42-beta) in Picture Mode. B&W needs v0.42-beta, the filter\'s level and the filters after Green v0.42.')]),
     bw ? row('Color Filter', pick('Color Filter', listed(BW_FILTERS), filter, (v) => bwSwap(v, v ? level : BW_LEVEL))) : null,
     filter ? row('Filter level', pick('Color Filter level', listed(BW_LEVELS), level, (v) => bwSwap(filter, v))) : null,
     cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save Color Channels to the card.') : null,
     bw && om3Fw41() && !om3Fw44() ? h('p', { class: 'warn' }, h('b', {}, 'Needs newer firmware: '),
       'v0.41 to v0.41.1 take no B&W and ignore every film\'s curves, mix and grain when one film has it. Choose the firmware your camera has under Export › Firmware on the camera.') : null,
     om3Fw44() && !om3Fw45() && cur !== swapBeforeLevels(cur) ? h('p', { class: 'warn' }, h('b', {}, 'Needs newer firmware: '),
-      `the export is set to v0.42-beta, so the card gets ${swapName(swapBeforeLevels(cur))} for this film. Choose "After v0.42-beta" under Export › Firmware on the camera.`) : null,
+      `the export is set to v0.42-beta, so the card gets ${swapName(swapBeforeLevels(cur))} for this film. Choose "v0.42 or later" under Export › Firmware on the camera.`) : null,
     bw && bwFilter(swapBeforeLevels(cur)) && om3Fw44() && !om3Fw45() ? h('p', { class: 'help' }, 'v0.42-beta uses slightly different filter weights than this preview.') : null);
 }
 
@@ -1198,7 +1198,7 @@ function wbModeRow(l: Look, changed: () => void): HTMLElement {
     mode !== 'auto' && odd ? h('p', { class: 'help' }, 'Not shown in the preview (it follows the water or your own measurement).') : null);
 }
 
-/** The firmware chosen under Export › Firmware on the camera (v0.41 or later by default, from 2026-12-12; v0.28 or later before). Settings a firmware can't
+/** The firmware chosen under Export › Firmware on the camera. Settings a firmware can't
  *  take are left out of the preview as they are left out of its LOOKS.BIN: split toning before v0.26; Halation, Tone
  *  Balance, the film's WB mode and Blacks / Whites past ±5 before v0.28 (split toning then in whole v0.26 steps). */
 const om3Fw25 = () => fwSetting() >= 25;
@@ -3003,7 +3003,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
     try { localStorage.setItem('caduceus.om3.fw', String(fw)); } catch { /* storage blocked */ }
     fwHueSteps(fw);
     renderEditor(); schedulePreview(); wbNote();   // v0.26: split toning shows only with the v0.26 export; v0.28 its settings
-  } }, h('option', { value: '45', selected: fw === 45 }, 'After v0.42-beta (every Color Filter and level)'), h('option', { value: '44', selected: fw === 44 }, 'v0.42-beta (even hue steps)'), h('option', { value: '43', selected: fw === 43 }, 'v0.41 – v0.41.1 (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
+  } }, h('option', { value: '45', selected: fw === 45 }, 'v0.42 or later (one FILMS.BIN)'), h('option', { value: '44', selected: fw === 44 }, 'v0.42-beta (even hue steps)'), h('option', { value: '43', selected: fw === 43 }, 'v0.41 – v0.41.1 (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
   const wbBig = O.bank.flat().filter((l) => l?.wb && Math.max(Math.abs(l.wb.a_b), Math.abs(l.wb.g_m)) > 5).map((l) => l!.name);
   const wbBox = h('p', { class: 'warn' });
   const v28 = O.bank.flat().filter((l) => l && v28Parts(l).length).map((l) => `${l!.name} (${v28Parts(l!).join(', ')})`);
@@ -3051,7 +3051,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
       ? h('div', { class: 'problems-box' }, h('b', {}, `${probs.length} problem(s) to fix first:`), h('ul', { class: 'problems' }, ...probs.slice(0, 12).map((p) => h('li', {}, fmt(p)))))
       : h('p', { class: 'ok' }, `✓ ${n} looks pass the camera's checks (Caduceus for OM-3 v0.19 or later; NR, Glow / Clarity and Art Effects need v0.20, Grain and lens correction v0.21, Sharp v0.22, split toning v0.26, Halation, Tone Balance, the WB mode and Blacks / Whites past ±5 v0.28; the export leaves out what the chosen firmware can't take; on v0.17–v0.18 use the PROFILES.BIN file below).`),
     h('div', { class: 'ex-row' },
-      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.42 changes how far each colour turns a Hue step: the preview follows the firmware you pick here, and so do the film sims\' Hue numbers when you add one or Reset look (looks already in your list keep their numbers). v0.41 reads the films\' card files from one OM3MOD/FILMS.BIN (and Film ISO\'s code is CODE.BIN); v0.41-beta8 adds FILMISO.BIN (each film\'s ISO; the camera needs that release\'s ISOLOCK.BIN in OM3MOD too); v0.41-beta6 Film Grain, Grain Size and Halation Radius in CURVES.BIN; v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
+      h('div', {}, h('b', {}, 'Firmware on the camera'), h('p', { class: 'help' }, 'v0.42 changes how far each colour turns a Hue step: the preview follows the firmware you pick here, and so do the film sims\' Hue numbers when you add one or Reset look (looks already in your list keep their numbers). v0.42 also takes B&W with every Color Filter and level. v0.41 reads the films\' card files from one OM3MOD/FILMS.BIN (and Film ISO\'s code is CODE.BIN); v0.41-beta8 adds FILMISO.BIN (each film\'s ISO; the camera needs that release\'s ISOLOCK.BIN in OM3MOD too); v0.41-beta6 Film Grain, Grain Size and Halation Radius in CURVES.BIN; v0.28 adds Halation, Tone Balance, the film\'s WB mode, split toning in half steps and Blacks / Whites to ±7; v0.26 split toning; v0.22 adds Sharp, v0.21 Grain and the lens vignette correction choice to LOOKS.BIN. Older firmware would reject a file with the newer settings, so they are left out for it: for v0.21 the look\'s sharpness goes to the camera\'s Sharpness setting instead (−2 to +2, softer values as −2); for v0.20 and older there is no grain either and every look keeps the camera\'s correction.')),
       fwSel),
     wbBox,
     h('div', { class: 'ex-row' },

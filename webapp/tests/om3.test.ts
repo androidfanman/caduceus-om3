@@ -257,6 +257,7 @@ describe('look format version and minimum firmware (2026-11-09)', () => {
     expect(FW_NAME[minFw({ ...base(), wb: { a_b: 6, g_m: 0 } })]).toBe('0.26.1');
     expect(FW_NAME[minFw({ ...base(), wb: { a_b: -5, g_m: 5 }, film_grain: 2 })]).toBe('0.21');
     expect(FW_NAME[bankMinFw([[base(), null], [{ ...base(), wb: { a_b: 0, g_m: -7 } }]])]).toBe('0.26.1');
+    expect([6, 10, 11, 0x37].map((swap) => FW_NAME[minFw({ ...base(), swap })])).toEqual(['0.42-beta', '0.42-beta', '0.42', '0.42']);   // B&W, its Color Filter and level
   });
   it('exports schema and min_fw first, and reads them back', () => {
     const l = { ...base(), split: { sh_color: 6, sh: 2, hl_color: 0, hl: 0 } }, x = exportLook(l);

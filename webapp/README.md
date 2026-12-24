@@ -30,7 +30,7 @@ cakelesscoder's own tool for the E-P7.
   another film (Compare, with both films' settings side by side: `src/compare.ts`). Exposure (`src/exposure.ts`) is preview only. Raw photos are unpacked in a worker and the
   last five kept (`src/rawcache.ts`, `src/rawworker.ts`).
 - **Open**: a `FILMS.BIN`, a `LOOKS.BIN`, a `CURVES.BIN`, a `FILMISO.BIN` or a looks file (`*.om3.json`).
-- **Export**: for v0.41 or later one `FILMS.BIN` (looks, names, curves, grain, radius, Channel Swap, ISOs); for older firmware `LOOKS.BIN`, `CURVES.BIN` (for v0.28 or later), `FILMISO.BIN` (v0.41-beta8 – beta9) and `NAMES.BIN` (the names as pictures in the camera's label style) straight to the card
+- **Export**: for v0.41 or later one `FILMS.BIN` (looks, names, curves, grain, radius, Color Channels, ISOs); for older firmware `LOOKS.BIN`, `CURVES.BIN` (for v0.28 or later), `FILMISO.BIN` (v0.41-beta8 – beta9) and `NAMES.BIN` (the names as pictures in the camera's label style) straight to the card
   (Chrome / Edge), as a card zip, or singly; a looks file; RapidRAW presets. "Firmware on the camera" picks the file
   layout (v0.26 adds split toning at record +53..+56).
 - **Share**: a link to all films (`ob1_…`) or one (`op1_…`): base64url of the deflated JSON, in the URL fragment
