@@ -1470,12 +1470,12 @@ def CROP_SAVED(v):                               # crop built-in 1: the camera's
 
 
 # #97: Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Magnify (two rows up from Off
-# in its picker, first column), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
-DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up left ok wait menu wait menu wait'
-# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 7 rows up and one right). Held, Delete posts
+# in its picker, first column; Off is in the last of the 4 since #250), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
+DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up left left left ok wait menu wait menu wait'
+# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 7 rows up and one left). Held, Delete posts
 # its long press (om-emu: while Keystone is open); the camera's long-press handler for a Keystone state (0x610a4327, AF-ON's
 # long press there) runs the function's long-press step by the pressed button's setting: for Keystone, KEYSTONE_LONG.
-DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' right ok wait menu wait menu wait'
+DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' left ok wait menu wait menu wait'
 KEYSTONE_LONG = '61083d86'
 # #213: the arrow pad on Direct Function, then the up row's picker (it opens on Exp. Comp.); and Delete = CP
 ARROW_ROWS = 'menu left left left left left ok ok wait' + ' down' * 5 + ' ok wait left wait ok wait'
@@ -1483,7 +1483,7 @@ UP_PICKER = f'{ARROW_ROWS} down wait ok wait'
 UP_ISO = f'{UP_PICKER} left ok wait menu wait menu wait'
 UP_FOCUS_STACKING = f'{UP_PICKER} down ok wait menu wait menu wait'
 UP_RAW = f'{UP_PICKER} up ok wait menu wait menu wait'
-DELETE_CP = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 9 + ' right ok wait menu wait menu wait'
+DELETE_CP = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 9 + ' left ok wait menu wait menu wait'
 STACKING_LONG = '610a6d0d'                                 # Focus Stacking's state 0x5933: AF-ON's long press
 RAW_RELEASE, RAW_DIAL_RELEASE = '610ab19f', '610ab277'     # RAW's states 0x5902, choices open 0x5903: AF-ON's release
 CP_DIAL_RELEASE = '610a74a2'                               # CP's choices open (0x593d): AF-ON's release
@@ -1770,20 +1770,20 @@ FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   
 # power-off does not finish in that mode (S-SHUTDOWN, also on a build without this feature), so those runs end with a
 # half-press click, whose release writes the debug log, and no power-off.
 # Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Peaking (from Off: three rows up,
-# one right; om-emu 2026-12-02), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
+# one left), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
 PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
-                     ' ok wait up up up right ok wait menu wait menu wait')
+                     ' ok wait up up up left ok wait menu wait menu wait')
 PK_STOP = '60cedf72'
-# Dial Swap: the same Delete row -> Dial Swap (the entry just after Off in its picker: one right), back to shooting.
-DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right ok wait menu wait menu wait'
-# #137 Picture Mode on a button (pmbtn.s): the Delete row -> Picture Mode (just after Dial Swap: two right); the |o|
+# Dial Swap: the same Delete row -> Dial Swap (#250: Dial Swap, Picture Mode, Off in its picker, so two left from Off), back to shooting.
+DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left ok wait menu wait menu wait'
+# #137 Picture Mode on a button (pmbtn.s): the Delete row -> Picture Mode (just before Off: one left); the |o|
 # button (om-emu 'lvkey', stills sid 1292, the third row) the same. |o| goes through the shared assignable-button event.
-PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right right ok wait menu wait menu wait'
-PM_LVKEY = 'menu left left left left left ok ok down down ok wait right right ok wait menu wait menu wait'
+PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left ok wait menu wait menu wait'
+PM_LVKEY = 'menu left left left left left ok ok down down ok wait left ok wait menu wait menu wait'
 # The arrow pad (its row, the sixth) on Direct Function, then |o| (row 3, three up) set to Picture Mode: the owner's
 # set-up (pm3: Up on Dial Swap needs it)
 PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
-            'wait right right ok wait menu wait menu wait')
+            'wait left ok wait menu wait menu wait')
 PM_LINE = lambda p, o, f: rf'^picture-mode-button: presses={p} opened={o} panel_turned={f} checked=\d+$'
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 # Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box

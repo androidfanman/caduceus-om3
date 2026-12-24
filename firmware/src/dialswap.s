@@ -32,7 +32,7 @@
  *   event is kept by ds_k1 at the dispatcher's start. A toggle only for a press (phase 0 in the key table 0x612f3100)
  *   from the key handler (the dispatcher's caller 0x61084dc4), at most one per 250 ms: one press reaches the dispatcher
  *   twice, and other callers only ask what a button does (seen on a camera with an earlier button test).
- * - The menu: build.py dial_swap_menu adds DS_CODE, just after Off (every stock entry keeps its place), to every
+ * - The menu: build.py dial_swap_menu adds DS_CODE, just before Off (#250; Picture Mode sits between them), to every
  *   Button Function list (stills: Fn, the other function buttons, L-Fn, Delete, ▲ ◀ ▶ ▼; movie: the same rows but
  *   the arrow pad's two small lists), with our name and help line (ds_str) and the row's value picture (ds_ic), all
  *   in copies in ds_buf.
