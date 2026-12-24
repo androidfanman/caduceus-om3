@@ -28,3 +28,7 @@ issues: [229]
 - **Next:** a build that only logs these jobs (key, +45, +272, +273, output formats and sizes, free memory) and changes no photo.
 - **Test gap:** `high-res-shot-last-stage-gets-halation` calls our hook directly, so it could not show that the camera never gets
   there. A test for the new fix must start from the list choice at 0x604b57c6 with +45 = 7.
+- **Log build 0.42-hr2:** `main` 2720de8 plus `research/halation/hrs-log-build.patch`, no fix in it. A hook on the call at 0x604b57de
+  copies the last 8 combined-photo jobs' values, and the debug log prints them after `photo-passes`: +45, key, kind, flags,
+  class, pool (bytes of the job's memory pool, job+9080), source and each output (format, size, work size). It cannot show
+  whether the second pass takes a wide picture.

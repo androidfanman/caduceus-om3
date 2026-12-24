@@ -1,0 +1,344 @@
+diff --git a/firmware/VERSION b/firmware/VERSION
+index ec76b4c..2e58034 100644
+--- a/firmware/VERSION
++++ b/firmware/VERSION
+@@ -1 +1 @@
+-v0.42-beta (main 2a979ff, everything since v0.41.1)
++v0.42-hr2 (2720de8, #229 log only: no photo change)
+diff --git a/firmware/build.py b/firmware/build.py
+index 9581872..0642ef0 100644
+--- a/firmware/build.py
++++ b/firmware/build.py
+@@ -568,6 +568,9 @@ def build(defaults, testfile, out):
+     # v0.21 grain (CPU route, Glow / Art Effect shots): the classes 0-3 Soft Focus blend setup word -> g_sf
+     assert bytes(m[o(0x604b9286):o(0x604b928c)]) == b'\xfc\xdd' + struct.pack('<I', 0x604be2aa)
+     struct.pack_into('<I', m, o(0x604b9288), sy['g_sf'])
++    # #229 log build: call 0x604bf149,[a2,a3],12 (a combined photo's work list) -> hj_g, which only copies values for the log
++    assert bytes(m[o(0x604b57de):o(0x604b57e5)]) == b'\xdd' + struct.pack('<i', 0x604bf149 - 0x604b57de) + b'\x30\x0c', bytes(m[o(0x604b57de):o(0x604b57e5)]).hex()
++    struct.pack_into('<i', m, o(0x604b57df), sy['hj_g'] - 0x604b57de)
+     ISDEF_SITES = [0x611d18a7, 0x611d18e8, 0x611d18f6, 0x611d1939, 0x611d1946, 0x611d1953, 0x611d1ac3]   # 0x6129ba33 (near call) via .hook_pmod
+     for a in ISDEF_SITES:
+         assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == 0x6129bad6, hex(a)
+diff --git a/firmware/src/editor.ld b/firmware/src/editor.ld
+index 620fc24..a5543a8 100644
+--- a/firmware/src/editor.ld
++++ b/firmware/src/editor.ld
+@@ -275,6 +275,7 @@ LS_DJOB       = 0x610834f4;   /* Lowest S/S on a dial (minss.s): a dial event ->
+ LS_RGB        = 0x6128f685;   /* ... the Dial Function screen's ring set-up, after the count (mov (16,sp),a0; mov d0,(52,a0)) */
+ DS_OBJ        = 0x610c86ae;   /* an object's instance (a0 its descriptor), as the lever handler uses it */
+ FD2_BACK      = 0x60558046;   /* #91: after its call at 0x60558041 */
++hj_stock      = 0x604bf149;   /* #229 log build: the work lists of combined photos, a0 = job */
+ OS_FOPEN      = 0x608d4d22;
+ OS_FCLOSE     = 0x608d4d2b;
+ OS_FSEEK      = 0x608d4fb1;
+diff --git a/firmware/src/editor.s b/firmware/src/editor.s
+index 4e262c0..454027b 100644
+--- a/firmware/src/editor.s
++++ b/firmware/src/editor.s
+@@ -13753,6 +13753,7 @@ lg_diag:
+  LGS gs1_ta
+  mov (pt_gn),d0
+  LGD
++ call hj_txt,[d2,d3,a2,a3],24     /* #229 log build: the combined photos' jobs (hrlog.s) */
+  LGS gs2_t1                       /* glow-shots-2: Halation's last photo, per pass */
+  mov (hl_ma),d0
+  LGD
+@@ -24259,6 +24260,7 @@ bb_l:
+  .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */
+  .include "peakmenu.s"            /* peaking from the menu: the MF Assist rows, the hooks, PEAK, stays on (ext16) */
+  .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */
++ .include "hrlog.s"               /* #229 log build: the combined photos' jobs (ext1, ext15) */
+  .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext11) */
+  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */
+  .include "rowpages.s"            /* menu-order: the row pages (Halation, Film Grain, Corrections, Glow / Clarity), all values at once (ext11) */
+diff --git a/firmware/src/hrlog.s b/firmware/src/hrlog.s
+new file mode 100644
+index 0000000..b552d8b
+--- /dev/null
++++ b/firmware/src/hrlog.s
+@@ -0,0 +1,186 @@
++/* #229, logging only (test build 0.42-hr2, not for a release): what the camera asks for when it makes a combined photo
++ * (High Res Shot). 0x604b57c6 sends a job whose request byte +45 is not 0 or 4 to 0x604bf149, which picks a short work
++ * list of its own. hj_g sits on that call: it copies values of the job into hj_buf (the last 8 jobs) and goes on to the
++ * stock function with every register as it was, so no photo changes. The debug log prints them (hj_txt).
++ * A record: +0 key, +4 byte +45, +8 kind (halfword +40), +12 effect flags, +16 size class, +20 bytes of the job's memory
++ * pool, +24 source format, +28 / +32 source w, h, then five outputs of 16 B from +48: format, w | h << 16, work size,
++ * address (low word). */
++ .set HJ_SZ, 128
++ .set HJ_MAX, 8
++
++.section .ext1,"ax"
++hj_g:                             /* `call hj_g,[a2,a3],12` at 0x604b57de: the stock call's frame, a0 = job */
++ mov (SEC_READY),d0
++ and 0x20,d0
++ beq 1f
++ jmp hj_rec
++1:
++ jmp hj_stock
++
++.section .ext15,"ax"
++ .balign 4
++hj_rec:
++ movm [d2,d3,a2,a3],(sp)
++ mov (10276,a0),a1
++ cmp 0,a1
++ beq 9f
++ mov (hj_n),d0
++ and HJ_MAX - 1,d0
++ asl 7,d0                         /* x HJ_SZ */
++ mov hj_buf,a3
++ add d0,a3
++ mov (5352,a1),d0
++ mov d0,(a3)
++ movbu (5385,a1),d0
++ mov d0,(16,a3)
++ movbu (49,a0),d0
++ mov d0,(4,a3)
++ movhu (44,a0),d0
++ mov d0,(8,a3)
++ mov (16,a0),d0
++ mov d0,(12,a3)
++ mov (9080,a0),d0
++ mov d0,(20,a3)
++ movhu (80,a0),d0
++ mov d0,(24,a3)
++ movhu (84,a0),d0
++ mov d0,(28,a3)
++ movhu (86,a0),d0
++ mov d0,(32,a3)
++ mov 7508,a2
++ add a0,a2                        /* the job's five outputs, 68 B each */
++ add 48,a3
++ mov 5,d3
++1:
++ movhu (16,a2),d0
++ mov d0,(a3)
++ mov (20,a2),d0
++ mov d0,(4,a3)
++ mov (40,a2),d0
++ mov d0,(8,a3)
++ mov (a2),d0
++ mov d0,(12,a3)
++ add 68,a2
++ add 16,a3
++ add -1,d3
++ bne 1b
++ mov (hj_n),d0
++ inc d0
++ mov d0,(hj_n)
++9:
++ movm (sp),[d2,d3,a2,a3]
++ jmp hj_stock
++
++hj_txt:                           /* `call hj_txt,[d2,d3,a2,a3],24` from the log, after photo-passes */
++ LGS hj_t0
++ mov (hj_n),d0
++ LGD
++ mov (hj_n),d2
++ clr d3
++ cmp HJ_MAX,d2
++ bls 1f
++ mov d2,d3
++ add -HJ_MAX,d3                   /* the oldest record kept */
++1:
++ cmp d2,d3
++ bcc 9f
++ mov d3,d0
++ and HJ_MAX - 1,d0
++ asl 7,d0
++ mov hj_buf,a2
++ add d0,a2
++ LGS hj_t1
++ mov d3,d0
++ inc d0
++ LGD
++ LGS hj_t2
++ mov (4,a2),d0
++ LGD
++ LGS hj_t3
++ mov (a2),d0
++ LGD
++ LGS hj_t4
++ mov (8,a2),d0
++ LGD
++ LGS hj_t5
++ mov (12,a2),d0
++ LGD
++ LGS hj_t6
++ mov (16,a2),d0
++ LGD
++ LGS hj_t7
++ mov (20,a2),d0
++ LGD
++ LGS hj_t8
++ mov (24,a2),d0
++ LGD
++ LGS hj_tc
++ mov (28,a2),d0
++ LGD
++ LGS hj_tx
++ mov (32,a2),d0
++ LGD
++ add 48,a2
++ mov 5,a3
++2:
++ mov (4,a2),d0                    /* an output without a size is not asked for */
++ cmp 0,d0
++ beq 3f
++ LGS hj_t9
++ mov (a2),d0
++ LGD
++ LGS hj_tc
++ movhu (4,a2),d0
++ LGD
++ LGS hj_tx
++ movhu (6,a2),d0
++ LGD
++ LGS hj_tc
++ mov (8,a2),d0
++ LGD
++ mov (12,a2),d0
++ cmp 0,d0
++ bne 3f
++ LGS hj_ta                        /* no address */
++3:
++ add 16,a2
++ add -1,a3
++ cmp 0,a3
++ bne 2b
++ inc d3
++ bra 1b
++9:
++ ret [d2,d3,a2,a3],24
++
++ .balign 4
++hj_n:                             /* jobs seen */
++ .long 0
++hj_buf:
++ .fill HJ_SZ * HJ_MAX,1,0
++hj_t0:
++ .asciz "\r\ncombined-photo jobs="
++hj_t1:
++ .asciz "\r\n job "
++hj_t2:
++ .asciz ": b45="
++hj_t3:
++ .asciz " key="
++hj_t4:
++ .asciz " kind="
++hj_t5:
++ .asciz " flags="
++hj_t6:
++ .asciz " class="
++hj_t7:
++ .asciz " pool="
++hj_t8:
++ .asciz " src="
++hj_t9:
++ .asciz " out="
++hj_ta:
++ .asciz ",none"
++hj_tc:
++ .asciz ","
++hj_tx:
++ .asciz "x"
++ .balign 4
+diff --git a/tools/test/emu_test.py b/tools/test/emu_test.py
+index d4444a0..0044baf 100644
+--- a/tools/test/emu_test.py
++++ b/tools/test/emu_test.py
+@@ -5897,6 +5897,60 @@ def run_artbkt(emu, build, out, card0):
+     return ARTBKT, errors
+ 
+ 
++# #229 log build: hj_g sits on the call that picks a combined photo's work list (0x604b57de). Called there on fake jobs:
++# the stock 0x604bf149 must be reached with every register it gets in stock, the job must not change, and the log text
++# must hold the values of the last 8 jobs.
++HRLOG = 'combined-photo-jobs-are-only-logged'
++HRLOG_JOBS = 10
++
++
++def run_hrlog(emu, build, out, card0):
++    sym = elf_symbols(build / 'p.elf')
++    if 'hj_g' not in sym:
++        return HRLOG, ['no hj_g in this build']
++    job, info, text = 'B+0x100', 'B+0x3000', 'B+0x4800'
++    regs = {'d2': 0x11111111, 'd3': 0x22222222, 'a2': 0x33333330, 'a3': 0x44444440}
++    def case(i):
++        halves = lambda a, b: f'={a | b << 16}'
++        return {'name': f'job {i}', 'pc': '0x604b57de', 'stop': ['0x604bf149'], 'max': 5000,
++                'regs': {'a0': job, **{k: f'{v:#x}' for k, v in regs.items()}},
++                'mem': [[job, '00' * 0x2900], [f'{job}+10276', f'={info}'], [f'{info}+5352', '=11'], [f'{info}+5384', '00000000'],
++                        [f'{job}+49', '07'], [f'{job}+44', '0010'], [f'{job}+16', '=0x80'], [f'{job}+9080', f'={300000000 + i}'],
++                        [f'{job}+80', halves(1034, 0)], [f'{job}+84', halves(8180, 6132)],
++                        [f'{job}+{7508}', '=0x1000'], [f'{job}+{7508 + 16}', '=0x0c02'], [f'{job}+{7508 + 20}', halves(1600, 1200)],
++                        [f'{job}+{7508 + 68 + 16}', '=0x1c02'], [f'{job}+{7508 + 68 + 20}', halves(8160, 6120)],
++                        [f'{job}+{7508 + 68 + 40}', '=49939200']],
++                'read': [[job, 0x2900]]}
++    spec = [case(i) for i in range(1, HRLOG_JOBS + 1)]
++    # call hj_txt,[d2,d3,a2,a3],24 at B, the log's cursor on a buffer of ours
++    spec.append({'name': 'text', 'pc': 'B', 'stop': ['B+7'], 'max': 200000, 'regs': {},
++                 'mem': [['B', 'dd'], ['B+1', f"={sym['hj_txt']:#x}-B"], ['B+5', 'f018'], [text, '00' * 0x1000],
++                         [f"{sym['lg_cur']:#x}", f'={text}'], [f"{sym['lg_lim']:#x}", f'={text}+0xf00']],
++                 'read': [[text, 0x1000]]})
++    d = out / HRLOG
++    d.mkdir(parents=True, exist_ok=True)
++    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
++    if isinstance(res, str):
++        return HRLOG, [res]
++    sp, errors, first = int(json.loads((d / 'out.json').read_text())['SP'], 16), [], None
++    for i in range(1, HRLOG_JOBS + 1):
++        r = res[f'job {i}']
++        got = {k: int(v, 16) for k, v in r['regs'].items()}
++        first = first or got['a0']
++        if got['pc'] != 0x604bf149 or got['sp'] != sp - 12 or got['a0'] != first or any(got[k] != v for k, v in regs.items()):
++            errors.append(f"job {i}: the stock function not reached as in stock ({r['regs']}, SP at the call {sp:x})")
++        mem = bytes.fromhex(r['mem'][0])
++        if (mem[49], struct.unpack_from('<I', mem, 9080)[0], sum(mem[:44])) != (7, 300000000 + i, 0x80):
++            errors.append(f'job {i}: the job was changed')
++    want = f'\r\ncombined-photo jobs={HRLOG_JOBS}' + ''.join(
++        f'\r\n job {i}: b45=7 key=11 kind=4096 flags=128 class=0 pool={300000000 + i} src=1034,8180x6132'
++        ' out=3074,1600x1200,0 out=7170,8160x6120,49939200,none' for i in range(HRLOG_JOBS - 7, HRLOG_JOBS + 1))
++    got = bytes.fromhex(res['text']['mem'][0]).split(b'\0')[0].decode('latin1')
++    if got != want:
++        errors.append(f'log text {got!r}, not {want!r}')
++    return HRLOG, errors
++
++
+ # #217 (camera, 2026-12-22): the first photo of a burst got the CPU grain on top of its grain texture and took 4165 ms.
+ # xb_gs asked xb_tx, which the next photo's set-up (xb_su) clears. It now asks the photo's own job (job+8324, its texture
+ # object). Called as in ARTBKT, COLOR 1 with Grain only: the stock setup alone, or our passes (the CPU grain).
+@@ -6794,7 +6848,7 @@ def run_mixhalf(emu, build, out, card0):
+ 
+ DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
+-          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
++          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, HRLOG: run_hrlog, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
+           CROPREAD: run_cropread}
+ 
+diff --git a/tools/test/hooks.json b/tools/test/hooks.json
+index 7b6efb8..0c0e368 100644
+--- a/tools/test/hooks.json
++++ b/tools/test/hooks.json
+@@ -541,6 +541,8 @@
+   "0x604631c6:3",
+   "0x604876c4:3",
+   "0x604876d9:3",
++  "0x604b57df:3",
++  "0x604b57e2:1",
+   "0x604b9288:3",
+   "0x605d113c:3",
+   "0x605d1140:1",
+diff --git a/tools/test/static_check.py b/tools/test/static_check.py
+index 46a8198..6abeb62 100644
+--- a/tools/test/static_check.py
++++ b/tools/test/static_check.py
+@@ -376,6 +376,7 @@ LATE_RELEASED = {
+     'hook_su': {'xs_su'}, 'hook_wl': {'s_wl'}, 'hook_trs': {'tr_sz'}, 'hook_trl': {'tr_ld'},
+     'hook_wt': {'s_wt'}, 'hook_sel2': {'s_sel2'}, 'hook_c1e': {'s_c1e'},
+     'hook_fx': {'s_cap'},                                     # the picture pipeline (films, grain), stills
++    'patch site 0x604b57df': {'hj_rec'},                      # #229 log build: a combined photo's job, copied for the log
+     'patch site 0x604b9288': {'g_sf'},                        # grain: the Soft Focus blend's work-list word
+     **{f'patch site {a}': {'ar_list'} for a in ('0x6061a33c', '0x6061a378', '0x6061a454', '0x6061a468')},
+     **{f'patch site {a}': {'dm_list'} for a in ('0x6061a350', '0x6061a364', '0x6061a38c', '0x6061a580')},
