@@ -193,7 +193,7 @@ port from. Even when one comes out, it would be a new port, done by someone who 
 - **PEN E-P7:** there's a sister project, [Caduceus for the E-P7](https://github.com/cakelesscoder/caduceus-ep7), by
   cakelesscoder. Caduceus for OM-3 grew out of it.
 - **Want to port it yourself?** If you own another OM SYSTEM or Olympus camera and are comfortable with low-level
-  work, the research notes ([`research/notes/`](research/notes/INDEX.md)), the tools and the emulator set-up here are a
+  work, the research notes ([`research/notes/`](research/notes/)), the tools and the emulator set-up here are a
   good starting point. Say hello on [Discord](https://discord.gg/fKpcKGsNPY) or in a GitHub issue.
 
 Please don't flash an OM-3 file on any other camera. The launcher refuses other firmware files, and a wrong file can
