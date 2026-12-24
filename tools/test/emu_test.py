@@ -1391,6 +1391,13 @@ RADIUS_LINE = lambda r: f'^halation-radius: colors="{r}, Medium, Medium, Medium"
 FILTER_TITLE = '610,45,790,85'                       # "Color Filter" at the top right of its page
 FILTER_STAR_BOX = STAR_BOX('WB Compensation')          # Color Filter's '*': its row is where WB Compensation is without it
 OPEN_SWAP = f'ok wait ok wait {PM_DOWN("Channel Swap")}'
+# #252: the Shading row's cell and slider dot, read off the screen. The dot is at x 450 + 62 a step; the cell's sign
+# (its upright, the lower bar of the plus-minus) and digit (a corner only 5 has, a side only 0 has). `down`: rows below
+# the page's first.
+SHADING_SHOWS = lambda v, down=0: ' '.join(
+    [f'expect:pxy:{450 + 62 * x},556,' + ('180,230' if x == v else '0,30') for x in (-5, -1, 0, 1, 5)] +
+    [f'expect:pxy:{x},{y + 74 * down},' + ('190,255' if on else '0,150') for x, y, on in (
+        (66, 115, v >= 0), (64, 127, v == 0), (85, 110, abs(v) == 5), (75, 122, v == 0))])
 SWAP_LINE = lambda c1: f'^channel-swap: colors="{re.escape(c1)}, Off, Off, Off"$'
 GRAIN_2_MEDIUM = '^film-grain: colors="2 Medium, Off, Off, Off"$'
 GRAIN_LINE = lambda g: f'^film-grain: colors="{g}, Off, Off, Off"$'
@@ -1470,12 +1477,12 @@ def CROP_SAVED(v):                               # crop built-in 1: the camera's
 
 
 # #97: Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Magnify (two rows up from Off
-# in its picker, first column), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
-DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up left ok wait menu wait menu wait'
-# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 7 rows up and one right). Held, Delete posts
+# in its picker, first column; Off is in the last of the 4 since #250), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
+DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up left left left ok wait menu wait menu wait'
+# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 7 rows up and one left). Held, Delete posts
 # its long press (om-emu: while Keystone is open); the camera's long-press handler for a Keystone state (0x610a4327, AF-ON's
 # long press there) runs the function's long-press step by the pressed button's setting: for Keystone, KEYSTONE_LONG.
-DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' right ok wait menu wait menu wait'
+DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' left ok wait menu wait menu wait'
 KEYSTONE_LONG = '61083d86'
 # #213: the arrow pad on Direct Function, then the up row's picker (it opens on Exp. Comp.); and Delete = CP
 ARROW_ROWS = 'menu left left left left left ok ok wait' + ' down' * 5 + ' ok wait left wait ok wait'
@@ -1483,7 +1490,7 @@ UP_PICKER = f'{ARROW_ROWS} down wait ok wait'
 UP_ISO = f'{UP_PICKER} left ok wait menu wait menu wait'
 UP_FOCUS_STACKING = f'{UP_PICKER} down ok wait menu wait menu wait'
 UP_RAW = f'{UP_PICKER} up ok wait menu wait menu wait'
-DELETE_CP = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 9 + ' right ok wait menu wait menu wait'
+DELETE_CP = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 9 + ' left ok wait menu wait menu wait'
 STACKING_LONG = '610a6d0d'                                 # Focus Stacking's state 0x5933: AF-ON's long press
 RAW_RELEASE, RAW_DIAL_RELEASE = '610ab19f', '610ab277'     # RAW's states 0x5902, choices open 0x5903: AF-ON's release
 CP_DIAL_RELEASE = '610a74a2'                               # CP's choices open (0x593d): AF-ON's release
@@ -1770,20 +1777,20 @@ FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   
 # power-off does not finish in that mode (S-SHUTDOWN, also on a build without this feature), so those runs end with a
 # half-press click, whose release writes the debug log, and no power-off.
 # Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Peaking (from Off: three rows up,
-# one right; om-emu 2026-12-02), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
+# one left), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
 PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
-                     ' ok wait up up up right ok wait menu wait menu wait')
+                     ' ok wait up up up left ok wait menu wait menu wait')
 PK_STOP = '60cedf72'
-# Dial Swap: the same Delete row -> Dial Swap (the entry just after Off in its picker: one right), back to shooting.
-DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right ok wait menu wait menu wait'
-# #137 Picture Mode on a button (pmbtn.s): the Delete row -> Picture Mode (just after Dial Swap: two right); the |o|
+# Dial Swap: the same Delete row -> Dial Swap (#250: Dial Swap, Picture Mode, Off in its picker, so two left from Off), back to shooting.
+DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left ok wait menu wait menu wait'
+# #137 Picture Mode on a button (pmbtn.s): the Delete row -> Picture Mode (just before Off: one left); the |o|
 # button (om-emu 'lvkey', stills sid 1292, the third row) the same. |o| goes through the shared assignable-button event.
-PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait right right ok wait menu wait menu wait'
-PM_LVKEY = 'menu left left left left left ok ok down down ok wait right right ok wait menu wait menu wait'
+PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left ok wait menu wait menu wait'
+PM_LVKEY = 'menu left left left left left ok ok down down ok wait left ok wait menu wait menu wait'
 # The arrow pad (its row, the sixth) on Direct Function, then |o| (row 3, three up) set to Picture Mode: the owner's
 # set-up (pm3: Up on Dial Swap needs it)
 PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
-            'wait right right ok wait menu wait menu wait')
+            'wait left ok wait menu wait menu wait')
 PM_LINE = lambda p, o, f: rf'^picture-mode-button: presses={p} opened={o} panel_turned={f} checked=\d+$'
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 # Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box
@@ -1817,7 +1824,7 @@ def second_updater_ran(hits):
 
 # ... then Delete set to Dial Swap from there (the menu opens again on Custom Menu 1, Dial Settings: Button Settings is
 # just above; DS_DELETE's own path starts from the P menu's first page and does not reach it after LS_SET2).
-LS_DEL = (' menu wait up wait ok wait ok wait' + ' down' * 10 + ' wait ok wait right wait ok wait s1 wait wait')
+LS_DEL = (' menu wait up wait ok wait ok wait' + ' down' * 10 + ' wait ok wait left wait left wait ok wait s1 wait wait')
 PK_CLEAR_16 = '60c0cf20'
 PK_ENV = (('CAMAPP', '3'),)
 PK_STOCK = ('expect:mem:60cc3c75=dd6ea20200e020 expect:mem:60cc49ae=a501c80e expect:mem:60cc5057=a501c80d '
@@ -3505,6 +3512,17 @@ TESTS = {
         Boot(f's1 wait wait {OPEN_SWAP} {BW_YELLOW} main+1 wait expect:val:1007=0 expect:val:1012=2 menu wait wait '
              's1 wait wait cdial:0 wait wait ok wait ok wait ok wait down wait sub-1 wait sub-1 wait sub-1 wait main-1 wait '
              'expect:val:1007=3 expect:val:1012=1 menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W Yellow +3')]),
+    ],
+    # #252: the Shading row's left cell and slider dot follow its value (the camera reads setting 1016 for both; Color
+    # Filter answered it with the filter on COLOR 1-4)
+    'shading-cell-and-slider-follow-the-value': [
+        Boot(f's1 wait wait {OPEN_SHADING} {SHADING_SHOWS(0)}' + ' left wait' * 5 + f' expect:val:912=-5 {SHADING_SHOWS(-5)}' +
+             ' right wait' * 10 + f' expect:val:912=5 {SHADING_SHOWS(5)} poweroff'),
+    ],
+    # ... and with a Color Filter on, Shading does not show the filter's number (Yellow is 1)
+    'shading-does-not-show-the-color-filter': [
+        Boot(f's1 wait wait {OPEN_SWAP} {BW_YELLOW} {PM_MOVE("Channel Swap", "Shading")} wait expect:val:912=0 '
+             f'{SHADING_SHOWS(0, 1)} poweroff'),
     ],
     # OK held on Color Filter gives None and the level +2, and leaves B&W on; the row's '*' comes and goes with it
     'color-filter-star-and-reset': [

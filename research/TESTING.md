@@ -53,7 +53,8 @@ not fail the run. When a listed test passes, the runner says to remove it from t
 
 ### Before a pull request
 
-A pull request that changes `firmware/`, `card/`, `tools/emulator/`, or `tools/test/` needs a pass on its last commit:
+A pull request that changes `firmware/`, `card/`, `tools/emulator/`, or `tools/test/` needs a pass on its last commit.
+A later commit that changes only `research/notes/` or `*.md` files keeps the pass. To record a pass:
 
 1. Commit everything.
 2. Build that commit with `firmware/build.py`.
@@ -61,16 +62,16 @@ A pull request that changes `firmware/`, `card/`, `tools/emulator/`, or `tools/t
 
 A full run that exits 0 on a clean checkout records the commit in `emu-test-pass.json` in the git folder. A
 `FAIL` removes the record. The hook in `.claude/settings.json` runs `tools/test/pr_gate.py` before `gh pr create`
-and before an MCP tool that creates a pull request. It refuses the call when the record is missing or names
-another commit.
+and before an MCP tool that creates a pull request. It refuses the call when the record is missing, when
+a file other than notes and Markdown changed after the recorded commit, or when git cannot compare the recorded commit with HEAD.
 
 `firmware/build.py` writes `source_sha256` into the build's `build.json`. It is `source_digest(repo)` from
 `firmware/provenance.py`, a sha256 over every file in `firmware/` and `card/` (it skips `__pycache__` and `*.pyc`).
 The runner records a pass only when that digest equals the checkout's and the tree is clean, so a build from another
 commit cannot record one.
 
-The gate, the digest, and the debug log's format check have unit tests that need no firmware (standard library only):
-`python3 -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py tools/test/test_log_format.py`.
+The gate, the digest, the debug log's format check, and the notes tool have unit tests that need no firmware (standard library only):
+`python3 -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py tools/test/test_log_format.py tools/test/test_notes.py`.
 
 | Test | Checks |
 |---|---|
@@ -442,6 +443,7 @@ emulator test as proposed here would have failed. "Maybe" means it depends on a 
 
 | Where | Symptom | Catchable | Test that would catch it |
 |---|---|---|---|
+| Shading row on COLOR 1-4 (`cf_get`, #252) | the slider's dot stood still while Shading changed (camera, v0.42): Color Filter answered setting 1016, the current Shading. Fixed: the slider works on a real OM-3 (flashed 0.43-t1); the left cell's number and a filter on are om-emu only | Yes | `shading-cell-and-slider-follow-the-value`, `shading-does-not-show-the-color-filter` |
 | Subject frames in the crop modes (`cr_sf`) | no white face / eye frames in live view at 5:4 / XPan / 21:9 (camera, v0.41.1): the drawing dropped frames whose ratio byte was not Image Aspect's value | Yes | `crop-subject-frames-drawn` calls the hand-over; the frames on the live view are camera only |
 | SD card build's loader (`v41.s`) | two restarts as OK opened a menu right after power-on (camera, 2026-12-19): the hooks may have gone in while the page was being drawn (the cause is a guess) | Maybe | `hooks-wait-for-a-page-being-drawn` (`sdcard41_test.py`) shows the wait, om-emu does not restart without it |
 | SD card build, Picture Mode opened before the hooks (`cv_gx`) | the camera's own menu, no films, until a half-press (camera, 2026-12-19) | Yes | `a-menu-open-before-the-hooks-is-opened-again` (`sdcard41_test.py`) |

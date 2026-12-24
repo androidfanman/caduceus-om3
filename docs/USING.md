@@ -251,7 +251,7 @@ Peaking button switches it off. Set it to Off if you want the button and these r
 ## Dial Swap: a button that swaps the dials (from v0.41)
 
 **Dial Swap** is a new choice in every Button Function list (Custom Menu › Button Settings › Button Function), just
-after Off. A press gives the front and rear dials the jobs you set for the Fn lever's position 2 in Custom Menu › Dial
+before **Picture Mode** and Off (up to v0.42, just after Off). A press gives the front and rear dials the jobs you set for the Fn lever's position 2 in Custom Menu › Dial
 Settings › Dial Function (each mode has its own); another press gives back position 1's. The dial marks on the
 shooting screen move with it at once, as when you flip the lever.
 
