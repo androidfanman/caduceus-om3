@@ -40,7 +40,27 @@ type 1 `TYPE_FIRMUP_USR` (the card), type 3 `TYPE_FIRMUP_CHECK`, types 4 and 20 
 
 **Films.** No stock command writes a chosen file to the card. `send_partialmysetdata.cgi` restores a settings backup
 and is not a file upload. So films need a small receiver of ours. `debugshell.cgi` (0x6182e0ab) answers 200 and does
-nothing, and could be the place: take a FILMS.BIN, check it, write `OM3MOD/FILMS.BIN`. Idea only.
+nothing, and could be the place: take a FILMS.BIN, check it, write `OM3MOD/FILMS.BIN`. Its row allows GET with no
+body, so the row would need changing to POST with a size. Idea only.
+
+**Compared with xulfr's OM-5 II note** (github.com/xulfr/caduceus-om5, branch `claude/project-thread-zmngwl`,
+`research/OM5II-WIFI-FILE-ACCESS-2026-12-22.md`; also static reading). Checked in the OM-3's own files:
+- Same server: the Linux image in block 02 (squashfs at 0x2eb0fe0) runs `lighttpd` on port 80, hands `.cgi` to `isc_cgi`
+  (the main CPU's tables) and card files to `isc_file`. GET and POST only.
+- One request is at most 4096 KB (`server.max-request-size`), so a firmware package goes in pieces of under 4 MB, about
+  60 of them. The films' file (about 62 KB) fits in one.
+- The table with the `fwup_*` rows (0x619394dc, {name, handler, method, largest body}) holds only the settings backup and
+  update commands. The photo table (0x61938e9c) has no `fwup_*`. So the camera must first be switched to the mode that
+  uses it, probably `switch_cammode.cgi?mode=maintenance` (inferred).
+- `isc_file` serves by extension: JPG, WAV, ORI, ORF, MPO, MOV, AVI, LOG, SNS. xulfr read that it does not check for
+  `DCIM`, so a `.LOG` in any card folder may be readable on stock. The OM-3's `isc_file` holds no `DCIM` string either.
+  Our `CADLOG.TXT` is a `.TXT` and is not served.
+- xulfr's owner tried a `.LOG` address in a browser on 2026-12-22 and it timed out, cause not known. Ask `get_caminfo.cgi`
+  first, then `switch_cammode.cgi?mode=play`, then the file.
+- xulfr's plan for writing: own commands, files uploaded to a staging folder, checked, then swapped in, and **the sender page
+  served by the camera itself**. A page from the camera has no cross-site limit, so a phone's browser would do and no
+  app is needed. This corrects the first version of this note's conclusion that only a native app could work.
+- xulfr rules out using or changing `fwup_*` for file copying. We agree: films get their own command.
 
 Next, not done: with stock commands only, ask the versions, send a package and run `fwup_check` without
 `fwup_update`. That should write nothing to flash (analysis). Any test on the camera needs the owner's OK.
