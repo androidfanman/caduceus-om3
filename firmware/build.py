@@ -447,11 +447,14 @@ def build(defaults, testfile, out):
     import rgbpics                                # rgb-curves: the page's pictures (firmware/rgbpics.py; editor's cv_ent)
     rp = rgbpics.streams()
     rg = ['.balign 4', 'cv_ent:', ' .long ' + ', '.join(f'cvp_d{i}' for i in range(len(rp)))]
+    streams = [st for *_, st in rp]               # pictures with the same stream share its first copy
     rg5 = [' .balign 4']                          # the Tone page's guide: entry 16 (descriptor and stream) in .ext15
     for i, (name, w, h, st) in enumerate(rp):
-        (rg if i < 16 else rg5).extend([f'cvp_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, cvp_s{i} + 0x40000000, 0'])
+        (rg if i < 16 else rg5).extend([f'cvp_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, cvp_s{streams.index(st)} + 0x40000000, 0'])
     rg2 = []                                      # colour mix: the Mix page's pictures (7..) live with its code (ext12)
     for i, (name, w, h, st) in enumerate(rp):
+        if streams.index(st) < i:
+            continue
         (rg if i < 7 else rg2 if i < 16 else rg5).extend([' .balign 4', f'cvp_s{i}:', db(st).rstrip('\n')])
     rg += [' .balign 4', 'cv_tint:', ' .long ' + ', '.join(f'{x:#010x}' for x in rgbpics.tint_argb())]   # menu-order: cv_tset's
     (out / 'curve5pics.inc').write_text('\n'.join(rg5) + '\n')
@@ -1480,7 +1483,7 @@ def make_xblock(out, sy, xtag):
                WB_V=sy['wb_v'], wb_wtk=sy['wb_wtk'], wb_wem=sy['wb_wem'], HL_RUN=sy['hl_sel'], RZ_EFF=sy['rz_effx'], BD_RUN=sy['bd_run'], TYPEMAP=0x60555b58,
                TG_OWN=sy['tg_own'], TG_BAD=sy['tg_bad'], GS_EFF=sy['gs_eff'], FD_G=sy['fd_g'], FD_LO=sy['fd_lo'],
                VG_RUN=sy['vg_run'], VG_LVL=sy['vg_lvl'], VG_NT=sy['vg_nt'], VG_ND=sy['vg_nd'],
-               PT_N=sy['pt_n'], PT_US=sy['pt_us'], PT_MX=sy['pt_mx'])    # glow-shots-1: our passes' timing (log)
+               PT_N=sy['pt_n'], PT_US=sy['pt_us'], PT_MX=sy['pt_mx'], PT_MN=sy['pt_mn'], PT_GN=sy['pt_gn'])    # glow-shots-1: our passes' timing (log)
     sys.path.insert(0, str(ROOT / 'firmware'))
     import mkicons                                # v0.25 WB grid row: the left cell's glyphs (xblock xb_wbc)
     inc = ''.join(f'.set {k}, {getattr(mkicons, k)}\n' for k in ('WBC_IX', 'WBC_IY', 'WBC_TY', 'WBC_GH'))

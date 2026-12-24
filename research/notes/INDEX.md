@@ -7,15 +7,26 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (33), halation (20), looklab (32), menus (71), misc (2), performance (15), releases (82), screen-info (15), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (94), tooling (14), video (4)
+Areas: borders (24), bugs (81), buttons-dials (28), code-space (25), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (39), halation (30), looklab (32), menus (71), misc (2), performance (25), releases (82), screen-info (15), shading (6), split-tone (23), start-up (23), stock-reuse (2), tone-colour (94), tooling (14), video (4)
 
+- 2026-12-23 emulator halation,code-space,performance [Second Halation photo waits, Bloom removed](2026-12-23-second-halation-photo-waits-bloom-removed.md)
 - 2026-12-23 analysis films,tone-colour,looklab [Pro 400H and NPS 160 regraded with the measured color model (camera model, not camera-tested)](2026-12-23-pro-400h-and-nps-160-regraded.md)
 - 2026-12-23 camera-tested screen-info,performance [Level line lv20 / lv21: green when level side to side, and refreshed every 50 ms (camera-tested)](2026-12-23-level-line-lv20-side-colour-and-faster-refresh.md)
 - 2026-12-23 camera-tested crop [The stock reads of Image Aspect that were wrong at 5:4, XPan and 21:9, fixed (#220)](2026-12-23-image-aspect-reads-fixed-at-the-crops.md)
 - 2026-12-23 emulator crop [Every place in the stock firmware that reads Image Aspect, checked for 5:4, XPan and 21:9 (#220)](2026-12-23-every-place-that-reads-image-aspect.md)
+- 2026-12-23 camera-tested performance,halation,grain [Burst timeline with each effect](2026-12-23-burst-timeline-with-each-effect.md)
+- 2026-12-22 emulator code-space,halation [Unused code and pictures stored twice](2026-12-22-unused-code-and-pictures-stored-twice.md)
+- 2026-12-22 emulator performance,halation,grain,borders [Photo passes with less CPU work](2026-12-22-photo-passes-with-less-cpu-work.md)
+- 2026-12-22 camera-tested performance,halation,grain,borders [Photo passes on the camera](2026-12-22-photo-passes-camera-result.md)
+- 2026-12-22 emulator performance,halation,grain,stock-reuse [Photo pass cost table and copy engine calls (emulator)](2026-12-22-photo-pass-cost-table.md)
+- 2026-12-22 camera-tested performance,halation [Halation rows through the image processor](2026-12-22-halation-rows-by-engine-camera-result.md)
+- 2026-12-22 emulator halation,performance [Halation glow color per photo (emulator only)](2026-12-22-halation-gray-or-color-per-photo.md)
+- 2026-12-22 camera-tested performance,halation,borders [Halation glow drawn by table](2026-12-22-halation-glow-drawn-by-table.md)
 - 2026-12-22 camera-tested debug-log,performance [Debug log format 2 and CADPREV.TXT (camera-tested)](2026-12-22-debug-log-format-2-and-cadprev.md)
 - 2026-12-22 camera-tested crop,code-space [Crop modes built-in: main with #215, #218, #222 and #225 merged in, the photo tag's code moved to .ext12, camera-tested](2026-12-22-crop-built-in-main-merged-again.md)
 - 2026-12-22 camera-tested crop [Crop modes built-in: feffef's four focus findings fixed; the AF module picks only points inside the strip (camera-tested)](2026-12-22-crop-built-in-focus-points-and-area.md)
+- 2026-12-22 camera-tested performance,grain,halation [Copy engine probe on the camera](2026-12-22-copy-engine-probe-camera-result.md)
+- 2026-12-22 camera-tested grain,performance [Burst photo with grain twice (fixed)](2026-12-22-burst-photo-got-grain-twice.md)
 - 2026-12-21 emulator film-rolls,stock-reuse [Film Rolls taken out of main: the firmware, its card file, its tests and LookLab's part (emulator only, camera test pending)](2026-12-21-film-rolls-taken-out-of-main.md)
 - 2026-12-20 emulator crop,start-up [SD card build: XPan / 21:9 at the first live view frame (the start-up kit in the flashed loader image, scs1)](2026-12-20-sd-card-build-the-crop-at-the-first-frame.md)
 - 2026-12-20 camera-tested crop,start-up,video [SD card build scs1 on the camera: the crops right at switch-on, video still black](2026-12-20-sd-card-build-scs1-on-the-camera.md)

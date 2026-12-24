@@ -130,6 +130,8 @@ SECTIONS {
   .ext16        0x60a8f800 : { *(.ext16) }   /* #104 framing-lines-3: section 4's gap, GX5-proven (camera 2026-11-27); build.py raises s4's end word */
 }
 color_builder = 0x60518381;
+ENG_CP        = 0x604b0d0b;   /* the image processor's copy (tg_dup) */
+ENG_FL        = 0x604b0d41;   /* ... its fill (bd_run) */
 PA_START      = 0x6108dcc7;   /* peaking from the menu, "stays on" (peakhooks.s): the GUI's MF Assist start (d0 kind) */
 PA_END        = 0x6108dda6;   /* ... its end */
 PA_DMODE      = 0x61087e84;   /* ... the display mode read */
@@ -362,17 +364,11 @@ wt_back       = 0x605048c7;
 XTAG          = 0x58000000;
 SEL           = 0x6052cf39;
 TMR_ARM       = 0x612970e8;   /* #75: start a timer (d0 id, d1 ms) */
-sdl_hls_loop     = 0x60af0fff;
-sdl_classifier   = 0x60af10da;
-sdl_resume       = 0x60af1021;
-sdl_next_receive = 0x60af10c6;
-sdl_drive_status = 0x608e7b48;
 sdl_heap_alloc   = 0x60dd92e0;
 sdl_heap_tag     = 0x60de941d;
 sdl_task_create  = 0x6004da3f;
 sdl_task_start   = 0x60030899;
 sdl_dly_tsk      = 0x60031581;
-sdl_queue_send   = 0x6004d171;
 sdl_ext_tsk      = 0x60031808;
 scw_set       = 0x6128abe0;
 stw_set       = 0x6128ab86;
