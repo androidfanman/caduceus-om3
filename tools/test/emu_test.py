@@ -6098,7 +6098,8 @@ def run_hrshot(emu, build, out, card0):
     halation = 'P+32+30'                                     # COLOR 1's Halation
     rec = 'B+0x3000+208'                                     # the buffer's record: number 2 of the 48
     def case(name, key, w, level, stop):
-        return {'name': f'{name} {stop:x}', 'pc': f'{HRSHOT_CALL:#x}', 'stop': [f'{stop:#x}'], 'max': 20000,
+        return {'name': f'{name} {stop:x}', 'pc': f'{HRSHOT_CALL:#x}',
+                'stop': [f'{stop:#x}', f'{HRSHOT_STOCK:#x}'], 'max': 20000,   # never on into the stock routine
                 'regs': {'a3': 'B+0x100', 'd2': '1'},
                 'mem': [['B+0x100+10276', '=B+0x3000'], ['B+0x3000', '00' * 104 * 48], [f'{rec}+92', f'={HRSHOT_ID:#x}'],
                         [f'{rec}+16', '=0x0c02'], [f'{rec}+20', f'={w | 6120 << 16}'], ['B+0x3000+5352', f'={key}'],
