@@ -1,6 +1,6 @@
 ---
 date: 2026-12-24
-status: emulator
+status: camera-tested
 areas: [tone-colour, menus, bugs]
 branch: fix/shading-slider-252
 issues: [252]
@@ -23,4 +23,7 @@ issues: [252]
 - **Tests:** `shading-cell-and-slider-follow-the-value` and `shading-does-not-show-the-color-filter` fail on the v0.42
   build and pass with the fix (package 1ceada9db9e209c0...). The SD card build of v0.42 has the fault too, and the fix cures it
   there (om-emu). The other slider rows and the Color Filter pages of COLOR 1 and MONO 1 draw as before.
-- **Left:** the camera test.
+- **Camera** (2026-12-24, flashed test build 0.43-t1, package e5f86436..., which has this fix together with #250 and a #229 trial;
+  its `filterrow.s` is this branch's): the owner says the slider works. All the other results above are om-emu or analysis.
+- **Not confirmed on the camera:** which COLOR and film it was tried on, the left column's number, a Color Filter on
+  (Yellow), and the SD card version.

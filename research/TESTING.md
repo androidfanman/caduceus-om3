@@ -443,7 +443,7 @@ emulator test as proposed here would have failed. "Maybe" means it depends on a 
 
 | Where | Symptom | Catchable | Test that would catch it |
 |---|---|---|---|
-| Shading row on COLOR 1-4 (`cf_get`, #252) | the slider's dot stood still while Shading changed (camera, v0.42): Color Filter answered setting 1016, the current Shading | Yes | `shading-cell-and-slider-follow-the-value`, `shading-does-not-show-the-color-filter` |
+| Shading row on COLOR 1-4 (`cf_get`, #252) | the slider's dot stood still while Shading changed (camera, v0.42): Color Filter answered setting 1016, the current Shading. Fixed: the slider works on a real OM-3 (flashed 0.43-t1); the left cell's number and a filter on are om-emu only | Yes | `shading-cell-and-slider-follow-the-value`, `shading-does-not-show-the-color-filter` |
 | Subject frames in the crop modes (`cr_sf`) | no white face / eye frames in live view at 5:4 / XPan / 21:9 (camera, v0.41.1): the drawing dropped frames whose ratio byte was not Image Aspect's value | Yes | `crop-subject-frames-drawn` calls the hand-over; the frames on the live view are camera only |
 | SD card build's loader (`v41.s`) | two restarts as OK opened a menu right after power-on (camera, 2026-12-19): the hooks may have gone in while the page was being drawn (the cause is a guess) | Maybe | `hooks-wait-for-a-page-being-drawn` (`sdcard41_test.py`) shows the wait, om-emu does not restart without it |
 | SD card build, Picture Mode opened before the hooks (`cv_gx`) | the camera's own menu, no films, until a half-press (camera, 2026-12-19) | Yes | `a-menu-open-before-the-hooks-is-opened-again` (`sdcard41_test.py`) |
