@@ -19,6 +19,7 @@ import { lrProfile } from './lrprofile';
 import { previewToneLut } from './tone';
 import { satAllValue, shiftSat } from './wheel';
 import { MIX_WHEEL, mixDot, mixWheelPixels } from './mixwheel';
+import { FILTER_ORDER, FILTER_WHEEL, filterAt, filterKnob, filterWheelPixels } from './filterwheel';
 import { collect, countBackup, decodeBackup, encodeBackup, restore, type Counts } from './backup';
 import { STORE_SAVED, fromSaved, putSaved, readSaved, savedIndex, savedSourceOf, writeSaved } from './saved';
 import { JobQueue, MAX_OWN, TILE_PX, fitSize, takeFiles } from './photos';
@@ -1071,10 +1072,77 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     h('div', { class: 'cam-screen-wrap' }, top, svg), rowsBox);
 }
 
+/** The camera's Color Filter page, on B&W: a wheel with a spoke for each filter and a knob on it, further out for a higher
+ *  level. Click or drag on the wheel, or use the filter's list (the camera's front dial) and the level (the rear dial). */
+const filterWheelImages: string[] = [];
+function filterWheelUrl(colored: boolean): string {
+  return filterWheelImages[+colored] ??= (() => {
+    const c = document.createElement('canvas'); c.width = c.height = FILTER_WHEEL.size;
+    c.getContext('2d')!.putImageData(new ImageData(filterWheelPixels(colored), c.width), 0, 0);
+    return c.toDataURL();
+  })();
+}
+function filterPanel(l: Look, changed: () => void): HTMLElement {
+  const W = FILTER_WHEEL, SZ = W.size, C = SZ / 2;
+  const filter = () => bwFilter(l.swap!), level = () => bwLevel(l.swap!);
+  const svg = svgEl('svg', { viewBox: `0 0 ${SZ} ${SZ}`, width: 220, height: 220, class: 'filter-wheel cam-screen', role: 'img', 'aria-label': 'Color Filter, as on the camera: a knob on the filter\'s spoke, further out for a higher level' });
+  const ground = svgEl('image', { width: SZ, height: SZ });
+  const id = `fw${++pmIds}`, shade = svgEl('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 });
+  const ball = svgEl('radialGradient', { id: `${id}k`, cx: 0.35, cy: 0.3, r: 0.75 });
+  ball.append(svgEl('stop', { offset: 0, 'stop-color': '#efefef' }), svgEl('stop', { offset: 0.6, 'stop-color': '#ccc' }), svgEl('stop', { offset: 1, 'stop-color': '#a8a8a8' }));
+  shade.append(svgEl('stop', { offset: 0, 'stop-color': '#c0c0c0' }), svgEl('stop', { offset: 1, 'stop-color': '#424242' }));
+  const defs = svgEl('defs', {}); defs.append(shade, ball);
+  const ticks = FILTER_ORDER.slice(1).map((_, i) => {
+    const a = ((i + 1) * W.step * Math.PI) / 180, [r0, r1] = W.tick, at = (r: number) => `${(C + r * Math.sin(a)).toFixed(1)},${(C - r * Math.cos(a)).toFixed(1)}`;
+    return `M${at(r0)}L${at(r1)}`;
+  }).join('');
+  const none = svgEl('rect', { x: C - W.bar / 2, y: C - W.rim[1], width: W.bar, height: W.rim[1] + W.bar / 2, rx: 1.5, fill: `url(#${id})`, stroke: '#111', 'stroke-opacity': 0.6 });
+  const spoke = svgEl('g', { class: 'fw-spoke' });
+  spoke.append(svgEl('line', { x1: C, y1: C, x2: C, y2: C - W.level[3] - 3 }), ...W.level.map((r) => svgEl('circle', { cx: C, cy: C - r, r: W.dot })));
+  const ring = svgEl('circle', { cx: C, cy: C, fill: 'none', 'stroke-width': 1.2 });
+  const knob = svgEl('g', { class: 'fw-knob' });
+  knob.append(svgEl('path', { d: 'M-17,0H17M0,-17V17', class: 'fw-edge' }), svgEl('path', { d: 'M-17,0H17M0,-17V17', class: 'fw-arm' }), svgEl('circle', { r: 8, fill: `url(#${id}k)` }));
+  svg.append(defs, ground, svgEl('path', { d: ticks, stroke: '#646464', 'stroke-width': 1.2 }), svgEl('circle', { cx: C, cy: C, r: W.level[2], fill: 'none', stroke: '#646464', 'stroke-opacity': 0.6 }), none, spoke, ring, knob);
+  const name = h('span', { class: 'on' }), levelName = h('span', { class: 'on' });
+  const list = h('select', { 'aria-label': 'Color Filter for this film', onchange: (e: Event) => { set(Number((e.target as HTMLSelectElement).value), level()); done(); } },
+    ...FILTER_ORDER.map((v) => h('option', { value: String(v) }, BW_FILTERS[v])));
+  const reset = h('button', { type: 'button', class: 'link', onclick: () => { set(0, BW_LEVEL); done(); } }, 'Reset');   // shown once changed, as the camera's
+  const { inp, out } = slider(0, 3, level(), (v) => { set(filter(), v); }, (v) => BW_LEVELS[v], 'Color Filter level');
+  inp.onchange = () => done();
+  inp.ondblclick = () => { set(filter(), BW_LEVEL); done(); };          // the camera's own level, not Off
+  function draw() {
+    const f = filter(), v = level(), [x, y] = filterKnob(f, v);
+    ground.setAttribute('href', filterWheelUrl(f > 0));
+    none.setAttribute('opacity', f ? '0.75' : '1');
+    for (const dot of spoke.querySelectorAll('circle')) dot.setAttribute('visibility', f ? 'visible' : 'hidden');   // None's spoke is plain
+    spoke.setAttribute('transform', `rotate(${FILTER_ORDER.indexOf(f as 0) * W.step} ${C} ${C})`);
+    ring.setAttribute('r', String(W.level[v])); ring.setAttribute('visibility', v === 1 || v === 2 ? 'visible' : 'hidden');   // on Off and +3 the camera draws none
+    ring.setAttribute('stroke', v === 1 ? '#808080' : '#fff');
+    knob.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`);
+    name.textContent = BW_FILTERS[f]; levelName.textContent = `Level ${BW_LEVELS[v]}`;
+    list.value = String(f); inp.value = String(v); out.textContent = BW_LEVELS[v]; inp.disabled = !f; reset.style.visibility = f ? 'visible' : 'hidden';
+  }
+  function set(f: number, v: number) {
+    const s = bwSwap(f, f ? v : BW_LEVEL);
+    if (s === l.swap) return;
+    l.swap = s; draw(); changed();
+  }
+  const done = () => { checkpoint(); renderEditor(); };   // renderEditor: the notes about the firmware follow the filter
+  const point = (e: PointerEvent) => { const b = svg.getBoundingClientRect(), p = filterAt(((e.clientX - b.left) * SZ) / b.width, ((e.clientY - b.top) * SZ) / b.height); set(p.level ? p.filter : filter(), p.level); };
+  svg.addEventListener('pointerdown', (e) => { svg.setPointerCapture(e.pointerId); point(e); });
+  svg.addEventListener('pointermove', (e) => { if (svg.hasPointerCapture(e.pointerId)) point(e); });
+  svg.addEventListener('pointerup', done); svg.addEventListener('pointercancel', done);
+  draw();
+  return h('div', {},
+    h('div', { class: 'cam-screen-wrap fw-wrap' }, h('div', { class: 'fw-top' }, h('span', {}, 'Color Filter'), name), svg, h('div', { class: 'fw-top' }, levelName, reset)),
+    h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Color Filter'), list),
+    h('div', { class: 'crow', title: 'Rear dial on the camera: how strong the filter is' }, h('span', { class: 'cname' }, 'Filter level'), steps(inp), out));
+}
+
 /** Color Channels (the camera's Picture Mode row): black and white with the camera's Color Filter and its level, or two of
  *  the camera's color channels swapped, or the three turned round, before the color mix. Saved in CURVES.BIN v2 (byte 19). */
 function swapRow(l: Look, changed: () => void): HTMLElement {
-  const cur = l.swap ?? 0, bw = isBwSwap(cur), filter = bw ? bwFilter(cur) : 0, level = bw ? bwLevel(cur) : BW_LEVEL;
+  const cur = l.swap ?? 0, bw = isBwSwap(cur);
   const pick = (label: string, options: readonly (readonly [number, string])[], value: number, to: (v: number) => number) =>
     h('select', { 'aria-label': `${label} for this film`, onchange: (e: Event) => {
       const s = to(Number((e.target as HTMLSelectElement).value));
@@ -1082,15 +1150,13 @@ function swapRow(l: Look, changed: () => void): HTMLElement {
       renderEditor(); changed(); checkpoint();
     } }, ...options.map(([v, t]) => h('option', { value: String(v), selected: v === value }, t)));
   const row = (label: string, sel: HTMLElement) => h('div', { class: 'crow' }, h('span', { class: 'cname' }, label), sel);
-  const listed = (names: string[]) => names.map((t, v) => [v, t] as const);
   return h('div', { class: 'group cam rows' },
     withHelp(row('Color Channels', pick('Color Channels', CHANNEL_CHOICES, bw ? 6 : cur, (v) => v)), 'Color Channels', [
       'B&W makes the film black and white. Color Filter then uses the camera\'s own filters (strong colors can differ a little from its Monochrome modes): Yellow darkens blue a little, Orange more, Red a lot (dramatic skies, lighter skin), Green lightens leaves and darkens reds. Color Mix acts as your own colour filter, split toning tints the greys (sepia, cool) and Halation glows grey. The colour wheel has no colour left to change.',
       'The others swap the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
-      'How to use: pick one, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
+      'How to use: pick one, then shape the colours with Color Mix, the curves and the colour wheel as usual. For B&W, click a filter\'s place on the wheel or drag the knob: outward is stronger. On the camera the front dial picks the filter and the rear dial its level.',
       fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Color Channels row (Channel Swap up to v0.42-beta) in Picture Mode. B&W needs v0.42-beta, the filter\'s level and the filters after Green v0.42.')]),
-    bw ? row('Color Filter', pick('Color Filter', listed(BW_FILTERS), filter, (v) => bwSwap(v, v ? level : BW_LEVEL))) : null,
-    filter ? row('Filter level', pick('Color Filter level', listed(BW_LEVELS), level, (v) => bwSwap(filter, v))) : null,
+    bw ? filterPanel(l, changed) : null,
     cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save Color Channels to the card.') : null,
     bw && om3Fw41() && !om3Fw44() ? h('p', { class: 'warn' }, h('b', {}, 'Needs newer firmware: '),
       'v0.41 to v0.41.1 take no B&W and ignore every film\'s curves, mix and grain when one film has it. Choose the firmware your camera has under Export › Firmware on the camera.') : null,

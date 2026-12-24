@@ -1,6 +1,6 @@
 ---
 area: tone-colour
-through: 2026-12-23
+through: 2026-12-24
 ---
 
 # Tone and color
@@ -85,3 +85,4 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - `2026-12-23` #233: Color Channels and the camera's Color Filter page (camera-tested, [Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
 - `2026-12-23` #205: Pro 400H and NPS 160 regraded with the measured color model (analysis, [#205](../2026-12-23-pro-400h-and-nps-160-regraded.md)).
 - `2026-12-23` The Color Mix page's own wheel ([wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
+- `2026-12-24` The Color Filter page's wheel, read for LookLab (browser, [filter wheel](../2026-12-24-the-color-filter-page-s-wheel.md)).
