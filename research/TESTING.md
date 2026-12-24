@@ -151,6 +151,14 @@ The gate, the digest, and the debug log's format check have unit tests that need
 | `glow-dial-steps-as-contrast` | The same for the Glow row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
 | `clarity-and-glow-show-in-live-view` | For each Glow / Clarity value of COLOR 1, called directly: live view's request gets the Soft Focus flag (none at 0, none in video), and the live view combiner is set up with the same two gains as the stills one. What the image processor draws is camera-only |
 | `live-view-cost-within-budget` | One development pass per setting (`research/perf/emu_perf.py`): instructions and uncached loads and stores within `COST_BUDGET`, no FLUSH or LOCK, no deeper stack than the stock's, the tone tables kept when nothing changed. Instructions, not time |
+| `photo-cost-within-budget` | Halation at each radius, the Border and the Fine grain tile on small frames (`research/perf/photo_perf.py`): instructions, picture bytes the CPU reads and writes, stack accesses, FLUSH calls, and the longest lock within `PHOTOCOST_BUDGET`. Counts, not time |
+| `halation-gray-stays-with-its-photo` | A black and white photo and a color photo in Halation at the same moment (`research/halation/emu_two_check.py`): each equals its model, whichever comes first |
+| `halation-second-photo-keeps-its-radius` | Two color photos in Halation at the same moment (`emu_two_check.py --radius`): the second sleeps until the first is done, then gets its own glow at Tight, Medium, and Wide |
+| `halation-wait-ends-without-a-glow` | A photo in Halation whose work area another photo never gives back (`emu_hr_check.py --busy`): it stops waiting after 3 seconds and is saved without a glow |
+| `halation-radius-matches-the-model` | Tight, Medium and Wide on small frames (`research/halation/emu_hr_check.py`), with colors that clamp and with no bright light: every byte of `research/halation-radius/hr_model.py` |
+| `halation-leaves-out-the-glow-under-the-border` | A photo with a Border: the same picture once the Border is on it, and no glow drawn below it. In a crop the whole glow is drawn |
+| `halation-work-area-flag-has-its-own-cache-line` | `hr_busy`, used through the uncached alias, shares no 64-byte line with a cached value (a check of the build's symbols) |
+| `grain-stays-with-its-photo-in-a-burst` | `xb_gs` called directly: the CPU grain runs only when the photo's own job has no grain texture, whatever the next photo's set-up left in `xb_tx` (#217) |
 | `live-view-tone-tables-stay-right-over-passes` | Passes in turn on ten outputs, with camera curves, RAM curves, COLOR 1 / 2 and video between them: every table equals the model's, and the tables are bent only when something changed |
 | `glow-page-has-no-live-view-note` | The Glow / Clarity page names its slider's ends and has no "not shown live" note |
 | `halation-dial-steps-as-contrast` | The same for the Halation row, after Contrast: rear +1 up, front +1 down (experiment/perf-040, 2026-11-18) |
@@ -371,12 +379,10 @@ is still found only on the camera.
 ### Emulator tests
 
 `tools/test/emu_test.py` runs the boots with `session_ed1.mjs`, because it can set the photo/video switch and print
-the editor's fields. It runs `session.mjs` once for the patch audit. `halation-matches-the-model` (2026-11-16, the
-faster halation h7) boots no camera: `research/halation/emu_check.py` calls the halation pass (`hl_run`) directly on
-ten small test frames and checks every byte against `research/halation/model.py`, the callee-saved registers and sp,
-and a guard after the frame; from speed-1 (2026-11-19) also that every block `malloc` handed out during the pass went back
-to `free` exactly once (its grids come from `hl_ga` / `hl_gf`: aligned, used through the cached alias; a build that
-frees the aligned pointer instead fails it). Moving the boots to `session.mjs` would add its
+the editor's fields. It runs `session.mjs` once for the patch audit. `halation-radius-matches-the-model`
+boots no camera: `research/halation/emu_hr_check.py` calls the halation pass (`hl_sel`) directly on small test frames
+and checks every byte against `research/halation/hr_model.py`, the callee-saved registers and sp, and a guard after the
+frame. Moving the boots to `session.mjs` would add its
 `expect:` checks and frame hashes, once it can set the photo/video switch.
 
 Store only state in the repo: screen state names, memory values, debug log lines, and frame hashes. The repo rule on
@@ -414,7 +420,7 @@ more work than the tests above.
   films at switch-on). The `tasks` audit catches a task started at power-on. It cannot measure lag. It
   also misses start-up work a hook does in an existing task. EL13's early film load on `feature/early-load` passes it.
 - **Stills.** om-emu has no sensor or capture pipeline, so grain, glow, halation, RAW+JPEG, and Pin Hole regressions
-  need the camera. The halation pass's bytes are the exception (`halation-matches-the-model`, a direct call on test
+  need the camera. The halation pass's bytes are the exception (`halation-radius-matches-the-model`, a direct call on test
   frames in plain DRAM); its timing, the bus window path it takes on the camera, and the capture route stay
   camera-only. Likewise our grain tile's bytes (`grain-tile-matches-the-model`, `tg_fill` called directly, against
   `research/grain/tile_model.py`); its time, the window path and the look on photos stay camera-only.
@@ -472,6 +478,7 @@ emulator test as proposed here would have failed. "Maybe" means it depends on a 
 | v0.40-beta2 (owner, 2026-11-19), with #85 | With Glow or Halation on, only one picture in a row in Single: the next shot waited until the slow photo was saved. Analysis: #85's release-time `CADLOG.TXT` write in the shutter's task, waiting behind a photo that Glow's Soft Focus passes and our halation pass make seconds slower to develop and save | No (om-emu takes no photos, its card is never busy and its counter barely moves) | None for the timing; `debug-log-card-write-off-the-shutter-task` for where the write runs, `debug-log-times-the-shutter-events-and-writes` for the log's camera timing |
 | glow-shots-1 (owner, 2026-11-19) | With Halation on, presses in Single during the photo's 1.4-1.7 s halation pass took no shot, while Glow shot freely and the shutter handler ran at once. Analysis: `hl_run` holds the lock (interrupts and dispatch off) for nearly all of it on the CPU that also builds live view's requests, and Single (S-AF) waits for the AF | No (om-emu takes no photos, runs no AF and its counter barely moves) | `halation-pauses-only-while-half-pressed` for the pause's gate (glow-shots-1's build `caught`); `halation-matches-the-model` for the picture |
 | speed-1 (owner, 2026-11-19) | With Halation on and a Sequential burst held, one photo's Halation took 4917 ms: the button stays half-pressed through a burst, so `hl_yld` slept after each lock group up to its 800-sleep cap, ~5 ms a sleep while the burst's own work ran | No for the time (om-emu takes no photos and its counter barely moves); Yes for the gate | `halation-pauses-only-while-half-pressed` (the 0.3 s cap; r1's build `caught`) |
+| v0.42-beta, burst (camera, 2026-12-22) | The first photo of a burst with Film Grain got the old CPU grain on top of its texture and took 4.2 s: the next photo's set-up cleared a shared flag (#217) | Yes | `grain-stays-with-its-photo-in-a-burst` |
 | fixes2 / v0.40.3-beta2 (owner, 2026-11-20), #99 | Boot loop, before our log: `sl_set0` jumped into #99's `fw_897j` (section 8) at the settings task's 897 writes while the camera starts, before section 8 is necessarily copied | No for the crash (om-emu maps every section from the start); Yes for the path (three start-up runs of section-8 code) | `section-8-code-waits-for-the-first-look` (fixes2's build `caught`) |
 | v0.40.3-f4 (owner, 2026-11-20), #99 | The camera restarted after the Creative Dial to the centre, back to a film, then a film change (the first round passed). Cause by analysis: fix99-1 wrote the film's WB shift from the GUI's state dispatcher as Picture Mode opened (gx_map -> fw_pm -> fw_chk), only when it differed from the camera mode's | No for the restart (om-emu: one CPU, no live view); Yes for the path (the writes as Picture Mode opens) | `wb-shift-goes-in-at-the-dial-turn-not-as-picture-mode-opens` (f4 `caught`) |
 | v0.40.3-f5 = fix99-2 (owner, 2026-11-20), #99 | The camera restarted once, not reproduced. Analysis: a race between #99's writes (settings, the 'OM3W' save) made inside the Creative Dial's 897 write (task 165) or at a pick, and the camera's other tasks on its two CPUs | No for the restart; Yes for the path (writes outside the half-press) | `wb-shift-written-at-the-half-press-only` (fix99-2's build `caught`) |

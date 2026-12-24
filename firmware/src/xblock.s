@@ -6,7 +6,7 @@
  .set XB_LOG, 0                   /* v0.25: the fast-grain logger (GLOG.BIN) off */
  .set XB_SHG, 0                   /* film test 11's Shading check before the camera grain (1: on; rebooted on the camera) */
  .set XB_H0, 0                    /* v0.28 halation probe h0 (camera-tested 2026-11-12): off */
- .set XB_HL, 1                    /* v0.28: the Halation row (slot +30, 1..5) on our looks' stills (editor.s hl_run) */
+ .set XB_HL, 1                    /* v0.28: the Halation row (slot +30, 1..5) on our looks' stills (editor.s hr_run) */
  .set XB_BD, 1                    /* borders: the Border row (slot +50, 1..5 white, -1..-5 black; Frame's old byte) on our looks' stills (editor.s bd_run) */
  .set XB_SH, 0                    /* gentler Shading (#22): off (owner, 2026-11-18: "turn the shading back to standard so it is as quick as normal"); 1 = s1, our own vignette on our COLOR looks' stills (shading.s vg_run) */
 /* Caduceus for OM-3 v0.20 test 5: the Extras code block (appended to GUIDES.BIN, our own code).
@@ -682,7 +682,9 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  movbu (53,a1),d0                 /* Grain 1..3 (older 4, 5 -> 3) */
  cmp 0,d0
  beq 91f
- movbu (xb_tx),d1                 /* ft7: this still has a texture (development or conversion pass): no CPU grain */
+ mov (4,sp),a0                    /* this photo's own texture (its job + 8324): no CPU grain. Not xb_tx: the next */
+ mov (10276,a0),a0                /* photo's set-up clears it while this one is still being made (#217) */
+ mov (8324,a0),d1
  cmp 0,d1
  bne 91f
  cmp 3,d0
@@ -736,6 +738,7 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  beq 14f
  mov a1,(12,sp)
  mov a1,a0
+ mov (20,sp),d1                   /* the Border: no glow drawn under it */
  call HL_RUN,[d2,d3,a2,a3],124
  mov (4,sp),a0
  call xb_rec,[d2,d3],12
@@ -749,6 +752,9 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  cmp 0,d0
  beq 15f
  mov a1,a0
+ mov (PT_GN),d1                   /* CPU grain runs, for the debug log */
+ inc d1
+ mov d1,(PT_GN)
  call xb_grain,[d2,d3,a2,a3],128
 15:
  .if XB_H0
@@ -798,6 +804,8 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  cmp d1,d2
  bls 21f
  mov d2,(PT_MX)
+ mov (PT_N),d1
+ mov d1,(PT_MN)                   /* which photo that was */
 21:
  mov (12,sp),d0
  ret [d2,d3,a2,a3],44

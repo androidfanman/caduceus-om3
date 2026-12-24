@@ -33,11 +33,14 @@ DEBUG_TXT = REPO / 'debug-log/DEBUG.TXT'
 MODEL = 'E147'
 AUDIT = 'patch-audit'
 STACKING = 'focus-stacking-allows-unlisted-lenses-keeps-exclusions'
-# h7 (faster halation, 2026-11-16): the halation pass called directly on test frames must give every byte of
-# research/halation/model.py (research/halation/emu_check.py). Small frames, about 10 s.
-HALATION = 'halation-matches-the-model'
-HALATION_CASES = ['fade3', 'odd2', 'small5', 'min5', 'w68', 'odd131', 'clamp5', 'random3', 'day5', 'dark5']
-HALATION_CHECK = REPO / 'research/halation/emu_check.py'
+HALATIONTWO = 'halation-gray-stays-with-its-photo'
+HALATIONWAIT = 'halation-second-photo-keeps-its-radius'
+HALATIONNOGLOW = 'halation-wait-ends-without-a-glow'
+HALATIONRADIUS = 'halation-radius-matches-the-model'
+HALATIONBORDER = 'halation-leaves-out-the-glow-under-the-border'
+HALATIONFLAG = 'halation-work-area-flag-has-its-own-cache-line'
+HALATIONRADIUS_CHECK = REPO / 'research/halation/emu_hr_check.py'
+HALATIONTWO_CHECK = REPO / 'research/halation/emu_two_check.py'
 # borders (2026-11-16): the border pass (editor.s bd_run) called directly on test frames must give every byte of
 # research/border/model.py (research/border/emu_check.py). Small frames, a few seconds.
 BORDER = 'border-matches-the-model'
@@ -107,6 +110,7 @@ GRAIN_GAINS = {1: (400, 175), 3: (1024, 448), 5: (1536, 672)}   # strength -> te
 GATES = 'live-view-gates-wait-for-section-6'
 CLARITY = 'clarity-and-glow-show-in-live-view'
 COST = 'live-view-cost-within-budget'
+PHOTOCOST = 'photo-cost-within-budget'
 SEC_READY = 0xa32de58c
 SEC_NOT6, SEC_WITH6, SEC_OMEMU = 0x1f, 0x3f, 0x7f     # SEC_OMEMU: the word as om-emu leaves it (S-BOOTSTAGE)
 MX_SITE, MX_ROW = 0x6051485a, 0x605144ef               # hook_mx; the camera's row scaling it calls
@@ -117,9 +121,14 @@ LV_SITE, LV_SKIP, LV_X = 0x6046b8bb, 0x6046b94f, 0x6046b8ee   # hook_lv (a COLOR
 # tg_fill called directly (FLUSH stubbed) must give every byte of research/grain/tile_model.py: g6_tile (band + blocks)
 # when the whole tile is in one 128 MB window segment (Fine, Medium, Coarse), g6_full (all 768 rows the band's way)
 # when it is across an edge.
+# The tile's lower half is the image processor's copy (0x604b0d0b, tg_dup), which om-emu does not have: ENGINE_COPIES does
+# the copy in its place and returns 0, ENGINE_FAILS returns 1 (the CPU must then make the lower half).
+ENGINE_COPY = 0x604b0d0b
+ENGINE_COPIES, ENGINE_FAILS = '5d44f8c4027551645028ffc9fa00dfa040', '8001dfa040'
 GRAINTILE = 'grain-tile-matches-the-model'
-GRAINTILE_CASES = [('fine-fast', 1, 0xb0100000), ('medium-fast', 2, 0xb0100000), ('coarse-fast', 3, 0xb0100000),
-                   ('medium-across-an-edge', 2, 0xaff00000)]
+GRAINTILE_CASES = [('fine-fast', 1, 0xb0100000, ENGINE_COPIES), ('medium-fast', 2, 0xb0100000, ENGINE_COPIES),
+                   ('coarse-fast', 3, 0xb0100000, ENGINE_COPIES), ('fine-no-engine', 1, 0xb0100000, ENGINE_FAILS),
+                   ('medium-across-an-edge', 2, 0xaff00000, ENGINE_COPIES)]
 REAR_DIAL = 0x9032                               # the rear dial's event (cv_ev); a1 its signed clicks
 # (name, a1): first no clicks (the value as it is), then a fast turn of 3, then one past the range.
 DIAL_CASES = [('as-is', 0), ('up-3', -3), ('down-20', 20)]
@@ -1652,9 +1661,10 @@ SHOT_TIMING_LINES = [
     r'^shot-timing: last_ms=\d+ max_ms=\d+ max_at_event=\d+$',
     r'^log-build: last_us=\d+ max_us=\d+$',
     r'^log-writes: last_ms=\d+ max_ms=\d+$',
-    r'^photo-passes: photos=0 last_ms=0 max_ms=0$',
+    r'^photo-passes: photos=0 last_ms=0 max_ms=0 max_at_photo=0 cpu_grain=0$',
     r'^halation-last: pass_a_ms=0 map_ms=0 pass_c_ms=0 pauses=0 pause_ms=0$',
     r'^halation-longest: total_ms=0 pass_a_ms=0 map_ms=0 pass_c_ms=0 pauses=0 pause_ms=0 max_pause_ms=0$',
+    r'^halation-photos: waited=0 no_glow=0$',
 ]
 SHOT_TIMING = ('lg_write', 'lg_ptm', 'lg_wkw', 'lg_ums')
 
@@ -4249,17 +4259,71 @@ def run_stacking(emu, build, out, card):
     return STACKING, []
 
 
-def run_halation(emu, build, out, card):
-    """hl_run on HALATION_CASES in om-emu: bit-exact with the model, registers and sp back, nothing past the frame."""
-    d = out / HALATION
-    r = subprocess.run([sys.executable, HALATION_CHECK, build, '--out', d, '--jobs', '1', '--card', card,
-                        '--only', *HALATION_CASES], capture_output=True, text=True, timeout=BOOT_TIMEOUT_S,
-                       env={**os.environ, 'OM3_EMU': emu})
+def run_halationtwo(emu, build, out, card, name=HALATIONTWO):
+    """Two photos' Halation at the same moment (research/halation/emu_two_check.py). HALATIONTWO: a black and white one
+    and a color one each keep their own glow, whichever comes first. HALATIONWAIT: the second waits for the first and
+    gets its own radius."""
+    d = out / name
+    r = subprocess.run([sys.executable, HALATIONTWO_CHECK, build, '--out', d, '--card', card, *(['--radius'] if name == HALATIONWAIT else [])], capture_output=True, text=True,
+                       timeout=BOOT_TIMEOUT_S, env={**os.environ, 'OM3_EMU': emu})
     d.mkdir(parents=True, exist_ok=True)
     (d / 'check.log').write_text(r.stdout + r.stderr)
     if r.returncode == 0:
-        return HALATION, []
-    return HALATION, [l for l in r.stdout.splitlines() if l.startswith('DIFF')] or [f'emu_check.py exit {r.returncode} (check.log)']
+        return name, []
+    return name, [l for l in r.stdout.splitlines() if l.startswith('DIFF')] or [f'emu_two_check.py exit {r.returncode} (check.log)']
+
+
+def run_hr_checks(name, runs, emu, build, out, card):
+    """research/halation/emu_hr_check.py once per run (its arguments), side by side -> the lines that differ"""
+    env = {**os.environ, 'OM3_EMU': str(emu), 'OM3_CARD': str(card)}
+    d = out / name
+    d.mkdir(parents=True, exist_ok=True)
+    procs = []
+    for i, args in enumerate(runs):
+        log = open(d / f'check{i}.log', 'w+')
+        procs.append((log, subprocess.Popen([sys.executable, HALATIONRADIUS_CHECK, build, d / str(i), '--jobs', '1', *args],
+                                            stdout=log, stderr=subprocess.STDOUT, text=True, env=env)))
+    errors = []
+    for i, (log, p) in enumerate(procs):
+        try:
+            code = p.wait(BOOT_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            code = 'timeout'
+        log.seek(0)
+        if code != 0:
+            errors += [l for l in log.read().splitlines() if l.startswith('DIFF')] or [f'emu_hr_check.py exit {code} (check{i}.log)']
+        log.close()
+    return name, errors
+
+
+def run_halationradius(emu, build, out, card):
+    """Tight, Medium and Wide on small frames, one with colors that clamp, one that fades out, and ones with no glow: every
+    byte of research/halation/hr_model.py."""
+    return run_hr_checks(HALATIONRADIUS, [['--arg', '--radii', '1', '2', '3', '--only', 'small5', 'min5', 'w68', 'odd131', 'random3'],
+                                          ['--arg', '--radii', '3', '--only', 'clamp5', 'random5off', 'dark5'],
+                                          ['--arg', '--radii', '2', '--only', 'fade3', 'odd2', 'day5']], emu, build, out, card)
+
+
+def run_halationnoglow(emu, build, out, card):
+    """A work area that is never given back: the photo stops waiting and is saved as it was, without a glow."""
+    return run_hr_checks(HALATIONNOGLOW, [['--arg', '--busy', '--radii', '2', '--only', 'small5']], emu, build, out, card)
+
+
+def run_halationborder(emu, build, out, card):
+    """A photo with a Border: the same picture once the Border is on it, and no glow drawn below it. In a crop, whose
+    Border is elsewhere, the whole glow."""
+    frames = ['--arg', '--radii', '3', '--only', 'small5', 'odd131']
+    return run_hr_checks(HALATIONBORDER, [[*frames, '--border', '5'], [*frames, '--border', '-1'], [*frames, '--border', '5', '--crop', '4']],
+                         emu, build, out, card)
+
+
+def run_halationflag(build):
+    """hr_busy, used through the uncached alias, shares no 64-byte line with a cached value: its write-back would clear it."""
+    sym = elf_symbols(build / 'p.elf')
+    line = sym['hr_busy'] // 64
+    return HALATIONFLAG, [f'{n} is in the line of hr_busy' for n, v in sorted(sym.items())
+                          if v // 64 == line and n != 'hr_busy' and not n.startswith('.')]
 
 
 def run_border(emu, build, out, card):
@@ -4722,14 +4786,14 @@ def run_graintile(emu, build, out, card0):
     spec = [{'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 100000000,
              'mem': [['B', 'dd'], ['B+1', f"={sym['tg_fill']:#x}-B"], ['B+5', 'f028'],    # call tg_fill,[..],40
                      [f"{sym['FLUSH']:#x}", 'dfc010'], [f"{sym['tg_own']:#x}", f'{w:02x}'],
-                     [f"{sym['tg_bad']:#x}", '00']],
+                     [f"{sym['tg_bad']:#x}", '00'], [hex(ENGINE_COPY), engine]],
              'regs': {'d0': hex(bus)}, 'read': [[hex(bus), 1536 * 3072], [tg, 23]]}
-            for name, w, bus in GRAINTILE_CASES]
+            for name, w, bus, engine in GRAINTILE_CASES]
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec, timeout=GRAINTILE_TIMEOUT_S)
     if isinstance(res, str):
         return GRAINTILE, [res]
     errors, nf0 = [], 0
-    for (name, w, bus), o in zip(GRAINTILE_CASES, spec):
+    for (name, w, bus, _), o in zip(GRAINTILE_CASES, spec):
         r = res[name]
         if r['steps'] >= o['max']:
             errors.append(f'{name}: tg_fill did not return (out.json)')
@@ -4768,7 +4832,7 @@ def run_grainbw(emu, build, out, card0):
     spec = [{'name': 'medium-bw', 'pc': 'B', 'stop': ['B+7'], 'max': 100000000,
              'mem': [['B', 'dd'], ['B+1', f"={sym['tg_fill']:#x}-B"], ['B+5', 'f028'],    # call tg_fill,[..],40
                      [f"{sym['FLUSH']:#x}", 'dfc010'], [f"{sym['tg_own']:#x}", f'{2 | 8:02x}'],
-                     [f"{sym['tg_bad']:#x}", '00']],
+                     [f"{sym['tg_bad']:#x}", '00'], [hex(ENGINE_COPY), ENGINE_COPIES]],
              'regs': {'d0': hex(bus)}, 'read': [[hex(bus), 1536 * 3072], [f"{sym['tg_sb']:#x}", 23]]}]
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec, timeout=GRAINTILE_TIMEOUT_S)
     if isinstance(res, str):
@@ -5025,6 +5089,37 @@ def run_cost(emu, build, out, card0):
             errors.append(f'{name}: the tone tables changed (out.json)')
         last = tables
     return COST, errors
+
+
+# research/perf/photo_perf.py's case -> most instructions, bytes read from and written to the picture (or the tile),
+# stack accesses, FLUSH calls, instructions under one lock: about 3 % over the counts of 2026-12-22. A higher cost needs a reason, not
+# just a new number. Halation's whole segments read and write words where the code before used bytes: more bytes, fewer
+# accesses. clamp5's colors clamp on many pairs, which takes the longest way: its lock is the longest.
+PHOTOCOST_FIELDS = ('steps', 'picRead', 'picWrite', 'stack', 'flushes', 'maxLock')
+PHOTOCOST_BUDGET = {
+    'halation/small5/tight': (327000, 25120, 14570, 13760, 3, 65400),
+    'halation/small5/medium': (491200, 43320, 32760, 15650, 3, 65400),
+    'halation/small5/wide': (925400, 92140, 81590, 20130, 3, 70800),
+    'halation/clamp5/medium': (4365300, 314310, 260000, 54710, 3, 114100),
+    'halation/day5/medium': (1186400, 173790, 0, 23970, 3, 105000),
+    'border/small/+5': (101400, 0, 88830, 6240, 0, 100000),
+    'border/small/-5': (101400, 0, 88830, 6240, 0, 100000),
+    'grain/fine': (8029300, 2025070, 2430080, 534020, 217, 30100),
+}
+
+
+def run_photocost(emu, build, out, card):
+    """Halation, the Border and the grain tile called directly on small frames (research/perf/photo_perf.py): the counts
+    within PHOTOCOST_BUDGET. Counts, not time."""
+    sys.path.insert(0, str(REPO / 'research/perf'))
+    os.environ['OM3_EMU'] = str(emu)
+    import photo_perf
+    try:
+        res = photo_perf.measure(build, card, out / PHOTOCOST, only=PHOTOCOST_BUDGET, jobs=2)
+    except RuntimeError as e:
+        return PHOTOCOST, [str(e)]
+    return PHOTOCOST, [f'{name}: {res[name][f]} {f}, the budget is {most}' for name, budget in PHOTOCOST_BUDGET.items()
+                       for f, most in zip(PHOTOCOST_FIELDS, budget) if res[name][f] > most]
 
 
 WB_KEYS = {'A-B': 34041, 'G-M': 38521}           # the capture's WB fine-tune reads (wb_get)
@@ -5448,12 +5543,12 @@ def run_cropread(emu, build, out, card0):
     return CROPREAD, errors
 
 
-# glow-shots-2: hl_run gives its CPU back between lock groups (hl_yld) only while the shutter button is half-pressed
+# glow-shots-2: hr_run gives its CPU back between lock groups (hl_yld) only while the shutter button is half-pressed
 # (hl_hp, set by lg_pr through the uncached alias), until the photo's sleeps add up to HL_YUS (r1, 2026-11-20: was 800
 # sleeps; a held burst stretched a photo to 4.9 s). Called directly: button up, button held, 799 sleeps taking
 # 0.299 s (still sleeps: the count no longer caps), 0.3 s reached (returns, whatever the count); the sleep itself
 # (sdl_dly_tsk) is camera-only, so the call stops at it (hl_ydl). Then a boot: a release clears hl_hp (poked to 1
-# first). Halation's bytes with the new calls: halation-matches-the-model.
+# first). Halation's bytes with the new calls: halation-radius-matches-the-model.
 HLYIELD = 'halation-pauses-only-while-half-pressed'
 HL_YUS = 300000
 
@@ -5778,6 +5873,37 @@ def run_artbkt(emu, build, out, card0):
     return ARTBKT, errors
 
 
+# #217 (camera, 2026-12-22): the first photo of a burst got the CPU grain on top of its grain texture and took 4165 ms.
+# xb_gs asked xb_tx, which the next photo's set-up (xb_su) clears. It now asks the photo's own job (job+8324, its texture
+# object). Called as in ARTBKT, COLOR 1 with Grain only: the stock setup alone, or our passes (the CPU grain).
+GRAINJOB = 'grain-stays-with-its-photo-in-a-burst'
+GRAINJOB_CASES = [   # name, the job's texture object, xb_tx as another photo left it, CPU grain wanted
+    ('texture-and-the-next-photo-set-up', 0x60000000, 0, False), ('texture', 0x60000000, 2, False),
+    ('no-texture-and-another-photo-has-one', 0, 2, True), ('no-texture', 0, 0, True)]
+
+
+def run_grainjob(emu, build, out, card0):
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    at = lambda name: f"W(P+{sym['XPTR']})+{xb[name] - 0x10000000:#x}"
+    grain = 'P+32+53'                                        # COLOR 1's Film Grain level
+    spec = [{'name': name, 'pc': 'B', 'stop': [f'{ARTBKT_SF_ENT:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
+             'mem': [['B', 'fcff'], ['B+2', f"=({at('xb_gs')})-B"], ['B+0x3000+5352', '=11'], ['B+0x3000+8324', f'={texture}'],
+                     ['B+0x100+10276', '=B+0x3000'], [at('xb_tx'), f'{tx:02x}'], [grain, '05']],
+             'restore': [[grain, '00'], [at('xb_tx'), '00']]} for name, texture, tx, _ in GRAINJOB_CASES]
+    d = out / GRAINJOB
+    d.mkdir(parents=True, exist_ok=True)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return GRAINJOB, [res]
+    sp = int(json.loads((d / 'out.json').read_text())['SP'], 16)
+    errors = []
+    for name, _, _, cpu_grain in GRAINJOB_CASES:
+        got = int(res[name]['regs']['sp'], 16)
+        if res[name]['steps'] >= 20000 or got != (sp - 44 if cpu_grain else sp):
+            errors.append(f"{name}: want {'the CPU grain' if cpu_grain else 'no CPU grain'} (sp {got:x}, at the call {sp:x})")
+    return GRAINJOB, errors
+
+
 # #31 fl7: fnl_el (the Fn lever's settings at the GUI's first state change, the end of start-up) called directly as
 # gx_map calls it. om-emu sets the photo / movie switch only after its start-up has passed that state change (as for
 # crop.s cr_el, #83), so a boot cannot show a start-up in video. It goes on to fnl_go (stopped there, not run) only in
@@ -5950,8 +6076,8 @@ def run_swbw(emu, build, out, card0):
 
 
 # Black and white: Halation glows grey. COLOR 1 set to B&W Red on the row, then rz_effx (the code block's RZ_EFF) on
-# COLOR 1's slot gives radius 0 | 4 (bit 10 of hl_sel's strength word) and 0 after the row is back to Off; hl_sel with
-# that bit points hl_cp at hl_c0 (all zero: no Cb / Cr added), without it at hl_cb (strength 0: hl_run returns at once).
+# COLOR 1's slot gives radius 0 | 4 (bit 10 of hl_sel's strength word) and 0 after the row is back to Off. What that bit
+# does to the glow: HALATIONTWO.
 HLBW = 'channel-swap-bw-halation-grey'
 
 
@@ -5962,23 +6088,17 @@ def run_hlbw(emu, build, out, card0):
     call = lambda fn, mask, imm: [['B', 'dd'], ['B+1', f'={fn:#x}-B'], ['B+5', f'{mask:02x}{imm:02x}']]
     rz = lambda n: {'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 20000, 'mem': call(sym['rz_effx'], 0xe0, 16),
                     'regs': {'a0': 'P+32'}}
-    sel = lambda n, d0: {'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 2000, 'mem': call(sym['hl_sel'], 0xf0, 124),
-                         'regs': {'d0': str(d0), 'a0': 'B+0x100'}, 'read': [[f"{sym['hl_cp']:#x}", 4]]}
     d = out / HLBW
     d.mkdir(parents=True, exist_ok=True)
     (d / 'bw').mkdir(exist_ok=True)
     res = run_ncall(emu, build, d / 'bw', card0, f's1 wait wait {OPEN_SWAP}' + ' right wait' * 9 + ' menu wait wait s1 wait wait ncall',
-                    [rz('rz-bw-red'), sel('sel-grey', 0x400), sel('sel-colour', 0)])
+                    [rz('rz-bw-red')])
     if isinstance(res, str):
         return HLBW, [res]
     errors = []
     got = lambda r: int(r['regs']['d0'], 16)
     if got(res['rz-bw-red']) != 4:
         errors.append(f"rz_effx on COLOR 1 at B&W Red: {got(res['rz-bw-red'])}, not 4 (radius 0 | black and white)")
-    for n, want in (('sel-grey', 'hl_c0'), ('sel-colour', 'hl_cb')):
-        cp = int.from_bytes(bytes.fromhex(res[n]['mem'][0]), 'little')
-        if cp != sym[want]:
-            errors.append(f'{n}: hl_cp {cp:#x}, not {want} {sym[want]:#x}')
     (d / 'off').mkdir(exist_ok=True)
     res = run_ncall(emu, build, d / 'off', card0, 's1 wait wait ncall', [rz('rz-off')])
     if isinstance(res, str):
@@ -6650,7 +6770,7 @@ def run_mixhalf(emu, build, out, card0):
 
 DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
           CROPREAD: run_cropread}
 
@@ -6658,7 +6778,7 @@ DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: r
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -6699,7 +6819,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -6722,8 +6842,16 @@ def main():
                 return run_audit(emu, build, d)
             if n == STACKING:
                 return run_stacking(emu, build, d, card0)
-            if n == HALATION:
-                return run_halation(emu, build, d, card0)
+            if n in (HALATIONTWO, HALATIONWAIT):
+                return run_halationtwo(emu, build, d, card0, n)
+            if n == HALATIONRADIUS:
+                return run_halationradius(emu, build, d, card0)
+            if n == HALATIONNOGLOW:
+                return run_halationnoglow(emu, build, d, card0)
+            if n == HALATIONBORDER:
+                return run_halationborder(emu, build, d, card0)
+            if n == HALATIONFLAG:
+                return run_halationflag(build)
             if n == BORDER:
                 return run_border(emu, build, d, card0)
             if n == SHADING:
@@ -6754,6 +6882,8 @@ def main():
                 return run_clarity(emu, build, d, card0)
             if n == COST:
                 return run_cost(emu, build, d, card0)
+            if n == PHOTOCOST:
+                return run_photocost(emu, build, d, card0)
             if n == GRAINTILE:
                 return run_graintile(emu, build, d, card0)
             if n == SETTLE:

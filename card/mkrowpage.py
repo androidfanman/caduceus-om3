@@ -500,7 +500,7 @@ def notes(bw):
     RT_ID_DIAL, a one-slider page's dial sign), 0 none; .short x, y (its corner in the page object: the note
     right-aligned at PW - 1 - NOTE_R, NOTE_Y; the sign at CAM_SIGN_XY, its x < 0 counted from the screen's right edge),
     w, h (a camera picture: from its own descriptor); then the pictures"""
-    out, pics = '.balign 4\npg_nq:\n', ''
+    out, pics, first = '.balign 4\npg_nq:\n', '', {}      # first: a note's picture -> the page that has it
     for p in range(NP):
         if PAGES[p][1]:
             a = note_pic(PAGES[p][1]); h, w = a.shape
@@ -512,7 +512,10 @@ def notes(bw):
             out += ' .long 0\n .short 0, 0, 0, 0\n'
             continue
         d = pack_tile(a)
-        out += ' .long pg_np%d\n .short %d, %d, %d, %d\n' % (p, x, y, w, h)
+        at = first.setdefault((w, h, bytes(d)), p)
+        out += ' .long pg_np%d\n .short %d, %d, %d, %d\n' % (at, x, y, w, h)
+        if at != p:
+            continue
         pics += ('.balign 4\npg_np%d:\n .long pg_nd%d\npg_nd%d:\n .short 14, %d, %d, 8, 0, 0\n .long %d, pg_ns%d + 0x40000000, 0\n'
                  'pg_ns%d:\n' % (p, p, p, w, h, len(d), p, p) + bw(list(d)))
     return out + pics

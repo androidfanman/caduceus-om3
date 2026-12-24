@@ -1,13 +1,12 @@
 """Halation Radius (hr_run, Tight / Medium / Wide): the exact integer model of the firmware pass, step for step as
-editor.s does it. Bloom (radius 0) is v0.40's hl_run and its model.py, unchanged.
+hradius.s does it.
 
 Buffer as v0.40 (YCbYCr 4:2:2, W pixels a row, a multiple of 4, `pitch` bytes a row). Radius r = 1, 2, 3.
-  grid   16 x 16 px cells (8 pairs x 16 rows): GW = (W + 15) >> 4, GH = (H + 15) >> 4; Bloom's 64 px grid
+  grid   16 x 16 px cells (8 pairs x 16 rows): GW = (W + 15) >> 4, GH = (H + 15) >> 4; a 64 px grid
          GW6 = (W + 63) >> 6, GH6 = (H + 63) >> 6 for the bright-frame decision
   A.     rows 0, 4, 8, ..: per cell Ef += sum of max(0, Y0 - T), Qf += sum of Y0 >> 2 (u16)
   w      B = 4 Qf // N (N = the cell's sampled rows x its pairs; a full cell 32: Qf >> 3), w = min(255, 2 (255 - B))
-  skip   E6[i][j] = 2 x the sum of the 4 x 4 cells' Ef (Bloom's 64 px excess at pass A's every 2nd row, here from every
-         4th); v6 = (blur(E6, 3) (256 - MIX) + blur(E6, 10) MIX + 128) >> 8; u6 by v0.40's table; n = cells with
+  skip   E6[i][j] = 2 x the sum of the 4 x 4 cells' Ef (the 64 px excess); v6 = (blur(E6, 3) (256 - MIX) + blur(E6, 10) MIX + 128) >> 8; u6 by v0.40's table; n = cells with
          u6 >= COV_U; n >= n_hi: no halation; sc as v0.40
   B.     v = (32 Ef GAIN + 128) >> 8; across every row: forward v[i] = max(v[i], (v[i-1] D) >> 8), then back the same
          from the right; then down every column, forward and back; then one [1 2 1] pass across and down (v0.40's
@@ -62,7 +61,7 @@ def halate(buf, W, H, pitch, level, r):
     N = rows[:, None] * pc[None, :]
     Bm = np.where(N == 32, Qf >> 3, (4 * Qf) // N)
     w = np.minimum(255, WMUL * (255 - Bm))
-    # Bloom's bright-frame decision
+    # the bright-frame decision
     E6 = np.zeros((GH6, GW6), np.int64)
     np.add.at(E6, (np.arange(GH)[:, None] >> 2, np.arange(GW)[None, :] >> 2), Ef)
     E6 = 2 * E6
