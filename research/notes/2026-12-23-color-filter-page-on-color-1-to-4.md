@@ -17,7 +17,8 @@ Channel Swap is now Color Channels: Off, B&W, R-G, G-B, R-B, GBR, BRG. On B&W th
   `sl_get` 2148 answers our row once so the cursor stays.
 - Two lookups by picture mode know MONO 1-4 only: 0x611c3058 (the page's object, table 0x615366cc) and 0x611d18c1 (the
   '*', table 0x6154cb70). `build.py` points both at ours with 8 entries.
-- Settings: 1007 to 1010 the filter of MONO 1-4, 1012 to 1015 the level, 1016 and 1011 the current filter and level.
+- Settings: 1007 to 1010 the filter of MONO 1-4, 1012 to 1015 the level, 1011 the current level. (Corrected
+  2026-12-24: 1016 is the current Shading, not a filter, [#252](2026-12-24-shading-row-showed-the-color-filter.md).)
   `cf_get` and `cf_set` answer them from the COLOR's own values, so MONO's stay as they are.
 - **The page did not draw on COLOR.** The picture service 0x60b1ced8 (type 7) reads setting 989, the MONO profile, with
   0x603f039d. On COLOR that is 0, and it returns 0xF0000001. `cf_draw` takes its reads at 0x60b1d375, 0x60b1d391, and

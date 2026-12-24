@@ -1,11 +1,12 @@
 /* Color Filter on COLOR 1-4: the camera's own row and page (item 5396, MONO 1-4's), shown right below Color Channels
  * while that row is on B&W. The page reads and writes plain settings, 1007 + k the filter (0 None, 1 Yellow, 2 Orange,
  * 3 Red, 4 Green, 5 Yellow-Green, 6 Magenta, 7 Blue, 8 Cyan) and 1012 + k the level, and for the current mode
- * 1011 the level and 1016 the filter. On COLOR 1-4 cf_get / cf_set answer them from the COLOR's own byte, so MONO's values stay as they are.
+ * 1011 the level. (1016 is not a filter: it is the current mode's Shading, which the Shading row's cell and slider
+ * read, #252.) On COLOR 1-4 cf_get / cf_set answer them from the COLOR's own byte, so MONO's values stay as they are.
  * Storage: the curves record's byte +1: bits 0..3 the filter, bits 4..5 the level XOR CF_LV0, so 0 is the camera's own
  * default level and a byte written before the levels reads as it. The byte stays while another choice is on. */
  .set CF_ID, 1007                 /* 1007..1010 MONO 1-4's filters, 1011 the current level, 1012..1015 MONO 1-4's
-                                   * levels, 1016 the current filter */
+                                   * levels */
  .set CF_LV0, 2
  .section .ext12,"ax"
  .balign 4
@@ -80,7 +81,7 @@ cf_get:
  mov d0,d1
  exthu d1
  add -CF_ID,d1
- cmp 10,d1
+ cmp 9,d1
  bcs 1f
  jmp fl_get
 1:
@@ -98,11 +99,8 @@ cf_get:
  beq 8f
  movbu (-23,a0),d0
  exthu d2
- cmp CF_ID + 9,d2
- beq 1f
  cmp CF_ID + 4,d2
  bcc 2f
-1:
  and 15,d0
  cmp 9,d0
  bcs 3f
@@ -131,7 +129,7 @@ cf_set:
  mov d0,d2
  exthu d2
  add -CF_ID,d2
- cmp 10,d2
+ cmp 9,d2
  bcs 1f
  jmp sx_set
 1:
@@ -149,11 +147,8 @@ cf_set:
  add -24,a2                       /* the slot */
  mov (8,sp),d1
  movbu (1,a2),d3
- cmp 9,d2
- beq 1f
  cmp 4,d2
  bcc 2f
-1:
  cmp 9,d1
  bcc 7f
  and 0xf0,d3
@@ -255,7 +250,7 @@ cf_def:
  mov d2,d0
  ret [d2,d3,a2],16
 
-/* cf_deft <- vf_def's miss (CALLS, d0 id, a1 out -> d0 0, (a1) value): on COLOR 1-4 the defaults of 1007..1016 are the
+/* cf_deft <- vf_def's miss (CALLS, d0 id, a1 out -> d0 0, (a1) value): on COLOR 1-4 the defaults of 1007..1015 are the
  * film's filter and level (None and CF_LV0 without one), so OK held on the row gives those back. Else stock_default. */
 cf_deft:
  cmp 0,a1
@@ -263,7 +258,7 @@ cf_deft:
  mov d0,d1
  exthu d1
  add -CF_ID,d1
- cmp 10,d1
+ cmp 9,d1
  bcc 9f
  movm [d2,d3,a2,a3],(sp)
  add -4,sp                        /* (0,sp): the return address slot of our own call */
@@ -278,11 +273,8 @@ cf_deft:
  cmp -1,d0
  beq 8f
  exthu d2
- cmp CF_ID + 9,d2
- beq 1f
  cmp CF_ID + 4,d2
  bcc 2f
-1:
  and 15,d0
  bra 3f
 2:
