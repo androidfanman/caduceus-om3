@@ -1391,6 +1391,13 @@ RADIUS_LINE = lambda r: f'^halation-radius: colors="{r}, Medium, Medium, Medium"
 FILTER_TITLE = '610,45,790,85'                       # "Color Filter" at the top right of its page
 FILTER_STAR_BOX = STAR_BOX('WB Compensation')          # Color Filter's '*': its row is where WB Compensation is without it
 OPEN_SWAP = f'ok wait ok wait {PM_DOWN("Channel Swap")}'
+# #252: the Shading row's cell and slider dot, read off the screen. The dot is at x 450 + 62 a step; the cell's sign
+# (its upright, the lower bar of the plus-minus) and digit (a corner only 5 has, a side only 0 has). `down`: rows below
+# the page's first.
+SHADING_SHOWS = lambda v, down=0: ' '.join(
+    [f'expect:pxy:{450 + 62 * x},556,' + ('180,230' if x == v else '0,30') for x in (-5, -1, 0, 1, 5)] +
+    [f'expect:pxy:{x},{y + 74 * down},' + ('190,255' if on else '0,150') for x, y, on in (
+        (66, 115, v >= 0), (64, 127, v == 0), (85, 110, abs(v) == 5), (75, 122, v == 0))])
 SWAP_LINE = lambda c1: f'^channel-swap: colors="{re.escape(c1)}, Off, Off, Off"$'
 GRAIN_2_MEDIUM = '^film-grain: colors="2 Medium, Off, Off, Off"$'
 GRAIN_LINE = lambda g: f'^film-grain: colors="{g}, Off, Off, Off"$'
@@ -3505,6 +3512,17 @@ TESTS = {
         Boot(f's1 wait wait {OPEN_SWAP} {BW_YELLOW} main+1 wait expect:val:1007=0 expect:val:1012=2 menu wait wait '
              's1 wait wait cdial:0 wait wait ok wait ok wait ok wait down wait sub-1 wait sub-1 wait sub-1 wait main-1 wait '
              'expect:val:1007=3 expect:val:1012=1 menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W Yellow +3')]),
+    ],
+    # #252: the Shading row's left cell and slider dot follow its value (the camera reads setting 1016 for both; Color
+    # Filter answered it with the filter on COLOR 1-4)
+    'shading-cell-and-slider-follow-the-value': [
+        Boot(f's1 wait wait {OPEN_SHADING} {SHADING_SHOWS(0)}' + ' left wait' * 5 + f' expect:val:912=-5 {SHADING_SHOWS(-5)}' +
+             ' right wait' * 10 + f' expect:val:912=5 {SHADING_SHOWS(5)} poweroff'),
+    ],
+    # ... and with a Color Filter on, Shading does not show the filter's number (Yellow is 1)
+    'shading-does-not-show-the-color-filter': [
+        Boot(f's1 wait wait {OPEN_SWAP} {BW_YELLOW} {PM_MOVE("Channel Swap", "Shading")} wait expect:val:912=0 '
+             f'{SHADING_SHOWS(0, 1)} poweroff'),
     ],
     # OK held on Color Filter gives None and the level +2, and leaves B&W on; the row's '*' comes and goes with it
     'color-filter-star-and-reset': [
