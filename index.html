@@ -788,20 +788,20 @@ footer a { color: var(--muted); }
         <h3>Firmware build</h3>
         <p>Caduceus is written into the camera’s firmware: ready the moment you switch on, with any card or none.</p>
         <ol class="get-steps">
-          <li><b>Download</b> <code>caduceus-om3-v0.41.1-install.zip</code> from the latest release and unzip it.</li>
+          <li><b>Download</b> <code>caduceus-om3-v0.42-install.zip</code> from the latest release and unzip it.</li>
           <li><b>Double-click</b> the <code>Make SD card files</code> launcher for your computer (Mac, Windows or Linux). It gets OM’s official firmware and adds Caduceus to it.</li>
           <li><b>Copy</b> <code>DCOLYMP</code> and <code>OM3MOD</code> to the top of the SD card. The 20 films are in <code>OM3MOD</code>.</li>
           <li><b>Hold OK</b> and switch the camera on. Wait for the light to blink (up to about five minutes).</li>
         </ol>
-        <a class="btn primary" href="https://github.com/androidfanman/caduceus-om3/releases/latest">Download v0.41.1</a>
+        <a class="btn primary" href="https://github.com/androidfanman/caduceus-om3/releases/latest">Download v0.42</a>
       </div>
       <div class="card build">
-        <div class="eyebrow">New in v0.41.1</div>
+        <div class="eyebrow">In the same download</div>
         <h3>SD card build</h3>
         <p>Only a small loader is flashed, and Caduceus lives on the card. Gentler on the camera, with an easy way back to stock.</p>
         <ol class="get-steps">
-          <li><b>Download</b> <code>caduceus-om3-v0.41.1-sd-install.zip</code> from the SD card release and unzip it.</li>
-          <li><b>Double-click</b> the same launcher. It adds the small loader and makes Caduceus’s card files.</li>
+          <li><b>Download</b> the same <code>caduceus-om3-v0.42-install.zip</code> and unzip it.</li>
+          <li><b>Double-click</b> the same launcher and choose the SD card build. It adds the small loader and makes Caduceus’s card files.</li>
           <li><b>Copy</b> <code>DCOLYMP</code> and <code>OM3MOD</code> to the card, <b>hold OK</b> and switch on once to flash the loader.</li>
           <li><b>Delete</b> <code>DCOLYMP/E1479999.BIN</code> from the card, but leave everything in <code>OM3MOD</code>.</li>
         </ol>
@@ -810,7 +810,7 @@ footer a { color: var(--muted); }
           <li>A card without the files (a newly formatted or different card): the camera runs as stock.</li>
           <li>Updating is mostly copying new card files.</li>
         </ul>
-        <a class="btn" href="https://github.com/androidfanman/caduceus-om3/releases/tag/v0.41.1-sd">Download the SD card release</a>
+        <a class="btn" href="https://github.com/androidfanman/caduceus-om3/releases/latest">Download v0.42</a>
       </div>
     </div>
     <div class="ctas">
@@ -849,7 +849,7 @@ footer a { color: var(--muted); }
         <a class="btn" href="https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT">Download DEBUG.TXT</a></li>
       <li><h3>Put it on the card</h3><p>Copy it into a folder called <code>OM3MOD</code> at the top of the card. Make the folder if it isn’t there (with v0.29 the card may have none).</p></li>
       <li><h3>Use the camera</h3><p>Put the card in, switch on, half-press the shutter a few times, then do whatever goes wrong until the problem happens.</p></li>
-      <li><h3>Send the log</h3><p>Back on your computer, the card now has <code>OM3MOD/CADLOG.TXT</code>. Versions after v0.42-beta also keep the log from the time before, <code>OM3MOD/CADPREV.TXT</code>. Open a new issue on GitHub, say what happened and attach the log, and <code>CADPREV.TXT</code> if it is there.</p>
+      <li><h3>Send the log</h3><p>Back on your computer, the card now has <code>OM3MOD/CADLOG.TXT</code>. Versions from v0.42 also keep the log from the time before, <code>OM3MOD/CADPREV.TXT</code>. Open a new issue on GitHub, say what happened and attach the log, and <code>CADPREV.TXT</code> if it is there.</p>
         <a class="btn primary" href="https://github.com/androidfanman/caduceus-om3/issues/new?template=bug.yml">Report a problem</a></li>
     </ol>
     <div class="help-notes">
@@ -858,7 +858,7 @@ footer a { color: var(--muted); }
     </div>
     <div class="log-wrap" id="debuglog">
       <div class="log-text">
-        <span class="new" style="margin-left:0">new after v0.42-beta</span>
+        <span class="new" style="margin-left:0">new in v0.42</span>
         <h3>A debug log that tells the whole story.</h3>
         <p>The log is rewritten each time you let go of the shutter button. After a freeze or a restart, switch on, half-press once, then copy both files before you use the camera further: <code>CADPREV.TXT</code> has the log that led up to it, until the next restart. Both cover everything the camera is doing, in a format you can read yourself:</p>
         <ul class="log-parts">

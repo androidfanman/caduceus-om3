@@ -184,7 +184,7 @@ at the next half-press (a locked or full card can't be written).
 
 Yes, from v0.27. Download [`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) (also under *Assets* on the
 [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest)), put it in the card's `OM3MOD` folder, switch the camera on and use it until the problem happens. The
-camera writes `OM3MOD/CADLOG.TXT`. Versions after v0.42-beta also keep the log from the time before, as
+camera writes `OM3MOD/CADLOG.TXT`. Versions from v0.42 also keep the log from the time before, as
 `OM3MOD/CADPREV.TXT`: after a freeze or a restart, it shows what led up to it. Attach both to your report if they are
 there. Then delete `DEBUG.TXT` from the card.
 
