@@ -248,6 +248,10 @@
    "addr": "0x61050dcf",
    "len": 7
   },
+  "hook_hvw": {
+   "addr": "0x61050dbf",
+   "len": 5
+  },
   "hook_ic": {
    "addr": "0x610f5611",
    "len": 6

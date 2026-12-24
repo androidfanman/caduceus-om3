@@ -18,6 +18,7 @@ import { c1Style, lightroomZip, lrProfilePreset } from './presetexport';
 import { lrProfile } from './lrprofile';
 import { previewToneLut } from './tone';
 import { satAllValue, shiftSat } from './wheel';
+import { MIX_WHEEL, mixDot, mixWheelPixels } from './mixwheel';
 import { collect, countBackup, decodeBackup, encodeBackup, restore, type Counts } from './backup';
 import { STORE_SAVED, fromSaved, putSaved, readSaved, savedIndex, savedSourceOf, writeSaved } from './saved';
 import { JobQueue, MAX_OWN, TILE_PX, fitSize, takeFiles } from './photos';
@@ -215,6 +216,25 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'y' && !e.shiftKey) step('redo');
   else return;
   e.preventDefault();
+});
+// R / G / B and the other pick-one buttons: the arrow keys step through them, and the picked one keeps the focus when the
+// pick draws them anew
+const radiosOf = (g: Element) => [...g.querySelectorAll<HTMLElement>('[role=radio]')];
+document.addEventListener('keydown', (e) => {
+  const at = e.target instanceof Element ? e.target.closest<HTMLElement>('[role=radio]') : null, group = at?.closest('[role=radiogroup]');
+  const by = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
+  if (!at || !group || !by || e.ctrlKey || e.metaKey || e.altKey) return;
+  const all = radiosOf(group);
+  e.preventDefault();
+  all[(all.indexOf(at) + by + all.length) % all.length].click();
+});
+document.addEventListener('click', (e) => {
+  const path = e.composedPath().filter((n): n is HTMLElement => n instanceof HTMLElement);   // as it was before the redraw
+  const group = path.find((n) => n.getAttribute('role') === 'radiogroup');
+  if (e.detail || !group || !path.some((n) => n.getAttribute('role') === 'radio')) return;                 // a mouse click leaves the arrow keys to scrolling
+  const name = group.getAttribute('aria-label');
+  const now = group.isConnected ? group : [...document.querySelectorAll('[role=radiogroup]')].find((g) => g.getAttribute('aria-label') === name);
+  if (now) radiosOf(now).find((r) => r.getAttribute('aria-checked') === 'true')?.focus({ preventScroll: true });
 });
 const cur = (): Look | undefined => slotGet(O.k, O.v) ?? undefined;
 
@@ -516,11 +536,13 @@ function pmIcon(kind: 'mix' | 'rgb' | 'wheel' | 'tb' | 'glow' | 'halo'): SVGSVGE
     for (const [o, c, a] of stops) add('stop', { offset: o, 'stop-color': c, 'stop-opacity': a }, g);
     return `url(#${id})`;
   };
-  if (kind === 'mix') {
-    add('circle', { cx: 12, cy: 12, r: 8.5, fill: 'none', stroke: 'currentColor', 'stroke-opacity': 0.45, 'stroke-width': 1.2 });
-    for (const [x, y, c, r] of [[12, 3.5, '#f0603a', 2.8], [19.4, 16.3, '#30a46c', 2.2], [4.6, 16.3, '#3e8ef7', 2.2]] as [number, number, string, number][]) {
-      add('line', { x1: 12, y1: 12, x2: x, y2: y, stroke: c, 'stroke-width': 1 }); add('circle', { cx: x, cy: y, r, fill: c });
-    }
+  if (kind === 'mix') {                  // the wheel's thirds, lines between them, black lines to the dots
+    const at = (a: number, r: number) => [12 + r * Math.cos((a * Math.PI) / 180), 12 - r * Math.sin((a * Math.PI) / 180)].map((v) => +v.toFixed(2));
+    const thirds = MIX_WHEEL.start.map((a, k) => [a, ['#de2f2f', '#3aac45', '#3b5fe0'][k]] as const);
+    for (const [a, fill] of thirds) add('path', { d: `M12 12L${at(a - 60, 10).join(' ')}A10 10 0 0 0 ${at(a + 60, 10).join(' ')}Z`, fill, stroke: '#646464', 'stroke-width': 0.6 });
+    add('circle', { cx: 12, cy: 12, r: 10, fill: 'none', stroke: '#fff', 'stroke-width': 0.8 });
+    for (const [a] of thirds) { const [x2, y2] = at(a, 6); add('line', { x1: 12, y1: 12, x2, y2, stroke: '#000', 'stroke-width': 1 }); }
+    for (const [a, fill] of thirds) { const [cx, cy] = at(a, 6); add('circle', { cx, cy, r: 2, fill, stroke: '#fff', 'stroke-width': 0.8 }); }
   } else if (kind === 'rgb') {
     add('rect', { x: 3, y: 3, width: 18, height: 18, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.3 });
     add('path', { d: 'M3 21Q7 7 21 3', fill: 'none', stroke: '#f0603a', 'stroke-width': 1.6 });
@@ -926,12 +948,23 @@ function rgbPanel(l: Look, changed: () => void): HTMLElement {
 /** Tone Curve (menu-order, 2026-12-12): the camera's Highlight & Shadow row, whose INFO steps Tone (the five points),
  *  Red, Green and Blue. Here: Tone (the five points) or R / G / B, a '*' on each one that is changed. */
 function toneCurvePanel(l: Look, changed: () => void): HTMLElement {
-  const pages: [string, string, boolean][] = [['tone', 'Tone', toneChanged(l)], ...CHANNELS.map((c): [string, string, boolean] => [c, c.toUpperCase(), !!l.rgb?.[c].some((x) => x)])];
+  const pages: [string, string, () => boolean][] = [['tone', 'Tone', () => toneChanged(l)], ...CHANNELS.map((c): [string, string, () => boolean] => [c, c.toUpperCase(), () => !!l.rgb?.[c].some((x) => x)])];
   const at = S.toneRgb ? S.rgb : 'tone';
-  const chips = h('div', { class: 'seg rgb-ch', role: 'radiogroup', 'aria-label': 'Tone Curve page' }, ...pages.map(([k, name, ch]) => h('button', {
-    role: 'radio', 'aria-checked': String(k === at), class: `rc-chip rc-${k}${k === at ? ' on' : ''}`, title: `${k === 'tone' ? 'Five-point tone curve' : `${RGB_NAME[k as Channel]} curve`}${ch ? ' (changed)' : ''}`,
+  const buttons = pages.map(([k]) => h('button', {
+    role: 'radio', 'aria-checked': String(k === at), class: `rc-chip rc-${k}${k === at ? ' on' : ''}`,
     onclick: () => { S.toneRgb = k !== 'tone'; if (S.toneRgb) S.rgb = k as Channel; renderEditor(); },
-  }, name, ch ? '*' : '')));
+  }));
+  const chips = h('div', { class: 'seg rgb-ch', role: 'radiogroup', 'aria-label': 'Tone Curve page' }, ...buttons);
+  const reset = h('button', { class: 'link', onclick: () => { for (const [k] of TONE_KEYS) l.tone[k] = 0; delete l.rgb; renderEditor(); changed(); } }, 'Reset');
+  const mark = () => {   // what is changed: a '*' on its button, and the Reset
+    pages.forEach(([k, name, isChanged], i) => {
+      buttons[i].textContent = `${name}${isChanged() ? '*' : ''}`;
+      buttons[i].title = `${k === 'tone' ? 'Five-point tone curve' : `${RGB_NAME[k as Channel]} curve`}${isChanged() ? ' (changed)' : ''}`;
+    });
+    reset.hidden = !toneChanged(l) && !hasCurves(l);
+  };
+  const edited = () => { mark(); changed(); };
+  mark();
   const hp = helpParts('Tone Curve', [
     'Tone: the camera\'s tone curve for this film, five points: Blacks and Whites (the curve\'s two ends) and Shadows, Midtones and Highlights between them. + brightens that part of the picture, − darkens it; Shadows − and Highlights + together give more contrast, the other way round a softer, flatter look. Blacks + lifts the darkest tones (faded blacks), Whites − tones the lightest down.',
     'R, G, B: a curve each for red, green and blue, 5 points from black (0 %) to white (100 %), −7 to +7 each. Raise a colour\'s points to add that colour where those points are; lower them to take it away (above the diagonal the picture moves toward the colour, below it toward its opposite). For example, blue up at the shadows and down at the highlights gives cool shadows and warm lights.',
@@ -940,17 +973,25 @@ function toneCurvePanel(l: Look, changed: () => void): HTMLElement {
     fwLine('Firmware v0.30', 'R, G, B saved with your looks as OM3MOD/CURVES.BIN (Export › Save to the SD card).'),
     'On the camera: Picture Mode › Tone Curve (the Highlight & Shadow row): INFO steps Tone, Red, Green and Blue; on each the front dial picks the point (1–5), the rear dial its level. Up to v0.41 the colours had their own RGB row, and INFO stepped the five points through Sh / Hi, Mid and Blk / Wht pages.']);
   return h('div', { class: 'group cam' },
-    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, 'Tone Curve', hp.q),
-      toneChanged(l) || hasCurves(l) ? h('button', { class: 'link', onclick: () => { for (const [k] of TONE_KEYS) l.tone[k] = 0; delete l.rgb; renderEditor(); changed(); } }, 'Reset') : null),
+    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, 'Tone Curve', hp.q), reset),
     hp.box, chips,
-    S.toneRgb ? rgbPanel(l, changed) : tonePanel(l, changed));
+    S.toneRgb ? rgbPanel(l, edited) : tonePanel(l, edited));
 }
 
 /** Colour mix (the camera's Mix row; feature/rgb-curves, camera-tested test 6, 2026-11-15): for red, green and blue a
  *  strength (Sat) and a hue, −7..+7 each. On the camera INFO picks the colour (shared with the RGB row), the front dial
- *  the hue, the rear dial the strength; its page is a ring with the three colours as dots (angle = hue, distance =
- *  strength). Here the same ring, R / G / B and two sliders. Preview only: not in LOOKS.BIN yet. */
+ *  the hue, the rear dial the strength; its page is a wheel with the three colors as dots (angle = hue, distance =
+ *  strength). Here the same wheel, R / G / B and two sliders. Saved in CURVES.BIN, not LOOKS.BIN. */
 const MIX_TOWARD: Record<Channel, string> = { r: 'yellow', g: 'cyan', b: 'purple' };
+let mixWheelImage = '';
+function mixWheelUrl(): string {
+  if (!mixWheelImage) {
+    const c = document.createElement('canvas'); c.width = c.height = MIX_WHEEL.size;
+    c.getContext('2d')!.putImageData(new ImageData(mixWheelPixels(), c.width), 0, 0);
+    mixWheelImage = c.toDataURL();
+  }
+  return mixWheelImage;
+}
 function mixPanel(l: Look, changed: () => void): HTMLElement {
   const ch = () => S.rgb, j = (c: Channel) => CHANNELS.indexOf(c);
   const get = (c: Channel, k: 0 | 1) => l.mix?.[2 * j(c) + k] ?? 0;          // k 0 = hue, 1 = strength
@@ -961,50 +1002,37 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     if (!hasMix(l)) delete l.mix;
     return true;
   };
-  // the camera's page (firmware mx_pre / mx_line, rgbpics.py MX_ANG, mix_wheel): no box, each third tinted toward its colour, three grey lines from the centre to the
-  // outer ring splitting it in thirds between the colours (-30, 90, 210 deg), rings r 63, 98, 133 (Sat -7, 0, +7),
-  // red at the top, green lower right, blue lower left (screen y down: -90, 30, 150 deg); each colour's dot at its start
-  // + 5 deg per Hue step (+ = clockwise, toward the next colour) and radius 98 + 5 per Sat step; start marks,
-  // white spokes from the centre; the chosen dot r 13 in its bright colour on a white r 16, the others r 8, dim.
-  // Lines in the curve graph's style: rings, splits and marks thin as its grid, spokes the curve's ink.
-  const S0 = 300, C = 150, R = 98, RS = 5, START = [-90, 30, 150];
+  // the camera page's wheel (mixwheel.ts, firmware rgbpics.py mixwheel): the gradient with its rim and shadow, a gray ring at
+  // each start point, the gray dividers, then a line to each dot
+  const W = MIX_WHEEL, SZ = W.size, C = SZ / 2, [divHalf, divGray, divOpacity] = W.divider;
+  const gray = { fill: 'none', stroke: `rgb(${divGray},${divGray},${divGray})`, 'stroke-opacity': divOpacity };
   const BRIGHT: Record<Channel, string> = { r: '#ff6a2a', g: '#22e83a', b: '#4d7dff' }, DIM: Record<Channel, string> = { r: '#b3470f', g: '#1f8f2a', b: '#2e4f9f' };
-  const svg = svgEl('svg', { viewBox: `0 0 ${S0} ${S0}`, width: 200, height: 200, class: 'mix-ring cam-screen', role: 'img', 'aria-label': 'Colour mix, as on the camera: each colour as a dot, turned by its hue, out or in by its saturation' });
-  const at = (deg: number, r: number) => [C + r * Math.cos((deg * Math.PI) / 180), C + r * Math.sin((deg * Math.PI) / 180)];
-  const RINGS = [R - 7 * RS, R, R + 7 * RS];   // Sat -7, 0, +7 (firmware MX_RINGS); the splits end at the outer one
-  // each colour's third (its start +- 60 deg) out to the outer ring in its tint (firmware rgbpics.wheel_argb)
-  const THIRD: Record<Channel, string> = { r: '#6b2a2a', g: '#2a6b2a', b: '#2e416b' }, R3 = RINGS[2] + 1.5;
-  START.forEach((a, i) => {
-    const [x1, y1] = at(a - 60, R3), [x2, y2] = at(a + 60, R3);
-    svg.append(svgEl('path', { d: `M${C},${C}L${x1.toFixed(1)},${y1.toFixed(1)}A${R3},${R3} 0 0 1 ${x2.toFixed(1)},${y2.toFixed(1)}Z`, fill: THIRD[CHANNELS[i]], 'fill-opacity': 0.33 }));
-  });
-  START.forEach((a) => {
-    const [x2, y2] = at(a + 60, RINGS[2]);
-    svg.append(svgEl('line', { x1: C, y1: C, x2, y2, class: 'tc-grid' }));
-  });
-  RINGS.forEach((r) => svg.append(svgEl('circle', { cx: C, cy: C, r, fill: 'none', class: 'tc-grid' })));
-  START.forEach((a) => { const [x1, y1] = at(a, R - 9), [x2, y2] = at(a, R + 9); svg.append(svgEl('line', { x1, y1, x2, y2, class: 'tc-grid' })); });
+  const svg = svgEl('svg', { viewBox: `0 0 ${SZ} ${SZ}`, width: 220, height: 220, class: 'mix-wheel cam-screen', role: 'img', 'aria-label': 'Color Mix, as on the camera: each color as a dot, turned by its hue, out or in by its saturation' });
+  svg.append(svgEl('image', { href: mixWheelUrl(), width: SZ, height: SZ }));
+  CHANNELS.forEach((_, i) => { const [cx, cy] = mixDot(i, 0, 0); svg.append(svgEl('circle', { cx, cy, r: W.mark[0], ...gray, 'stroke-width': 2 * W.mark[1] })); });
+  const thirds = W.start.map((a) => { const t = ((a + 60) * Math.PI) / 180; return `M${C},${C}L${(C + W.rim[0] * Math.cos(t)).toFixed(1)},${(C - W.rim[0] * Math.sin(t)).toFixed(1)}`; }).join('');
+  svg.append(svgEl('path', { d: thirds, ...gray, 'stroke-width': 2 * divHalf }));
   const spokes = CHANNELS.map(() => svgEl('line', { x1: C, y1: C, class: 'mx-spoke' }));
   spokes.forEach((sp) => svg.append(sp));
-  svg.append(svgEl('circle', { cx: C, cy: C, r: 1.5, class: 'mx-centre' }));
   const dots = CHANNELS.map((c) => {
     const g = svgEl('g', { class: 'mx-dot' });
-    const ring = svgEl('circle', { r: 16, fill: '#fff' }), pip = svgEl('circle', { r: 8, fill: DIM[c] });
+    const ring = svgEl('circle', { r: 14, class: 'mx-chosen' }), pip = svgEl('circle', { r: 8, class: 'mx-pip' });
     g.append(svgEl('circle', { r: 20, fill: 'transparent' }), ring, pip);
     g.addEventListener('click', () => { S.rgb = c; buildRows(); draw(); });
     return { g, ring, pip };
   });
-  const top = h('div', { class: 'tc-top mx-top' });   // the letter centred over the ring, as the camera's header (test 11)
+  const top = h('div', { class: 'tc-top mx-top' });   // the letter centered over the wheel, as the camera's header (test 11)
   const chips = h('div', { class: 'seg rgb-ch', role: 'radiogroup', 'aria-label': 'Mix colour' });
+  const reset = h('button', { class: 'link', onclick: () => { delete l.mix; renderEditor(); changed(); } }, 'Reset');
   const rowsBox = h('div', {});
   const syncs: (() => void)[] = [];
   function draw() {
     CHANNELS.forEach((c, i) => {
-      const [x, y] = at(START[i] + 5 * get(c, 0), R + RS * get(c, 1)), sel = c === ch();
+      const [x, y] = mixDot(i, get(c, 0), get(c, 1)), sel = c === ch();
       spokes[i].setAttribute('x2', x.toFixed(1)); spokes[i].setAttribute('y2', y.toFixed(1));
       dots[i].g.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`);
       dots[i].ring.setAttribute('visibility', sel ? 'visible' : 'hidden');
-      dots[i].pip.setAttribute('r', sel ? '13' : '8'); dots[i].pip.setAttribute('fill', sel ? BRIGHT[c] : DIM[c]);
+      dots[i].pip.setAttribute('r', sel ? '10' : '8'); dots[i].pip.setAttribute('fill', sel ? BRIGHT[c] : DIM[c]);
     });
     svg.append(...dots.filter((_, i) => CHANNELS[i] !== ch()).map((d) => d.g), dots[j(ch())].g);
     const val = (v: number) => (v ? signed(v) : '±0');
@@ -1016,6 +1044,7 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
       role: 'radio', 'aria-checked': String(c === ch()), class: `rc-chip rc-${c}${c === ch() ? ' on' : ''}`, title: `${RGB_NAME[c]}${changedC(c) ? ' (changed)' : ''}`,
       onclick: () => { S.rgb = c; buildRows(); draw(); },
     }, c.toUpperCase(), changedC(c) ? '*' : '')));
+    reset.hidden = !hasMix(l);
     syncs.forEach((f) => f());
   }
   function buildRows() {
@@ -1031,13 +1060,12 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
   }
   buildRows(); draw();
   const hp = helpParts('Color Mix', [
-    'Mixes the camera\'s red, green and blue into each other, before the curves and the colour wheel, so whole families of colours move together. Sat makes a colour stronger or weaker (its dot moves out or in); Hue turns it: red toward yellow, green toward cyan, blue toward purple (clockwise on the ring). Greys stay grey.',
-    'How to use: pick R, G or B, then drag its dot on the ring, or use the Sat and Hue sliders (−7 to +7). Reset clears the mix.',
+    'Mixes the camera\'s red, green and blue into each other, before the curves and the colour wheel, so whole families of colours move together. Sat makes a colour stronger or weaker (its dot moves out or in); Hue turns it: red toward yellow, green toward cyan, blue toward purple (counterclockwise on the wheel). Greys stay grey.',
+    'How to use: pick R, G or B, or click its dot on the wheel, then use the Sat and Hue sliders (−7 to +7). Reset clears the mix.',
     fwLine('Firmware v0.30', 'saved with your looks as OM3MOD/CURVES.BIN (Export › Save to the SD card); the camera takes it at the next half-press, for each film that is still as you saved it.'),
-    'On the camera: Picture Mode › Mix: INFO picks R / G / B, the front dial Hue, the rear dial Sat.']);
+    'On the camera: Picture Mode › Mix: INFO steps red, blue, green, the front dial Hue, the rear dial Sat.']);
   return h('div', { class: 'group cam' },
-    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon('mix'), 'Color Mix', hp.q),
-      hasMix(l) ? h('button', { class: 'link', onclick: () => { delete l.mix; renderEditor(); changed(); } }, 'Reset') : null),
+    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon('mix'), 'Color Mix', hp.q), reset),
     hp.box,
     chips,
     h('div', { class: 'cam-screen-wrap' }, top, svg), rowsBox);

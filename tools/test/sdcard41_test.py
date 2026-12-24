@@ -357,9 +357,9 @@ def main():
     @test('a-control-panel-open-before-the-hooks-has-our-colors')
     def _(d):                                   # #216, camera 2026-12-19: the Mix wheel with no blue and no tints
         # The camera sends the curve pages' palette (0x614a5fe0) when the control panel opens, before our colors are in
-        # it: the first curve page sends entries 29..36 itself (GPISetPalette, 0x610f717b).
+        # it: the first curve page sends entries 29..33 itself (GPISetPalette, 0x610f717b).
         e, _, hits = early(d, 'ms:800 kd:ok ms:30 ku:ok wait down wait', watch=(0x610f717b,))
-        if not any(h['d0'] == 29 and h['d1'] == 8 and int(h['a1'], 16) == 0x614a5fe0 + 4 * 29 for h in hits):
+        if not any(h['d0'] == 29 and h['d1'] == 5 and int(h['a1'], 16) == 0x614a5fe0 + 4 * 29 for h in hits):
             e.append(f"our colors were not sent: {[(h['d0'], h['d1']) for h in hits]}")
         if not any(h['d0'] == 53 and h['d1'] == 1 and int(h['a1'], 16) == 0x614a67f0 + 4 * 53 for h in hits):
             e.append('the left column\'s opaque blue was not sent')     # filterrow.s cf_blue

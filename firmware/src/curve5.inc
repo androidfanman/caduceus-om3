@@ -89,13 +89,21 @@ cv_pu:
  movbu d0,(b5_pg)
  mov a0,d0
  cmp MX_IT,d0
- beq 1f
+ bne 3f
+ add -4,sp                        /* our call's slot (the screen update's own (0,sp) stays) */
+ call mx_pub,[d2,d3,a2,a3],20
+ add 4,sp
+ bra 1f
+3:
  mov 0,a0
  mov a0,(cv_on)
+ mov a0,(hv_mxs + HV_UC)
  bra 1f
 2:
  movbu (b5_pg),d0
  mov d0,(cv_on)
+ clr d0
+ mov d0,(hv_mxs + HV_UC)
 1:
  jmp pu_hook
 
@@ -139,6 +147,7 @@ cv_gx:
  beq 1f
  mov 0,a1
  mov a1,(cv_on)
+ mov a1,(hv_mxs + HV_UC)
  clr d1
  movbu d1,(b5_pg)
 1:
