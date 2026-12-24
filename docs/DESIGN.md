@@ -274,6 +274,7 @@ camera, and a new page that departs from them needs the owner's word.
 | C11 | Knob size on Glow / Clarity | 36 px of lime. | Was 32 px; 36 since camera-titles-10. | Fixed (as C10) |
 | C13 | Knob size on Halation, Film Grain | 36 px of lime. | 22 px (26 with its edge), on a 3-row line: two sliders share the band's 90 rows. The end steps on the line's ends as B4 (line x 416..666, both rows the same length), since slider-ends. | Follows C2 |
 | C12 | Zero on Glow / Clarity | "±0". | Was "0" (camera text has no "±"); since slider-ends the camera's own value pictures (B16), which line up with "+1" and "−1" as on Contrast. | Fixed (camera-tested) |
+| C14 | Color Filter on COLOR 1-4 | A row that can't be used is gray, not hidden (B10). | Shown only while Color Channels is on B&W, and hidden otherwise. | Not decided ([#233](https://github.com/androidfanman/caduceus-om3/issues/233)), camera-tested |
 
 ---
 

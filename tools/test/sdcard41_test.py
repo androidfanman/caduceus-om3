@@ -361,6 +361,8 @@ def main():
         e, _, hits = early(d, 'ms:800 kd:ok ms:30 ku:ok wait down wait', watch=(0x610f717b,))
         if not any(h['d0'] == 29 and h['d1'] == 8 and int(h['a1'], 16) == 0x614a5fe0 + 4 * 29 for h in hits):
             e.append(f"our colors were not sent: {[(h['d0'], h['d1']) for h in hits]}")
+        if not any(h['d0'] == 53 and h['d1'] == 1 and int(h['a1'], 16) == 0x614a67f0 + 4 * 53 for h in hits):
+            e.append('the left column\'s opaque blue was not sent')     # filterrow.s cf_blue
         return e
 
     @test('a-full-sd-log-starts-again')

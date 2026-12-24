@@ -34,7 +34,7 @@ import {
 } from './om3';
 import { namesBin } from './om3names';
 import { SPLIT_COLOURS, SPLIT_STEPS, fromSteps, toSteps, type Split } from './split';
-import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, SWAP_NAMES, curveDelta, flatCurves, flatMix, hasCurves, hasMix, type Channel } from './curves';
+import { CHANNELS, CURVE_MAX, CURVE_STEP, MIX_MAX, BW_FILTERS, BW_LEVEL, BW_LEVELS, CHANNEL_CHOICES, bwFilter, bwLevel, bwSwap, isBwSwap, swapBeforeLevels, swapName, curveDelta, flatCurves, flatMix, hasCurves, hasMix, type Channel } from './curves';
 import { CAMERA_FILMS, filmByName, filmLook, filmOf } from './om3films';
 import { LIB_GROUPS, byName, librarySections } from './library';
 import { parseLook } from './pack';
@@ -45,7 +45,7 @@ import { lookFromPhoto } from './xmp';
 /** The firmware chosen under Export › Firmware on the camera (v0.41 – v0.41.1 by default, from 2026-12-16, until v0.42
  *  is a full release; 2026-12-15 v0.42 for a day; v0.41 from 2026-12-12, v0.28 before that). #172: it sets the hue steps first (v0.42: 860 raw a Hue step for every colour), as
  *  the films' Hue numbers (filmLook) and the preview follow them. */
-const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43', '44'];
+const FW_VALUES = ['20', '21', '22', '23', '24', '25', '26', '28', '41', '42', '43', '44', '45'];
 const fwSetting = (): Fw => { try { const s = localStorage.getItem('caduceus.om3.fw'); if (s !== null && FW_VALUES.includes(s)) return Number(s) as Fw; } catch { /* storage blocked */ } return 43; };
 const fwHueSteps = (fw: Fw) => setHueSteps(fw >= 44 ? 'even' : 'flat');
 fwHueSteps(fwSetting());
@@ -365,7 +365,7 @@ function fitText(t: HTMLTextAreaElement) {
 // ---- the film's sections fold open and closed (owner 2026-12-02: they "can collapse"), remembered, with Fold all /
 // Open all / One at a time
 const SEC_FOLD_KEY = 'caduceus.om3.secfold', SEC_SOLO_KEY = 'caduceus.om3.secsolo';
-let secFolded = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(SEC_FOLD_KEY) ?? '[]') as string[]; } catch { return []; } })());
+let secFolded = new Set<string>((() => { try { return (JSON.parse(localStorage.getItem(SEC_FOLD_KEY) ?? '[]') as string[]).map((n) => (n === 'Channel Swap' ? 'Color Channels' : n)); } catch { return []; } })());
 let secSolo = (() => { try { return localStorage.getItem(SEC_SOLO_KEY) === '1'; } catch { return false; } })();
 const keepSecFold = () => { try { localStorage.setItem(SEC_FOLD_KEY, JSON.stringify([...secFolded])); localStorage.setItem(SEC_SOLO_KEY, secSolo ? '1' : ''); } catch { /* not kept */ } };
 /** A section's name: its heading, or for the groups of camera rows, what they hold. */
@@ -373,7 +373,7 @@ function sectionName(g: Element): string {
   const lbl = g.querySelector(':scope > .cam-head .lbl');
   if (lbl) return [...lbl.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim();
   const rows = [...g.querySelectorAll('.cname')].map((c) => c.textContent ?? '');
-  if (rows.some((r) => r.startsWith('Channel Swap'))) return 'Channel Swap';
+  if (rows.some((r) => r.startsWith('Color Channels'))) return 'Color Channels';
   if (rows.some((r) => r.startsWith('Contrast'))) return 'Contrast';
   if (rows.some((r) => r.startsWith('Sharpness'))) return 'Detail & Lens';
   if (rows.some((r) => r.startsWith('Shading'))) return 'Shading, Glow & Halation';
@@ -1043,22 +1043,32 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     h('div', { class: 'cam-screen-wrap' }, top, svg), rowsBox);
 }
 
-/** Channel Swap (the camera's Picture Mode row, firmware v0.41): swaps two of the camera's colour channels, or
- *  turns the three round, before the colour mix; for infrared-film looks. Saved in CURVES.BIN v2 (byte 19). */
+/** Color Channels (the camera's Picture Mode row): black and white with the camera's Color Filter and its level, or two of
+ *  the camera's color channels swapped, or the three turned round, before the color mix. Saved in CURVES.BIN v2 (byte 19). */
 function swapRow(l: Look, changed: () => void): HTMLElement {
-  const cur = l.swap ?? 0;
-  const sel = h('select', { 'aria-label': 'Channel Swap for this film', onchange: (e: Event) => {
-    const s = Number((e.target as HTMLSelectElement).value);
-    if (s) l.swap = s; else delete l.swap;
-    renderEditor(); changed(); checkpoint();
-  } }, ...SWAP_NAMES.map((t, i) => h('option', { value: String(i), selected: i === cur }, t)));
+  const cur = l.swap ?? 0, bw = isBwSwap(cur), filter = bw ? bwFilter(cur) : 0, level = bw ? bwLevel(cur) : BW_LEVEL;
+  const pick = (label: string, options: readonly (readonly [number, string])[], value: number, to: (v: number) => number) =>
+    h('select', { 'aria-label': `${label} for this film`, onchange: (e: Event) => {
+      const s = to(Number((e.target as HTMLSelectElement).value));
+      if (s) l.swap = s; else delete l.swap;
+      renderEditor(); changed(); checkpoint();
+    } }, ...options.map(([v, t]) => h('option', { value: String(v), selected: v === value }, t)));
+  const row = (label: string, sel: HTMLElement) => h('div', { class: 'crow' }, h('span', { class: 'cname' }, label), sel);
+  const listed = (names: string[]) => names.map((t, v) => [v, t] as const);
   return h('div', { class: 'group cam rows' },
-    withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Channel Swap'), sel), 'Channel Swap', [
-      'Swaps the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
-      'B&W makes the film black and white, with the camera\'s Monochrome filters: B&W keeps the colours\' natural brightness, Yellow darkens blue a little, Orange more, Red a lot (dramatic skies, lighter skin), Green lightens leaves and darkens reds. Color Mix then acts as your own colour filter, split toning tints the greys (sepia, cool) and Halation glows grey. The colour wheel has no colour left to change.',
-      'How to use: pick a swap, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
-      fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Channel Swap row at the end of Picture Mode. Older firmware ignores the whole CURVES.BIN while a film has a swap.')]),
-    cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save the swap to the card.') : null);
+    withHelp(row('Color Channels', pick('Color Channels', CHANNEL_CHOICES, bw ? 6 : cur, (v) => v)), 'Color Channels', [
+      'B&W makes the film black and white. Color Filter then uses the camera\'s own filters (strong colors can differ a little from its Monochrome modes): Yellow darkens blue a little, Orange more, Red a lot (dramatic skies, lighter skin), Green lightens leaves and darkens reds. Color Mix acts as your own colour filter, split toning tints the greys (sepia, cool) and Halation glows grey. The colour wheel has no colour left to change.',
+      'The others swap the camera\'s colour channels before the colour mix, for false-colour looks such as infrared film: R-G swaps red and green (green leaves turn red), G-B green and blue, R-B red and blue; GBR and BRG turn all three round. Off: as the camera sees it.',
+      'How to use: pick one, then shape the colours with Color Mix, the curves and the colour wheel as usual.',
+      fwLine('Firmware v0.41', 'saved with your looks in OM3MOD/CURVES.BIN; on the camera it is the Color Channels row (Channel Swap up to v0.42-beta) in Picture Mode. B&W needs v0.42-beta, the filter\'s level and the filters after Green newer firmware.')]),
+    bw ? row('Color Filter', pick('Color Filter', listed(BW_FILTERS), filter, (v) => bwSwap(v, v ? level : BW_LEVEL))) : null,
+    filter ? row('Filter level', pick('Color Filter level', listed(BW_LEVELS), level, (v) => bwSwap(filter, v))) : null,
+    cur && !om3Fw41() ? h('p', { class: 'help' }, 'Choose firmware v0.41 or later under Export to save Color Channels to the card.') : null,
+    bw && om3Fw41() && !om3Fw44() ? h('p', { class: 'warn' }, h('b', {}, 'Needs newer firmware: '),
+      'v0.41 to v0.41.1 take no B&W and ignore every film\'s curves, mix and grain when one film has it. Choose the firmware your camera has under Export › Firmware on the camera.') : null,
+    om3Fw44() && !om3Fw45() && cur !== swapBeforeLevels(cur) ? h('p', { class: 'warn' }, h('b', {}, 'Needs newer firmware: '),
+      `the export is set to v0.42-beta, so the card gets ${swapName(swapBeforeLevels(cur))} for this film. Choose "After v0.42-beta" under Export › Firmware on the camera.`) : null,
+    bw && bwFilter(swapBeforeLevels(cur)) && om3Fw44() && !om3Fw45() ? h('p', { class: 'help' }, 'v0.42-beta uses slightly different filter weights than this preview.') : null);
 }
 
 /** WB: the camera's fine-tune grid, A–B across and G–M up and down (−7..+7). Click a square, or use the arrow keys. */
@@ -1167,6 +1177,8 @@ const om3Fw25 = () => fwSetting() >= 25;
 const om3Fw28 = () => fwSetting() >= 28;
 const om3Fw41 = () => fwSetting() >= 41;   // card grain: CURVES.BIN v2 carries Film Grain 1..5, Grain Size and Halation Radius
 const om3Fw42 = () => fwSetting() >= 42;   // Film ISO: FILMISO.BIN with the card files
+const om3Fw44 = () => fwSetting() >= 44;   // CURVES.BIN byte 19 with black and white
+const om3Fw45 = () => fwSetting() >= 45;   // CURVES.BIN byte 19 with every Color Filter and level
 function splitPv(l: Look): Look {
   const fw = fwSetting();
   if (fw >= 28) return l;
@@ -2963,7 +2975,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
     try { localStorage.setItem('caduceus.om3.fw', String(fw)); } catch { /* storage blocked */ }
     fwHueSteps(fw);
     renderEditor(); schedulePreview(); wbNote();   // v0.26: split toning shows only with the v0.26 export; v0.28 its settings
-  } }, h('option', { value: '44', selected: fw === 44 }, 'v0.42 or later (even hue steps)'), h('option', { value: '43', selected: fw === 43 }, 'v0.41 – v0.41.1 (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
+  } }, h('option', { value: '45', selected: fw === 45 }, 'After v0.42-beta (every Color Filter and level)'), h('option', { value: '44', selected: fw === 44 }, 'v0.42-beta (even hue steps)'), h('option', { value: '43', selected: fw === 43 }, 'v0.41 – v0.41.1 (one FILMS.BIN)'), h('option', { value: '42', selected: fw === 42 }, 'v0.41-beta8 – beta9 (and each film\'s ISO)'), h('option', { value: '41', selected: fw === 41 }, 'v0.41-beta6 – beta7 (grain and radius in CURVES.BIN)'), h('option', { value: '28', selected: fw === 28 }, 'v0.28 or later'), h('option', { value: '26', selected: fw === 26 }, 'v0.26.1 – v0.27.1'), h('option', { value: '25', selected: fw === 25 }, 'v0.26 (split toning)'), h('option', { value: '24', selected: fw === 24 }, 'v0.25'), h('option', { value: '23', selected: fw === 23 }, 'v0.24.1'), h('option', { value: '22', selected: fw === 22 }, 'v0.22'), h('option', { value: '21', selected: fw === 21 }, 'v0.21'), h('option', { value: '20', selected: fw === 20 }, 'v0.20 or older'));
   const wbBig = O.bank.flat().filter((l) => l?.wb && Math.max(Math.abs(l.wb.a_b), Math.abs(l.wb.g_m)) > 5).map((l) => l!.name);
   const wbBox = h('p', { class: 'warn' });
   const v28 = O.bank.flat().filter((l) => l && v28Parts(l).length).map((l) => `${l!.name} (${v28Parts(l!).join(', ')})`);
@@ -2979,7 +2991,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
   const filmFiles = async () => {
     const lb = looksBin();
     return [{ name: 'LOOKS.BIN', data: lb }, { name: 'NAMES.BIN', data: await namesBin(O.bank) as Uint8Array },
-      ...(fw >= 28 ? [{ name: 'CURVES.BIN', data: curvesBin(lb, O.bank, fw >= 41) }] : []),
+      ...(fw >= 28 ? [{ name: 'CURVES.BIN', data: curvesBin(lb, O.bank, fw >= 41, fw >= 45) }] : []),
       ...(fw >= 42 ? [{ name: 'FILMISO.BIN', data: filmIsoBin(lb, O.bank) }] : [])];
   };
   // v0.41: the four in one OM3MOD/FILMS.BIN
@@ -3024,7 +3036,7 @@ function om3ExportDialog(tab: 'export' | 'share' = 'export') {
       h('div', {}, h('b', {}, 'Single files'), h('p', { class: 'help' }, 'LOOKS.BIN: the 20 looks. NAMES.BIN: their names as the camera shows them under the wheel ("Empty" for unused numbers). CURVES.BIN (v0.30): each film\'s RGB curves and colour mix, made for this LOOKS.BIN: save them together. FILMISO.BIN (v0.41-beta8): each film\'s ISO, made for this LOOKS.BIN too. FILMS.BIN (v0.41): all of these in one file. To bring a card\'s films back here with their curves, mix and ISOs, Open… its FILMS.BIN, or its LOOKS.BIN with CURVES.BIN and FILMISO.BIN together. All go in OM3MOD/. Still on firmware v0.17–v0.18? It reads the same looks as PROFILES.BIN.')),
       h('div', { class: 'ex-btns' },
         h('button', { disabled: probs.length > 0, onclick: () => download('LOOKS.BIN', looksBin()) }, 'LOOKS.BIN'),
-        h('button', { disabled: probs.length > 0 || fw < 28, title: 'Firmware v0.30: the films\' RGB curves and colour mix, for the LOOKS.BIN above', onclick: () => download('CURVES.BIN', curvesBin(looksBin(), O.bank, fw >= 41)) }, 'CURVES.BIN'),
+        h('button', { disabled: probs.length > 0 || fw < 28, title: 'Firmware v0.30: the films\' RGB curves and colour mix, for the LOOKS.BIN above', onclick: () => download('CURVES.BIN', curvesBin(looksBin(), O.bank, fw >= 41, fw >= 45)) }, 'CURVES.BIN'),
         h('button', { disabled: probs.length > 0 || fw < 42, title: 'Firmware v0.41-beta8: each film\'s ISO, for the LOOKS.BIN above', onclick: () => download('FILMISO.BIN', filmIsoBin(looksBin(), O.bank)) }, 'FILMISO.BIN'),
         h('button', { disabled: probs.length > 0 || fw < 43, title: 'Firmware v0.41: the four files above in one', onclick: () => filmFiles().then((f) => download(FILMS_BIN, filmsBin(f)), (e) => toast((e as Error).message, 'err')) }, 'FILMS.BIN'),
         h('button', { disabled: probs.length > 0, title: 'For firmware v0.17–v0.18', onclick: () => download('PROFILES.BIN', profilesBin(O.bank, 20)) }, 'PROFILES.BIN'),

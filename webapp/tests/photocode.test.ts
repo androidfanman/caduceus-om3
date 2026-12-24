@@ -106,7 +106,7 @@ describe('om3.2 photo code', () => {
     const red = lookFromPhotoCode(at('DAAAAAAAAAAAAAAAACQAA'));                 // B&W Red: the camera keeps its filter in the spare curve value
     expect(red.swap).toBe(9); expect(red.rgb).toBeUndefined();
     expect(lookFromPhotoCode(at('AAAAAAAAAAAAAAAAAAAAA')).swap).toBeUndefined();
-    expect(lookFromPhotoCode(at('AAAAAAAAAAAAAAAAACwAA')).swap).toBeUndefined();   // 11: not a choice
+    expect(lookFromPhotoCode(at('AAAAAAAAAAAAAAAAADwAA')).swap).toBeUndefined();   // 15: filter 9, not a choice
   });
   it('a 60-character code (v0.41) has no Channel Swap; the 64-character one reads the same otherwise', () => {
     expect(lookFromPhotoCode(CAM32).swap).toBeUndefined();

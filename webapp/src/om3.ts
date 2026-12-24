@@ -38,13 +38,13 @@ export const sharpLabel = (v: number) => (v <= SHARP.lo ? 'Off' : v > 0 ? `+${v}
 /** Firmware the LOOKS.BIN is for: 24 = v0.25 and later (fast colour grain with everything; Art Effect = Frame only),
  * 23 = v0.24.1 (NR High; Shading saved as 0: the row is hidden there), 22 = v0.22 (Sharp), 21 (Grain, VigFix),
  * 20 = v0.20 and older / PROFILES.BIN. */
-export type Fw = 20 | 21 | 22 | 23 | 24 | 25 | 26 | 28 | 41 | 42 | 43 | 44;   // 44 = v0.42 (as 43; every colour's Hue step 860 raw, #172: the preview and the films' Hue numbers follow); 43 = v0.41-b10 (as 42, the card files in one FILMS.BIN); 42 = v0.41-b8 (as 41, plus FILMISO.BIN: each film's ISO); 25 = v0.26 (split toning, record +53..+56); 26 = v0.26.1 (WB -7..7); 28 = v0.28 (+57..+62, half steps, Blacks / Whites -7..7); 41 = v0.41-b6 (LOOKS.BIN as 28, CURVES.BIN v2 with grain and Halation Radius)
+export type Fw = 20 | 21 | 22 | 23 | 24 | 25 | 26 | 28 | 41 | 42 | 43 | 44 | 45;   // 45 = after v0.42-beta (as 44; every Color Filter and level in CURVES.BIN byte 19); 44 = v0.42 (as 43; every color's Hue step 860 raw, #172: the preview and the films' Hue numbers follow); 43 = v0.41-b10 (as 42, the card files in one FILMS.BIN); 42 = v0.41-b8 (as 41, plus FILMISO.BIN: each film's ISO); 25 = v0.26 (split toning, record +53..+56); 26 = v0.26.1 (WB -7..7); 28 = v0.28 (+57..+62, half steps, Blacks / Whites -7..7); 41 = v0.41-b6 (LOOKS.BIN as 28, CURVES.BIN v2 with grain and Halation Radius)
 /** WB shift that firmware `fw` accepts in LOOKS.BIN: v0.26 and older refuse the whole file beyond -5..5. */
 export const wbMax = (fw: Fw) => (fw >= 26 ? 7 : 5);
 /** Blacks / Whites that firmware `fw` accepts in LOOKS.BIN: before v0.28 it refuses the whole file beyond -5..5. */
 export const bwMax = (fw: Fw) => (fw >= 28 ? 7 : 5);
 /** Caduceus release names of the Fw values (the export menu's). */
-export const FW_NAME: Record<Fw, string> = { 20: '0.20', 21: '0.21', 22: '0.22', 23: '0.24.1', 24: '0.25', 25: '0.26', 26: '0.26.1', 28: '0.28', 41: '0.41-b6', 42: '0.41-b8', 43: '0.41-b10', 44: '0.42' };
+export const FW_NAME: Record<Fw, string> = { 20: '0.20', 21: '0.21', 22: '0.22', 23: '0.24.1', 24: '0.25', 25: '0.26', 26: '0.26.1', 28: '0.28', 41: '0.41-b6', 42: '0.41-b8', 43: '0.41-b10', 44: '0.42', 45: '0.42-b2' };
 /** What in this look needs v0.28 (Halation, Tone Balance, film WB, Blacks / Whites past ±5, a half step of split toning). */
 export function v28Parts(l: Look): string[] {
   const p: string[] = [];
@@ -57,10 +57,12 @@ export function v28Parts(l: Look): string[] {
   return p;
 }
 /** The oldest firmware that carries everything in this look (worked out from its settings, never read from a file):
+ *  a Color Filter past Green or a level other than +2 after v0.42-beta,
  *  Halation, Tone Balance, film WB, Blacks / Whites past ±5 or a half step of split toning v0.28, WB shift past ±5
  *  v0.26.1, split toning v0.26, Noise Filter High v0.24.1, Sharp below -2 v0.22, Film Grain or the lens vignette
  *  correction off v0.21; anything else v0.20. */
 export function minFw(l: Look): Fw {
+  if ((l.swap ?? 0) > 10) return 45;
   if (v28Parts(l).length) return 28;
   if (Math.abs(l.wb?.a_b ?? 0) > 5 || Math.abs(l.wb?.g_m ?? 0) > 5) return 26;
   if (l.split) return 25;
@@ -298,8 +300,8 @@ export function lookFromRecord(rec: Uint8Array, name: string, v28 = false, photo
  *  keeps it (bytes 32..43, 24 values -7..7: the R, G, B curves, 6 values each, a curve's 5 points being its values 0,
  *  2, 3, 4, 5, value 1 spare; then the 6 colour mix values) and the grain byte (44: bit 7 = given, bits 0..2 Film
  *  Grain strength 1..5, bits 3..4 Grain Size 0 Fine, 1 Medium, 2 Coarse). The camera writes the code alone into the
- *  UserComment. From 2026-12-14 the code is "om3.2.<64>" = 48 bytes: byte 45 is the Channel Swap row's value 0..10
- *  (curves.ts SWAP_NAMES; a 60-character code has none: Off), bytes 46 / 47 spare (0).
+ *  UserComment. From 2026-12-14 the code is "om3.2.<64>" = 48 bytes: byte 45 is the Color Channels value
+ *  (curves.ts parseSwap; a 60-character code has none: Off), bytes 46 / 47 spare (0).
  *  A longer code (more groups of 4 characters) is read for the bytes known here. PHOTO_RE finds both
  *  codes: group 1 = an om3.1 code's 43 characters, group 2 = an om3.2 code's 60 or more. */
 export const PHOTO_RE = /om3\.(?:1\.([A-Za-z0-9_-]{43})|2\.((?:[A-Za-z0-9_-]{4}){15,}))(?![A-Za-z0-9_-])/;
@@ -364,7 +366,7 @@ export function photoCodeOf(l: Look): string {
   const nib = [...Array.from(rec.subarray(0, 64), (v) => v & 15), ...x];
   let bin = ''; for (let k = 0; k < 44; k++) bin += String.fromCharCode((nib[2 * k] << 4) | nib[2 * k + 1]);
   bin += String.fromCharCode(l.film_grain ? 0x80 | (((l.grain_size ?? 2) - 1) & 3) << 3 | grainStrength(l) : 0);
-  bin += String.fromCharCode(parseSwap(l.swap) ?? 0, 0, 0);   // byte 45 Channel Swap 0..10, 46 / 47 spare
+  bin += String.fromCharCode(parseSwap(l.swap) ?? 0, 0, 0);   // byte 45 Color Channels, 46 / 47 spare
   return 'om3.2.' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_');
 }
 /** A look's sharing text: "Caduceus FILM n Name om3.2.<64>" (the camera's UserComment up to om3.1; with om3.2 the

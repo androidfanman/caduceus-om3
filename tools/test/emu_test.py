@@ -430,9 +430,12 @@ COLOR1_LIST_STAR = '143,520,157,530'                # COLOR 1's '*' in the list 
 OWN_STAR_WITH_A_FILM_ON = (f'{PM_OPEN} {PM_DOWN("Color Mix")} main+1 wait {PM_MOVE("Color Mix", "Picture Mode")}'
                            + ' right wait' * 4 + f' expect:ink:{COLOR1_LIST_STAR} poweroff')
 NO_OWN_STAR_WITH_A_FILM_ON = PM_OPEN + ' right wait' * 4 + f' expect:noink:{COLOR1_LIST_STAR} poweroff'
+# B&W on Color Channels, then Yellow on the Color Filter row, which is now under it (a click to the left on the front dial)
+BW_YELLOW = 'right wait down wait sub-1 wait'
+# One more `up` on the way back: the Color Filter row is in the list.
 PROFILE_RESET = (f'{HS_ROW}{HS_TO_RGB} main+1 wait {PM_MOVE("Highlight & Shadow", "Color Mix")} main+1 wait '
-                 f'down wait{" right wait" * 7} {PM_MOVE("Channel Swap", "Halation")} sub-1 wait down wait sub+1 wait '
-                 f'{PM_MOVE("Film Grain", "Picture Mode")} {PM_CHANGED} hold:ok wait wait {PM_AS_MADE} '
+                 f'down wait {BW_YELLOW} {PM_MOVE("Channel Swap", "Halation")} sub-1 wait down wait sub+1 wait '
+                 f'{PM_MOVE("Film Grain", "Picture Mode")} up wait {PM_CHANGED} hold:ok wait wait {PM_AS_MADE} '
                  f'{CV_SLOT1(0, "00" * 24)} {CV_SLOT1(0x19, "00")} {PM_DOWN("Channel Swap")} '
                  f'expect:noink:{STAR_BOX("Channel Swap")} poweroff')
 # One reset for Tone, Red, Green and Blue: every point of every page set, then OK held on the page `infos` INFOs on.
@@ -452,7 +455,7 @@ CURVES_RESET_THEN_DIAL = (HS_ROW + 'info wait main+1 wait ok:down wait wait wait
 CURVES_GUIDE_SHARED = (HS_ROW + f'main+1 wait info wait expect:ink:{HS_RESET_BOX} info wait expect:ink:{HS_RESET_BOX} '
                        f'info wait expect:ink:{HS_RESET_BOX} info wait main-1 wait expect:noink:{HS_RESET_BOX} '
                        f'info wait main+1 wait info wait info wait info wait expect:ink:{HS_RESET_BOX} poweroff')
-CURVES_RESET_KEEPS = (f'{PM_OPEN} {PM_DOWN("Color Mix")} main+1 wait down wait{" right wait" * 7} '
+CURVES_RESET_KEEPS = (f'{PM_OPEN} {PM_DOWN("Color Mix")} main+1 wait down wait {BW_YELLOW} up wait '
                       f'{PM_MOVE("Channel Swap", "Highlight & Shadow")} expect:noink:{HS_STAR_BOX} expect:noink:{HS_RESET_BOX} '
                       f'main+1 wait expect:ink:{HS_STAR_BOX} hold:ok wait wait {TONE_IS(0, 0, 0, 0, 0)} '
                       f'expect:noink:{HS_STAR_BOX} {CV_SLOT1(1, "01")} {CV_SLOT1(0x12, "0001")} '
@@ -1036,10 +1039,13 @@ FIXTURES = {
     'CURVES_GRAIN_BAD': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:70] + bytes([0x04]) + b[71:]))(
         FIXTURES['CURVES_GRAIN'](looks, names)),
     'CURVES_GRAIN_V1': lambda looks, names: (lambda b: b[:4] + b'\x01' + b[5:])(FIXTURES['CURVES_GRAIN'](looks, names)),
-    # Channel Swap: CURVES_GRAIN with FILM 2's Channel Swap (entry byte 19) R-G; BAD one out of range (6)
+    # Channel Swap: CURVES_GRAIN with FILM 2's Channel Swap (entry byte 19) R-G; the BAD ones are below
     'CURVES_SWAP': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([1]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
-    'CURVES_SWAP_BAD': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([11]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),   # black and white: 6..10 valid now
-    'CURVES_SWAP_BW': lambda looks, names: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([9]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names)),
+    # black and white: 6 + the filter 0..8, | (level XOR 2) << 4. 9 = Red at the level +2 (also before the levels), 0x1c =
+    # Magenta +3; BAD: 15 (filter 9), 0x13 (a swap with a level), 0x46 (past level 3)
+    **{n: lambda looks, names, v=v: (lambda b: b[:8] + crc_fix(b[12:71] + bytes([v]) + b[72:]))(FIXTURES['CURVES_GRAIN'](looks, names))
+       for n, v in (('CURVES_SWAP_BAD', 15), ('CURVES_SWAP_BAD_2', 0x13), ('CURVES_SWAP_BAD_3', 0x46), ('CURVES_SWAP_BW', 9),
+                    ('CURVES_SWAP_BW_LEVEL', 0x1c))},
     'BUNDLES_HUE': lambda looks, names: fwbuild.make_file({0: {'hue': [3] + [0] * 11, 'light': [0] * 12}}),
     'EDITS_EMPTY': lambda looks, names: edits_file(),
     # #86: set B, every film another (the 20 records in reverse order, names "B ..."); set ONE, only films 19 and 20
@@ -1369,8 +1375,10 @@ PAGE_GROUND = lambda xy: f'expect:pxy:{xy},26,32'
 PAGE_CLEAR = 'expect:pxy:860,475,8,14'           # right of the note
 RADIUS_LINE = lambda r: f'^halation-radius: colors="{r}, Medium, Medium, Medium"$'   # menu-order: Bloom retired, as built reads Medium
 # Channel Swap: the Channel Swap row; kept in the curves record's flags byte, bits 3..5
+FILTER_TITLE = '610,45,790,85'                       # "Color Filter" at the top right of its page
+FILTER_STAR_BOX = STAR_BOX('WB Compensation')          # Color Filter's '*': its row is where WB Compensation is without it
 OPEN_SWAP = f'ok wait ok wait {PM_DOWN("Channel Swap")}'
-SWAP_LINE = lambda c1: f'^channel-swap: colors="{c1}, Off, Off, Off"$'
+SWAP_LINE = lambda c1: f'^channel-swap: colors="{re.escape(c1)}, Off, Off, Off"$'
 GRAIN_2_MEDIUM = '^film-grain: colors="2 Medium, Off, Off, Off"$'
 GRAIN_LINE = lambda g: f'^film-grain: colors="{g}, Off, Off, Off"$'
 EDIT_RGB = f'{OPEN_RGB} main+1 wait menu wait wait'
@@ -3429,11 +3437,11 @@ TESTS = {
     ],
     # Channel Swap: the row writes COLOR 1's swap, kept over a power cycle, back to Off
     'channel-swap-row-kept': [
-        Boot(f's1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('R-G')]),
+        Boot(f's1 wait wait {OPEN_SWAP} right wait right wait menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('R-G')]),
         Boot('wait wait s1 wait wait poweroff', expect=[SWAP_LINE('R-G')]),
         Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' right wait' * 4 + ' menu wait wait s1 wait wait poweroff',
              expect=[SWAP_LINE('BRG')]),
-        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' left wait' * 5 + ' menu wait wait s1 wait wait poweroff',
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' left wait' * 6 + ' menu wait wait s1 wait wait poweroff',
              expect=[SWAP_LINE('Off')]),
     ],
     # Channel Swap: the swap leaves the film's curves following CURVES.BIN as they were (the flags' other bits);
@@ -3442,7 +3450,7 @@ TESTS = {
     'channel-swap-keeps-the-curves-file-flags': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
              expect=[*ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('Off')]),
-        Boot(f'wait wait s1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait poweroff',
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} right wait right wait menu wait wait s1 wait wait poweroff',
              expect=[*ck_line('yes', 'the same', 20, 15, 1), SWAP_LINE('R-G')]),
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_B'},
              expect=[*ck_line('yes', 'taken', 20, 14, 1), SWAP_LINE('R-G')]),
@@ -3461,26 +3469,66 @@ TESTS = {
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN'},
              expect=[*ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('G-B')]),
     ],
-    # Black and white: B&W (6) .. B&W Green (10) after BRG on the row, kept over a power cycle (the filter in the
-    # curves slot's +1, kept by cv_load), back to Off
+    # Black and white: B&W is the second choice, and brings up Color Filter; its filter and level (the front and rear dial)
+    # are kept over a power cycle, and while another choice is on
     'channel-swap-bw-row-kept': [
-        Boot(f's1 wait wait {OPEN_SWAP}' + ' right wait' * 6 + ' menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W')]),
-        Boot('wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W')]),
-        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' right wait' * 4 + ' menu wait wait s1 wait wait poweroff',
-             expect=[SWAP_LINE('B&W Green')]),
-        Boot('wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W Green')]),
-        Boot(f'wait wait s1 wait wait {OPEN_SWAP}' + ' left wait' * 10 + ' menu wait wait s1 wait wait poweroff',
-             expect=[SWAP_LINE('Off')]),
+        Boot(f's1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} down wait sub-1 wait sub-1 wait main+1 wait menu wait wait s1 wait wait poweroff',
+             expect=[SWAP_LINE('B&W Orange +3')]),
+        Boot('wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W Orange +3')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('R-G')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} left wait menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W Orange +3')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} left wait menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('Off')]),
     ],
-    # Black and white: a CURVES.BIN v2 entry's byte 19 = 9 gives its film B&W Red (6..10 were out of range before)
+    # Color Filter is under Color Channels only on B&W, at once and with the cursor where it was (the page under the row:
+    # its title "Color Filter", none on WB Compensation's)
+    'color-filter-row-only-on-bw': [
+        Boot(f'{PM_OPEN} {PM_DOWN("Channel Swap")} down wait expect:noink:{FILTER_TITLE} up wait right wait down wait '
+             f'expect:ink:{FILTER_TITLE} up wait right wait down wait expect:noink:{FILTER_TITLE} poweroff'),
+    ],
+    # The COLOR's filter and level never reach MONO 1's own (settings 1007 and 1012, None and +2), nor MONO 1's the COLOR's
+    'color-filter-leaves-mono-alone': [
+        Boot(f's1 wait wait {OPEN_SWAP} {BW_YELLOW} main+1 wait expect:val:1007=0 expect:val:1012=2 menu wait wait '
+             's1 wait wait cdial:0 wait wait ok wait ok wait ok wait down wait sub-1 wait sub-1 wait sub-1 wait main-1 wait '
+             'expect:val:1007=3 expect:val:1012=1 menu wait wait s1 wait wait poweroff', expect=[SWAP_LINE('B&W Yellow +3')]),
+    ],
+    # OK held on Color Filter gives None and the level +2, and leaves B&W on; the row's '*' comes and goes with it
+    'color-filter-star-and-reset': [
+        Boot(f'{PM_OPEN} {PM_DOWN("Channel Swap")} right wait down wait expect:noink:{FILTER_STAR_BOX} sub-1 wait main+1 wait '
+             f'expect:ink:{FILTER_STAR_BOX} hold:ok wait wait expect:noink:{FILTER_STAR_BOX} menu wait wait s1 wait wait poweroff',
+             expect=[SWAP_LINE('B&W')]),
+    ],
+    # The filter kept while another choice is on is no change: no '*' on the row or on COLOR 1
+    'color-filter-kept-on-off-is-no-change': [
+        Boot(f'{PM_OPEN} {PM_DOWN("Channel Swap")} {BW_YELLOW} up wait left wait expect:noink:{STAR_BOX("Channel Swap")} '
+             f'{CV_SLOT1(1, "01")} {PM_MOVE("Channel Swap", "Picture Mode")} {PM_AS_MADE} poweroff'),
+    ],
+    # On a film the reset gives the film's own filter and level (cf_deft), not None
+    'color-filter-reset-goes-back-to-the-film': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff',
+             card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_SWAP_BW_LEVEL'}, expect=[SWAP_LINE('B&W Magenta +3')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} down wait expect:noink:{FILTER_STAR_BOX} main-1 wait sub-1 wait '
+             f'expect:ink:{FILTER_STAR_BOX} hold:ok wait wait expect:noink:{FILTER_STAR_BOX} menu wait wait '
+             's1 wait wait poweroff', expect=[SWAP_LINE('B&W Magenta +3')]),
+    ],
+    # Black and white: a CURVES.BIN v2 entry's byte 19 = 9 gives its film B&W Red at the level +2, 0x1c Magenta +3; a
+    # filter changed on the camera is then the user's own
     'channel-swap-bw-follows-the-film': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_SWAP_BW'},
-             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('B&W Red')]),
+             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('B&W Red +2')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_SWAP_BW_LEVEL'},
+             expect=[*ck_line('yes', 'taken', 20, 15, 1), SWAP_LINE('B&W Magenta +3')]),
+        Boot(f'wait wait s1 wait wait {OPEN_SWAP} down wait main-1 wait menu wait wait s1 wait wait poweroff',
+             expect=[*ck_line('yes', 'the same', 20, 14, 1), SWAP_LINE('B&W Magenta +2')]),
+        Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN'},
+             expect=[*ck_line('yes', 'taken', 20, 14, 1), SWAP_LINE('B&W Magenta +2')]),
     ],
     'channel-swap-out-of-range-not-valid': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff',
              card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_SWAP_BAD'},
              expect=[FILM_2_LINE, *ck_line('no', 'not valid', 0, 15, 0), SWAP_LINE('Off')]),
+        *(Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': f},
+               expect=[*ck_line('no', 'not valid', 0, 15, 0), SWAP_LINE('Off')]) for f in ('CURVES_SWAP_BAD_2', 'CURVES_SWAP_BAD_3')),
     ],
     'curves-file-kept-in-camera': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
@@ -4523,7 +4571,7 @@ def run_photocode(emu, build, out, card0):
 def run_photoswap(emu, build, out, card0):
     """ex_fill on a scratch EXIF block, FILM 2 on COLOR 1 (as run_photocode): byte 45 of the om3.2 code is the
     Channel Swap row's value. As set (ex_rk 0): COLOR 1's flags byte (live[0] +24: bit 7, the swap in bits 3..5) and,
-    for black and white (6), the filter in the slot's +1. As built (ex_rk -1): the film's built-in (ck_bi +25 the swap
+    for black and white (6), the filter byte in the slot's +1 (the filter, | (level XOR 2) << 4). As built (ex_rk -1): the film's built-in (ck_bi +25 the swap
     or 6, +1 the filter). Bytes 46 / 47 are 0, and the rest of the code is the same as without a swap."""
     import photocode
     d = out / PHOTOSWAP
@@ -4543,10 +4591,11 @@ def run_photoswap(emu, build, out, card0):
         entry[1], entry[25] = filt, swap
         return case(name, [[f"{sym['ex_rk']:#x}", 'ffffffff'], [f"{sym['ck_bi']:#x}", bytes(entry).hex() * 20]])
     want = {'set-off': 0, 'set-flags-not-set': 0, 'set-r-b': 3, 'set-brg': 5, 'set-bw': 6, 'set-bw-red': 9,
-            'set-bw-green': 10, 'built-off': 0, 'built-g-b': 2, 'built-bw-yellow': 7}
+            'set-bw-green': 10, 'set-bw-cyan-1': 14 | 3 << 4, 'built-off': 0, 'built-g-b': 2, 'built-bw-yellow': 7}
     spec = [as_set('set-off', 0x80, 0), as_set('set-flags-not-set', 3 << 3, 0), as_set('set-r-b', 0x80 | 3 << 3, 0),
             as_set('set-brg', 0x80 | 5 << 3, 0), as_set('set-bw', 0x80 | 6 << 3, 0),
             as_set('set-bw-red', 0x80 | 6 << 3, 3), as_set('set-bw-green', 0x80 | 6 << 3, 4),
+            as_set('set-bw-cyan-1', 0x80 | 6 << 3, 8 | 3 << 4),
             as_built('built-off', 0, 0), as_built('built-g-b', 2, 0), as_built('built-bw-yellow', 6, 1)]
     res = run_ncall(emu, build, d, card0, f's1 wait wait {PICK_FILM_2} s1 wait wait ncall', spec)
     if isinstance(res, str):
@@ -5739,16 +5788,37 @@ def run_hlrzpics(emu, build, out, card0):
     return pics_as_drawn(emu, build, out, card0, HLRZPICS, ids)
 
 
-# Black and white on the Channel Swap row: its five left cells (mkicons bw_cell: B&W, Yellow, Orange, Red, Green) are
-# pictures 5..9, ids IC_V1 and IC_N0 .. + 3 (the Noise Filter row's cells, that row out of the list since menu-order),
-# 82 x 62 as swap_cell's; the same lookup chain must answer them byte for byte.
+# Black and white on the Color Channels row: its left cell (mkicons bw_cell) is picture 5, id IC_V1, 82 x 62 as swap_cell's;
+# the same lookup chain must answer it byte for byte. The Color Filter row's cell is the camera's own.
 SWBWPICS = 'channel-swap-bw-cell-pictures-as-drawn'
 
 
 def run_swbwpics(emu, build, out, card0):
     sym = elf_symbols(build / 'p.elf')
-    ids = [(sym['IC_V1'], 5)] + [(sym['IC_N0'] + k, 6 + k) for k in range(4)]
+    ids = [(sym['IC_V1'], 5)]
     return pics_as_drawn(emu, build, out, card0, SWBWPICS, ids)
+
+
+# Camera, 2026-12-23: the blue of the Color Mix cell and the darkest square of the B&W cell were see-through. The left column draws
+# in palette 62, whose alphas are 80% for the stock blue (53) and 60 to 73% for four of the grays. Every index of our
+# left cells must be opaque in the build's palette, and the blue must be so on the screen (the layer's own copy, r g b
+# and 5 bits of alpha) with Picture Mode open.
+CELLOPAQUE = 'left-cells-have-no-see-through-colors'
+PAL62, PAL62_SCREEN = 0x614a67f0, 0x62b77cbd
+
+
+def run_cellopaque(emu, build, out, card0):
+    import rgbpics
+    main = (build / 'main.bin').read_bytes()
+    pal = struct.unpack_from('<128I', main, PAL62 - static_check.MAIN_BASE)
+    cells = {f'mkicons picture {k}': mkicons.CUSTOM[k]() for k in mkicons.CUSTOM} | {'Color Mix': rgbpics.mixcell()}
+    errors = [f'{n}: index {i} is {pal[i]:08x}' for n, a in cells.items() for i in sorted(set(a.flatten().tolist()) - {0})
+              if pal[i] >> 24 != 0xff]
+    d = out / CELLOPAQUE
+    d.mkdir(parents=True, exist_ok=True)
+    blue = PAL62_SCREEN + 4 * mkicons.SWAP_COL['B']
+    _, _, errs, _ = run_boot(emu, build, d, 1, Boot(f's1 wait wait ok wait ok wait expect:mem:{blue:x}=3334ff1f'), card0, {})
+    return CELLOPAQUE, errors + errs
 
 
 def pics_as_drawn(emu, build, out, card0, HLRZPICS, ids):
@@ -6020,9 +6090,9 @@ def run_fnlel(emu, build, out, card0):
 
 
 # Black and white (feature/color-processing): sw_bw, called directly on a matrix of ours (3 x 3 s16, 256 = 1.0) as mx_go
-# leaves it after the mix: every row becomes w x ours (w = sw_bww's weights for 6 B&W / 7 B&W Red, (x + 128) >> 8),
+# leaves it after the mix: every row becomes w x ours (w = the brightness of the camera's own filter matrix, (x + 128) >> 8),
 # so the camera's output has R = G = B; each row still sums to about 256, and d2 / d3 / a2 / a3 come back. d0 = the
-# filter 0..4 (none, Yellow, Orange, Red, Green). The look of a photo is camera-only (om-emu has no photo pipeline).
+# filter byte (0..8 | (level XOR 2) << 4), and w is what LookLab's preview uses (webapp/src/data/bwfilters.json). The look of a photo is camera-only (om-emu has no photo pipeline).
 LVCODE = 'level-line-for-any-level-display-code'
 
 
@@ -6060,10 +6130,11 @@ def run_lvcode(emu, build, out, card0):
 
 
 SWBW = 'channel-swap-bw-makes-every-row-the-same'
-SWBW_W = [(54, 183, 19), (77, 179, 0), (128, 128, 0), (192, 64, 0), (26, 218, 12)]   # filters 0 none .. 4 Green
+BWF = json.loads((REPO / 'webapp/src/data/bwfilters.json').read_text())
+SWBW_W = {f | (lv ^ 2) << 4: BWF['filters'][f - 1][lv - 1] if f and lv else BWF['none'] for f in range(9) for lv in range(4)}
 SWBW_MIX = [[256 - 8 * 3 - 8 * 5, 8 * 3, 8 * 5], [8 * -2, 256 + 8 * 2 - 8 * 4, 8 * 4], [8 * 1, 8 * -6, 256 + 8 * 5]]
 SWBW_FLAT = [[256, 0, 0], [0, 256, 0], [0, 0, 256]]
-SWBW_CASES = [*((f'filter-{f}-flat', f, SWBW_FLAT) for f in range(5)), ('none-after-a-mix', 0, SWBW_MIX),
+SWBW_CASES = [*((f'filter-{f}-flat', f, SWBW_FLAT) for f in SWBW_W), ('none-after-a-mix', 0, SWBW_MIX),
               ('red-after-a-mix', 3, SWBW_MIX)]
 
 
@@ -6072,7 +6143,7 @@ def run_swbw(emu, build, out, card0):
     if 'sw_bw' not in sym:
         return SWBW, ['no black and white (sw_bw) in this build']
     keep = {'d2': '0x11111111', 'd3': '0x22222222', 'a2': '0x33333333', 'a3': '0x44444444'}
-    stub = [['B', 'dd'], ['B+1', f"={sym['sw_bw']:#x}-B"], ['B+5', 'f020']]      # call sw_bw,[d2,d3,a2,a3],32
+    stub = [['B', 'dd'], ['B+1', f"={sym['sw_bw']:#x}-B"], ['B+5', 'f024']]      # call sw_bw,[d2,d3,a2,a3],36
     m16 = lambda m: b''.join(struct.pack('<h', x) for r in m for x in r).hex()
     spec = [{'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 5000, 'mem': stub + [['B+0x100', m16(m)]],
              'regs': {'d0': str(sw), 'a0': 'B+0x100', **keep}, 'read': [['B+0x100', 18]]} for n, sw, m in SWBW_CASES]
@@ -6093,13 +6164,13 @@ def run_swbw(emu, build, out, card0):
         if got != row * 3:
             errors.append(f'{n}: the matrix became {got}, not {row} in every row')
         if abs(sum(row) - 256) > 2:
-            errors.append(f'{n}: a row sums to {sum(row)}, not about 256 (greys would change brightness)')
+            errors.append(f'{n}: a row sums to {sum(row)}, not about 256 (grays would change brightness)')
         if any(r['regs'][k] != v[2:] for k, v in keep.items()):
             errors.append(f"{n}: d2 / d3 / a2 / a3 not kept ({r['regs']})")
     return SWBW, errors
 
 
-# Black and white: Halation glows grey. COLOR 1 set to B&W Red on the row, then rz_effx (the code block's RZ_EFF) on
+# Black and white: Halation glows grey. COLOR 1 set to B&W on the row, then rz_effx (the code block's RZ_EFF) on
 # COLOR 1's slot gives radius 0 | 4 (bit 10 of hl_sel's strength word) and 0 after the row is back to Off. What that bit
 # does to the glow: HALATIONTWO.
 HLBW = 'channel-swap-bw-halation-grey'
@@ -6115,14 +6186,14 @@ def run_hlbw(emu, build, out, card0):
     d = out / HLBW
     d.mkdir(parents=True, exist_ok=True)
     (d / 'bw').mkdir(exist_ok=True)
-    res = run_ncall(emu, build, d / 'bw', card0, f's1 wait wait {OPEN_SWAP}' + ' right wait' * 9 + ' menu wait wait s1 wait wait ncall',
-                    [rz('rz-bw-red')])
+    res = run_ncall(emu, build, d / 'bw', card0, f's1 wait wait {OPEN_SWAP} right wait menu wait wait s1 wait wait ncall',
+                    [rz('rz-bw')])
     if isinstance(res, str):
         return HLBW, [res]
     errors = []
     got = lambda r: int(r['regs']['d0'], 16)
-    if got(res['rz-bw-red']) != 4:
-        errors.append(f"rz_effx on COLOR 1 at B&W Red: {got(res['rz-bw-red'])}, not 4 (radius 0 | black and white)")
+    if got(res['rz-bw']) != 4:
+        errors.append(f"rz_effx on COLOR 1 at B&W: {got(res['rz-bw'])}, not 4 (radius 0 | black and white)")
     (d / 'off').mkdir(exist_ok=True)
     res = run_ncall(emu, build, d / 'off', card0, 's1 wait wait ncall', [rz('rz-off')])
     if isinstance(res, str):
@@ -6246,6 +6317,7 @@ def run_xmphook(emu, build, out, card0):
     # v2 slots: curves R, G, B (6 values each; value 1 spare), mix, flags (bit 7 set, bits 3..5 the swap 0..5 or 6 B&W), grain byte G
     SLOT_A = bytes(v & 255 for v in [1, 4, 2, 3, -1, -7, 0, 0, 0, 0, 0, 5, -3, 0, 1, 1, 1, 1, 1, -2, 3, -4, 5, -6]) + bytes([0x80 | 4 << 3, 0x80 | 2 << 3 | 4])
     SLOT_B = bytes([0, 3] + [0] * 22) + bytes([0x80 | 6 << 3, 0])
+    SLOT_C = bytes([0, 7 | 3 << 4]) + SLOT_B[2:]
     def case(name, lidx, nm, rk=-1, wb=None, gate=True, slot=bytes(26), lvl=None):
         mem = [] if lvl is None else [['P+85', f'{lvl:02x}']]     # COLOR 1's grain level: its slot entry (P + 32) + 24 + 29 (pf_bt: record +51)
         mem += [[f'{XMP_PACKET:#x}', stock.hex()], [DST, stock.hex()], [f'P+{sym["LIDX"]}', f'{lidx:02x}'], [f"{sym['ex_rk']:#x}", word(rk)],
@@ -6262,6 +6334,7 @@ def run_xmphook(emu, build, out, card0):
              case('film-wb-from-the-half-press-record', 0, None, rk=0, wb=[0xfc, 0xfe, 0x01, 0x01]),
              case('film-wb-from-the-slot-when-no-record', 0, None, rk=-1, wb=[0xfc, 0xfe, 0x01, 0x01]),
              case('curves-mix-swap-grain', 3, b'Portra 400', slot=SLOT_A, lvl=2), case('black-and-white-red', 0, None, slot=SLOT_B, lvl=3),
+             case('black-and-white-blue-1', 0, None, slot=SLOT_C, lvl=3),
              case('gate-closed', 3, b'Portra 400', gate=False)]      # last: the gate stays closed in this boot
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', cases)
     if isinstance(res, str):
@@ -6301,7 +6374,8 @@ def run_xmphook(emu, build, out, card0):
                 'film-wb-from-the-slot-when-no-record': {'Film': '0', 'FilmWbMode': '0'},
                 'curves-mix-swap-grain': {'Film': '3', 'RgbR': '1,2,3,-1,-7', 'RgbG': '0,0,0,0,5', 'RgbB': '-3,1,1,1,1', 'Mix': '1,-2,3,-4,5,-6',
                                           'ChannelSwap': '4', 'Grain': '2', 'GrainStrength': '4', 'GrainSize': '3'},
-                'black-and-white-red': {'Film': '0', 'RgbR': '0,0,0,0,0', 'ChannelSwap': '9', 'Grain': '3', 'GrainStrength': '5', 'GrainSize': '2'}}[n]
+                'black-and-white-red': {'Film': '0', 'RgbR': '0,0,0,0,0', 'ChannelSwap': '9', 'Grain': '3', 'GrainStrength': '5', 'GrainSize': '2'},
+                'black-and-white-blue-1': {'Film': '0', 'ChannelSwap': '61'}}[n]
         for k, v in want.items():
             if f.get(k) != v:
                 errors.append(f'{n}: cad:{k} is {f.get(k)!r}, not {v!r}')
@@ -6795,7 +6869,7 @@ def run_mixhalf(emu, build, out, card0):
 DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
           ARTBKT: run_artbkt, GRAINJOB: run_grainjob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
-          SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
+          SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
           CROPREAD: run_cropread}
 
 

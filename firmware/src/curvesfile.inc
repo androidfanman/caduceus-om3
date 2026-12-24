@@ -95,11 +95,19 @@ ck_valid:
  inc d2
  cmp 18,d2
  bcs 4b
- movbu (19,a3),d0                 /* Channel Swap: the film's Channel Swap 0..10 (v2 only; 0 in v1; 6..10 B&W) */
+ movbu (19,a3),d0                 /* Channel Swap: 0..5, or 6 + a filter byte (v2 only; 0 in v1) */
  cmp 0,d0
  beq 6f
- cmp 11,d0
+ cmp 6,d0
+ bcs 7f
+ cmp 0x40,d0
  bcc 8f
+ and 15,d0                        /* black and white: 6..14 */
+ cmp 6,d0
+ bcs 8f
+ cmp 15,d0
+ beq 8f
+7:
  movbu (4,a2),d1
  cmp 1,d1
  beq 8f
@@ -194,7 +202,7 @@ ck_mk:
  movbu (a1),d0                    /* card grain: then the entry's G (0 in v1) */
  movbu d0,(a0)
  movbu (1,a1),d0                  /* Channel Swap: then its Channel Swap (0 in v1) */
- clr d1                           /* black and white (6..10): 6 at +25, the filter at +1 (as a slot keeps them) */
+ clr d1                           /* black and white (6 up): 6 at +25, the filter byte at +1 (as a slot keeps them) */
  cmp 6,d0
  bcs 4f
  mov d0,d1
@@ -471,8 +479,25 @@ ck_kset:
 1:
  mov d2,d0
  call cv_lk,[],0
+ mov a0,a2
+ movbu (a2),d0
+ movbu (a3),d1
+ cmp d1,d0
+ bne 8f
+ movbu (24,a2),d1                 /* the black and white filter (+1) counts only while black and white is on */
+ call sw_of,[],0
+ cmp 6,d0
+ bne 2f
+ movbu (1,a2),d0
+ movbu (1,a3),d1
+ cmp d1,d0
+ bne 8f
+2:
+ mov a2,a0
+ add 2,a0
  mov a3,a1
- mov 24,d1
+ add 2,a1
+ mov 22,d1
  call ck_cmp,[d2],8
  cmp 0,d0
  bne 9f
@@ -510,9 +535,17 @@ ck_jset:
  clr d3
  btst 1,d2
  bne 2f
+ movbu (a2),d0                    /* the curves without value 1, the black and white filter */
+ movbu (a3),d1
+ cmp d1,d0
+ beq 1f
+ mov 1,d3
+1:
  mov a2,a0
+ add 2,a0
  mov a3,a1
- mov 18,d1
+ add 2,a1
+ mov 16,d1
  call ck_cmp,[d2],8
  or d0,d3
 2:
@@ -530,6 +563,8 @@ ck_jset:
  movbu (25,a3),d1
  cmp d1,d0
  bne 7f
+ cmp 6,d0
+ bne 3f
  movbu (1,a2),d0                  /* black and white: or another filter */
  movbu (1,a3),d1
  cmp d1,d0
