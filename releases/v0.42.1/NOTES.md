@@ -1,7 +1,8 @@
 # Caduceus for OM-3 v0.42.1
 
 **A small update to v0.42: the Shading Effect slider moves again, and Dial Swap and Picture Mode come before Off in
-the button lists.**
+the button lists.** The firmware build is camera-tested on an OM-3 (2026-12-24); the SD card build of this version is
+tested in the emulator only.
 
 **Fixes**
 - **Shading Effect** ([#252](https://github.com/androidfanman/caduceus-om3/issues/252), [#254](https://github.com/androidfanman/caduceus-om3/pull/254)): on COLOR 1–4 the slider's dot and the number in the left column
