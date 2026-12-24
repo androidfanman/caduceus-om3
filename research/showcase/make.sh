@@ -54,7 +54,7 @@ IMG=${WHEEL_IMG:-$IMG} "$H/shoot.sh" wheels "s1 ok ok down down down $(r sub-1 7
 M='s1 menu left left left left left ok ok'
 "$H/shoot.sh" buttons "$M down down down down down ok right right ok down shot:up.png ok shot:uppick.png menu down down down down down down ok right right right shot:dialpick.png ok shot:dial.png" > /dev/null
 # v0.29.3: the Delete row (trash icon, right after ▼) set to the Digital Tele-converter, and its options
-"$H/shoot.sh" delete "$M down down down down down ok right right ok down down down down down ok down down down down down down shot:delpick.png ok shot:del.png" > /dev/null
+"$H/shoot.sh" delete "$M down down down down down ok right right ok down down down down down ok left left down down down down down down shot:delpick.png ok shot:del.png" > /dev/null
 # v0.40: Image Aspect on the super control panel (its cell, the main dial six steps from 4:3 to XPan)
 "$H/shoot.sh" crop "s1 wait wait ok down down right right $(r 'main+1 wait' 6) shot:scp-xpan.png" > /dev/null
 # v0.40: Custom menu > 4. Information > Camera Info Settings > Information 1 (as emu_test's SI_HIDE_MODE): the cursor on
