@@ -393,6 +393,9 @@ hv_off:
  * not read after the swap. The renderer sets its own state at each frame's start (0x61050b66..: the clear colour,
  * vgClear, MATRIX_MODE). */
 hv_c13:
+ mov (hv_mxs + HV_UC),d0          /* the Color Mix page has no sliders */
+ cmp 0,d0
+ bne 9f
  mov (hv_buf + HV_UC),d0
  cmp 0,d0
  beq 9f
@@ -542,6 +545,572 @@ hv_bg:
 9:
  jmp vg_seti
 
+/* hv_wbg <- command 13's wheel drawing (0x61050dbf: the background picture's `call wh_sprite,[d2,d3,a2],32`): that call,
+ * except on the Color Mix page, which draws a wheel of its own instead (hv_mx). d0, d1, a0, a1, a2 are the call's or
+ * read after it, d2 is not. */
+hv_wbg:
+ mov (hv_mxs + HV_UC),d2
+ cmp 0,d2
+ bne hv_mx
+ call wh_sprite,[d2,d3,a2],32
+ jmp c3d_wheel_bg
+
+/* hv_mx <- hv_wbg (CPU 1) on the Color Mix page: our wheel's picture (mw_img, painted once each time the view opens), a
+ * line from the center to each color's dot (the stock shape's path and dark line paint), then the camera's own red, green
+ * and blue dots, the chosen one last in its selected look; on to the drawing's epilogue. On the renderer's own frame:
+ * (28,sp) the center's x, (32,sp) the horizontal scale, (204..307,sp) its 13 path points; (4..24,sp) free. The surface's
+ * y runs up, the center at 300. */
+ .set HV_MXPT, 204
+ .set HV_MXSEL, 12                /* a dot picture's selected look: this many on */
+ .set HV_F300, 0x43960000
+ .equ HV_MWY, 0x430c0000          /* 140.0 = 300 - MW_SIZE / 2 */
+ .equ HV_MWX, 0xc3200000          /* -160.0 */
+hv_mx:
+ call mw_img,[d2,d3,a2,a3],36
+ cmp 0,d0
+ beq 1f                           /* no memory for it: the lines and dots alone */
+ mov d0,d2
+ mov 0x1100,d0
+ mov 0x1401,d1
+ call vg_seti,[d2,d3],12
+ call vg_ident,[],4
+ mov (32,sp),d0
+ mov HV_MWX,d1
+ call f_mul,[],0
+ mov (28,sp),d1
+ call f_add,[],0
+ mov HV_MWY,d1
+ call vg_trans,[d2,d3],12
+ mov (32,sp),d0
+ mov 0x3f800000,d1
+ call vg_scale,[d2,d3],12
+ mov MW_SIZE,d0
+ mov d0,(4,sp)
+ mov d2,d0
+ clr d1
+ mov 0,a0
+ mov MW_SIZE,a1
+ call vg_dsub,[d2,d3,a2,a3],32
+1:
+ mov 0x1100,d0
+ mov 0x1400,d1
+ call vg_seti,[d2,d3],12
+ call vg_ident,[],4
+ mov sp,a2                        /* center, red, center, green, center, blue, then the center */
+ add HV_MXPT,a2
+ mov (28,sp),d0
+ mov HV_F300,d1
+ mov 13,d2
+1:
+ mov d0,(a2)
+ mov d1,(4,a2)
+ add 8,a2
+ add -1,d2
+ bne 1b
+ mov sp,a2
+ add HV_MXPT + 8,a2
+ mov hv_mxs + 8 + HV_UC,a3
+ mov 3,d2
+2:
+ mov (a3),d0
+ call f_i2f,[],0
+ mov (32,sp),d1
+ call f_mul,[],0
+ mov (28,sp),d1
+ call f_add,[],0
+ call f_round,[d2,d3],12
+ mov d0,(a2)
+ mov (4,a3),d0
+ add 300,d0
+ call f_i2f,[],0
+ mov d0,(4,a2)
+ add 8,a3
+ add 16,a2
+ add -1,d2
+ bne 2b
+ mov (WH_PATH),d0
+ clr d1
+ mov sp,a0
+ add HV_MXPT,a0
+ mov 13,a1
+ call vg_modify,[d2,d3,a2,a3],28
+ mov 0x1110,d0                    /* VG_STROKE_LINE_WIDTH 2.0 */
+ mov 0x40000000,d1
+ call vg_setf,[d2,d3],12
+ mov (WH_LINE),d0
+ mov 1,d1                         /* VG_STROKE_PATH */
+ call vg_setpaint,[d2,d3],12
+ mov (WH_PATH),d0
+ mov 1,d1
+ call vg_draw,[d2,d3,a2],20
+ mov 0x1100,d0
+ mov 0x1401,d1                    /* IMAGE_USER_TO_SURFACE */
+ call vg_seti,[d2,d3],12
+ mov 0xc1200000,d0                /* a dot's center in its picture: 10 (scaled), 14 */
+ mov (32,sp),d1
+ call f_mul,[],0
+ mov d0,(8,sp)
+ mov (hv_mxs + 4 + HV_UC),d0      /* the chosen color, 0..2 */
+ cmp 3,d0
+ bcs 3f
+ clr d0
+3:
+ mov d0,(12,sp)
+ mov d0,(16,sp)
+ mov 3,d0
+ mov d0,(20,sp)
+4:
+ mov (16,sp),d0                   /* the next color: the two others, then the chosen one */
+ inc d0
+ cmp 3,d0
+ bcs 5f
+ clr d0
+5:
+ mov d0,(16,sp)
+ mov d0,d2
+ asl 4,d2
+ mov sp,a2
+ add HV_MXPT + 8,a2
+ add d2,a2
+ add d0,d0
+ mov hv_mxid,a0
+ add d0,a0
+ movhu (a0),d3
+ mov (16,sp),d0
+ mov (12,sp),d1
+ cmp d1,d0
+ bne 6f
+ add HV_MXSEL,d3
+6:
+ mov (4,a2),d0
+ mov 0xc1600000,d1
+ call f_add,[],0
+ mov d0,a3
+ mov (a2),d0
+ mov (8,sp),d1
+ call f_add,[],0
+ mov d0,a0
+ mov a3,a1
+ mov (32,sp),d0
+ mov d0,(4,sp)
+ mov 2,d0
+ mov d3,d1
+ call wh_sprite,[d2,d3,a2],32
+ mov (20,sp),d0
+ add -1,d0
+ mov d0,(20,sp)
+ bne 4b
+ jmp c3d_wheel_end
+
+ .include "mixwheel.inc"          /* firmware/rgbpics.py mixwheel */
+ .set MW_BYTES, 4 * MW_SIZE * MW_SIZE
+
+/* mw_img: `call mw_img,[d2,d3,a2,a3],36` (CPU 1) -> d0 = the Color Mix wheel's picture, 0 if there is none. The first call
+ * after the view opens paints it (mw_gen) into memory of the graphics engine's and leaves both in the view's table, as
+ * the camera does with its own art, so the view frees them as it closes. The memory without a picture: the engine refused
+ * it, no second try until the view opens again. */
+mw_img:
+ mov (WH_IMG0),d0
+ cmp 0,d0
+ bne 9f
+ mov (WH_MEM0),d1
+ cmp 0,d1
+ bne 9f
+ mov MW_BYTES,d0
+ mov 128,d1
+ call vg_mem,[d2],8
+ mov a0,a2
+ cmp 0,a2
+ beq 8f
+ mov a2,d0                        /* the cached view -> the uncached */
+ cmp 0xa0000000,d0
+ bcc 1f
+ add HV_UC,d0
+1:
+ mov d0,a0
+ call mw_gen,[d2,d3,a2,a3],52
+ mov a2,(WH_MEM0)
+ mov MW_BYTES,d0
+ mov d0,(4,sp)
+ mov 7,d0
+ mov d0,(8,sp)
+ mov 1,d0                         /* VG_sRGBA_8888: A, B, G, R in memory, the bottom row first */
+ mov MW_SIZE,d1
+ mov a2,a0
+ mov MW_SIZE,a1
+ call vg_cimgd,[d2,d3,a2,a3],36
+ cmp 0,d0                         /* the loader's own checks (0x6105161a): none, or an error's number */
+ beq 9f
+ cmp 0x1004,d0
+ beq 8f
+ cmp 0x1001,d0
+ beq 8f
+ mov d0,(WH_IMG0)
+ bra 9f
+8:
+ clr d0
+9:
+ ret [d2,d3,a2,a3],36
+
+/* mw_gen: `call mw_gen,[d2,d3,a2,a3],52`, a0 = where: paints the wheel, MW_SIZE x MW_SIZE words (alpha the low byte, then
+ * B, G, R), y up. A pixel is hue x K / 256 + W / 256: the gradient between grey and the angle's full color by the radius,
+ * then the start marks, the rim and the dividers over it (mw_ln), then the outer edge and its shadow. Locals, x and y in
+ * half pixels from the middle: (4) x, (8) y, (12) the radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's
+ * place, (32) how far out toward the nearest of the 12 sides, in 1/8 pixels. */
+ .macro MW_MARK x, y              /* the start mark around x, y */
+ mov (4,sp),d0
+ add -(\x),d0
+ mov d0,d1
+ mul d0,d1
+ mov (8,sp),d0
+ add -(\y),d0
+ mov d0,d2
+ mul d0,d2
+ add d2,d1
+ lsr 2,d1
+ cmp MW_MARKN,d1
+ bcc 83f
+ asl 2,d1
+ add mw_mark,d1
+ mov d1,a0
+ call mw_ln,[],4
+83:
+ .endm
+ .macro MW_RAY                    /* d0 = the distance from a divider, signed, in 1/8 pixels */
+ cmp 0,d0
+ bge 84f
+ not d0
+ inc d0
+84:
+ cmp MW_DIVN,d0
+ bcc 85f
+ asl 2,d0
+ add mw_div,d0
+ mov d0,a0
+ call mw_ln,[],4
+85:
+ .endm
+ .macro MW_CH at                  /* the hue's channel \at -> d0 */
+ movbu (\at,a2),d0
+ mul d2,d0
+ add d3,d0
+ lsr 8,d0
+ .endm
+mw_gen:
+ mov a0,a3
+ mov 16,d0
+ mov d0,(12,sp)
+ mov -MW_HALF,d0
+ mov d0,(8,sp)
+1:
+ mov -MW_HALF,d0
+ mov d0,(4,sp)
+2:
+ mov (4,sp),d2                    /* the sides: the larger of |x|, |y| and the smaller along the normals at 15 and 45 degrees */
+ cmp 0,d2
+ bge 23f
+ not d2
+ inc d2
+23:
+ mov (8,sp),d3
+ cmp 0,d3
+ bge 24f
+ not d3
+ inc d3
+24:
+ cmp d2,d3
+ bls 25f
+ mov d2,d0
+ mov d3,d2
+ mov d0,d3
+25:
+ mov d2,d0
+ add d3,d0
+ mov 724,d1
+ mul d1,d0
+ mov 989,d1
+ mul d1,d2
+ mov 265,d1
+ mul d1,d3
+ add d3,d2
+ cmp d2,d0
+ bls 26f
+ mov d0,d2
+26:
+ lsr 8,d2
+ mov d2,(32,sp)
+ clr d1
+ cmp MW_EDGE + MW_EDGEN,d2        /* past the shadow: clear */
+ bcs 20f
+ jmp 19f
+20:
+ mov (4,sp),d0
+ mov d0,d1
+ mul d0,d1
+ mov (8,sp),d0
+ mov d0,d2
+ mul d0,d2
+ add d1,d2
+ asl 6,d2                         /* the radius: Newton's square root from the last pixel's */
+ mov (12,sp),d3
+3:
+ mov d2,d0
+ clr d1
+ mov d1,mdr
+ divu d3,d0
+ mov d0,d1
+ sub d3,d1
+ inc d1
+ cmp 2,d1
+ bls 4f
+ add d0,d3
+ lsr 1,d3
+ bra 3b
+4:
+ mov d3,(12,sp)
+ mov (4,sp),d2                    /* the angle, 512 a turn: |y| / |x| or its inverse, then the octant */
+ cmp 0,d2
+ bge 5f
+ not d2
+ inc d2
+5:
+ mov (8,sp),d3
+ cmp 0,d3
+ bge 6f
+ not d3
+ inc d3
+6:
+ cmp d2,d3
+ bhi 7f
+ asl 8,d3
+ clr d1
+ mov d1,mdr
+ divu d2,d3
+ add mw_atan,d3
+ mov d3,a0
+ movbu (a0),d0
+ bra 8f
+7:
+ asl 8,d2
+ clr d1
+ mov d1,mdr
+ divu d3,d2
+ add mw_atan,d2
+ mov d2,a0
+ movbu (a0),d1
+ mov 128,d0
+ sub d1,d0
+8:
+ mov (4,sp),d1
+ cmp 0,d1
+ bge 9f
+ mov 256,d1
+ sub d0,d1
+ mov d1,d0
+9:
+ mov (8,sp),d1
+ cmp 0,d1
+ bge 10f
+ mov 512,d1
+ sub d0,d1
+ mov d1,d0
+10:
+ and 511,d0
+ mov d0,d1
+ add d0,d0
+ add d1,d0
+ add mw_hue,d0
+ mov d0,(28,sp)
+ mov (12,sp),d0                   /* the gradient: K, W, alpha */
+ add -MW_IN,d0
+ mov MW_SATK,d1
+ mul d1,d0
+ asr 10,d0
+ add MW_SAT0,d0
+ cmp MW_SAT0,d0
+ bge 11f
+ mov MW_SAT0,d0
+11:
+ cmp 256,d0
+ ble 12f
+ mov 256,d0
+12:
+ mov d0,(20,sp)
+ mov 256,d1
+ sub d0,d1
+ mov MW_GREY,d0
+ mul d0,d1
+ mov d1,(24,sp)
+ mov (12,sp),d0
+ lsr 4,d0
+ add mw_alpha,d0
+ mov d0,a0
+ movbu (a0),d0
+ mov d0,(16,sp)
+ MW_MARK MW_M0X, MW_M0Y
+ MW_MARK MW_M1X, MW_M1Y
+ MW_MARK MW_M2X, MW_M2Y
+ mov (32,sp),d0
+ add -MW_RIM,d0
+ blt 15f
+ cmp MW_RIMN - 1,d0
+ bls 12f
+ mov MW_RIMN - 1,d0
+12:
+ asl 2,d0
+ add mw_rim,d0
+ mov d0,a0
+ call mw_ln,[],4
+15:
+ mov (8,sp),d0                    /* up */
+ cmp 0,d0
+ ble 13f
+ mov (4,sp),d0
+ asl 2,d0
+ MW_RAY
+13:
+ mov (4,sp),d0                    /* down left: 0.866 x + 0.5 y < 0 */
+ mov 887,d1
+ mul d1,d0
+ mov (8,sp),d1
+ asl 9,d1
+ add d1,d0
+ cmp 0,d0
+ bge 14f
+ mov (8,sp),d0
+ mov 3547,d1
+ mul d1,d0
+ mov (4,sp),d1
+ asl 11,d1
+ sub d1,d0
+ asr 10,d0
+ MW_RAY
+14:
+ mov (4,sp),d0                    /* down right: 0.866 x - 0.5 y > 0 */
+ mov 887,d1
+ mul d1,d0
+ mov (8,sp),d1
+ asl 9,d1
+ sub d1,d0
+ cmp 0,d0
+ ble 16f
+ mov (8,sp),d0
+ mov 3547,d1
+ mul d1,d0
+ mov (4,sp),d1
+ asl 11,d1
+ add d1,d0
+ asr 10,d0
+ MW_RAY
+16:
+ mov (32,sp),d0                   /* the outer edge: its alpha, and the color's part in it, of 256; the rest is the shadow */
+ add -MW_EDGE,d0
+ blt 18f
+ asl 2,d0
+ add mw_edge,d0
+ mov d0,a0
+ mov (a0),d0
+ mov d0,d1
+ and 255,d1
+ mov d1,(16,sp)
+ lsr 8,d0
+ mov (20,sp),d1
+ mul d0,d1
+ lsr 8,d1
+ mov d1,(20,sp)
+ mov (24,sp),d1
+ mul d0,d1
+ lsr 8,d1
+ mov d1,(24,sp)
+18:
+ mov (28,sp),a2
+ mov (20,sp),d2
+ mov (24,sp),d3
+ MW_CH 2
+ mov d0,d1
+ asl 8,d1
+ MW_CH 1
+ or d0,d1
+ asl 8,d1
+ MW_CH 0
+ or d0,d1
+ asl 8,d1
+ mov (16,sp),d0
+ or d0,d1
+19:
+ mov d1,(a3)
+ add 4,a3
+ mov (4,sp),d0
+ add 2,d0
+ mov d0,(4,sp)
+ cmp MW_HALF,d0
+ bgt 21f
+ jmp 2b
+21:
+ mov (8,sp),d0
+ add 2,d0
+ mov d0,(8,sp)
+ cmp MW_HALF,d0
+ bgt 22f
+ jmp 1b
+22:
+ ret [d2,d3,a2,a3],52
+
+/* mw_ln: `call mw_ln,[],4` from mw_gen (its locals, 4 further on): a line's word at a0 over the pixel: what it leaves
+ * uncovered of 255, its gray, its share of the hue's full color. Keeps a0. Uses d0..d3, a2. */
+mw_ln:
+ mov (a0),d0
+ and 255,d0
+ cmp 255,d0
+ beq 1f                           /* nothing of the line here */
+ mov (20,sp),d2
+ mov 255,d1
+ sub d2,d1
+ mul d0,d1
+ lsr 8,d1
+ mov 255,d3
+ sub d1,d3                        /* the alpha with the line over it */
+ mov d3,(20,sp)
+ mul d2,d0
+ clr d1
+ mov d1,mdr
+ divu d3,d0                       /* the color's part in it, of 256 */
+ mov d0,a2
+ mov (a0),d1
+ lsr 16,d1
+ asl 8,d1
+ clr d0
+ mov d0,mdr
+ divu d3,d1
+ mov a2,d0
+ mov (24,sp),d2
+ mul d0,d2
+ lsr 8,d2
+ add d1,d2
+ mov d2,(24,sp)
+ mov (a0),d1
+ and 0xff00,d1
+ mov 255,d0
+ mul d0,d1
+ clr d0
+ mov d0,mdr
+ divu d3,d1
+ mov a2,d0
+ mov (28,sp),d2
+ mul d0,d2
+ lsr 8,d2
+ add d1,d2
+ mov d2,(28,sp)
+1:
+ ret [],4
+
+ .balign 4
+hv_mxid:                          /* the color wheel's red, green and blue dots */
+ .short 353, 361, 357
+ .balign 32                       /* cache lines of its own: written and read uncached only */
+hv_mxs:                           /* the Color Mix page, CPU 0 to CPU 1 (mx_pub): 1 = on it, the chosen color, then x, y a dot */
+ .space 32
+
 hv_all:                           /* 0, 0 .. 928, 600 in S_16 quarter pixels, as hv_xy's rectangles */
  .short 0, 0, 3712, 0, 3712, 2400, 0, 2400
  .balign 4
@@ -551,6 +1120,8 @@ hv_dim:                           /* HV_NB stops, all one alpha */
  .long HV_DIM
  .endr
 
+.section .hook_hvw,"ax"
+ jmp hv_wbg                       /* stock 0x61050dbf: call 0x61051804,[d2,d3,a2],32 (5 B) */
 .section .hook_hvb,"ax"
  call hv_bg,[d2,d3],12            /* stock 0x61050dcf: call vg_seti,[d2,d3],12 (7 B) */
 .section .hook_hv,"ax"

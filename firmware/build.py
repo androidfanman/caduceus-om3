@@ -119,6 +119,7 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_fl': (0x6108c7a4, bytes.fromhex('fc89d8f7b762')),     # #31 listening fl1: changeLeverSwitch's end, mov d2,(0x62b7f7d8)
          # Dial Swap (src/dialswap.s): the button dispatcher's key event and function code, the dial-job table pick
          '.hook_pmp': (0x6119a063, bytes.fromhex('3e22244b04900091')),   # #137 Picture Mode on a button (pmbtn.s): mov sp,a2; add 36,a2; mov a2,(4,sp); mov 0,a0; mov a0,a1
+         '.hook_hvw': (0x61050dbf, bytes.fromhex('cd450ae020')),   # hvbars.s hv_wbg: the wheel drawing's background picture, call 0x61051804,[d2,d3,a2],32
          '.hook_hvb': (0x61050dcf, bytes.fromhex('ddc4347600c00c')),  # hsl-swatches (hv_bg): the wheel drawing's vgSeti after its background
          '.hook_hv': (0x61050bbb, bytes.fromhex('cd41f70010')),   # hsl-swatches (hvbars.s): command 13's call 0x610502fc,[],16 (the frame swap)
          '.hook_dsk': (0x61083040, bytes.fromhex('8ccd8800f014')),     # mov d3,d0; call 0x610830c9,[d2,d3,a2,a3],20
@@ -460,6 +461,7 @@ def build(defaults, testfile, out):
     (out / 'curve5pics.inc').write_text('\n'.join(rg5) + '\n')
     (out / 'rgbpics.inc').write_text('\n'.join(rg) + '\n')
     (out / 'rgbpics2.inc').write_text('\n'.join(rg2) + '\n')
+    (out / 'mixwheel.inc').write_text('\n'.join(rgbpics.mixwheel()) + '\n')   # color mix: its wheel's shapes and colors
     (out / 'mixtab.inc').write_text('\n'.join(rgbpics.mixtables()) + '\n')   # colour mix: the Mix page's tables
     import gridlines                          # #104 framing-lines-3: the Cross / Ticks list pictures (.ext16)
     (out / 'fgpics.inc').write_text(gridlines.pics_inc())
@@ -793,12 +795,8 @@ def build(defaults, testfile, out):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
     assert sy['CV_PALT'] == PAL + 4 * rgbpics.TINT0 and sy['CV_TINT0'] == rgbpics.TINT0
-    assert sy['CV_PAL0'] == 29 and sy['CV_PAL0'] + sy['CV_PALN'] == rgbpics.WHEEL0 + 3
-    for c in range(3):   # menu-order: the Mix wheel's thirds (rgbpics.mix_wheel), each colour's tint, more see-through
-        i = rgbpics.WHEEL0 + c
-        for j in (i, i + 128):
-            assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
-            struct.pack_into('<I', m, o(PAL) + 4 * j, rgbpics.wheel_argb()[c])
+    assert (sy['MXR'], sy['MXRS64']) == (rgbpics.MX_R, rgbpics.MX_RS64)
+    assert sy['CV_PAL0'] == 29 and sy['CV_PAL0'] + sy['CV_PALN'] == rgbpics.TINT0 + 2
     # The left column's blue (palette 62's entry 53, the only blue its pictures can show; om-emu) is 80% opaque in stock,
     # so the picture behind showed through our cells' blue: opaque, the same color. filterrow.s cf_blue sends it.
     assert sy['CF_BLUE'] == 53 and sy['CF_BLUEP'] == 0x614a67f0 + 4 * 53

@@ -488,11 +488,11 @@ dialog.modal:has(.replace-grid) { width: min(780px, calc(100vw - 32px)); }
 .grade-name input { flex: 1; max-width: 220px; }
 @media (max-width: 600px) { .grade-pv { grid-template-columns: 1fr; } }
 
-/* Colour mix ring (the camera's Mix page; colours set in main.ts mixPanel, as the camera draws them) */
-.mix-ring .mx-dot { cursor: pointer; }
-.mix-ring .tc-grid { stroke: var(--cs-line); }
-.mix-ring .mx-spoke { stroke: var(--cs-ink); stroke-width: 2; }
-.mix-ring .mx-centre { fill: var(--cs-line); }
+/* Color Mix wheel (the camera's page; its gradient is mixwheel.ts's) */
+.mix-wheel .mx-dot { cursor: pointer; }
+.mix-wheel .mx-spoke { stroke: #000; stroke-opacity: .8; stroke-width: 2; }
+.mix-wheel .mx-chosen { fill: #fff; stroke: #000; stroke-width: 1.5; }
+.mix-wheel .mx-pip { stroke: #000; stroke-width: 1.5; }
 
 /* The camera's Picture Mode row pictures (colour menu, test 7) */
 .pm-ic { vertical-align: -4px; margin-right: 6px; flex: none; color: var(--ink); }

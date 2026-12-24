@@ -10,7 +10,7 @@ stock firmware (--stock, else $OM3_STOCK, else $OM3_WORK/stock). --repeat N runs
 --without BUILD_DIR (needs --only) runs those tests on a build without the fix and exits 1 if any passes.
 Exit 0 when every test passes, 1 otherwise.
 """
-import argparse, base64, concurrent.futures, datetime, functools, importlib.util, json, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
+import argparse, base64, concurrent.futures, datetime, functools, importlib.util, json, math, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -65,6 +65,7 @@ PHOTO_MODE = 0x01                                # P's mode code, so the photo p
 # Y mean (48 x 4) comes off on the texture's own input (+136, its Y clamp minimum +160 opened to -512), not as an
 # output offset (+180): g1 / g2 put it there, after the clamp, and capped the highlights (camera, 2026-11-16).
 GRAINMIX = 'grain-mix-keeps-the-highlights'
+MIXWHEEL = 'mix-page-wheel-painted-as-designed'
 PHOTOCODE = 'photo-code-om32-carries-every-picture-mode-row'
 PHOTOSWAP = 'photo-code-om32-carries-channel-swap'
 # crop round 5: cr_trim (the live histogram's main area at Set_Histogram_CalcMode's entry, crop.s cr_dhm) called
@@ -726,11 +727,11 @@ def split_row_keeps_wheel(hits):
                                                            ('main+1', 0), ('info', 0), ('info', 0), ('up', 0)]
     return [] if got == want else [f'the display update\'s "no wheel" argument per step: {got}, not {want}']
 # The row pages run on the Balance step's footing (rowpages.s) but ask for no camera wheel: down every row, the
-# display update gets "the wheel" (d0 = 0) on the Color wheel and Split toning rows alone.
+# display update gets "the wheel" (d0 = 0) on the Color wheel, Split toning and Color Mix rows alone.
 ROWS_NO_WHEEL = 's1 ok ok wait ' + 'down wait ' * (len(PM_ROWS) - 1) + 'poweroff'
 def only_wheel_rows_ask(hits):
     got = [d0 for _, _, step, d0 in hits if step == 'down']
-    return [] if got.count(0) == 2 else [f'the display update\'s "no wheel" argument per row: {got}, two 0s wanted']
+    return [] if got.count(0) == 3 else [f'the display update\'s "no wheel" argument per row: {got}, three 0s wanted']
 # p4: Tone Balance set on the Balance step is kept (saved at the half-press, there after a power cycle) and shows
 # on the bar's B field and in P + 65 as before.
 BALANCE_KEPT = (f'{OPEN_SPLIT} info wait main+1 wait main+1 wait expect:p:65=02 {STRIP_IS(0, 0, 0, 0, 2, 2)} '
@@ -826,24 +827,36 @@ EXTRAS_STEP_WRITES_CURSOR = (f'{OPEN_WHEEL} {LABEL_IS("Hue")} pokep:0x{{AXIS}}=0
 # settings, ~355k of ~2.6M instructions a click. The picture follows each click, and a click back gives the frame
 # before it. The first click on a page puts the '*' up, so the frames are compared from the second on.
 OPEN_MIX = f's1 wait wait ok wait ok wait {PM_DOWN("Color Mix")}'
-# The Color Mix page (menu-order): its ring over the live view, no graph (the camera's grey square and its middle
-# lines gone: luma 10, om-emu's dark menu, at the square's corner and on its middle line), split in thirds by grey
-# lines from the centre between the colours (luma 102 straight down from it, between green and blue).
-MIX_THIRDS = f'{OPEN_MIX} expect:pxy:554,160,5,15 expect:pxy:590,300,23,33 expect:pxy:693,410,95,110 poweroff'
-# menu-order ("3 concentric circles with 3 radial lines that line up with them"): rings at strength -7, 0, +7
-# (radius 63, 98, 133 round the centre 694, 300: the wheel as tall as the curve graph), the blue third's tint between
-# them, the splits ending at the outer ring
-MIX_RINGS = (f'{OPEN_MIX} expect:pxy:561,300,95,110 expect:pxy:596,300,95,110 expect:pxy:631,300,95,110 '
-             'expect:pxy:578,300,23,33 expect:pxy:613,300,23,33 expect:pxy:693,410,95,110 expect:pxy:693,440,5,15 poweroff')
-# menu-order ("a transparent colored background behind each third-slice"): the wheel is a picture, each
-# colour's third in the RGB graph's tint toward it, more see-through (luma: red 27, green 33, blue 28), clear outside
-# the outer ring
-MIX_WHEEL_TINT = (f'{OPEN_MIX} expect:pxy:694,185,22,32 expect:pxy:760,350,28,38 expect:pxy:590,300,23,33 '
-                  'expect:pxy:554,160,5,15 poweroff')
+# CPU 1 draws the Color Mix page's wheel (hvbars.s hv_mx), which om-emu does not run. These check what CPU 0 hands it in
+# hv_mxs. That is 1 on the page, the chosen color, then each dot's x, y from the center, y up. The numbers are kept apart
+# from rgbpics.py's on purpose. A hue step is 7 degrees. The radius is 87 + 467 / 64 a strength step. Our own layer must
+# be clear over the wheel (luma 10, om-emu's dark menu).
+def MIX_DOTS(chosen, *mix):
+    """hv_mxs for the chosen color (0..2) and hue, strength of red, green, blue."""
+    out = [1, chosen]
+    for j, start in enumerate((30, 150, -90)):
+        a, r = math.radians(start + 7 * mix[2 * j]), 87 + (mix[2 * j + 1] * 467 >> 6)
+        out += [round(1024 * f(a)) * r >> 10 for f in (math.cos, math.sin)]
+    return f'expect:mem:{{hv_mxs}}={"".join((v & 0xffffffff).to_bytes(4, "little").hex() for v in out)}'
+MIX_DOTS_OFF = 'expect:mem:{hv_mxs}=00000000'
+MIX_DOTS_FOLLOW = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} sub-1 wait {MIX_DOTS(0, 1, 0, 0, 0, 0, 0)} '
+                   f'main+1 wait {MIX_DOTS(0, 1, 1, 0, 0, 0, 0)} info wait {MIX_DOTS(2, 1, 1, 0, 0, 0, 0)} '
+                   f'{"main-1 wait " * 7}{MIX_DOTS(2, 1, 1, 0, 0, 0, -7)} info wait {"sub+1 wait " * 7}'
+                   f'{MIX_DOTS(1, 1, 1, -7, 0, 0, -7)} info wait {MIX_DOTS(0, 1, 1, -7, 0, 0, -7)} poweroff')
+MIX_DOTS_LEAVE = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} up wait {MIX_DOTS_OFF} down wait {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} '
+                  f'down wait {MIX_DOTS_OFF} up wait menu wait {MIX_DOTS_OFF} poweroff')
+MIX_LAYER_CLEAR = f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} ' + ' '.join(f'expect:pxy:{x},{y},5,15' for x, y in (
+    (554, 160), (590, 300), (596, 300), (694, 185), (693, 410), (760, 350), (694, 300))) + ' poweroff'
 # menu-order ("Add a title label to the color mix page, like ... Channel Swap"): "Color Mix" over its guide
 MIX_TITLE = f'{OPEN_MIX} expect:ink:165,470,320,490 poweroff'   # #159 camera-titles-5: at the left
-# The Mix page's guide names its colour too, under "Color Mix"; INFO steps the colour there as well.
-MIX_GUIDE_COLOUR = f'{OPEN_MIX} {GUIDE_RGB} poweroff'
+# The Mix page's guide names its color too, under "Color Mix". INFO steps red, blue, green: clockwise round the wheel.
+MIX_GUIDE_COLOUR = (f'{OPEN_MIX} expect:pxy:250,535,240,255 info wait expect:pxy:210,537,240,255 '
+                    f'info wait expect:pxy:315,535,240,255 info wait expect:pxy:250,535,240,255 poweroff')
+# The header's middle holds the color's letter alone, on the line of the values beside it (their digits are rows 113..136).
+LETTER_ALONE = ('expect:ink:684,113,704,114 expect:ink:684,135,704,136 expect:noink:640,85,775,109 '
+                'expect:noink:640,141,775,146 expect:noink:708,85,775,146')
+MIX_LETTER = f'{OPEN_MIX} {LETTER_ALONE} info wait {LETTER_ALONE} main+1 wait sub+1 wait {LETTER_ALONE} poweroff'
+CURVES_LETTER = HS_ROW + f'expect:noink:640,85,775,146 {HS_TO_RGB} {LETTER_ALONE} poweroff'
 PANEL_MODE = 2191
 PANEL_STEP_WRITE = lambda dial: (f'{dial}+1 wait fhash:a mids:{{manager}} {dial}+1 wait expect:mids:{PANEL_MODE} '
                                  f'fhash:b expect:fdiff:a:b {dial}-1 wait fhash:c expect:fsame:a:c')
@@ -2532,14 +2545,15 @@ TESTS = {
         Boot(f's1 wait wait {OPEN_BORDER} menu wait wait s1 wait wait expect:mem:{EVF_OSD_PLANC:x}=00010000b2000000b2000000 '
              'poweroff', env=(('DEVICE', 'evf'),)),
     ],
-    # hsl-swatches: the viewfinder's GUI is 100 px narrower than the rear screen's: the curve graph and the Color Mix
-    # wheel stay inside their page box (80 px left of the rear's), and the H/S/L and Split Tone hints stay clear of the
-    # left column (the shot is the 800 x 600 GUI x 1.28)
+    # hsl-swatches: the viewfinder's GUI is 100 px narrower than the rear screen's: the curve graph stays inside its page
+    # box (80 px left of the rear's), and the H/S/L and Split Tone hints stay clear of the left column (the shot
+    # is the 800 x 600 GUI x 1.28). Where CPU 1 puts the Color Mix wheel is checked on the camera only:
+    # om-emu does not draw it.
     'graphs-and-bar-hints-in-the-viewfinder': [
         Boot('s1 ok ok wait down wait expect:ink:586,568,602,584 expect:noink:990,140,1020,540 '
              'down wait main+1 wait main+1 wait expect:noink:150,595,200,630 expect:ink:205,595,270,630 '
              'down wait main+1 wait main+1 wait main+1 wait expect:noink:142,595,178,630 expect:ink:184,595,250,630 '
-             'down wait expect:noink:975,220,1020,550 expect:ink:765,235,805,280 poweroff', env=(('DEVICE', 'evf'),)),
+             f'down wait expect:noink:975,220,1020,550 {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} poweroff', env=(('DEVICE', 'evf'),)),
     ],
     # #127: at viewfinder Styles 1 / 2 OSD1 is not scaled as the grid's layer is, and the band sat 13 px inside the
     # picture (camera 2026-12-09). 16:9 at Style 1: the picture is x 1..1022, y 59..633 (the stock frame line).
@@ -3664,20 +3678,26 @@ TESTS = {
     'five-point-curve-draws-blacks-as-the-camera-applies-them': [
         Boot(FIVE_POINT_BLACKS_AS_APPLIED),
     ],
-    'mix-page-ring-split-in-thirds': [
-        Boot(MIX_THIRDS),
+    'mix-page-dots-follow-the-dials-and-info': [
+        Boot(MIX_DOTS_FOLLOW),
     ],
-    'mix-page-three-rings-for-the-strength': [
-        Boot(MIX_RINGS),
+    'mix-page-wheel-ends-with-the-page': [
+        Boot(MIX_DOTS_LEAVE),
     ],
     'mix-page-titled-color-mix': [
         Boot(MIX_TITLE),
     ],
-    'mix-page-thirds-tinted-for-their-colour': [
-        Boot(MIX_WHEEL_TINT),
+    'mix-page-own-layer-clear-over-the-wheel': [
+        Boot(MIX_LAYER_CLEAR),
     ],
     'mix-page-guide-names-the-colour': [
         Boot(MIX_GUIDE_COLOUR),
+    ],
+    'mix-page-letter-alone-in-the-header': [
+        Boot(MIX_LETTER),
+    ],
+    'curve-pages-letter-alone-in-the-header': [
+        Boot(CURVES_LETTER),
     ],
     'curve-pages-guide-names-the-colour': [
         Boot(CURVES_GUIDE_COLOUR),
@@ -4660,6 +4680,88 @@ def run_grainmix(emu, build, out, card0):
             if at(off) != v:
                 errors.append(f"{o['name']}: register image +{off} is {at(off):#010x}, not {v:#010x}")
     return GRAINMIX, errors
+
+
+def run_mixwheel(emu, build, out, card0):
+    """mw_gen's picture of the Color Mix wheel against the same wheel from its geometry (rgbpics.py's numbers)."""
+    import numpy as np
+    import rgbpics as rp
+    d = out / MIXWHEEL
+    d.mkdir(parents=True, exist_ok=True)
+    n, dest, block = rp.MX_SIZE, 0x70000000, 0x10000
+    size = 4 * n * n
+    spec = [{'name': 'wheel', 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': 1, 'regs': {'a0': dest},
+             'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f034']],
+             'read': [[dest + a, min(block, size - a)] for a in range(0, size, block)]}]
+    # mw_img with stand-ins for the painting and the graphics engine: one that refuses the picture is asked once
+    sym, slots = elf_symbols(build / 'p.elf'), ['0x62f490d4', '0x62f49110']
+    create = lambda v: ['0x617b552c', 'fccc' + v.to_bytes(4, 'little').hex() + 'dff024']        # mov v,d0; ret [d2,d3,a2,a3],36
+    stubs = [[f"{sym['mw_gen']:#x}", 'dff034'], ['0x6104e12a', 'fcdc' + dest.to_bytes(4, 'little').hex() + 'df8008']]
+    clear = [[a, '00000000'] for a in slots]
+    no_memory = ['0x6104e12a', 'fcdc00000000df8008']                        # mov 0,a0; ret [d2],8
+    def ask(name, *mem):
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 1000, 'count': [f"{sym['mw_gen']:#x}"], 'read': [[a, 4] for a in slots],
+                'mem': [['B', 'dd'], ['B+1', f"={sym['mw_img']:#x}-B"], ['B+5', 'f024'], *mem]}
+    handle, refused, invalid = 0x5000, 0x1004, 0x1001
+    # result, handle, paintings, memory
+    asked = {'no memory': (0, 0, 0, 0), 'refused': (0, 0, 1, dest), 'refused, again': (0, 0, 0, dest), 'invalid': (0, 0, 1, dest),
+             'made': (handle, handle, 1, dest), 'made, again': (handle, handle, 0, dest)}
+    spec += [ask('no memory', stubs[0], no_memory, *clear), ask('refused', *stubs, *clear, create(refused)), ask('refused, again'),
+             ask('invalid', *clear, create(invalid)),
+             ask('made', *clear, create(handle)), ask('made, again')]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return MIXWHEEL, [res]
+    errors = []
+    for name, want in asked.items():
+        o = res[name]
+        image, memory = (int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem'])
+        seen = (int(o['regs']['d0'], 16), image, o['count'][0], memory)
+        if seen != want:
+            errors.append(f'picture {name}: result, handle, paintings, memory {seen}, not {want}')
+    got = np.frombuffer(bytes.fromhex(''.join(res['wheel']['mem'])), np.uint8).reshape(n, n, 4)[..., ::-1].astype(float)
+    y, x = np.mgrid[0:n, 0:n] - (n - 1) / 2
+    r, deg = np.hypot(x, y), np.degrees(np.arctan2(y, x))
+    cover = lambda v: np.clip(v + 0.5, 0, 1)
+    inner, outer, full = rp.MX_ALPHA
+    t = np.minimum(r / full, 1)
+    color, alpha = np.zeros((n, n, 3)), (inner + (outer - inner) * t * t * (3 - 2 * t)) / 255
+    steps = np.linspace(-60, 60, 241)
+    for j, middle in enumerate(rp.MX_ANG):
+        off = (deg - middle + 180) % 360 - 180
+        hues = np.array([rp.mix_hue(j, max(-7, min(7, v / rp.MX_DEG))) for v in steps])
+        for c in range(3):
+            color[..., c] = np.where(abs(off) <= 60, np.interp(off, steps, hues[:, c]), color[..., c])
+    reach, (sat0, sat1) = 7 * rp.MX_RS64 / 64, rp.MX_SAT
+    rim = color * sat1 + rp.MX_GREY * (1 - sat1)
+    sat = np.maximum(sat0, sat0 + (sat1 - sat0) * (r - rp.MX_R + reach) / (2 * reach))[..., None]
+    color = color * sat + rp.MX_GREY * (1 - sat)
+    ray, marks = np.full((n, n), 99.0), np.zeros((n, n))
+    for a in rp.MX_ANG:
+        ux, uy = math.cos(math.radians(a)), math.sin(math.radians(a))
+        ray = np.where(x * -ux + y * -uy > 0, np.minimum(ray, abs(x * uy - y * ux)), ray)
+        marks += cover(rp.MX_MARK[1] - abs(np.hypot(x - rp.MX_R * ux, y - rp.MX_R * uy) - rp.MX_MARK[0]))
+    side = rp.MX_RIM[0] * math.cos(math.radians(15))        # out toward the nearest of the 12 sides
+    toward = r * np.cos(np.radians(deg % 30 - 15))
+    div, gray, opaque = rp.MX_DIV
+    for part, value in ((opaque * marks, gray), (cover(toward - side + rp.MX_RIM[1]), rim), (opaque * cover(div - ray), gray)):
+        new = alpha + (1 - alpha) * part
+        color = (color * (alpha * (1 - part))[..., None] + value * part[..., None]) / new[..., None]
+        alpha = new
+    inside, (dark, reach, power) = cover(side - toward), rp.MX_SHADOW
+    new = alpha * inside + (1 - inside) * dark * np.clip(1 - (toward - side) / reach, 0, 1) ** power
+    color = color * (alpha * inside / np.maximum(new, 1e-6))[..., None]
+    alpha = new
+    off = abs(got[..., :3] - color).max(-1)[(alpha > 0.02) & (r > 6)]     # the middle: under the dots' lines
+    if off.mean() > 1.5 or np.percentile(off, 99) > 20:
+        errors.append(f'colors: {off.mean():.2f} off on average, {np.percentile(off, 99):.0f} at the 99th percentile')
+    ring = marks > 0.5                      # too few pixels to show in the averages
+    ring_off = max(abs(got[..., :3] - color).max(-1)[ring].mean(), abs(got[..., 3] - 255 * alpha)[ring].mean())
+    if ring_off > 25:
+        errors.append(f'the start rings: {ring_off:.1f} off on average')
+    if abs(got[..., 3] - 255 * alpha).mean() > 0.5:
+        errors.append(f'alpha: {abs(got[..., 3] - 255 * alpha).mean():.2f} off on average')
+    return MIXWHEEL, errors
 
 
 def run_crophist(emu, build, out, card0):
@@ -6876,7 +6978,7 @@ DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: r
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -6917,7 +7019,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -6966,6 +7068,8 @@ def main():
                 return run_photocode(emu, build, d, card0)
             if n == PHOTOSWAP:
                 return run_photoswap(emu, build, d, card0)
+            if n == MIXWHEEL:
+                return run_mixwheel(emu, build, d, card0)
             if n == GRAINMIX:
                 return run_grainmix(emu, build, d, card0)
             if n == CROPHIST:

@@ -61,6 +61,7 @@ SECTIONS {
   .hook_msr2    0x6128f5ba : { *(.hook_msr2) }
   .hook_pmp     0x6119a063 : { *(.hook_pmp) }     /* #137 Picture Mode on a button: the camera application's GUI post -> pm_post */
   .hook_xmp     0x60455d39 : { *(.hook_xmp) }     /* #115 the look in the photo: the JPEG XMP writer after its packet copy -> xm_g */
+  .hook_hvw     0x61050dbf : { *(.hook_hvw) }     /* the wheel drawing's background picture -> hv_wbg (Color Mix draws its own) */
   .hook_hvb     0x61050dcf : { *(.hook_hvb) }     /* hsl-swatches: the wheel drawing after its background -> hv_bg (Balance) */
   .hook_hv      0x61050bbb : { *(.hook_hv) }      /* hsl-swatches: command 13's frame swap -> hv_c13 (the bars' colours) */
   .hook_tone    0x605197d7 : { *(.hook_tone) }
@@ -157,6 +158,7 @@ pm_caseb      = 0x611c2525;
 pm_casec      = 0x611c2688;
 pm_cased      = 0x611c27e9;
 lch_back      = 0x611d0b72;
+HS_UPD        = 0x611d15d7;   /* its update routine: [],4; a0 = a1 = the screen */
 HS_CASE       = 0x611d04e5;   /* rgb-curves: the column update's case for H&S (5398) */
 LC_PICK       = 0x611c7785;   /* rgb-curves: the left cell's pick from an option list (lch_back's call) */
 LC_DONE       = 0x611d0b90;
@@ -394,7 +396,23 @@ gp_build      = 0x610f48c3;         /* Film Rolls: the GUI event message's build
 cc_swap       = 0x610502fc;         /* the renderers' eglSwapBuffers of their surface (call ..,[],16) */
 cc_w          = 0x62f490cc;         /* the Color Creator surface's width / height (the renderer's vgClear) */
 cc_h          = 0x62f490d0;
+c3d_wheel_bg  = 0x61050dc4;         /* command 13's wheel drawing after its background picture (hv_wbg) */
 c3d_wheel_end = 0x61051122;         /* command 13's wheel drawing: its `add 484,sp; ret` (hv_bg) */
+wh_sprite     = 0x61051804;         /* a wheel picture: [d2,d3,a2],32; d0 2, d1 its number, a0 / a1 the floats x / y, (4,sp) the horizontal scale */
+WH_PATH       = 0x62f49160;         /* the wheel's 13-point path, its dark line paint (both made when the wheel's view opens) */
+WH_LINE       = 0x62f49164;
+WH_IMG0       = 0x62f490d4;         /* the wheel view's 15 pictures and their pixels: freed as the view closes (0x61050591); */
+WH_MEM0       = 0x62f49110;         /* 0 is another view's, cleared as this one opens and not used in it */
+f_i2f         = 0x6004c256;         /* floats in d0 (and d1): [],0; from a whole number, d0 + d1, d0 x d1, to the nearest whole */
+f_add         = 0x6004c188;
+f_mul         = 0x6004c1ad;
+f_round       = 0x61051866;         /* [d2,d3],12 */
+vg_scale      = 0x617b422b;         /* [d2,d3],12, d0 / d1 the floats sx / sy */
+vg_modify     = 0x617b4a5b;         /* vgModifyPathCoords: [d2,d3,a2,a3],28; d0 the path, d1 the first segment, a0 the floats, a1 how many */
+vg_mem        = 0x6104e12a;         /* memory from the graphics engine's heap: [d2],8; d0 bytes, d1 the alignment -> a0, 0 none */
+vg_cimgd      = 0x617b552c;         /* vgCreateImageStandardDataDMP: [d2,d3,a2,a3],36; d0 the format, d1 / a1 width / height (multiples of 16 / 8), a0 the pixels (128-aligned), (4,sp) their bytes, (8,sp) quality 7 */
+vg_dsub       = 0x617b53c4;         /* vgDrawSubImageDMP: [d2,d3,a2,a3],32; d0 the picture, d1 / a0 x / y, a1 width, (4,sp) height */
+vg_setf       = 0x617b4277;         /* [d2,d3],12 */
 vg_seti       = 0x617b4293;         /* [d2,d3],12 */
 vg_trans      = 0x617b4211;         /* vgTranslate past its prologue: [d2,d3],12, d0 / d1 the floats tx / ty */
 cs_choice     = 0x611d0c7f;         /* Picture Mode column update: the choice rows' bar setup ([d2,d3,a2,a3],88; test 12) */
