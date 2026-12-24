@@ -5,6 +5,7 @@
 
 --own R: a fixed-radius test build (hr_rad not poked), expected radius R.
 --arg: the radius passed as the capture passes it (strength | radius << 8, hr_rad 0), not poked into hr_rad.
+--edge Y X: the bus window's edge in row Y at pixel X (the frame is placed so; hl_open then maps no run across it).
 --busy: another pass never gives the work area back, so every photo must stop waiting and stay without a glow.
 BUILD_DIR: a build of this branch (main.bin, p.elf). Needs OM3_EMU / OM3_CARD. Exit 0 when every case is exact."""
 import argparse, concurrent.futures, json, os, pathlib, subprocess, sys
@@ -30,6 +31,7 @@ def main():
     ap.add_argument('--arg', action='store_true', help='radius in the strength word (bits 8..9), as xb_gs passes it; hr_rad 0')
     ap.add_argument('--border', type=int, default=0, help='the photo has this Border (-5..5): compared after the Border is painted on both')
     ap.add_argument('--crop', type=int, default=1, help='Image Aspect (1 = 4:3): in a crop the glow is drawn everywhere')
+    ap.add_argument('--edge', nargs=2, type=int, metavar=('Y', 'X'), help="the bus window's edge in row Y at pixel X")
     a = ap.parse_args()
     if a.own is not None:
         a.radii = [a.own]
@@ -42,18 +44,19 @@ def main():
         buf, W, H, pitch = make()
         buf = np.ascontiguousarray(buf, np.uint8)
         (out / f'{n}.in').write_bytes(buf.tobytes())
+        edge = a.edge and a.edge[0] * pitch + 2 * a.edge[1]
         for r in a.radii:
             e = buf.copy()
-            st = 'held' if a.busy else hr_model.halate(e, W, H, pitch, level, r or 2)   # hl_sel: 0 = Medium
+            st = 'held' if a.busy else hr_model.halate(e, W, H, pitch, level, r or 2, edge)   # hl_sel: 0 = Medium
             k = f'{n}.r{r}'
             expect[k] = (e.tobytes(), st)
             cases.append({'name': k, 'in': str(out / f'{n}.in'), 'out': str(out / f'{k}.out'), 'W': W, 'H': H,
-                          'pitch': pitch, 'sleepUs': 1000000, 'd1': a.border & 0xffffffff, 'level': level | (r << 8 if a.arg else 0),
+                          'pitch': pitch, 'edge': edge, 'sleepUs': 1000000, 'd1': a.border & 0xffffffff, 'level': level | (r << 8 if a.arg else 0),
                           'pokes': ([] if a.own is not None else [[sy['hr_rad'], '00' if a.arg else f'{r:02x}']]) + [[sy['hr_busy'], '01' if a.busy else '00'], [CR_A1, f'{a.crop:02x}']]})
     def run(group):
         spec = out / f'spec-{group[0]["name"]}.json'; res = out / f'res-{group[0]["name"]}.json'
         spec.write_text(json.dumps({'hl_run': sy['hl_sel'], 'flush': 0x60070e69, 'lock': 0x60075f73,
-                                    'unlock': 0x60075fbc, 'sleep': sy.get('hr_wdl'), 'cases': group}))
+                                    'unlock': 0x60075fbc, 'sleep': sy.get('hr_wdl'), 'open': sy['hl_open'], 'cases': group}))
         env = {**os.environ, 'OM_EMU_MODEL': 'E147'}
         r = subprocess.run(['node', SRC / 'research/halation/emu_hl.mjs', os.environ['OM3_EMU'], a.build / 'main.bin',
                             os.environ['OM3_CARD'], spec, res], env=env, capture_output=True, text=True)

@@ -2470,6 +2470,16 @@ g_sf:                             /* grain: the Soft Focus blend setup (work-lis
 9:
  jmp sf_stock                     /* film test 9: a linker symbol (a bare number assembled as a relative jump) */
 
+g_sl:                             /* #229: the same blend as the work list's last stage (word 0x604b928e), `calls` */
+ add -4,sp
+ call xp,[],0
+ add 4,sp
+ cmp 0,a1
+ beq 9f
+ jmp sl_run                       /* hradius.s, a1 = the block */
+9:
+ jmp sl_stock
+
 .section .ext8,"ax"
 s_cap:                            /* a3 = capture, a2 = params+12 (flags), (-4,a2) = key */
  call xp,[],0
@@ -12483,6 +12493,8 @@ pt_mn:                            /* its number, counted as pt_n */
  .long 0
 pt_gn:                            /* photos with the CPU grain (no texture) */
  .long 0
+pt_ln:                            /* #229: photos at least SL_MINW wide through sl_run (hradius.s) */
+ .long 0
 
 /* ---- glow-shots-2 (2026-11-19; cad: "glow is faster, but halation still seems very slow"). glow-shots-1 on the camera:
  * our passes 1361 / 1742 ms a photo (Halation alone, indoors), and in Single the presses during them took no shot,
@@ -13752,6 +13764,9 @@ lg_diag:
  LGD
  LGS gs1_ta
  mov (pt_gn),d0
+ LGD
+ LGS gs1_tb
+ mov (pt_ln),d0
  LGD
  LGS gs2_t1                       /* glow-shots-2: Halation's last photo, per pass */
  mov (hl_ma),d0
@@ -15599,6 +15614,8 @@ gs1_t9:
  .asciz " max_at_photo="
 gs1_ta:
  .asciz " cpu_grain="
+gs1_tb:                           /* #229: High Res Shot and others whose blend is the last stage */
+ .asciz " last_stage="
 gs2_t1:                           /* glow-shots-2 */
  .asciz "\r\nhalation-last: pass_a_ms="
 gs2_t2:
@@ -18918,10 +18935,10 @@ bd_run:
  mov (4,a0),d0
  cmp 0,d0
  bne 99f
- movhu (20,a0),d0                 /* W: 64 .. 8192, a multiple of 4 */
+ movhu (20,a0),d0                 /* W: 64 .. 10368 (an 80 MP High Res Shot), a multiple of 4 */
  cmp 64,d0
  bcs 99f
- cmp 8193,d0
+ cmp 10369,d0
  bcc 99f
  btst 3,d0
  bne 99f

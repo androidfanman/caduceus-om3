@@ -6,7 +6,7 @@ painted over the photo's outer edge, the same width on all four sides:
 B = (S T[level - 1]) >> 16 rows at the top and the bottom (at least 1), S = min(W, H); on the left and right whole
 4:2:2 pairs, Bp = (B + 1) // 2 pairs (2 Bp pixels). The buffer is the camera's YCbYCr 4:2:2 (byte 0 Y0, 1 Cb, 2 Y1,
 3 Cr), rows `pitch` bytes apart; the padding past 2 W bytes is left as it is. Level 0 or anything outside -5..5, or a
-frame the firmware refuses (W not 64..8192 or not a multiple of 4, H < 64, pitch < 2 W): nothing changes.
+frame the firmware refuses (W not 64..10368 or not a multiple of 4, H < 64, pitch < 2 W): nothing changes.
 
     python3 research/border/model.py           # prints the border widths for the camera's photo sizes
 """
@@ -46,7 +46,7 @@ def crop_area(W, H, crop):
 
 
 def ok(W, H, pitch, level):
-    return 1 <= abs(level) <= 5 and 64 <= W <= 8192 and W % 4 == 0 and H >= 64 and pitch >= 2 * W
+    return 1 <= abs(level) <= 5 and 64 <= W <= 10368 and W % 4 == 0 and H >= 64 and pitch >= 2 * W
 
 
 def border(buf, W, H, pitch, level, crop=0):

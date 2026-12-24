@@ -16,6 +16,10 @@ Buffer as v0.40 (YCbYCr 4:2:2, W pixels a row, a multiple of 4, `pitch` bytes a 
          then the last rows (cell row GH - 1 alone); segments j = 0..GW of the pairs [0, 4), [8 j - 4, 8 j + 4),
          [8 GW - 4, pairs); a segment's ends lerped down ((16 a + (b - a) wy + 8) >> 4), its pairs across
          ((8 a + 4 + i (b - a)) >> 3); v0.40's paint; pairs with g <= 1 left as they are.
+A big photo (W > 5184 or H > 3888: High Res Shot, #229): A and B as on a photo of half the size, its rows 0, 2, 4, .. and pairs
+0, 2, 4, .. (32 px cells, 32 samples each), with D, GAIN and the decision's grid for the photo's size (BIG_D); then up2 makes C's 16 px cells from the map.
+`edge`: the 128 MB bus window's edge, in bytes from the buffer's start. A row across it is not counted in A; in C a
+normal photo's is left as it is, a big one's only where the segment holds the edge.
 GAIN = 66 (the owner's research tune_one.py, Medium's edge glow matched to Bloom's); D = 81, 144, 192 (round(256 exp(-16 ln 10 / R)) for
 R = 32, 64, 128 px: the glow falls to 10 % at R px)."""
 import sys, pathlib
@@ -29,7 +33,13 @@ from halation import T, BLUR, BLUR2, MIX, GMAX, KY, KCB, KCR, WMUL, COV_U, COV_L
 GAIN = 66
 D = {1: 81, 2: 144, 3: 192}
 RADIUS_PX = {1: 32, 2: 64, 3: 128}
-MAXC = 81920                       # cells the work area holds (5184 x 3888 = 78,732)
+NW, NH = 5184, 3888                # the largest normal photo; a big one is at most twice that each way
+BIG_D = (   # up to (W, H): D = round(256 exp(-32 ln 10 / R)) with R = 32, 64, 128 px x the size; the bright-frame
+            # decision's grid: cells a side and its E6 factor (x 16), so that it is near 64 px on a
+    # normal photo; GAIN by radius (hr_match.py)
+    (6480, 4860, {1: 32, 2: 91, 3: 152}, 2, 128, {1: 78, 2: 110, 3: 130}),    # 5760 x 4320, 1.11 x
+    (9216, 6912, {1: 59, 2: 123, 3: 178}, 3, 57, {1: 80, 2: 96, 3: 98}),      # 8160 x 6120, 1.57 x
+    (2 * NW, 2 * NH, D, 4, 32, {1: GAIN, 2: GAIN, 3: GAIN}))                  # 10368 x 7776, 2 x
 _lo, _hi = (np.frombuffer(x, np.uint8).astype(np.int64) for x in tables())
 
 
@@ -38,21 +48,48 @@ def u_of(v):
 
 
 def fits(W, H):
-    return ((W + 15) >> 4) * ((H + 15) >> 4) <= MAXC
+    return W <= 2 * NW and H <= 2 * NH
 
 
-def halate(buf, W, H, pitch, level, r):
+def big(W, H):
+    return W > NW or H > NH
+
+
+def up2(A, GH, GW):
+    """The GH x GW grid of half the cell size: between the four nearest centers, (9 a + 3 b + 3 c + d + 8) >> 4."""
+    def near(n, m):
+        i = np.arange(n)
+        return i >> 1, np.clip((i >> 1) + np.where(i & 1, 1, -1), 0, m - 1)
+    r, r1 = near(GH, A.shape[0]); c, c1 = near(GW, A.shape[1])
+    s = 3 * A[r] + A[r1]
+    return (3 * s[:, c] + s[:, c1] + 8) >> 4
+
+
+def halate(buf, W, H, pitch, level, r, edge=None):
     """In place. -> 'off' (bright frame), 'none' (no g >= 2) or 'done'."""
     b = np.asarray(buf, np.uint8)
     P = b[:H * pitch].reshape(H, pitch)[:, :2 * W].reshape(H, W // 2, 4)
+    full, is_big = (W, H), big(W, H)
+    S = P
+    d, f6, k6, gain = D[r], 4, 32, GAIN
+    if is_big:
+        S = P[::2, ::2]
+        W, H = W // 2, (H + 1) // 2
+        ds, f6, k6, gs = next(t[2:] for t in BIG_D if full[0] <= t[0] and full[1] <= t[1])
+        d, gain = ds[r], gs[r]
     pairs = W // 2
     GW, GH = (W + 15) >> 4, (H + 15) >> 4
-    GW6, GH6 = (W + 63) >> 6, (H + 63) >> 6
+    GW6, GH6 = -(-GW // f6), -(-GH // f6)
     ys = np.arange(0, H, 4)
-    y0 = P[ys, :, 0].astype(np.int64)
+    y0 = S[ys, :, 0].astype(np.int64)
+    at = -1                                       # the row across the window's edge, and the edge's pair in it
+    if edge is not None and 0 < edge % pitch < 2 * full[0]:
+        at, at_pair = edge // pitch, edge % pitch // 4
     cs = np.arange(0, pairs, 8)
     exc = np.add.reduceat(np.where(y0 > T, y0 - T, 0), cs, axis=1)
     qc = np.add.reduceat(y0 >> 2, cs, axis=1)
+    crossed = ys * (2 if is_big else 1) == at
+    exc[crossed] = 0; qc[crossed] = 0
     Ef = np.zeros((GH, GW), np.int64); Qf = np.zeros((GH, GW), np.int64)
     np.add.at(Ef, ys >> 4, exc); np.add.at(Qf, ys >> 4, qc)
     assert Ef.max() < 65536 and Qf.max() < 65536
@@ -63,8 +100,9 @@ def halate(buf, W, H, pitch, level, r):
     w = np.minimum(255, WMUL * (255 - Bm))
     # the bright-frame decision
     E6 = np.zeros((GH6, GW6), np.int64)
-    np.add.at(E6, (np.arange(GH)[:, None] >> 2, np.arange(GW)[None, :] >> 2), Ef)
-    E6 = 2 * E6
+    np.add.at(E6, (np.arange(GH)[:, None] // f6, np.arange(GW)[None, :] // f6), Ef)
+    assert E6.max() < 65536
+    E6 = (E6 * k6) >> 4
     assert E6.max() < 65536
     v6 = (model.blur_n(E6, BLUR) * (256 - MIX) + model.blur_n(E6, BLUR2) * MIX + 128) >> 8
     n = int((u_of(v6) >= COV_U).sum()); cells6 = GW6 * GH6
@@ -73,8 +111,7 @@ def halate(buf, W, H, pitch, level, r):
         return 'off'
     sc = 256 if n <= n_lo else ((n_hi - n) * 256) // (n_hi - n_lo)
     # B: the peak-preserving spread
-    d = D[r]
-    v = (32 * Ef * GAIN + 128) >> 8
+    v = (32 * Ef * gain + 128) >> 8
     for i in range(1, GW):
         v[:, i] = np.maximum(v[:, i], (v[:, i - 1] * d) >> 8)
     for i in range(GW - 2, -1, -1):
@@ -88,6 +125,10 @@ def halate(buf, W, H, pitch, level, r):
     if G.max() < 2:
         return 'none'
     # C: lerp and paint
+    if is_big:
+        W, H = full
+        pairs, GW, GH = W // 2, (W + 15) >> 4, (H + 15) >> 4
+        G, w = up2(G, GH, GW), up2(w, GH, GW)
     f = np.arange(H) - 8
     r0 = np.clip(f >> 4, 0, GH - 1); r1 = np.minimum(r0 + 1, GH - 1); wy = (f & 15)[:, None]
     def down(A):
@@ -101,6 +142,9 @@ def halate(buf, W, H, pitch, level, r):
         return np.where(q < 4, L[:, [0]], v_)
     g = across(down(G)); wp = across(down(w))
     gm = np.where(g > 1, g, 0)
+    if at >= 0:
+        seg = (q + 4) >> 3
+        gm[at, (seg == (at_pair + 4) >> 3) & (at_pair & 7 != 4) if is_big else slice(None)] = 0
     c = (gm * wp) >> 8
     Y0 = P[..., 0].astype(np.int64); Y1 = P[..., 2].astype(np.int64)
     Cb = P[..., 1].astype(np.int64); Cr = P[..., 3].astype(np.int64)

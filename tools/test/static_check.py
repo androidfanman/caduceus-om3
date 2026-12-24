@@ -377,6 +377,7 @@ LATE_RELEASED = {
     'hook_wt': {'s_wt'}, 'hook_sel2': {'s_sel2'}, 'hook_c1e': {'s_c1e'},
     'hook_fx': {'s_cap'},                                     # the picture pipeline (films, grain), stills
     'patch site 0x604b9288': {'g_sf'},                        # grain: the Soft Focus blend's work-list word
+    'patch site 0x604b928e': {'g_sl'},                        # #229: the same blend as the last stage (High Res Shot)
     **{f'patch site {a}': {'ar_list'} for a in ('0x6061a33c', '0x6061a378', '0x6061a454', '0x6061a468')},
     **{f'patch site {a}': {'dm_list'} for a in ('0x6061a350', '0x6061a364', '0x6061a38c', '0x6061a580')},
     **{f'patch site {a}': {'dm_plist'} for a in ('0x6061a51c', '0x6061a530', '0x6061a544', '0x6061a56c')},

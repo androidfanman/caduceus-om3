@@ -109,7 +109,7 @@
  .endm
 
 /* vg_run: `call vg_run,[d2,d3,a2,a3],104`, a0 = buffer record, d0 = level -5..-1 (darker) / 1..5 (lighter); anything
- * else, or a buffer it does not take (format 0x0c02, W 64..8192 and a multiple of 4, memHw >= W, H 64..8192): nothing.
+ * else, or a buffer it does not take (format 0x0c02, W 64..10368 and a multiple of 4, memHw >= W, H 64..8192): nothing.
  * Locals: (0) call slot, (4) rec, (8) P = W / 2 pairs, (12) H, (16) pitch, (20) bus (cr_bdc reads and sets 8..20, as
  * bd_run's), (24) level, (28) C, (32) y, (36) K rows per lock, (40) rows left in this group, (44) token, (48) cached,
  * (52) the row's CPU address, (56) the next change of g (or the row's end), (64) L, (72) the start time, (76) a3
@@ -136,10 +136,10 @@ vg_run:
  mov (4,a0),d0
  cmp 0,d0
  bne 99f
- movhu (20,a0),d0                 /* W: 64 .. 8192, a multiple of 4 */
+ movhu (20,a0),d0                 /* W: 64 .. 10368 (an 80 MP High Res Shot), a multiple of 4 */
  cmp 64,d0
  bcs 99f
- cmp 8193,d0
+ cmp 10369,d0
  bcc 99f
  btst 3,d0
  bne 99f
@@ -162,7 +162,7 @@ vg_run:
  mov a2,d0                        /* crop modes: the part the camera keeps (crop.s cr_bdc, as bd_run) */
  mov sp,a0
  call cr_bdc,[d2,d3,a2,a3],28
- mov d0,d1                        /* D = W^2 + H^2 (at most 2^27) */
+ mov d0,d1                        /* D = W^2 + H^2 (at most 1.32 x 2^27, S C < 2^42) */
  mul d1,d0
  mov (12,sp),d1
  mov d1,d2

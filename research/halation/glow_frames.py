@@ -116,5 +116,13 @@ CASES = {   # name: (frame maker, level)
     'bluehour5': (lambda: photo('bluehour.jpg'), 5),
     'big5': (lambda: night(5184, 3888, 15, lights=12, windows=2), 5),
     'bigphoto5': (lambda: photo('bluehour.jpg', scale=2.5), 5),
+    # #229, High Res Shot: 32 px cells above 5184 x 3888, by the photo's size; short ones, for the emulator's time
+    'hrs25': (lambda: night(5760, 196, 16, pad=32, lights=3, windows=1, strip=False), 5),
+    'hrs50': (lambda: night(8160, 164, 17, lights=3, windows=1, rmax=20), 5),
+    'hrs80': (lambda: night(10368, 131, 18, lights=3, windows=1, strip=False, rmax=24), 5),
+    'hrs50tall': (lambda: night(100, 6120, 19, pad=28, lights=4, windows=0, strip=False, rmax=16), 5),
+    'hrs50edge': (lambda: night(8160, 228, 20, lights=5, windows=1, strip=False, rmax=20), 5),
+    'hrs50full': (lambda: night(8160, 6120, 21, lights=12, windows=2, rmax=20), 5),
 }
-BIG = ('big5', 'bigphoto5')   # camera-sized (16-20 MP): for the counts, not in the default run
+HRS = ('hrs25', 'hrs50', 'hrs80', 'hrs50tall')
+BIG = ('big5', 'bigphoto5', 'hrs50full')   # camera-sized (16-50 MP): for the counts, not in the default run

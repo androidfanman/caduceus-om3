@@ -96,7 +96,7 @@ def crop_area(W, H, crop):
 
 
 def ok(W, H, pitch, level):
-    return 1 <= abs(level) <= 5 and 64 <= W <= 8192 and W % 4 == 0 and 64 <= H <= 8192 and pitch >= 2 * W
+    return 1 <= abs(level) <= 5 and 64 <= W <= 10368 and W % 4 == 0 and 64 <= H <= 8192 and pitch >= 2 * W
 
 
 def vignette(buf, W, H, pitch, level, crop=0):

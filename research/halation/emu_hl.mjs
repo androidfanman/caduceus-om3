@@ -43,7 +43,7 @@ const rd = (a, n) => lab.sim.read(a >>> 0, n);
 const u32b = (v) => Uint8Array.from([v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24 & 255]);
 const saved = dd.m.getRegs().slice();
 const SP = ((saved[8] - 0x800) & ~3) >>> 0;
-const STUB = 0xa7f00000, REC = STUB + 0x100, FRAME = 0xa8000000, GUARD = 0x1000;   // uncached DRAM, unused in om-emu
+const STUB = 0xa7f00000, REC = STUB + 0x100, FRAME0 = 0xa8000000, GUARD = 0x1000;   // uncached DRAM, unused in om-emu
 // (checked: every byte there reads 0 before a case; 0xb2000000 and up are not DRAM in om-emu's E147)
 dd.write(spec.flush, Uint8Array.from([0xdf, 0xc0, 0x10]));                       // ret [d2,d3],16
 const stub = (fn, frm) => dd.write(STUB, Uint8Array.from([0xdd, ...u32b((fn - STUB) | 0), 0xf0, frm, 0xcb, 0xcb]));   // call hl_run,[d2,d3,a2,a3],124 (or fn, frame)
@@ -87,6 +87,15 @@ function secondPhoto(c, max, us) {
     return { done: k < max, steps: k, sleeps };
   };
 }
+// A case's edge (bytes from the frame's start, #229): the frame is placed with a 128 MB window's edge there. The uncached
+// view has no windows, so spec.open (hl_open) is given an address it cannot map for a run across the edge: it answers 0,
+// with the lock held, as on the camera.
+const EDGE = 0xb0000000;
+function acrossEdge(r) {
+  const at = r[0] >>> 0;
+  if (at < EDGE && at + (r[1] >>> 0) > EDGE) { r[0] = 0x100; dd.m.setRegs(r); return true; }
+  return false;
+}
 // speed-1 (2026-11-19): with spec.malloc / spec.free, every block malloc hands out during the case (its a0 at the
 // return) must be given back to free exactly once (hl_run's grids come from hl_ga / hl_gf: aligned, through the cached
 // alias, malloc's own pointer kept before each)
@@ -105,6 +114,7 @@ for (const cs of spec.cases) {
   stub(cs.fn ?? spec.fn ?? spec.hl_run, cs.frame ?? spec.frame ?? 124);
   const frame = new Uint8Array(fs.readFileSync(cs.in));
   if (frame.length !== cs.H * cs.pitch) throw new Error(`${cs.name}: frame is ${frame.length} bytes, not H x pitch`);
+  const FRAME = cs.edge ? EDGE - cs.edge : FRAME0;
   const guard = new Uint8Array(GUARD).map((_, i) => (i * 37 + 11) & 255);
   const before = rd(FRAME, frame.length + GUARD);
   if (before.some((x) => x !== 0)) throw new Error(`${cs.name}: DRAM at ${FRAME.toString(16)} is in use`);
@@ -138,7 +148,7 @@ for (const cs of spec.cases) {
     } });
   }
   let second = null;
-  let n = 0, sleeps = 0, flushes = 0, locks = 0, inLock = -1, maxLock = 0, lockSum = 0, lockAt = 0;
+  let n = 0, crossed = 0, sleeps = 0, flushes = 0, locks = 0, inLock = -1, maxLock = 0, lockSum = 0, lockAt = 0;
   for (;;) {
     const pc = dd.m.getRegs()[9] >>> 0;
     if (pc === RET || n >= max) break;
@@ -153,6 +163,7 @@ for (const cs of spec.cases) {
       engineCall(pc, dd.m.getRegs(), cs.engine === 'works', engine);
       if (inLock >= 0) engine.locked++;
     }
+    if (cs.edge && pc === spec.open && acrossEdge(dd.m.getRegs().slice())) crossed++;
     if (pc === spec.flush) flushes++;
     else if (pc === spec.lock) { locks++; inLock = n; }
     else if (pc === spec.unlock && inLock >= 0) { const k = n - inLock; lockSum += k; if (k > maxLock) { maxLock = k; lockAt = locks; } inLock = -1; }
@@ -163,7 +174,7 @@ for (const cs of spec.cases) {
   if (cost) dd.m.setWatchpoints([]);
   if (second) second = second();
   const g = dd.m.getRegs();
-  const o = { name: cs.name, steps: n, sleeps, done: (g[9] >>> 0) === RET, flushes, locks, maxLock, maxLockAt: lockAt, lockSum,
+  const o = { name: cs.name, steps: n, crossed, sleeps, done: (g[9] >>> 0) === RET, flushes, locks, maxLock, maxLockAt: lockAt, lockSum,
     heap: spec.malloc ? { got, freed, same: got.length === freed.length && [...got].sort().join() === [...freed].sort().join() } : null,
     regsBack: g[2] === 0x22222222 && g[3] === 0x33333333 && g[6] === 0x66666666 && g[7] === 0x77777777 && (g[8] >>> 0) === SP,
     guard: Buffer.from(rd(FRAME + frame.length, GUARD)).equals(Buffer.from(guard)) };

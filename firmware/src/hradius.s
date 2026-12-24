@@ -6,7 +6,7 @@
  *      sum (Qf); no excess anywhere: done, no glow. A 64 px excess grid E6 (2 x the sum of 4 x 4 cells) for the
  *      bright-frame decision: a tight and a broad blur, mixed; n = cells with u >= HL_COVU: no glow at n >= HL_COVHI %
  *      of the cells, full strength up to HL_COVLO %, faded between (sc)
- *   B. v = (32 Ef HR_GAIN + 128) >> 8; across every row, then down every column, forward and back:
+ *   B. v = (32 Ef GAIN + 128) >> 8 (66; a big photo hr_sizes); across every row, then down every column, forward and back:
  *      v[i] = max(v[i], (v[i -/+ 1] D) >> 8) (hr_dk; D by radius: the glow falls to 10 % at 32 / 64 / 128 px); one
  *      [1 2 1] pass (hl_blur); u by v0.40's table, g = (((u gmax) >> 8) sc) >> 8. Only for a photo with a g >= 2: the
  *      cell's w = min(255, HL_WMUL (255 - 4 Qf / samples)) in place of Qf
@@ -17,33 +17,46 @@
  *      whole segment by table (hrfast.s). Nothing is drawn where the photo's Border covers a whole segment or row
  * The grids live in a work area at the end of the GX4-proven reserve (build.py checks it is free; #124: not loaded),
  * through its cached view; FLUSH after zeroing and at the end. One pass at a time owns it (hr_busy, bset on the
- * uncached alias). A second pass at the same moment sleeps until the first is done. A frame with more than HR_MAXC
- * cells, and a photo that waited HR_WAIT, get no glow.
+ * uncached alias). A second pass at the same moment sleeps until the first is done. A photo that waited HR_WAIT gets
+ * no glow.
+ * A big photo (#229: High Res Shot, W > HR_NW or H > HR_NH) gets the same glow, larger with the photo: A and B run on
+ * every 2nd row and pair as if on a photo of half the size (32 px cells, 32 samples each; D by the photo's size), and
+ * pass C keeps its 16 px cells, whose two rows a band needs are made from the map as it goes (hr_up). There, a row
+ * across the window's edge is drawn in two parts (hr_ed): a photo over 128 MB always has one.
  * hr_run's frame (`call ..,[d2,d3,a2,a3],124`), whose locals hr_bd / hr_row read:
  * (4) rec, (8) gmax, (12) W, (16) H, (20) pitch, (24) bus, (28) pairs, (32) GW, (36) GH, (40) Ef / v / g, (44) the
  * list, (48) K / n_lo, (52) y, (56) token, (60) cached, (64) row address / sc, (68) pass C's rows per lock, (72) cells,
  * (76) rows in this group, (80) Qf / w, (84) B row - A row bytes, (88) n / the row estimate, (92) the band's end,
- * (96) the band's A row bytes / cy, (100) n_hi / the list's length / sampled rows of a cell row, (104) the strength word. */
+ * (96) the band's A row bytes / cy, (100) n_hi / the list's length / sampled rows of a cell row, (104) the strength word,
+ * bit 16 set for a big photo. A big photo's (12), (16), (20), (28), (32), (36) are the half size's until pass C. */
 
  .section .ext14,"ax"
 
  .set HR_WRK, 0x60fe6000          /* the work area. #124: scratch RAM above section 6's loaded end, after CV_WRK, to
                                    * 0x6103f000 (not loaded; hr_run zeroes what it reads; build.py checks the place) */
- .set HR_MAXC, 78732              /* fine cells: 324 x 243 = the largest frame (5184 x 3888); a bigger frame gets no glow */
+ .set HR_NW, 5184                 /* the largest normal photo; a bigger one is a big photo, at most twice each way */
+ .set HR_NH, 3888
+ .set HR_BIG, 0x10000             /* the strength word's big photo bit */
+ .set HR_MAXC, 78732              /* fine cells: 324 x 243, of a 5184 x 3888 photo or a big one of 10368 x 7776 */
  .set HR_MAXC6, 8192              /* 64 px cells */
  .set HR_WAIT, 3000000            /* us a photo waits for the work area, at most (a pass takes under 1 s) */
  .set HR_EF, HR_WRK               /* Ef, then v, then g (u16) */
  .set HR_QF, HR_EF + 2 * HR_MAXC  /* Qf, then w (u16) */
  .set HR_E6, HR_QF + 2 * HR_MAXC  /* the 64 px excess, then its mix */
  .set HR_E6B, HR_E6 + 2 * HR_MAXC6 /* its broad copy */
- .set HR_LIST, HR_E6B + 2 * HR_MAXC6 /* the band's segments, (first pair, pairs) u16 pairs: GW + 1 <= 513 of them;
+ .set HR_LIST, HR_E6B + 2 * HR_MAXC6 /* the band's segments, (first pair, pairs) u16 pairs: GW + 1 <= 649 of them;
                                    * in pass C hr_row's context (HL_XB) is just before it, over the end of HR_E6B */
  .set HR_END, HR_LIST + 4096
+ .set HR_VG, HR_E6B               /* a big photo's pass C: two rows of g, then two of w, HR_VN cells each (u16); virtual
+                                   * row r is in place r & 1 */
+ .set HR_VN, 648
+ .if HR_VG + 8 * HR_VN - (HR_LIST - 576) > 0
+ .error "a big photo's rows reach hr_row's context"
+ .endif
  .if HL_WMUL - 2
  .error "w is made with an add: HL_WMUL must be 2"
  .endif
  .set HR_BW, 0x400                /* the strength word's black and white bit (rz_effx's bit 2, << 8) */
- .set HR_GAIN, 66                 /* the edge glow's strength (research tune_one.py) */
 
 /* hl_sel: `call hl_sel,[d2,d3,a2,a3],124`, a0 = buffer record, d0 = strength | radius << 8 (the
  * capture passes each COLOR's Halation Radius, rz_eff), d1 = the photo's Border (-5..5, anything else: none).
@@ -105,10 +118,10 @@ hr_run:
  mov (4,a0),d0
  cmp 0,d0
  bne 99f
- movhu (20,a0),d0                 /* W: 64 .. 8192, a multiple of 4 */
+ movhu (20,a0),d0                 /* W: 64 .. 2 HR_NW, a multiple of 4 */
  cmp 64,d0
  bcs 99f
- cmp 8193,d0
+ cmp 2 * HR_NW + 1,d0
  bcc 99f
  btst 3,d0
  bne 99f
@@ -126,33 +139,24 @@ hr_run:
  bne 99f
  add d1,d1
  mov d1,(20,sp)
- movhu (22,a0),d1                 /* H >= 64 */
+ movhu (22,a0),d1                 /* H: 64 .. 2 HR_NH */
  cmp 64,d1
  bcs 99f
+ cmp 2 * HR_NH + 1,d1
+ bcc 99f
  mov d1,(16,sp)
  mov (a0),d0
  mov d0,(24,sp)
- mov (12,sp),d0                   /* GW, GH, cells (16 px) */
- add 15,d0
- lsr 4,d0
- mov d0,(32,sp)
- mov (16,sp),d1
- add 15,d1
- lsr 4,d1
- mov d1,(36,sp)
- mul d1,d0
- mov d0,(72,sp)
- cmp HR_MAXC,d0
- bhi 98f                          /* too many cells for the work area */
- mov (12,sp),d0                   /* the 64 px grid: GW6 x GH6 within HR_MAXC6 */
- add 63,d0
- lsr 6,d0
- mov (16,sp),d1
- add 63,d1
- lsr 6,d1
- mul d1,d0
- cmp HR_MAXC6,d0
- bhi 98f
+ mov (12,sp),d0                   /* a big photo? The grids of any other are within HR_MAXC and HR_MAXC6 cells */
+ cmp HR_NW,d0
+ bhi 43f
+ cmp HR_NH,d1
+ bls 44f
+43:
+ mov (104,sp),d0
+ or HR_BIG,d0
+ mov d0,(104,sp)
+44:
  clr d3                           /* 1 once this photo waited */
  mov (USCLK),d2
 45:
@@ -184,32 +188,6 @@ hr_wdl:                           /* the sleep (tests stop here) */
  mov a1,(hl_cp)
  and 0xff,d0
  mov d0,(hr_lv)
- mov (12,sp),d0
- add 63,d0
- lsr 6,d0
- mov d0,(hr_gw6)
- mov (16,sp),d1
- add 63,d1
- lsr 6,d1
- mov d1,(hr_gh6)
- mul d1,d0
- mov d0,(hr_c6)
- asl 16,d1
- mov (hr_gw6),d0
- or d0,d1
- mov d1,(hr_d6)                   /* GW6 | GH6 << 16 */
- mov (104,sp),d0                  /* D for the radius (1..3; anything else: Medium) */
- lsr 8,d0
- and 3,d0                         /* not HR_BW */
- cmp 0,d0
- bne 2f
- mov 2,d0
-2:
- asl2 d0
- mov hr_dtab,a0
- add d0,a0
- mov (a0),d0
- mov d0,(hr_d)
  clr d2                           /* the Border covers B rows and Bp pairs a side (as bd_run): no glow drawn there */
  clr d3
  mov (104,sp),d1
@@ -255,6 +233,35 @@ hr_wdl:                           /* the sleep (tests stop here) */
  mov (28,sp),d0
  sub d3,d0
  mov d0,(hr_pe)
+ mov (104,sp),d2                  /* a big photo: half the size, every 2nd row and pair, until pass C */
+ lsr 16,d2
+ beq 8f
+ mov (12,sp),d0
+ lsr 1,d0
+ mov d0,(12,sp)
+ lsr 1,d0
+ mov d0,(28,sp)
+ mov (16,sp),d0
+ inc d0
+ lsr 1,d0
+ mov d0,(16,sp)
+ mov (20,sp),d0
+ add d0,d0
+ mov d0,(20,sp)
+8:
+ mov d2,(hr_sh)
+ mov (12,sp),d0                   /* GW, GH, cells (16 px) */
+ add 15,d0
+ lsr 4,d0
+ mov d0,(32,sp)
+ mov (16,sp),d1
+ add 15,d1
+ lsr 4,d1
+ mov d1,(36,sp)
+ mul d1,d0
+ mov d0,(72,sp)
+ mov sp,a0                        /* the numbers for its size and radius: hr_gw6 .. hr_d6, hr_d, hr_g, hr_e6m, hr_e6k */
+ call hr_szs,[d2,d3,a2,a3],20
  mov HR_EF,d0
  mov d0,(40,sp)
  mov HR_LIST,d0
@@ -308,12 +315,14 @@ hr_wdl:                           /* the sleep (tests stop here) */
 11:
  mov d0,(76,sp)
 12:
- mov (76,sp),d1                   /* rows y, y + 4, ..: 4 (K - 1) pitch + 4 pairs bytes */
+ mov (76,sp),d1                   /* rows y, y + 4, ..: 4 (K - 1) pitch + 4 pairs bytes (a big photo: 8 pairs) */
  add -1,d1
  asl2 d1
  mov (20,sp),d0
  mul d0,d1
  mov (28,sp),d0
+ mov (hr_sh),d2
+ asl d2,d0
  asl2 d0
  add d0,d1
  mov (52,sp),d0
@@ -351,8 +360,16 @@ hr_wdl:                           /* the sleep (tests stop here) */
  mov (80,sp),a3
  add d0,a3
  mov (64,sp),a0
+ mov (hr_sh),d0
+ cmp 0,d0
+ bne 151f
  mov (28,sp),d0
  call hr_pa,[d2,d3,a2,a3],24
+ bra 152f
+151:
+ mov (28,sp),d0
+ call hr_pa2,[d2,d3,a2,a3],24
+152:
  mov (20,sp),d1
  asl2 d1
  mov (64,sp),d0
@@ -410,8 +427,10 @@ hr_wdl:                           /* the sleep (tests stop here) */
  mov (40,sp),a3
  clr d3                           /* cy */
 21:
- mov d3,d0                        /* E6's row */
- lsr 2,d0
+ mov (hr_e6m),d1                  /* E6's row: cy / its cells a side (4; a big photo 2, 3 or 4) */
+ mov d3,d0
+ mul d1,d0
+ lsr 16,d0
  mov (hr_gw6),d1
  mul d1,d0
  add d0,d0
@@ -422,8 +441,10 @@ hr_wdl:                           /* the sleep (tests stop here) */
  movhu (a3),d0
  cmp 0,d0
  beq 23f
- mov d2,d1                        /* E6[cy / 4][cx / 4] += Ef */
- lsr 2,d1
+ mov (hr_e6m),a0                  /* E6[cy / 4][cx / 4] += Ef */
+ mov a0,d1
+ mul d2,d1
+ lsr 16,d1
  add d1,d1
  mov a2,a0
  add d1,a0
@@ -441,13 +462,15 @@ hr_wdl:                           /* the sleep (tests stop here) */
  cmp d0,d3
  bcs 21b
 
- /* ---- the bright-frame decision on E6 (2 x the sums): its blurs, mix, table and count */
+ /* ---- the bright-frame decision on E6 (2 x the sums; a big photo's by its cells a side): its blurs, mix, table and count */
  mov HR_E6,a0
  mov HR_E6B,a1
  mov (hr_c6),d1
 30:
  movhu (a0),d0
- add d0,d0
+ mov (hr_e6k),d2
+ mul d2,d0
+ lsr 4,d0
  movhu d0,(a0)
  movhu d0,(a1)
  add 2,a0
@@ -530,7 +553,7 @@ hr_wdl:                           /* the sleep (tests stop here) */
 36:
  mov d0,(64,sp)
 
- /* ---- B. the spread: v = (32 Ef HR_GAIN + 128) >> 8, then hr_dk across every row and down every column, then one
+ /* ---- B. the spread: v = (32 Ef GAIN + 128) >> 8, then hr_dk across every row and down every column, then one
   * [1 2 1] pass */
  clr d0
  mov d0,(96,sp)
@@ -549,7 +572,7 @@ hr_wdl:                           /* the sleep (tests stop here) */
  movhu (a1),d0
  cmp 0,d0
  beq 371f
- mov 32 * HR_GAIN,d1
+ mov (hr_g),d1                    /* 32 GAIN */
  mul d1,d0
  add 128,d0
  lsr 8,d0
@@ -719,6 +742,41 @@ hr_wdl:                           /* the sleep (tests stop here) */
  add -1,d1
  bne 47b
  call hr_tb,[d2,d3,a2,a3],20
+ mov (hr_sh),d0                   /* a big photo at its own size again: 16 px cells from the 32 px map, by hr_up */
+ cmp 0,d0
+ beq 49f
+ mov (32,sp),d0
+ mov d0,(hr_cw)
+ mov (36,sp),d0
+ mov d0,(hr_ch)
+ mov (4,sp),a0
+ movhu (20,a0),d0
+ mov d0,(12,sp)
+ lsr 1,d0
+ mov d0,(28,sp)
+ lsr 3,d0
+ mov (12,sp),d1
+ and 15,d1
+ beq 48f
+ inc d0
+48:
+ mov d0,(32,sp)
+ movhu (22,a0),d0
+ mov d0,(16,sp)
+ add 15,d0
+ lsr 4,d0
+ mov d0,(36,sp)
+ mov (20,sp),d0
+ lsr 1,d0
+ mov d0,(20,sp)
+ mov HR_VG,d0
+ mov d0,(40,sp)
+ mov HR_VG + 4 * HR_VN,d0
+ mov d0,(80,sp)
+ mov -1,d0                        /* no row made yet */
+ mov d0,(hr_vr)
+ mov d0,(hr_vr + 4)
+49:
 
  /* ---- C. bands of rows that share their cell rows: the top rows (y < 8: cell row 0 alone), then per cell row r0
   * the rows 8 + 16 r0 .. + 15 (r0 and r0 + 1, wy = (y - 8) & 15), then the last rows (cell row GH - 1 alone) */
@@ -754,11 +812,39 @@ hr_wdl:                           /* the sleep (tests stop here) */
  mov d0,d2
 54:
  mov d2,(92,sp)
+ mov (hr_sh),d0
+ cmp 0,d0
+ beq 541f
+ mov d1,d2                        /* a big photo: A = r0 (and B = r0 + 1), made when not there yet */
+ mov d2,d0
+ mov sp,a0
+ call hr_up,[d2,d3,a2,a3],40
+ cmp 0,d3
+ beq 540f
+ mov d2,d0
+ inc d0
+ mov sp,a0
+ call hr_up,[d2,d3,a2,a3],40
+ mov 2 * HR_VN,d3                 /* B - A by A's place */
+ btst 1,d2
+ beq 540f
+ mov -2 * HR_VN,d3
+540:
+ mov d3,(84,sp)
+ clr d0
+ btst 1,d2
+ beq 542f
+ mov 2 * HR_VN,d0
+542:
+ mov d0,(96,sp)
+ bra 543f
+541:
  mov d3,(84,sp)
  mov (32,sp),d0
  mul d0,d1
  add d1,d1
  mov d1,(96,sp)
+543:
  mov sp,a0
  call hr_bd,[d2,d3,a2,a3],28      /* the list, its length (100), the estimate (88) */
  mov (100,sp),d0
@@ -849,9 +935,15 @@ hr_wdl:                           /* the sleep (tests stop here) */
  mov (56,sp),d0
  call UNLOCK,[d2],8
  bra 67f
-66:                               /* a row across the window's edge: left as it is */
+66:                               /* a row across the window's edge: left as it is (a big photo: in two parts) */
  mov (56,sp),d0
  call UNLOCK,[d2],8
+ mov (hr_sh),d0
+ cmp 0,d0
+ beq 661f
+ mov sp,a0
+ call hr_ed,[d2,d3,a2,a3],32
+661:
  mov (52,sp),d0
  inc d0
  mov d0,(52,sp)
@@ -1068,8 +1160,20 @@ hr_bd:
  ret [d2,d3,a2,a3],28
 
  .balign 4
-hr_dtab:                          /* D by radius: round(256 exp(-16 ln 10 / R)), R = 32, 64, 128 px */
- .long 144, 81, 144, 192
+hr_g:                             /* 32 GAIN, E6's 65536 / cells a side and its factor x 16 (hr_szs) */
+ .long 0
+hr_e6m:
+ .long 0
+hr_e6k:
+ .long 0
+hr_sh:                            /* 1: a big photo; its 32 px grid (GW, GH); the 16 px rows made (hr_up) */
+ .long 0
+hr_cw:
+ .long 0
+hr_ch:
+ .long 0
+hr_vr:
+ .long 0, 0
 hr_lv:
  .long 0
 hr_by:                            /* the Border's rows, its pairs, the row and the pair where it starts again */
@@ -1102,3 +1206,413 @@ hr_busy:                          /* bit 0: hr_run has the work area. Uncached a
                                    * hl_hp): the write-back of a cached neighbor would carry an old copy over it */
  .byte 0
  .balign 64
+
+ .section .ext15,"ax"             /* a big photo's own parts (.ext14 is full) */
+ .balign 4
+/* #229: a photo whose Soft Focus blend is its work list's last stage: High Res Shot's combined photo, whose request has
+ * no stage after it, so the stock list has 0x604be445 (sl_stock, which blends straight into the JPEG) and not
+ * 0x604be2aa, the setup that the block's xb_gs wraps. Our passes run first, on the blend's sharp input, buffer 0x1000
+ * itself: it is complete (the blur stage before this one waited for it), and the blend at w 1024 hands it on unchanged.
+ * sl_run: from g_sl (jmp), as `calls`ed by the work list, a0 = job, a1 = the block: xb_gs with SL_TAG in d3, then the
+ * stock stage. xb_gs calls or jumps to sf_sw where it had 0x604be2aa; it keeps d3 and has no use of its own for it.
+ * sf_sw: with SL_TAG no setup, d0 = 0 for a photo (SL_MINW wide or more), else 1 (xb_gs then runs no pass). Its
+ * caller's (8,sp), xb_gs's CPU grain level, is set to 0: that pass would take 10 s or more at 50 MP. */
+ .set SL_TAG, 0x6c617374
+ .set SL_MINW, 2560
+sl_run:
+ movm [d2,d3,a2,a3],(sp)
+ add -12,sp                       /* (0) call slot, (4) job, (8) sf_sw's 0 when xb_gs has nothing to do */
+ mov a0,(4,sp)
+ add 56,a1
+ mov SL_TAG,d3
+ calls (a1)
+ mov (4,sp),a0
+ add 12,sp
+ movm (sp),[d2,d3,a2,a3]
+ jmp sl_stock
+
+sf_sw:
+ cmp SL_TAG,d3
+ beq 1f
+ jmp sf_stock
+1:
+ add -8,sp                        /* (0) call slot, (4) job */
+ mov a0,(4,sp)
+ mov 4096,d0
+ call bufidx,[d2,d3],8
+ exthu d0
+ cmp 48,d0
+ bcc 8f
+ mov 104,d1
+ mul d1,d0
+ mov (4,sp),a0
+ mov (10276,a0),a1
+ cmp 0,a1
+ beq 8f
+ add d0,a1
+ movhu (20,a1),d0
+ cmp SL_MINW,d0
+ bcs 8f
+ mov (pt_ln),d0                   /* for the debug log */
+ inc d0
+ mov d0,(pt_ln)
+ clr d0
+ mov d0,(8 + 8,sp)
+ bra 9f
+8:
+ mov 1,d0
+9:
+ add 8,sp
+ rets
+
+ .set HR_SZB, 44                  /* a record of hr_sizes */
+/* hr_szs: `call hr_szs,[d2,d3,a2,a3],20`, a0 = hr_run's frame: the size's record in hr_sizes -> E6's grid (hr_gw6 x
+ * hr_gh6 = hr_c6 cells, hr_d6 = GW6 | GH6 << 16, hr_e6m, hr_e6k), and D and 32 GAIN for the radius (hr_d, hr_g). */
+hr_szs:
+ mov a0,a2
+ mov hr_sizes,a3
+ mov (hr_sh),d0
+ cmp 0,d0
+ beq 3f
+1:                                /* the first record that is large enough; a normal photo: the last one */
+ mov (4,a2),a0
+ movhu (20,a0),d0
+ mov (a3),d1
+ cmp d1,d0
+ bhi 2f
+ movhu (22,a0),d0
+ mov (4,a3),d1
+ cmp d1,d0
+ bls 4f
+2:
+ add HR_SZB,a3
+ bra 1b
+3:
+ add 2 * HR_SZB,a3
+4:
+ mov (12,a3),d2
+ mov d2,(hr_e6m)
+ mov (16,a3),d0
+ mov d0,(hr_e6k)
+ mov (8,a3),d3                    /* its cells a side - 1 */
+ mov (32,a2),d0                   /* GW6, GH6: the cells over those, rounded up */
+ add d3,d0
+ mul d2,d0
+ lsr 16,d0
+ mov d0,(hr_gw6)
+ mov (36,a2),d1
+ add d3,d1
+ mul d2,d1
+ lsr 16,d1
+ mov d1,(hr_gh6)
+ mov d0,d2
+ mul d1,d2
+ mov d2,(hr_c6)
+ asl 16,d1
+ or d0,d1
+ mov d1,(hr_d6)
+ mov (104,a2),d0                  /* the radius (1..3; anything else: Medium) */
+ lsr 8,d0
+ and 3,d0                         /* not HR_BW */
+ bne 5f
+ mov 2,d0
+5:
+ asl 3,d0
+ add 20 - 8,a3
+ mov d0,a0
+ add a3,a0
+ mov (a0),d0
+ mov d0,(hr_d)
+ mov (4,a0),d0
+ mov d0,(hr_g)
+ ret [d2,d3,a2,a3],20
+
+ .balign 4
+/* By size: up to W, H; the bright-frame grid (cells a side - 1, 65536 over them rounded up, 16 x the factor of its sums:
+ * near 64 px on a normal photo, and 2 x the sum of 4 x 4 cells); then per radius D and 32 GAIN.
+ * D = round(256 exp(-cell ln 10 / R)), R = 32, 64, 128 px x the photo's size (1.11, 1.57, 2). GAIN: 66 from the
+ * research (tune_one.py); at the smaller two the larger cells dilute a small light, so it is higher there, matched to a
+ * normal photo of the same scene (research/halation/hr_match.py). */
+hr_sizes:
+ .long 6480, 4860, 1, 32768, 128, 32, 32 * 78, 91, 32 * 110, 152, 32 * 130     /* 5760 x 4320 */
+ .long 9216, 6912, 2, 21846, 57, 59, 32 * 80, 123, 32 * 96, 178, 32 * 98       /* 8160 x 6120 */
+ .long 10368, 7776, 3, 16384, 32, 81, 32 * 66, 144, 32 * 66, 192, 32 * 66      /* 10368 x 7776, and a normal photo */
+
+/* hr_pa2: hr_pa for a big photo: d0 = pairs to read, every 2nd one of the row (8 bytes apart). */
+hr_pa2:
+ mov d0,a1
+1:
+ clr d2                           /* Y0 >> 2 sum */
+ clr d3                           /* excess sum */
+ mov 8,d1                         /* this cell's pairs */
+ cmp d1,a1
+ bcc 2f
+ mov a1,d1
+2:
+ sub d1,a1
+3:
+ movbu (a0),d0
+ cmp HL_T,d0
+ bls 4f
+ add d0,d3
+ add -HL_T,d3
+4:
+ lsr 2,d0
+ add d0,d2
+ add 8,a0
+ add -1,d1
+ bne 3b
+ movhu (a2),d0
+ add d3,d0
+ movhu d0,(a2)
+ add 2,a2
+ movhu (a3),d0
+ add d2,d0
+ movhu d0,(a3)
+ add 2,a3
+ cmp 0,a1
+ bne 1b
+ ret [d2,d3,a2,a3],24
+
+/* hr_up: `call hr_up,[d2,d3,a2,a3],40`, a0 = hr_run's frame, d0 = r: a big photo's row r of 16 px cells, g and w, made
+ * from the 32 px map unless it is there: between the four nearest cell centers, (9 a + 3 b + 3 c + d + 8) >> 4 with
+ * a = the cell it is in, b = its neighbor across, c = down, d = both; the edge cells repeated.
+ * Locals (0) call slot, (4) the row's cells, (8) from row c to its neighbor (bytes), (12) 0: g, 1: w, (16) the 32 px
+ * row, (20) the row made. d2 = the cell, d3 = its 3 a + c, a2 = the one before's, a1 = 3 d3, a0 / a3 = in / out. */
+hr_up:
+ mov (32,a0),d1
+ mov d1,(4,sp)
+ mov d0,d1                        /* the place */
+ and 1,d1
+ mov d1,d2
+ asl2 d1
+ mov hr_vr,a1
+ add d1,a1
+ mov (a1),d1
+ cmp d0,d1
+ beq 9f
+ mov d0,(a1)
+ mov 2 * HR_VN,d1
+ mul d1,d2
+ mov (40,a0),d1
+ add d1,d2
+ mov d2,(20,sp)
+ mov (hr_cw),d3
+ add d3,d3                        /* a 32 px row's bytes */
+ mov d0,d2
+ lsr 1,d2                         /* c */
+ btst 1,d0
+ beq 1f
+ mov d3,d1                        /* odd: the row below, unless c is the last */
+ mov (hr_ch),d0
+ add -1,d0
+ cmp d0,d2
+ bcs 2f
+ clr d1
+ bra 2f
+1:
+ clr d1                           /* even: the row above, unless c is the first */
+ cmp 0,d2
+ beq 2f
+ sub d3,d1
+2:
+ mov d1,(8,sp)
+ mul d3,d2
+ add HR_EF,d2
+ mov d2,(16,sp)
+ clr d0
+ mov d0,(12,sp)
+3:                                /* ---- a grid */
+ mov (16,sp),a0
+ mov (20,sp),a3
+ clr d2
+ call hr_u1,[],0                  /* the first cell's 3 a + c, its own left neighbor */
+ mov d0,a2
+ mov d0,d3
+4:                                /* a cell: d3 = its sum, a2 = the one before it */
+ mov d3,d0                        /* 3 x this + the one before */
+ add d0,d0
+ add d3,d0
+ mov d0,a1
+ mov a2,d1
+ add d1,d0
+ add 8,d0
+ lsr 4,d0
+ movhu d0,(a3)
+ add 2,a3
+ mov d3,a2
+ inc d2
+ mov (hr_cw),d1
+ cmp d1,d2
+ bcc 5f                           /* the last cell: its own right neighbor */
+ add 2,a0
+ call hr_u1,[],0
+ mov d0,d3
+5:
+ mov d2,d0                        /* the odd cell, unless the row ends before it */
+ add d0,d0
+ mov (4,sp),d1
+ cmp d1,d0
+ bhi 6f
+ mov a1,d0
+ add d3,d0
+ add 8,d0
+ lsr 4,d0
+ movhu d0,(a3)
+ add 2,a3
+6:
+ mov (hr_cw),d1
+ cmp d1,d2
+ bcs 4b
+ mov (12,sp),d0
+ cmp 0,d0
+ bne 9f
+ mov 1,d0                         /* then w */
+ mov d0,(12,sp)
+ mov (16,sp),d0
+ add HR_QF - HR_EF,d0
+ mov d0,(16,sp)
+ mov (20,sp),d0
+ add 4 * HR_VN,d0
+ mov d0,(20,sp)
+ bra 3b
+9:
+ ret [d2,d3,a2,a3],40
+hr_u1:                            /* `call hr_u1,[],0` (leaf), a0 = a cell -> d0 = 3 a + c (uses d1) */
+ movhu (a0),d0
+ mov d0,d1
+ add d0,d0
+ add d1,d0
+ mov (8,sp),d1
+ movhu (d1,a0),d1
+ add d1,d0
+ retf [],0
+
+/* hr_ed: `call hr_ed,[d2,d3,a2,a3],32`, a0 = hr_run's frame: a big photo's row y = (52) across the window's edge, as
+ * two parts of the band's list: the segments before the edge, then those after it. The one that holds the edge (at
+ * most 8 pairs of one row) is left as it is. hr_row takes its list from (44) and (100), so the second part is moved to
+ * the list's start, and hr_bd makes the band's list again.
+ * Locals (0) call slot, (4) the row's bus address, (8) the edge's pair, (12) the list's length. */
+hr_ed:
+ mov a0,a2
+ mov (52,a2),d0
+ mov (20,a2),d1
+ mul d1,d0
+ mov (24,a2),d1
+ add d1,d0
+ mov d0,(4,sp)
+ not d0                           /* bytes to the edge: 0x08000000 - the address in its window */
+ and 0x07ffffff,d0
+ inc d0
+ lsr 2,d0
+ mov d0,(8,sp)
+ mov (100,a2),d3
+ mov d3,(12,sp)
+ mov (44,a2),a3
+ clr d2                           /* the entries that end at the edge or before it */
+1:
+ cmp d3,d2
+ bcc 2f
+ movhu (a3),d0
+ movhu (2,a3),d1
+ add d1,d0
+ mov (8,sp),d1
+ cmp d1,d0
+ bhi 2f
+ add 4,a3
+ inc d2
+ bra 1b
+2:
+ cmp 0,d2
+ beq 3f
+ mov d2,(100,a2)
+ mov a2,a0
+ mov (4,sp),d0
+ call hr_e1,[d2,d3,a2,a3],32
+3:
+ cmp d3,d2
+ bcc 9f
+ movhu (a3),d0                    /* the entry that holds the edge, if one does */
+ mov (8,sp),d1
+ cmp d1,d0
+ bcc 4f
+ add 4,a3
+ inc d2
+4:
+ sub d2,d3                        /* the entries after it */
+ beq 9f
+ mov d3,(100,a2)
+ mov (44,a2),a0
+5:
+ mov (a3),d0
+ mov d0,(a0)
+ add 4,a3
+ add 4,a0
+ add -1,d3
+ bne 5b
+ mov a2,a0
+ mov (4,sp),d0
+ call hr_e1,[d2,d3,a2,a3],32
+9:
+ mov (12,sp),d0                   /* the whole list again */
+ mov d0,(100,a2)
+ mov a2,a0
+ call hr_bd,[d2,d3,a2,a3],28
+ ret [d2,d3,a2,a3],32
+
+/* hr_e1: `call hr_e1,[d2,d3,a2,a3],32`, a0 = hr_run's frame, d0 = the row's bus address: the list's segments of that
+ * row, mapped from the first one's first pair to the last one's end. Locals (0) call slot, (4) token, (8) cached,
+ * (12) the row's address less what the part leaves out. */
+hr_e1:
+ mov a0,a2
+ mov d0,d3
+ mov (44,a2),a0
+ movhu (a0),d2                    /* the first pair, in bytes */
+ asl2 d2
+ mov (100,a2),d1
+ add -1,d1
+ asl2 d1
+ add d1,a0
+ movhu (a0),d0                    /* the last one's end */
+ movhu (2,a0),d1
+ add d0,d1
+ asl2 d1
+ sub d2,d1
+ mov d3,d0
+ add d2,d0
+ call hl_open,[d2,d3,a2,a3],28
+ mov d0,(4,sp)
+ cmp 0,a0
+ beq 3f
+ mov a0,d0
+ clr d1
+ cmp 0xb8000000,d0
+ bcs 1f
+ add -0x40000000,d0               /* the window's cached view */
+ mov 1,d1
+1:
+ mov d1,(8,sp)
+ sub d2,d0
+ mov d0,(12,sp)
+ clr d2                           /* wy x 4, as pass C */
+ mov (84,a2),d0
+ cmp 0,d0
+ beq 2f
+ mov (52,a2),d2
+ add -8,d2
+ and 15,d2
+ asl2 d2
+2:
+ mov (12,sp),a0
+ mov a2,a1
+ call hr_row,[d2,d3,a2,a3],72
+ mov (8,sp),d0
+ cmp 0,d0
+ beq 3f
+ call FLUSH,[d2,d3],16
+3:
+ mov (4,sp),d0
+ call UNLOCK,[d2],8
+ ret [d2,d3,a2,a3],32
+
+ .section .ext14,"ax"

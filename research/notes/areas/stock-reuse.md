@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-23
+through: 2026-12-24
 ---
 
 # Stock routines and assets we can reuse
@@ -57,6 +57,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Image processor fill 0x604b0d41: `call ..,[d2,d3,a2,a3],136`, d0 bytes, d1 a 32-bit pattern, a0 / a1 destination. Same return, rule and speed. `bd_run` fills the Border's top and bottom with it. Camera-tested in the probe (same entry).
 - Their submitter 0x604b5b44: `call ..,[d2,d3,a2],56`, a0 the request, a1 0. It waits in 0x604b5937, and its slot allocator 0x604b0005 sleeps through 0x60031581. We do not call these. Analysis ([photo cost table](../2026-12-22-photo-pass-cost-table.md)).
 - Sleep `sdl_dly_tsk` 0x60031581: `call ..,[d2,a2,a3],16`, d0 ticks (about 1 ms each). Never with LOCK held: it does nothing with dispatch off. Camera-tested in the photo task and the log writer ([pauses](../2026-11-19-glow-shots-2-halation-gives-its-cpu-back.md), [waiting photo](../2026-12-23-second-halation-photo-waits-bloom-removed.md)).
+- Soft Focus blend of a still: with a stage after it 0x604be2aa (makes a new buffer 0x1000), as the last stage 0x604be445 (blends into the JPEG). `calls`, a0 the job, d0 returns 0 or an error; both `ret [d2,(d3,)a2,a3]`. Buffer index by id 0x604afdf9: `call ..,[d2,d3],8`, a0 the job, d0 the id (0x1000 the picture), returns 0..47, or 48 for none; records of 104 B from the word at job+10276. Analysis for the last stage ([High Res Shot](../2026-12-24-high-res-shot-halation-last-stage-hook.md)).
 - CPU address to bus address 0x60070fd4: `call ..,[d2],4`, d0 in and out, uses d1. Analysis (same entry).
 
 ## Crop modes (Image Aspect 5:4, XPan, 21:9)
@@ -91,6 +92,8 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x604955f1 | hook_cl | Request configuration at 0x604955f1 calls a getter (12 byte frame, a0 = context). | s_cl asks the code block to mark a plain COLOR still for the camera grain. | editor.s |
 | 0x604b7730 | hook_su | The still set-up thunk calls 0x604b97db,[d2,d3,a2,a3],136. | xs_su runs the stock set-up, then the code block adds a grain texture for COLOR stills with Grain. | editor.s |
 | 0x604b8d91 | hook_wl | The work-list builder reads the job key: mov d3,a0, mov (a0),a0, mov (5352,a0),d2. | s_wl lets the code block give Grainy Film II's key for the list pick only. | editor.s |
+| 0x604b9288 | word, `g_sf` | The work list's Soft Focus blend when a stage follows: 0x604be2aa, `calls`, a0 = job. | The code block's xb_gs runs it, then our passes on its output (buffer 0x1000). | editor.s |
+| 0x604b928e | word, `g_sl` | The same blend as the last stage: 0x604be445, `calls`, a0 = job (High Res Shot, #229). | sl_run runs our passes on its input, then jumps to it. | hradius.s |
 | 0x604cf156 | hook_trs | The texture builder 0x604cf0b9 calls 0x601d7546,[d2,d3,a2],16 for the grain tile size. | tr_sz returns our 1536 x 1536 tile size and format while our texture is asked for. | editor.s |
 | 0x604cf1a4 | hook_trl | The texture builder calls 0x604ce6c9,[d2,d3,a2,a3],24 to load the grain tile. | tr_ld writes our own grain tile into the buffer instead, while our texture is asked for. | editor.s |
 | 0x605048c1 | hook_wt | mov (48,a0),a1, mov 600,d0 in the combiner context (job key at +48). | s_wt handles job key 11 (COLOR) through the code block, else the stock path. | editor.s |
