@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  Latest: <b>v0.42</b> (2026-12-24), as a <b>firmware build</b> and an <b>SD card build</b>
+  Latest: <b>v0.42.1</b> (2026-12-24), as a <b>firmware build</b> and an <b>SD card build</b>
 </p>
 
 ## What it does
@@ -76,7 +76,7 @@ battery.
 
 ### Install the firmware build
 
-1. **Download** `caduceus-om3-v0.42-install.zip` from the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under **Assets**, a few hundred KB) and unzip it.
+1. **Download** `caduceus-om3-v0.42.1-install.zip` from the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under **Assets**, a few hundred KB) and unzip it.
 2. **Make the update file:** double-click `Make SD card files (Mac).command`, `Make SD card files (Windows).bat` or `Make SD card files (Linux).sh`.
    Choose the firmware build when it asks. It gets OM's official firmware from OM's server and adds Caduceus to it.
 3. **Copy** the two folders `DCOLYMP` and `OM3MOD` from the new `SD card files` folder to the top of the SD card.
@@ -87,7 +87,7 @@ battery.
 
 ### Install the SD card build
 
-1. **Download** the same zip, `caduceus-om3-v0.42-install.zip`, from the
+1. **Download** the same zip, `caduceus-om3-v0.42.1-install.zip`, from the
    [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under **Assets**) and unzip it.
 2. **Make the files:** double-click the same `Make SD card files` launcher for your computer, and
    choose the SD card build when it asks. It gets OM's official firmware, adds the small loader and makes Caduceus's card files.

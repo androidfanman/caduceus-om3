@@ -41,7 +41,7 @@ The usual build. Follow steps 1 to 5 below, then [how to use it](USING.md).
 ## Step 1. Download Caduceus
 
 1. Open the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) on GitHub.
-2. Under *Assets*, download **`caduceus-om3-v0.42-install.zip`** (the name carries the version). It is small, a few
+2. Under *Assets*, download **`caduceus-om3-v0.42.1-install.zip`** (the name carries the version). It is small, a few
    hundred KB: only what you need.
 3. Unzip the file anywhere, for example on your Desktop. You get a folder called `caduceus-om3-install`.
 
@@ -164,7 +164,7 @@ time you switch on. The method is OMKit's ([necrostaz/omkit](https://github.com/
 things as above (an OM-3 on firmware 1.1, a full battery, a card, a computer).
 
 1. **Download.** Open the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest). Under *Assets*, download
-   **`caduceus-om3-v0.42-install.zip`** (the same zip as for the firmware build) and unzip it.
+   **`caduceus-om3-v0.42.1-install.zip`** (the same zip as for the firmware build) and unzip it.
 2. **Make the files.** Run the launcher for your computer as in [step 2](#step-2-make-the-update-file), and choose
    the **SD card build** when it asks. It gets OM's official firmware, adds the small loader, and makes Caduceus's card files from it. Wait for **Done**.
 3. **Copy to the card.** Copy the two folders `DCOLYMP` and `OM3MOD` from `SD card files` to the top of the card (or
@@ -206,7 +206,9 @@ Good to know:
 Do steps 1–5 again with the new version. From v0.29 on, copying both folders (`DCOLYMP` and `OM3MOD`) is always safe: the camera
 ignores a film set it already has and keeps your changes. The notes below say what each older version needed at least:
 
-- **To v0.42 (from v0.41 or later):** copy `DCOLYMP` and `OM3MOD/CODE.BIN`; your films can stay. For the SD card build
+- **To v0.42.1 (from v0.42):** copy `DCOLYMP` and `OM3MOD/CODE.BIN`; your films can stay. The SD card build needs no
+  flash: copy `CORE.BIN`, `CADUCEUS.BIN`, `SDFULL.BIN` and `CODE.BIN` into `OM3MOD`.
+- **To v0.42 or v0.42.1 (from v0.41 or later):** copy `DCOLYMP` and `OM3MOD/CODE.BIN`; your films can stay. For the SD card build
   also copy `CORE.BIN`, `CADUCEUS.BIN` and `SDFULL.BIN`, and **flash it once**: v0.42 has a new loader. If Image Aspect
   was 5:4, XPan or 21:9, it starts once in 16:9: set it again. To get the new Pro 400H and NPS 160, let the
   launcher replace the films (this replaces your own films on the card).
