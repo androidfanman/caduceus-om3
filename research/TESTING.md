@@ -32,9 +32,16 @@ The runner makes an emulator card from the build's `GUIDES.BIN` and `LABELS.BIN`
 and `debug-log/DEBUG.TXT`. Each test then boots the build one or more times on a blank camera, carrying the card and
 the camera's settings from boot to boot. It checks the debug log the firmware writes at each half-press. A first
 boot that two or more tests share runs once, and each of those tests starts from its card and settings. Tests run
-side by side (`--jobs`): by default a quarter of the machine's cores stay free (at least two), at most one job per 3 GB of memory after 4 GB
-kept free (12 on a 16-core, 54 GB machine; at most 9 on a 32 GB Mac). It prints `pass`, `known`, or `FAIL` per test, with the
-reason, and exits 1 on any `FAIL`. Each test's boots, logs, and cards stay in the `--out` folder.
+side by side (`--jobs`): by default a quarter of the machine's cores stay free (at least two), at most one job per
+1.5 GB of memory after 4 GB kept free (6 on a 16-core, 14 GB machine). As each test ends, the runner prints a
+`[done/total] pass NAME` line on stderr. At the end it prints `pass`, `known`, or `FAIL` per test, with the reason, and
+exits 1 on any `FAIL`. Each test's boots, logs, and cards stay in the `--out` folder.
+
+Boots with the same setup and the same history share one camera start. The setup is the switches, the card files, and
+the environment. The history is every boot before it in its test. The driver starts the camera once
+(`session_ed1.mjs --serve`), and `tools/emulator/warm.mjs` puts the camera, its card, and its settings back to that
+start before each script. Scripts that begin with the same tokens also share those (`tools/test/warm_pool.py`). A test
+that fails after a shared start runs again with starts of its own, and that second result counts.
 
 Options:
 
@@ -43,6 +50,7 @@ Options:
 | `--only NAME ...` | Runs only the named tests. A run with `--only` records no pass. |
 | `--repeat N` | Runs each test N times, in `run1/`, `run2/`, and so on, and fails if any run fails. |
 | `--without BUILD` | Needs `--only`. Runs those tests on a build without the fix and requires each to fail. It prints `caught` or `MISSED`, exits 1 on any `MISSED`, never records a pass, and ignores `KNOWN_FAILURES`. |
+| `--cold` | Gives every boot its own camera start. Slower. Use it to rule out the shared starts as the cause of a result. |
 | `--stock PATH` | The official firmware file, for the static checks. |
 
 `--without` shows whether a test can tell a fixed build from a broken one. Checked, emulator only:

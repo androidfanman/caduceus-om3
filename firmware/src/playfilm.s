@@ -14,14 +14,33 @@
  * "FILM n" for the photo's own n (no star), the camera's own "COLOR k" for a photo with no film, and as before when
  * nothing was read. Outside playback pb_fn is forgotten, so a new playback never starts from an old photo's film.
  * Nothing here runs at start-up: pb_note only in playback's info build, pb_lbl in the picture getter's chain (section 7,
- * after section 6). No new hook: the call rides crop's .hook_crk. */
+ * after section 6), pb_lbs in playback's detailed info screen. */
+.section .hook_pbl,"ax"
+ call pb_lbs,[d2,a2],12           /* stock 0x61152282: call 0x6128abe0,[d2,a2],12 (the picture mode label's choice) */
 .section .ext13,"ax"
 
 pb_fn:
  .byte 0xff
 pb_pre:
  .ascii "FILM "
+pb_lbf:                           /* pb_fn when the label's choice was last set */
+ .byte 0xff
  .balign 4
+
+/* pb_lbs: a0 = the picture mode label's widget, d0 = its choice; the call's frame as scw_set's own. Two photos on one
+ * COLOR have the same choice whatever their films, and scw_set draws nothing for the choice the widget holds. When the
+ * photo's film is not the last one set here, cr_lbr (crop.s) sets another choice first. */
+pb_lbs:
+ movbu (pb_fn),d1
+ mov d1,a1
+ movbu (pb_lbf),d1
+ cmp a1,d1
+ beq 9f
+ mov a1,d1
+ movbu d1,(pb_lbf)
+ jmp cr_lbr
+9:
+ jmp scw_set
 
 /* pb_note: `call pb_note,[d2,d3,a2,a3],24` from cr_pbk1 (in SimplePlayCommon's frame, GUI task) -> pb_fn. Keeps a1 too
  * (cr_pbk1 goes back into the stock code, which set mdr last by its own call just before); uses d0, d1, a0, mdr.

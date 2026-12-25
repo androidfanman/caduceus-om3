@@ -19,6 +19,7 @@ SECTIONS {
   .hook_crh     0x60dc4bb1 : { *(.hook_crh) }   /* crop round 5: the live histogram's area (Set_Histogram_CalcMode) */
   .hook_crk     0x6111341e : { *(.hook_crk) }   /* crop round 9c: the single frame's info build, after its label code */
   .hook_crl     0x611509c2 : { *(.hook_crl) }   /* crop built-in review: the playback ratio label's choice */
+  .hook_pbl     0x61152282 : { *(.hook_pbl) }   /* playback: the picture mode label's choice */
   .hook_crq     0x60c7c18a : { *(.hook_crq) }   /* crop round 10: the play component's record-mode lookup (reads only) */
   .hook_crr     0x611133cd : { *(.hook_crr) }   /* crop round 10: SimplePlayCommon's quality lookup */
   .hook_cz1     0x60c15483 : { *(.hook_cz1) }   /* #97: live view zoom, getZoomArea's ratio read (Magnify) */
@@ -231,6 +232,8 @@ AB_SET        = 0x60063431;   /* #114 abkt.s: the camera's setter (d0 id, d1 ind
 WINMAP        = 0x60071018;
 FLUSH         = 0x60070e69;
 LV_GET        = 0x6007d59f;   /* #167 level.s: the level getter (PER_SLOPE), a0 = record, `call ...,[d2,d3,a2,a3],20` */
+lv_out        = 0x60aeb531;   /* level.s hz_mir: the output display (d0 = 1, d1 = 0), `call ...,[d2,d3,a2,a3],24` -> d0 */
+lv_self       = 0x60ae907a;   /* level.s hz_mir: d0 = 1 with the monitor in the selfie position, `call ...,[],4` */
 RES_SZ        = 0x601d7546;   /* better grain g1: the grain tile's size (resource 0x8001) */
 RES_LD        = 0x604ce6c9;   /* its load into the texture builder's buffer */
 TLD_BACK      = 0x604cf1a9;   /* after that call in the builder 0x604cf0b9 */
