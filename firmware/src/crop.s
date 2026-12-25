@@ -104,7 +104,7 @@ cr_pb7:
  * E-P7's issue #23 fix. The getter's own result (d0) is kept. */
 cr_gv:
  mov a0,(8,sp)                    /* the stock getter keeps a0 there too: our frame's slot */
- call cr_gv0,[d2,d3,a2,a3],28
+ call gui_get,[d2,d3,a2,a3],28
  mov (8,sp),a0
  mov (a0),d1
  cmp 5,d1
@@ -128,7 +128,7 @@ cr_gv:
  * borrows 1:1's (the top bar hides 4:3's label): 5 -> 4, 6 -> 3, 7 -> 2. cr_ic then shows our picture there. */
 cr_gvl:
  mov a0,(8,sp)
- call cr_gv0,[d2,d3,a2,a3],28
+ call gui_get,[d2,d3,a2,a3],28
  mov (8,sp),a0
  mov (a0),d1
  cmp 5,d1
@@ -161,7 +161,7 @@ cr_gvl:
 .section .ext13,"ax"
 cr_gvf:
  mov a0,(8,sp)
- call cr_gv0,[d2,d3,a2,a3],28
+ call gui_get,[d2,d3,a2,a3],28
  mov d0,d2                        /* the getter's result, kept */
  mov (cr_ebx),d1                  /* built-in 4: the camera's Style 1 / 2 boxes back (4:3, 16:9); cr_fst may */
  mov d1,(cr_ebt + 2)              /* put a crop's in after this */
@@ -205,7 +205,7 @@ cr_gvf:
  * crop.py 4d puts the crops' rectangles in the table (cr_fss). */
 cr_gvs:
  mov a0,(8,sp)
- call cr_gv0,[d2,d3,a2,a3],28
+ call gui_get,[d2,d3,a2,a3],28
  mov d0,d2
  mov (8,sp),a0
  mov (a0),d1
@@ -357,7 +357,6 @@ cr_nfr:
  * +0x32458. */
  .set CR_A1, 0x629209c2           /* M + 0x2c2 */
  .set CR_DSP, 0xa32dd210          /* round 2: the live view display set-up's id (u8), +10 / +12 its picture area (u16) */
- .set CR_GUI, 0x603713a4          /* -> the GUI state (2 bytes: class, state; 0x0108 shooting, 0x0508 playback; om-emu) */
 
 /* cr_pho: `call cr_pho,[],0` -> d0 1 in a photo mode, as el_ok reads it: ss_photo once the manager's handle is seen,
  * else the photo / movie / S&Q switch (UI_PSW 2). Uses d1, a0. */
@@ -408,7 +407,7 @@ cr_ic:                            /* d0 = the id, d1 = its exthu (ar_ic); a0 <- 
 1:                                /* round 9c: in playback (GUI state classes 5..7) the label of the photo shown
                                    * (the info line's 10931 4:3 / 10930 16:9) -> ours while SimplePlayCommon found that
                                    * photo to be a 5:4 / XPan / 21:9 shape (cr_pbk) */
- mov (CR_GUI),a0
+ mov (GUI_STATE_PTR),a0
  cmp 0,a0
  beq 9f
  movbu (a0),d1
@@ -440,7 +439,7 @@ cr_ic:                            /* d0 = the id, d1 = its exthu (ar_ic); a0 <- 
                                    * 10934 / 10930 / 10932, SCP cell 5860 / 5859 / 5862) -> ours while 269 holds the
                                    * crop that borrows that slot (5 / 6 / 7); only on the shooting screens (GUI state
                                    * class below 5: playback shows a photo's own value through the same pictures) */
- mov (CR_GUI),a0
+ mov (GUI_STATE_PTR),a0
  cmp 0,a0
  beq 9f
  movbu (a0),d1

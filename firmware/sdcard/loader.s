@@ -313,7 +313,7 @@ sl_free:                           /* the file closed, the block taken (sl_st sa
  * starts). Our code in is told by our crop hook at 0x60455cfa (the JPEG XMP writer's entry: `jmp`, 0xdc, once
  * CADUCEUS.BIN's hooks are in; the stock byte is 0x2c). */
  .set CR_A1, 0x629209c2            /* Image Aspect in the camera's settings (crop.s) */
- .set UI_PSW, 0xa32d9d0d           /* the photo / movie / S&Q switch byte, 2 = photo (editor.s) */
+ .set UI_PSW, 0xa32d9d0d           /* the photo / movie / S&Q switch byte, 2 = photo (as stock.inc) */
  .set SEC_READY, 0xa32de58c        /* bit 0x40: section 7 in (ar_setv) */
  .set CR_HOOK, 0x60455cfa
 sl_crx:

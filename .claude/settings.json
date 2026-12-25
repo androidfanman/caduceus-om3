@@ -29,6 +29,11 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/research/tools/notes_hook.py\"",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/test/check_asm_names.py\" --hook",
+            "timeout": 30
           }
         ]
       }

@@ -40,7 +40,7 @@ b5_rd:
  mov a1,(12,sp)
  mov mdr,d1
  mov d1,(16,sp)
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  call fl_k,[],0
  mov d0,(b5_fk)
@@ -285,10 +285,10 @@ b5_vbw:                           /* d1 = 2 Blacks, 0 Whites */
  and 3,d2
  asl 6,d2
  add d2,a0
- movbu (79,a0),d0
+ movbu (SLOT_BASE + SLOT_BLACKS,a0),d0
  cmp 0,d3
  bne 3f
- movbu (80,a0),d0
+ movbu (SLOT_BASE + SLOT_WHITES,a0),d0
 3:
  extb d0
  cmp -7,d0
@@ -362,8 +362,8 @@ b5_zk:
  movbu (39,a1),d0
  movbu (40,a1),d1
 1:
- movbu d0,(79,a0)
- movbu d1,(80,a0)
+ movbu d0,(SLOT_BASE + SLOT_BLACKS,a0)
+ movbu d1,(SLOT_BASE + SLOT_WHITES,a0)
 9:
  ret [d2],8
 
@@ -488,7 +488,7 @@ b5_dr:
  B5P 3f
  asl 6,d0
  add d0,a0
- movbu (79,a0),d0
+ movbu (SLOT_BASE + SLOT_BLACKS,a0),d0
  extb d0
  cmp -7,d0
  blt 1f
@@ -496,7 +496,7 @@ b5_dr:
  bgt 1f
  movbu d0,(b5_bk)
 1:
- movbu (80,a0),d0
+ movbu (SLOT_BASE + SLOT_WHITES,a0),d0
  extb d0
  cmp -7,d0
  blt 3f

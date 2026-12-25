@@ -19,7 +19,6 @@
  .set PK_S2A, 0x60cc49ae          /* cmp 1,d1; beq +14 in entryREADY_TRIG2 */
  .set PK_S2B, 0x60cc5057          /* cmp 1,d1; beq +13 in entryREADY_TRIG2 */
  .set PK_REC, 20
- .set PK_PICTAB, 0x60379740       /* the camera's picture table (pointer) */
  .set PK_HDMI, 0x2a12             /* the [HDMI] indicator's picture */
                                   /* Half-press only (peakhp.s): two more calls go to our routines */
  .set PK_S3, 0x60cc6399           /* call startPeaking,[d2,a2,a3],20 in entrySTANDBY -> pk_r3 */
@@ -162,7 +161,7 @@ pk_pic:
  cmp 0,d1
  bne 9f                           /* on and ours in: nothing */
 2:
- mov (PK_PICTAB),a0
+ mov (PICTURE_TABLE_PTR),a0
  cmp 0,a0
  beq 9f
  add PK_HDMI * 4,a0               /* (two steps: om-emu traps on `mov (d32,an),an`) */
@@ -223,9 +222,7 @@ pk_pic:
  .set PA_S1, 0x610aae0f           /* the toggle: call 0x6108dda6,[d2],8 (PA_END) */
  .set PA_S2, 0x61081b5f           /* the GUI loop: call 0x610b9eb7,[d2,d3,a2,a3],24 (PA_B9) */
  .set PA_KIND, 0x62b7f7e8         /* u32 the GUI's MF Assist kind: 0 none, 3 the button's peaking, 1 / 2 the ring's */
- .set PA_LG, 0x62ce5864           /* u16 the display's state: 0x0801 the shooting screen */
  .set PA_LENS, 0xa32d3d32         /* u8 1 an electronic lens attached, 0 none or one without contacts */
- .set PA_DIAL, 0xa32d9d0c         /* u8 the mode dial: 8 = B */
  .set PA_BACK, 0x0300006d        /* the GUI's message when the shooting screen is back (om-emu) */
  .set PA_NON, 0                   /* u32 starts that worked */
  .set PA_NFAIL, 4                 /* u32 starts the camera refused */
@@ -320,7 +317,7 @@ pa_chk:
  movbu (PA_GO,a3),d0
  cmp 1,d0
  bne 9f
- movhu (PA_LG + 0x40000000),d0    /* set by the display's task too: through the uncached view */
+ movhu (GUI_STATE + 0x40000000),d0 /* set by the display's task too: through the uncached view */
  cmp 0x0801,d0
  bne 9f                           /* not the shooting screen: the go waits */
  movbu d3,(PA_GO,a3)
@@ -330,7 +327,7 @@ pa_chk:
  call ss_photo,[],0
  cmp 0,d0
  beq 9f                           /* video / S&Q: not ours */
- movbu (PA_DIAL),d0
+ movbu (UI_DIAL),d0
  cmp 8,d0
  beq 9f                           /* B: not ours */
  call PA_DMODE,[d2],8

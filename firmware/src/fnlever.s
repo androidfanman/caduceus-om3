@@ -46,7 +46,7 @@
                                    * switch's flag there, taken out at the owner's word 2026-12-12) */
  .set FNL_FL, 48
  .set FNL_LEN1, 20                /* v1: +12 Drive pos 1 / 2, +14 Subject Detection pos 1 / 2, +16 the position last seen */
-                                  /* FNL_FAC, FNL_MOV: editor.ld (a call to a .set address assembles wrong) */
+                                  /* facade, FNL_MOV: editor.ld (a call to a .set address assembles wrong) */
 
 .section .hook_fl,"ax"
  jmp fnl_g                         /* stock 0x6108c7a4: mov d2,(0x62b7f7d8) (6 bytes) */
@@ -108,7 +108,7 @@ fnl_ok:                            /* `call fnl_ok,[d2,d3,a2,a3],20` -> d0 1: th
  call sget,[],4
  cmp 0,d0
  bne 8f
- mov 534,d0
+ mov SID_FN_LEVER_STILLS,d0
  call sget,[],4
  cmp 7,d0
  beq 8f
@@ -135,13 +135,13 @@ fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the 
  movbu (fnl_pb),d0                /* fl5: a put back still waiting on the position left: the camera's value is not */
  btst 1,d0                        /* that position's, so it is not kept */
  bne 2f
- mov 3265,d0
+ mov SID_DRIVE,d0
  call fnl_lrn,[d2,d3,a2,a3],20
 2:
  movbu (fnl_pb),d0
  btst 2,d0
  bne 3f
- mov 1712,d0
+ mov SID_SUBJECT_DETECTION,d0
  call fnl_lrn,[d2,d3,a2,a3],20
 3:
  mov a3,d3
@@ -152,7 +152,7 @@ fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the 
  mov fnl_rk,a0
  add d3,a0
  movbu (a0),d1
- mov 3265,d0
+ mov SID_DRIVE,d0
  call fnl_one,[d2,d3,a2,a3],20
  cmp 0,d0
  beq 4f
@@ -163,7 +163,7 @@ fnl_app:                           /* `call fnl_app,[d2,d3,a2,a3],20`: d0 = the 
  mov fnl_rk + 2,a0
  add d3,a0
  movbu (a0),d1
- mov 1712,d0
+ mov SID_SUBJECT_DETECTION,d0
  call fnl_one,[d2,d3,a2,a3],20
  cmp 0,d0
  beq 5f
@@ -288,7 +288,7 @@ fnl_as:                            /* `call fnl_as,[d2,d3,a2,a3],20` from cm_rec
  movbu (fnl_pb),d0                /* a put back still waiting: the camera's value is not the position's */
  btst 1,d0
  bne 2f
- mov 3265,d0
+ mov SID_DRIVE,d0
  call sget,[],4
  cmp 255,d0
  bcc 2f
@@ -298,7 +298,7 @@ fnl_as:                            /* `call fnl_as,[d2,d3,a2,a3],20` from cm_rec
  movbu (fnl_pb),d0
  btst 2,d0
  bne 3f
- mov 1712,d0
+ mov SID_SUBJECT_DETECTION,d0
  call sget,[],4
  cmp 255,d0
  bcc 3f
@@ -359,7 +359,7 @@ fnl_lrn:                           /* `call fnl_lrn,[d2,d3,a2,a3],20`: d0 id: it
  mov d0,a3
  asl 16,d0
  or 75,d0                         /* 'K' / 'k' */
- cmp 3265,d2
+ cmp SID_DRIVE,d2
  beq 1f
  add 32,d0
 1:
@@ -379,7 +379,7 @@ fnl_one:                           /* `call fnl_one,[d2,d3,a2,a3],20`: d0 id, d1
  call sget,[],4
  cmp a3,d0
  beq 9f
- call FNL_FAC,[],4                /* a0 = the facade */
+ call facade,[],4                 /* a0 = the facade */
  mov (a0),a1
  mov (40,a1),a1
  mov d2,d0
@@ -410,7 +410,7 @@ fnl_one:                           /* `call fnl_one,[d2,d3,a2,a3],20`: d0 id, d1
  mov d0,(fnl_nk)
  mov 65,d1                        /* 'A' put back */
 7:
- cmp 1712,d2                      /* Subject Detection: the kind + 1 ('B' / 'S') */
+ cmp SID_SUBJECT_DETECTION,d2     /* Subject Detection: the kind + 1 ('B' / 'S') */
  bne 8f
  inc d1
 8:
@@ -435,7 +435,7 @@ fnl_keep:                          /* `call fnl_keep,[d2,d3,a2,a3],20`: d0 id (3
  cmp 255,d1                       /* a value that does not fit a byte: not kept */
  bcc 9f
  mov fnl_rk,a0
- cmp 3265,d0
+ cmp SID_DRIVE,d0
  beq 1f
  mov fnl_rk + 2,a0
 1:
@@ -452,9 +452,9 @@ fnl_keep:                          /* `call fnl_keep,[d2,d3,a2,a3],20`: d0 id (3
 
 fnl_sx:                            /* jmp from sx_set's start, in its frame (68; d0 id, d1 value, a0, a1 kept): 3265 /
                                    * 1712 -> fnl_set, MDR back from (68,sp); then back (.ext12 is full) */
- cmp 3265,d0
+ cmp SID_DRIVE,d0
  beq 1f
- cmp 1712,d0
+ cmp SID_SUBJECT_DETECTION,d0
  bne 2f
 1:
  call fnl_set,[d2,d3,a2,a3],36    /* keeps d0, d1, a0, a1 */
@@ -470,7 +470,7 @@ fnl_set:                           /* `call fnl_set,[d2,d3,a2,a3],36` from sx_se
  mov a0,(12,sp)
  mov a1,(16,sp)
  mov 83,d2                        /* the note: 'D' / 'S' set; the last seen (fl1) */
- cmp 3265,d0
+ cmp SID_DRIVE,d0
  bne 1f
  mov 68,d2
  mov d1,(fnl_ld)
@@ -487,7 +487,7 @@ fnl_set:                           /* `call fnl_set,[d2,d3,a2,a3],36` from sx_se
  bne 9f
  mov 1,d2                         /* bit: 1 Drive, 2 Subject Detection */
  mov (4,sp),d0
- cmp 3265,d0
+ cmp SID_DRIVE,d0
  beq 2f
  mov 2,d2
 2:
@@ -727,7 +727,7 @@ fnl_rt:                            /* `call fnl_rt,[d2,d3,a2,a3],20` from fnl_hp
  mov fnl_rk,a0
  add d3,a0
  movbu (a0),d1
- mov 3265,d0
+ mov SID_DRIVE,d0
  call fnl_one,[d2,d3,a2,a3],20
  cmp 0,d0
  bne 3f
@@ -741,7 +741,7 @@ fnl_rt:                            /* `call fnl_rt,[d2,d3,a2,a3],20` from fnl_hp
  mov fnl_rk + 2,a0
  add d3,a0
  movbu (a0),d1
- mov 1712,d0
+ mov SID_SUBJECT_DETECTION,d0
  call fnl_one,[d2,d3,a2,a3],20
  cmp 0,d0
  bne 9f
@@ -963,20 +963,20 @@ fnl_now:                           /* `call fnl_now,[d2,d3,a2],16`: d2 = the id,
  ret [d2,d3,a2],16
 
 fnl_log:                           /* `call fnl_log,[d2,d3,a2,a3],24` from the debug log's summary (uses d0, d1, a0, a1, MDR) */
- mov 3265,d2
+ mov SID_DRIVE,d2
  mov fnl_ld,d3
  mov 100,d1
  call fnl_now,[d2,d3,a2],16
- mov 1712,d2
+ mov SID_SUBJECT_DETECTION,d2
  mov fnl_ls,d3
  mov 115,d1
  call fnl_now,[d2,d3,a2],16
  LGS fnl_t1
- mov 534,d0
+ mov SID_FN_LEVER_STILLS,d0
  call sget,[],4
  LGD
  LGS fnl_t2
- mov 1326,d0
+ mov SID_FN_LEVER_MOVIE,d0
  call sget,[],4
  LGD
  LGS fnl_t3

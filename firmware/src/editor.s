@@ -18,8 +18,6 @@
                                    * Hue; their dial labels Hue / Saturation / Luminance (0: S -> H -> L, open on S) */
  .set HL_FAIL, 1                  /* hl_ok: not the gate's context */
  .set HL_NOMED, 2                 /* hl_ok: the gate's context, no medium mounted */
- .set UI_PSW, 0xa32d9d0d          /* the photo / movie / S&Q switch byte (UI_IN), 2 = photo */
- .set UI_DIAL, 0xa32d9d0c         /* the mode dial's position (UI_IN) */
 /* OM-3 1.1 editor test 1 (= probe 2 + on-camera Hue/Light pages + card save).
  * Probe 2 part: looks in a heap block, loaded from C:\OM3MOD\BUNDLES.BIN when valid.
  * Adapted from Caduceus SD loader v3 (cakelesscoder/caduceus-ep7, Apache-2.0): same state encoding,
@@ -35,6 +33,9 @@
  * The COLOR hook reads the published block only; STATE 0 / 0xFFFF -> stock output.
  * No store into the loaded image; stores: STATE (2x), the heap block, stack frames.
  */
+ .include "stock.inc"
+ .include "keys.inc"
+ .include "slot.inc"
  .include "screeninfo.inc"        /* screen info: ids, SICHK */
  .include "peakmenu.inc"          /* peaking from the menu: its ids, PKCHK (peakmenu.s) */
 .section .hook_color,"ax"
@@ -409,7 +410,7 @@ ed_set:
  add 32,d2
  movbu d1,(d2,a2)                 /* the value first ... */
  and 0xc0,d2                      /* 64*slot (32 + 12 + 11 < 64) */
- add 63,d2
+ add SLOT_BASE + SLOT_FLAGS,d2
  movbu (d2,a2),d1
  or 2,d1
  movbu d1,(d2,a2)                 /* ... then the slot's H/L enable bit ... */
@@ -464,7 +465,7 @@ s_x:                              /* Extras page: d2 = 64*slot + slice, d1 = val
  cmp 28,d3
  bcc 7f                           /* not WB */
  and 0xc0,d2
- add 57,d2                        /* ... then wb_flags (+25): bit0 on, bit7 off */
+ add SLOT_BASE + SLOT_WB_FLAGS,d2 /* ... then wb_flags (+25): bit0 on, bit7 off */
  movbu (d2,a2),d1
  or 1,d1
  and 0x7f,d1
@@ -1366,26 +1367,26 @@ ed_isdef:
  clr d3
  btst 0x100,d1                    /* the HSL row's '*' (ed_isdef): its own settings only; the profile's (ed_isd0): all */
  beq 84f
- movbu (56,a0),d3                 /* v0.26: the split toning strengths +56, +58; split-tone row: the profile's '*' only (the */
- movbu (58,a0),d1                 /* tints have their own row and '*' now, sp_star) */
+ movbu (SLOT_SHADOW_STRENGTH,a0),d3 /* v0.26: the split toning strengths +56, +58; split-tone row: the profile's '*' only (the */
+ movbu (SLOT_HIGHLIGHT_STRENGTH,a0),d1 /* tints have their own row and '*' now, sp_star) */
  or d1,d3
- movbu (47,a0),d1                 /* Blacks, Whites, Extras Glow/Clarity, Art Effect, NR, VigFix: any non-zero */
+ movbu (SLOT_BLACKS,a0),d1        /* Blacks, Whites, Extras Glow/Clarity, Art Effect, NR, VigFix: any non-zero */
  or d1,d3
- mov (48,a0),d1                   /* +48..51 (slot entries are 4-aligned: P + 32 + 64k) */
+ mov (SLOT_WHITES,a0),d1          /* +48..51 (slot entries are 4-aligned: P + 32 + 64k) */
  or d1,d3
- movhu (52,a0),d1                 /* +52, +53: VigFix, Grain */
+ movhu (SLOT_VIGFIX,a0),d1        /* +52, +53: VigFix, Grain */
  or d1,d3
- movbu (54,a0),d1                 /* +54 Sharp (v0.26: +55, a split toning colour, alone is no change) */
+ movbu (SLOT_SHARP,a0),d1         /* +54 Sharp (v0.26: +55, a split toning colour, alone is no change) */
  or d1,d3
- movbu (30,a0),d1                 /* v0.28 Halation */
+ movbu (SLOT_HALATION,a0),d1      /* v0.28 Halation */
  or d1,d3
- movbu (33,a0),d1                 /* v0.28 Tone Balance (its own row, so a change shows on the profile too) */
+ movbu (SLOT_TONE_BALANCE,a0),d1  /* v0.28 Tone Balance (its own row, so a change shows on the profile too) */
  or d1,d3
- movbu (25,a0),d1                 /* WB on (bit0 set, bit7 clear) and shifted: the WB row's, not the HSL row's */
+ movbu (SLOT_WB_FLAGS,a0),d1      /* WB on (bit0 set, bit7 clear) and shifted: the WB row's, not the HSL row's */
  and 0x81,d1
  cmp 1,d1
  bne 84f
- movhu (26,a0),d1
+ movhu (SLOT_WB_AB,a0),d1
  or d1,d3
 84:
  cmp 0,d3
@@ -1417,18 +1418,18 @@ ed_isdef:
  asl 6,d1
  mov a2,a0
  add d1,a0
- movbu (57,a0),d3                 /* slot +25: WB on (bit0 set, bit7 clear), then +26 / +27 */
+ movbu (SLOT_BASE + SLOT_WB_FLAGS,a0),d3 /* slot +25: WB on (bit0 set, bit7 clear), then +26 / +27 */
  and 0x81,d3
  cmp 1,d3
  bne 8b
- movhu (58,a0),d3
+ movhu (SLOT_BASE + SLOT_WB_AB,a0),d3
  bra 73f
 72:
  asl 6,d1
  mov a2,a0
  add d1,a0
- movbu (79,a0),d3                 /* slot +47 Blacks, +48 Whites */
- movbu (80,a0),d1
+ movbu (SLOT_BASE + SLOT_BLACKS,a0),d3 /* slot +47 Blacks, +48 Whites */
+ movbu (SLOT_BASE + SLOT_WHITES,a0),d1
  or d1,d3
 73:
  cmp 0,d3
@@ -1502,16 +1503,16 @@ t1:
  clr d1                           /* any COLOR slot with Blacks/Whites? */
  mov 4,d2
 t2:
- movbu (47,a0),d0
+ movbu (SLOT_BLACKS,a0),d0
  or d0,d1
- movbu (48,a0),d0
+ movbu (SLOT_WHITES,a0),d0
  or d0,d1
  add 64,a0
  add -1,d2
  bne t2
  cmp 0,d1
  beq t9                           /* no getter call */
- mov 63153,d0                     /* effective COLOR profile number */
+ mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12           /* keeps a2/a3 */
@@ -1522,7 +1523,7 @@ t2:
  add 32,d0
  mov a2,a0
  add d0,a0                        /* a0 = slot entry */
- movbu (47,a0),d0                 /* Blacks */
+ movbu (SLOT_BLACKS,a0),d0        /* Blacks */
  extb d0
  add 7,d0                         /* v0.28 g2: -7..+7 (was -5..+5), the same step */
  cmp 15,d0
@@ -1530,7 +1531,7 @@ t2:
  mov 7,d0
 3:
  add -7,d0
- movbu (48,a0),d1                 /* Whites */
+ movbu (SLOT_WHITES,a0),d1        /* Whites */
  extb d1
  add 7,d1
  cmp 15,d1
@@ -2709,22 +2710,22 @@ it_tab:                           /* the stock 17 item entries (filled by build.
 .section .ext11,"ax"
 ab_title:
  .short 4, ST_AB
- .long 0x6154b480
+ .long LABEL_TAIL
 gl_title:
  .short 4, ST_GLC
- .long 0x6154b480
+ .long LABEL_TAIL
 fr_title:
  .short 4, ST_BDR
- .long 0x6154b480
+ .long LABEL_TAIL
 hl_title:
  .short 4, ST_HAL
- .long 0x6154b480
+ .long LABEL_TAIL
 gs_title:                         /* g2: the camera's own "Film Grain Effect" (string 2778), the row's title until now */
  .short 4, 2778
- .long 0x6154b480
+ .long LABEL_TAIL
 nr_title:
  .short 4, 188                    /* string 188 "Noise Filter" */
- .long 0x6154b480
+ .long LABEL_TAIL
 vf_title:
  .short 4, ST_VIG                 /* our string "Corrections" (st_get); the camera's own would be 254 "Shading
  .long 0x6154b480                 * Comp.", too close to Shading (owner, 2026-11-07) */
@@ -2734,7 +2735,7 @@ vf_title:
  .macro OPT v, t, id
  .long \v
  .short \t, \id
- .long 0x6154b480
+ .long LABEL_TAIL
  .endm
 nr_l0:
  OPT -2, 4, 1845                  /* "Noise Filter Off" */
@@ -2768,7 +2769,7 @@ wb_l1:                            /* the left column: the WB± picture over the 
 wb_l2:                            /* the strip (under the grid): the camera's WB± picture */
  OPT 0, 3, 12545
 nr_s2v:                           /* NR slot value 1..4 (index 0..3) -> Noise Filter value; 0 Camera: the camera's own */
- .byte 0, -1, -2, 1
+ .byte NF_STANDARD, NF_LOW, NF_OFF, NF_HIGH
 nr_v2s:                           /* Noise Filter value -2..+1 (index + 2) -> slot value */
  .byte 3, 2, 1, 4
 
@@ -2925,7 +2926,7 @@ vig_str:                          /* "Corrections" (menu-order: Vignette Correct
  * 54/55/56/64), else 0. As 0x611c308a (Film Grain's lookup) answers its callers. */
 ch_id:
  mov d1,d2
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* picture mode (keeps d2) */
  cmp 54,d0
  beq 3f
@@ -3124,7 +3125,7 @@ sl_slot:
  bne 8f
 1:
  mov d1,d3                        /* the class, over the getter */
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* picture mode (keeps d2, d3) */
  mov d3,d1
  clr d2
@@ -3192,48 +3193,48 @@ sl_slot:
 86:
  cmp 12,d1
  bne 88f
- movbu (30,a0),d0                 /* v0.28 Halation 0..5 (slot +30) */
+ movbu (SLOT_HALATION,a0),d0      /* v0.28 Halation 0..5 (slot +30) */
  extb d0
  bra 99f
 88:
  cmp 13,d1
  bne 87f
- movbu (33,a0),d0                 /* v0.28 Tone Balance -5..+5 (slot +33) */
+ movbu (SLOT_TONE_BALANCE,a0),d0  /* v0.28 Tone Balance -5..+5 (slot +33) */
  extb d0
  bra 99f
 87:
  cmp 9,d1
  bne 83f
- movbu (49,a0),d0                 /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot), shown as it is */
+ movbu (SLOT_GLOW,a0),d0          /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot), shown as it is */
  extb d0
  bra 99f
 83:
  cmp 10,d1
  bne 84f
- movbu (50,a0),d0                 /* borders: Border -5..+5 (slot +50; v0.25 Frame's byte) */
+ movbu (SLOT_BORDER,a0),d0        /* borders: Border -5..+5 (slot +50; v0.25 Frame's byte) */
  extb d0
  bra 99f
 84:
  cmp 7,d1
  bne 81f
- movbu (26,a0),d0                 /* A-B */
+ movbu (SLOT_WB_AB,a0),d0         /* A-B */
  extb d0
  bra 99f
 81:
  cmp 8,d1
  bne 82f
- movbu (27,a0),d0                 /* G-M */
+ movbu (SLOT_WB_GM,a0),d0         /* G-M */
  extb d0
  bra 99f
 82:
  cmp 2,d1
  bne 91f
- movbu (53,a0),d0
+ movbu (SLOT_GRAIN,a0),d0
  bra 99f
 91:
  cmp 3,d1
  bne 92f
- movbu (51,a0),d0
+ movbu (SLOT_NOISE_FILTER,a0),d0
  cmp 0,d0
  beq 94f                          /* Camera: the camera's own Noise Filter */
  cmp 5,d0
@@ -3245,33 +3246,33 @@ sl_slot:
  extb d0
  bra 99f
 94:
- mov 38681,d0                     /* key 0x9719, the stills Noise Filter (-2..+1) */
+ mov KEY_NOISE_FILTER,d0          /* stills Noise Filter (-2..+1) */
  clr d1
  mov 0,a0
- call nf_get,[d2,d3],12           /* the stock getter 0x60063380 (MDR: sl_get puts it back) */
+ call getter,[d2,d3],12           /* the stock getter 0x60063380 (MDR: sl_get puts it back) */
  extb d0
  bra 99f
 92:
  cmp 5,d1
  bne 95f
- movbu (47,a0),d0                 /* Blacks */
+ movbu (SLOT_BLACKS,a0),d0        /* Blacks */
  extb d0
  bra 99f
 95:
  cmp 6,d1
  bne 96f
- movbu (48,a0),d0                 /* Whites */
+ movbu (SLOT_WHITES,a0),d0        /* Whites */
  extb d0
  bra 99f
 96:
  cmp 4,d1
  bne 93f
- movbu (52,a0),d0
+ movbu (SLOT_VIGFIX,a0),d0
  and 1,d0
  xor 1,d0                         /* slot 0 Camera -> 1 On, 1 Off -> 0 Off */
  bra 99f
 93:
- movbu (54,a0),d0
+ movbu (SLOT_SHARP,a0),d0
  extb d0
 99:
  .endm
@@ -3705,7 +3706,7 @@ pf_vbi:
 /* sl_sel <- facade +40 word 0x60e5749c (selectable: d0 id, d1 value, a0 -> d0 1 / 0); else stock 0x60b86a01. */
 sl_sel:
  SICHK si_sel                     /* screen info (screeninfo.s) */
- cmp 901,d0                       /* v0.24: the COLOR picture mode, our film values FV0 + j */
+ cmp SID_COLOR_MODE,d0            /* v0.24: the COLOR picture mode, our film values FV0 + j */
  bne sl_sel0
  cmp FV0,d1
  blt sl_sel0
@@ -3813,7 +3814,7 @@ sl_set0b:
  cmp 5,d1
  bgt 7f
  mov d2,a3
- movbu d1,(62,a3)
+ movbu d1,(SLOT_BASE + SLOT_HALATION,a3)
  jmp s_dirty
 14:
  cmp 13,a3
@@ -3823,7 +3824,7 @@ sl_set0b:
  cmp 5,d1
  bgt 7f
  mov d2,a3
- movbu d1,(65,a3)
+ movbu d1,(SLOT_BASE + SLOT_TONE_BALANCE,a3)
  jmp s_dirty
 15:
  cmp 9,a3
@@ -3833,7 +3834,7 @@ sl_set0b:
  cmp 5,d1
  bgt 7f
  mov d2,a3
- movbu d1,(81,a3)
+ movbu d1,(SLOT_BASE + SLOT_GLOW,a3)
  jmp s_dirty
 12:
  cmp 10,a3
@@ -3845,7 +3846,7 @@ sl_set0b:
  cmp 5,d1
  bgt 7f
  mov d2,a3
- movbu d1,(82,a3)
+ movbu d1,(SLOT_BASE + SLOT_BORDER,a3)
  jmp s_dirty
 13:
  cmp 7,a3
@@ -3856,19 +3857,19 @@ sl_set0b:
  blt 7f
  cmp 7,d1
  bgt 7f
- mov 58,d3
+ mov SLOT_BASE + SLOT_WB_AB,d3
  cmp 7,a3
  beq 11f
- mov 59,d3
+ mov SLOT_BASE + SLOT_WB_GM,d3
 11:
  add d2,d3
  mov d3,a3
  movbu d1,(a3)
  mov d2,a3
- movbu (57,a3),d3
+ movbu (SLOT_BASE + SLOT_WB_FLAGS,a3),d3
  or 1,d3
  and 0x7f,d3
- movbu d3,(57,a3)
+ movbu d3,(SLOT_BASE + SLOT_WB_FLAGS,a3)
  call gr_now,[d2,d3,a2,a3],20     /* v0.25: the grid's dot and the title's numbers follow */
  jmp s_dirty
 10:
@@ -3879,7 +3880,7 @@ sl_set0b:
  cmp 2,d1
  bgt 7f
  mov d2,a3
- movbu d1,(86,a3)
+ movbu d1,(SLOT_BASE + SLOT_SHARP,a3)
  jmp s_dirty
 2:
  cmp 2,a3
@@ -3889,7 +3890,7 @@ sl_set0b:
  cmp 3,d1
  bgt 7f
  mov d2,a3
- movbu d1,(85,a3)
+ movbu d1,(SLOT_BASE + SLOT_GRAIN,a3)
  jmp s_dirty
 3:
  cmp 3,a3
@@ -3898,14 +3899,14 @@ sl_set0b:
  blt 7f
  cmp 1,d1
  bgt 7f
- mov d0,(gr_sv)                   /* s_dirty reads d0, a0, a1: kept across nf_get as gr_now keeps them */
+ mov d0,(gr_sv)                   /* s_dirty reads d0, a0, a1: kept across getter as gr_now keeps them */
  mov a0,(gr_sv + 8)
  mov a1,(gr_sv + 12)
  mov d1,d3
- mov 38681,d0                     /* key 0x9719, the stills Noise Filter (-2..+1) */
+ mov KEY_NOISE_FILTER,d0          /* stills Noise Filter (-2..+1) */
  clr d1
  mov 0,a0
- call nf_get,[d2,d3],12
+ call getter,[d2,d3],12
  extb d0
  cmp d3,d0                        /* the camera's own value -> 0 Camera, as after a reset, so no '*' */
  beq 48f
@@ -3918,7 +3919,7 @@ sl_set0b:
  clr d3
 49:
  mov d2,a3
- movbu d3,(83,a3)
+ movbu d3,(SLOT_BASE + SLOT_NOISE_FILTER,a3)
  mov (gr_sv),d0
  mov (gr_sv + 8),a0
  mov (gr_sv + 12),a1
@@ -3930,14 +3931,14 @@ sl_set0b:
  blt 7f
  cmp 7,d1
  bgt 7f
- add 79,d2                        /* P + 64k + 32 + 47 */
+ add SLOT_BASE + SLOT_BLACKS,d2   /* P + 64k + 32 + 47 */
  cmp 5,a3
  beq 6f
  inc d2                           /* +48 */
 6:
  mov d2,a3
  movbu d1,(a3)
- sub 79,d2                        /* (s_dirty needs no d2) */
+ sub SLOT_BASE + SLOT_BLACKS,d2   /* (s_dirty needs no d2) */
  jmp s_dirty
 5:
  cmp 0,d1                         /* VigFix 0 Off / 1 On -> +52 (1 Off, 0 Camera) */
@@ -3947,7 +3948,7 @@ sl_set0b:
  mov d1,d3
  xor 1,d3
  mov d2,a3
- movbu d3,(84,a3)
+ movbu d3,(SLOT_BASE + SLOT_VIGFIX,a3)
  jmp s_dirty
 7:
  clr d0
@@ -4367,7 +4368,7 @@ ic_get1:
  cmp IC_END,d1
  bcs 3f
 ic_stk:
- mov (0x60379740),a0
+ mov (PICTURE_TABLE_PTR),a0
  exthu d0
  asl2 d0
  add d0,a0
@@ -4567,7 +4568,7 @@ sh_build:
  bne 9f
  mov 1,d0
  mov d0,(sh_try)
- mov (0x60379740),a0
+ mov (PICTURE_TABLE_PTR),a0
  add 4 * 16244,a0
  mov (a0),a2                      /* its descriptor */
  cmp 0,a2
@@ -4672,12 +4673,12 @@ wb_draw:
  mov d0,a3
  cmp 0,d0
  bne 1f
- movbu (26,a0),d2
- movbu (27,a0),d3
+ movbu (SLOT_WB_AB,a0),d2
+ movbu (SLOT_WB_GM,a0),d3
  bra 2f
 1:
- movbu (47,a0),d2
- movbu (48,a0),d3
+ movbu (SLOT_BLACKS,a0),d2
+ movbu (SLOT_WHITES,a0),d3
 2:
  extb d2
  extb d3
@@ -5001,11 +5002,11 @@ gr_pub:
  mov (gr_mode),d0                 /* v0.28 Blacks / Whites: +47 / +48 */
  cmp 0,d0
  beq 5f
- add 21,a2
+ add SLOT_BLACKS - SLOT_WB_AB,a2
 5:
- movbu (26,a2),d2
+ movbu (SLOT_WB_AB,a2),d2
  extb d2                          /* A-B */
- movbu (27,a2),d3
+ movbu (SLOT_WB_GM,a2),d3
  extb d3                          /* G-M */
  mov gr_blk,a2
  clr d0
@@ -5427,7 +5428,7 @@ fw_keep:
  mov 1,d3
 1:
  mov d3,(8,sp)
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode now (keeps d2, d3) */
  mov fl_cvt,a0
  clr d1
@@ -5455,9 +5456,9 @@ fw_keep:
 5:
  asl 6,d1
  mov d1,(12,sp)
- mov 1578,d0
+ mov SID_WB_MODE_STILLS,d0
  call sget,[],4                   /* the camera's WB mode */
- mov 0x615d1944,a0
+ mov WB_TUNE_IDS,a0
  clr d2
 6:
  mov (a0),d1
@@ -5474,7 +5475,7 @@ fw_keep:
  mov d1,(20,sp)
  cmp 9,d0                         /* CWB: its Kelvin too */
  bne 8f
- mov 107,d0
+ mov SID_CUSTOM_WB_KELVIN,d0
  call sget,[],4
  add -2000,d0
  mov 100,d1
@@ -5492,7 +5493,7 @@ fw_keep:
  mov d0,(20,sp)
 8:
  mov (12,sp),d2
- add 66,d2                        /* P + 32 + 64 k + 34 */
+ add SLOT_BASE + SLOT_WB_KELVIN,d2 /* P + 32 + 64 k + 34 */
  mov (24,sp),a2
  mov a2,a0
  add d2,a0
@@ -5516,7 +5517,7 @@ fw_apply:
  mov d0,(12,sp)
  mov (12,sp),d0
  asl 6,d0
- add 66,d0
+ add SLOT_BASE + SLOT_WB_KELVIN,d0
  mov a2,a0
  add d0,a0                        /* slot +34 of COLOR k */
  movbu (2,a0),d0
@@ -5534,7 +5535,7 @@ fw_apply:
  mov d1,d2
  add d1,d1
  add d2,d1                        /* 12 x code */
- mov 0x615d1944,a1
+ mov WB_TUNE_IDS,a1
  add d1,a1
  mov (a1),d2                      /* the mode */
 1:
@@ -5558,14 +5559,14 @@ fw_apply:
  mov (8,sp),a1
  call manager,[d2,d3,a2,a3],68
  mov (12,sp),d1
- mov 107,d0
+ mov SID_CUSTOM_WB_KELVIN,d0
  mov (4,sp),a0
  mov (8,sp),a1
  call manager,[d2,d3,a2,a3],68
  mov 9,d0
  mov d0,(12,sp)                   /* the mode back */
 2:
- mov 1578,d0
+ mov SID_WB_MODE_STILLS,d0
  mov (12,sp),d1
  mov (4,sp),a0
  mov (8,sp),a1
@@ -5589,7 +5590,7 @@ fw_apply:
 /* fw_cur: `call fw_cur,[d2,d3,a2,a3],20` -> d0 = the COLOR (0..3) the camera is on (setting 111 in fl_cvt), -1 when
  * on none of them. */
 fw_cur:
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  mov fl_cvt,a0
  clr d2
@@ -5645,11 +5646,11 @@ fw_nf:
  * uncached) and checked -7..7 before any write. */
 hl_go:
  mov 0x202,d1                     /* want 2 << 8 | mask 2 */
- mov 32 + 31,a0
+ mov SLOT_BASE + SLOT_FLAGS,a0
  call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
  cmp 0,d0
  beq 9f
- mov 63153,d0                     /* effective COLOR profile number (as capture population) */
+ mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number (as capture population) */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -5665,7 +5666,7 @@ hl_go:
  asl 6,d1
  add d1,a1
  add 32,a1                        /* a1 = slot entry */
- movbu (31,a1),d0
+ movbu (SLOT_FLAGS,a1),d0
  btst 2,d0
  beq 9f                           /* H/L not enabled for this slot */
  add -44,sp
@@ -5740,16 +5741,16 @@ fw_cs:
 /* fw_sv: `call fw_sv,[],0`, a0 = a slot, d0 = a stills fine-tune id - 1580 (0..25) -> d0 = the slot's shift for it
  * (A-B for 0..12, G-M for 13..25; -7..7), 0 when the slot's shift is off (+25 & 0x81 != 1). Uses d0, d1. */
 fw_sv:
- movbu (25,a0),d1
+ movbu (SLOT_WB_FLAGS,a0),d1
  and 0x81,d1
  cmp 1,d1
  bne 8f
  cmp 13,d0
  bcc 1f
- movbu (26,a0),d0
+ movbu (SLOT_WB_AB,a0),d0
  bra 2f
 1:
- movbu (27,a0),d0
+ movbu (SLOT_WB_GM,a0),d0
 2:
  extb d0
  FWCL d0
@@ -5764,13 +5765,13 @@ fw_sv:
 /* fw_pk: `call fw_pk,[],0`, a0 = a slot -> d0 = its WB shift, A-B and G-M in one number, 0 when it is off (+25 & 0x81
  * != 1). Uses d1. */
 fw_pk:
- movbu (25,a0),d0
+ movbu (SLOT_WB_FLAGS,a0),d0
  and 0x81,d0
  cmp 1,d0
  bne 8f
- movbu (26,a0),d0
+ movbu (SLOT_WB_AB,a0),d0
  asl 8,d0
- movbu (27,a0),d1
+ movbu (SLOT_WB_GM,a0),d1
  or d1,d0
  ret [],0
 8:
@@ -5796,7 +5797,7 @@ fw_two:
  asl 6,d2
  mov (LPTR,a2),a0
  add d2,a0
- add 32 + 36 - 25,a0              /* the film's record as a slot: its +36..+38 are the slot's +25..+27 */
+ add 32 + 36 - SLOT_WB_FLAGS,a0   /* the film's record as a slot: its +36..+38 are the slot's +25..+27 */
  call fw_pk,[],0
  mov d0,d1
  mov d3,d0
@@ -5822,7 +5823,7 @@ fw_star:
  mov a0,a2
  mov a1,a3
  add 1580,d0
- mov 0x615d1944,a0                /* 13 x {mode, stills A-B id, movie id}: the id is in it */
+ mov WB_TUNE_IDS,a0               /* 13 x {mode, stills A-B id, movie id}: the id is in it */
 1:
  mov (4,a0),d1
  cmp d0,d1
@@ -5831,7 +5832,7 @@ fw_star:
  bra 1b
 2:
  mov (a0),d2                      /* its WB mode */
- mov 1578,d0
+ mov SID_WB_MODE_STILLS,d0
  call sget,[],4
  cmp d2,d0                        /* the one in use? */
  bne 8f
@@ -6003,15 +6004,15 @@ fw_ued:
  add -1580,d0
  cmp 13,d0
  bcc 1f
- movbu d1,(26,a3)
+ movbu d1,(SLOT_WB_AB,a3)
  bra 2f
 1:
- movbu d1,(27,a3)
+ movbu d1,(SLOT_WB_GM,a3)
 2:
- movbu (25,a3),d3
+ movbu (SLOT_WB_FLAGS,a3),d3
  or 1,d3
  and 0x7f,d3
- movbu d3,(25,a3)
+ movbu d3,(SLOT_WB_FLAGS,a3)
  mov (4,sp),d0
  mov (12,sp),a0
  mov (16,sp),a1
@@ -6029,7 +6030,7 @@ fw_ueb:
  jmp sl_set0b
 /* fw_wbg <- jmp from wb_get (the capture's WB fine-tune reads, the getter's own frame: d0 key, d1 idx, a0 0; d2 / d3
  * saved by the site's call; section 6 in): the stock value; on a COLOR profile with the films in, the profile's slot
- * shift in its place (A-B: 34041 and Auto's 7401 / 7433; G-M: 38521 and Auto's 7417 / 7449), 0 when its shift is
+ * shift in its place (KEY_WB_AB and KEY_WB_AUTO_AB*; KEY_WB_GM and KEY_WB_AUTO_GM*), 0 when its shift is
  * off. As v0.21..v0.40's wb_get, which added it to the stock value. */
 fw_wbg:
  mov d0,d2                        /* key */
@@ -6040,14 +6041,14 @@ fw_wbg:
  call slot_any,[d2,d3,a2],16
  cmp 0,d0
  beq 9f
- mov 38017,d0                     /* picture mode (6 -> 40209), as capture population reads it */
+ mov KEY_PICTURE_MODE,d0          /* picture mode (6 -> KEY_PICTURE_MODE_6), as capture population reads it */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
  cmp 6,d0
  bne 1f
- mov 40209,d0
+ mov KEY_PICTURE_MODE_6,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -6055,7 +6056,7 @@ fw_wbg:
 1:
  cmp 11,d0                        /* COLOR profiles only */
  bne 9f
- mov 63153,d0
+ mov KEY_COLOR_PROFILE,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -6072,18 +6073,18 @@ fw_wbg:
  add d1,a0
  add 32,a0                        /* the slot */
  clr d0                           /* A-B */
- cmp 34041,d2
+ cmp KEY_WB_AB,d2
  beq 2f
- cmp 7401,d2
+ cmp KEY_WB_AUTO_AB,d2
  beq 2f
- cmp 7433,d2
+ cmp KEY_WB_AUTO_AB_2,d2
  beq 2f
  mov 13,d0                        /* G-M */
- cmp 38521,d2
+ cmp KEY_WB_GM,d2
  beq 2f
- cmp 7417,d2
+ cmp KEY_WB_AUTO_GM,d2
  beq 2f
- cmp 7449,d2
+ cmp KEY_WB_AUTO_GM_2,d2
  bne 9f
 2:
  call fw_sv,[],0
@@ -6343,7 +6344,7 @@ fl_rec:
  .irp j, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
  .long FV0 + \j
  .short 4, \base + \j
- .long 0x6154b480
+ .long LABEL_TAIL
  .endr
  .endm
 fl_l0:                            /* item 111's title list: the stock 48 (build.py), then the films */
@@ -6354,14 +6355,14 @@ fl_l1:                            /* the left column */
  .irp j, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
  .long FV0 + \j
  .short 3, IC_FL0 + \j
- .long 0x6154b480
+ .long LABEL_TAIL
  .endr
 fl_l2:                            /* the strip */
  .space 48 * 12
  .irp j, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
  .long FV0 + \j
  .short 3, IC_FM0 + \j
- .long 0x6154b480
+ .long LABEL_TAIL
  .endr
 fl_rtab:                          /* the held-OK reset's {picture mode, row count, rows} table (stock 0x61536324, 8
                                    * entries: MONO / COLOR 1-4), then the films with COLOR's rows (film test 4) */
@@ -6450,9 +6451,9 @@ fl_get:
  mov (LPTR,a2),a3
  cmp 0,a3
  beq 8f
- cmp 901,d2
+ cmp SID_COLOR_MODE,d2
  beq 1f
- cmp 111,d2                       /* film test 6: the Picture Mode row's left cell (0x611d08f4) shows the film too */
+ cmp SID_PICTURE_MODE,d2          /* film test 6: the Picture Mode row's left cell (0x611d08f4) shows the film too */
  bne 12f
  mov (4,sp),d1
  cmp 0x611d08f4,d1
@@ -6473,7 +6474,7 @@ fl_get:
  cmp 0x611b32ae,d1                /* only the list builder (film test 4: 0x611d1869 is the "COLOR k changed?" check */
  bne 8f                           /* behind the Reset guide and the held-OK reset: it must see COLOR k) */
 fl_g2:
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode (keeps d2, d3, a2, a3) */
  call fl_k,[],0
  cmp 0,d0
@@ -8156,7 +8157,7 @@ fl_tt:
  * it is chosen in the list (fl_tt: the film's name, or "Color Profile k"); the stock title moved to "Picture Mode"
  * when the row was reached with up / down (owner, film test 4: "the name goes away"). Else as stock. */
 fl_pm:
- mov (0x603713a4),a0
+ mov (GUI_STATE_PTR),a0
  cmp 0,a0
  beq 9f
  movbu (a0),d1
@@ -8166,7 +8167,7 @@ fl_pm:
  cmp 0x18,d1
  bne 9f
  add -4,sp
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode */
  add 4,sp
  mov d0,d1
@@ -9049,7 +9050,7 @@ s_tch:                            /* the timer start's frame; d2 / d3 are saved 
  cmp 8000,d1
  bne 9f
  mov a0,d2
- mov (0x603713a4),a0              /* the GUI state's two bytes {parent, child}, as fl_pm */
+ mov (GUI_STATE_PTR),a0           /* the GUI state's two bytes {parent, child}, as fl_pm */
  cmp 0,a0
  beq 8f
  movbu (a0),d3
@@ -10794,7 +10795,7 @@ gs_ga:
 gs_eff:
  mov a0,a1
  call gs_ga,[d2,d3,a2],16
- movbu (53,a1),d2                 /* the level */
+ movbu (SLOT_GRAIN,a1),d2         /* the level */
  clr d3                           /* G */
  cmp 0,a0
  beq gs_dc
@@ -10843,7 +10844,7 @@ gs_wr:
  mov gs_lv,a0
  add d2,a0
  movbu (a0),d0
- movbu d0,(53,a1)
+ movbu d0,(SLOT_GRAIN,a1)
  mov gs_dv,a0
  add d0,a0
  movbu (a0),d0
@@ -11209,7 +11210,7 @@ st_run:
  bne s9
  PVAL s9                          /* a2 = P (uses d3, a2) */
  mov a2,(88,sp)                   /* P */
- mov 63153,d0                     /* effective COLOR profile number */
+ mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12           /* keeps a2/a3 */
@@ -11232,7 +11233,7 @@ st_run:
  clr d2                           /* any strength? */
  mov sp,a1
  add 32,a1                        /* a1 = Ks R */
- mov 87,d3                        /* Shadows: slot +55 / +56 */
+ mov SLOT_BASE + SLOT_SHADOW_COLOR,d3 /* Shadows: slot +55 / +56 */
 2:
  movbu (d3,a2),d0                 /* colour */
  inc d3
@@ -11274,7 +11275,7 @@ st_run:
  mul d1,d0
  mov d0,(8,a1)
  add 12,a1
- cmp 91,d3                        /* then Highlights: slot +57 / +58 */
+ cmp SLOT_BASE + SLOT_HIGHLIGHT_STRENGTH + 1,d3 /* then Highlights: slot +57 / +58 */
  bne 2b
  mov d2,(56,sp)                   /* rgb-curves: COLOR k's curves (into the area), as a mask */
  mov (96,sp),d0
@@ -11285,7 +11286,7 @@ st_run:
  or d0,d2
  cmp 0,d2
  beq s8                           /* both strengths 0 and no curve */
- movbu (65,a2),d1                 /* v0.28 Tone Balance b (slot +33), -5..+5 */
+ movbu (SLOT_BASE + SLOT_TONE_BALANCE,a2),d1 /* v0.28 Tone Balance b (slot +33), -5..+5 */
  extb d1
  cmp -5,d1
  bge 33f
@@ -11394,10 +11395,10 @@ st_k:                             /* K per strength step, R G B, for the wheel's
  add -5,d3
  add d3,a2
  add d3,a2                        /* a2 = P + 64k + 2 (axis - 5) */
- movbu (87,a2),d0                 /* the page's colour */
+ movbu (SLOT_BASE + SLOT_SHADOW_COLOR,a2),d0 /* the page's colour */
  cmp d2,d0
  bne 73f
- movbu (88,a2),d0                 /* its strength code (st_run: v >= 0 -> 2v, v < 0 -> -2v - 1) */
+ movbu (SLOT_BASE + SLOT_SHADOW_STRENGTH,a2),d0 /* its strength code (st_run: v >= 0 -> 2v, v < 0 -> -2v - 1) */
  extb d0
  cmp 0,d0
  bge 74f
@@ -11508,7 +11509,7 @@ tn_set:
  add -5,d3
  add d3,d0
  add d3,d0                        /* 64k + 2 (axis - 5) */
- add 87,d0                        /* P offset of the page's colour byte */
+ add SLOT_BASE + SLOT_SHADOW_COLOR,d0 /* P offset of the page's colour byte */
  mov d0,a3                        /* kept for s_cur */
  cmp 0,d1
  bne 3f
@@ -11899,7 +11900,6 @@ fl_stw:
  .endm
  .set LSLOT, 108                  /* dl8: one stored event line (lg_lines): up to 106 characters, CR LF */
  .set LG_ENDR, 128                /* kept free for [END] after the last line: more than lg_s's longest string */
- .set LG_GUI, 0x62ce5864          /* dl8: the GUI state {parent, child} (0x610fcf81 loads it; gx_map's (8,sp)) */
  .set LG_NC, 63                   /* dl8: lg_cid / lg_cv entries */
  .set CI_KEL, 62
  .set CI_TVS, 17                  /* lg_cv indexes (lg_cid's order) */
@@ -12002,10 +12002,10 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  mov lg_ring,a3
  add d1,a3
  mov d2,(a3)
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* d0 = the picture mode setting (keeps d2/d3/a2/a3) */
  mov d0,(4,a3)
- mov 897,d0                       /* v0.27 research: the active picture-mode family (the Creative Dial) */
+ mov SID_MODE_FAMILY,d0           /* v0.27 research: the active picture-mode family (the Creative Dial) */
  call sget,[],4
  movhu d0,(12,a3)
  call lg_mode,[],0                /* dl2: the shooting mode */
@@ -12919,7 +12919,7 @@ lg_now:
 1:
  call lg_gp,[d3],8                /* a2 = P or 0 */
  LGS lg_w5
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  mov d0,d2
  call fl_k,[],0
@@ -12943,7 +12943,7 @@ lg_now:
  mov d2,d0
  LGD
  LGS lg_w7
- mov 897,d0
+ mov SID_MODE_FAMILY,d0
  call sget,[],4
  call lg_fm,[d2,d3],12
  cmp 0,a2
@@ -13375,7 +13375,7 @@ lg_evt:
 
 /* lg_cam: `call lg_cam,[d2,d3,a2,a3],24`, a3 = this event's lg_ring entry: the camera's own values now (getter only):
  * shutter / aperture as the AE left them (4000 / 4001, APEX x 256), ISO (6), exp comp (2), WB (1578, movie 1579), Custom
- * WB (107, K; read only when WB is Custom), the screen (LG_GUI), photos so far; drive (3265), AF mode (289), image
+ * WB (107, K; read only when WB is Custom), the screen (GUI_STATE), photos so far; drive (3265), AF mode (289), image
  * quality (861) cost ~2k instructions each, so one of them is read per event (lg_fv, at most 3 events old). */
 lg_cam:
  mov 4000,d0
@@ -13399,11 +13399,11 @@ lg_cam:
  mov 2,d0
  call sget,[],4
  movhu d0,(22,a3)
- movbu (0xa32d9d0d),d1            /* the photo / movie / S&Q switch: 2 photo */
- mov 1578,d0
+ movbu (UI_PSW),d1                /* the photo / movie / S&Q switch: 2 photo */
+ mov SID_WB_MODE_STILLS,d0
  cmp 2,d1
  beq 1f
- mov 1579,d0
+ mov SID_WB_MODE_MOVIE,d0
 1:
  call sget,[],4
  movbu d0,(24,a3)
@@ -13411,7 +13411,7 @@ lg_cam:
  movbu d1,(25,a3)
  cmp 9,d0                         /* Custom WB: its Kelvin */
  bne 2f
- mov 107,d0
+ mov SID_CUSTOM_WB_KELVIN,d0
  call sget,[],4
  clr d1
  mov d1,mdr
@@ -13443,7 +13443,7 @@ lg_cam:
  movhu d0,(28,a3)
  mov (lg_fv + 8),d0
  movhu d0,(30,a3)
- movhu (LG_GUI),d0
+ movhu (GUI_STATE),d0
  movhu d0,(32,a3)
  mov (lg_np),d0
  movhu d0,(34,a3)
@@ -14042,7 +14042,7 @@ lg_pic:
 9:
  ret [d2,d3],12
 
-/* lg_scr: `call lg_scr,[d2,d3],12`, d0 = the GUI state (child << 8 | parent, as LG_GUI) -> a short name. */
+/* lg_scr: `call lg_scr,[d2,d3],12`, d0 = the GUI state (child << 8 | parent, as GUI_STATE) -> a short name. */
 lg_scr:
  mov d0,d2
  mov d0,d1
@@ -14914,9 +14914,9 @@ lg_vd:                            /* `call lg_vd,[],0`: a3 = lg_ft row, a2 = P o
  * S 3, M 4, B 62, C1..C5 53..57, video / S&Q 10 (om-emu); 0 not known yet), d1 the mode dial's position (0 S, 1 A, 2 P,
  * 3..7 C5..C1, 8 B, 9 M) | the photo / movie / S&Q switch (2 / 1 / 0) << 4. Reads only. Uses d0, d1, a0. */
 lg_mode:
- movbu (0xa32d9d0d),d1
+ movbu (UI_PSW),d1
  asl 4,d1
- movbu (0xa32d9d0c),d0
+ movbu (UI_DIAL),d0
  and 15,d0
  or d0,d1
  clr d0
@@ -15500,7 +15500,7 @@ lg_ft:                            /* {path, kind, this build's header CRC (build
  .long lg_f5, 4, 0, 0, 0
  .set LG_NF, 6
 lg_fmt:                           /* sid 897 family -> name */
- .long 901, lg_n1, 988, lg_n2, 899, lg_n3, 900, lg_n4, 0
+ .long SID_COLOR_MODE, lg_n1, SID_MONO_MODE, lg_n2, SID_ART_MODE, lg_n3, SID_CRT_MODE, lg_n4, 0
 lg_vt:
  .long lg_v0, lg_v1, lg_v2, lg_v3, lg_v4, lg_v5, lg_v6, lg_v7, lg_v8, lg_v9, lg_v10, lg_v11, lg_v12
 lg_srt:                           /* ub_src: where the films came from */
@@ -15514,7 +15514,7 @@ lg_mm:                            /* dl8: card files that do not match (lg_sum) 
 lg_fv:                            /* dl8: drive (3265), AF mode (289), image quality (861), -1 until read (lg_cam) */
  .long -1, -1, -1
 lg_fid:
- .short 3265, 289, 861
+ .short SID_DRIVE, 289, 861
 lg_fi:
  .byte 0
  .balign 4
@@ -16236,7 +16236,7 @@ sx_set:                           /* from sl_set (entered as the manager: d0 id,
  mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on), for rc_put */
  jmp fnl_sx                       /* #31 (fnlever.s): Drive / Subject Detection noted, in this frame; back at fnl_sxb */
 fnl_sxb:
- cmp 1440,d0                      /* k2: 1440 closes every mode-dial change (om-emu: ... 682, [162], 2188, 1440, */
+ cmp SID_MODE_DIAL_DONE,d0        /* k2: 1440 closes every mode-dial change (om-emu: ... 682, [162], 2188, 1440, */
  bne 0f                           /* 2136 / 2137), after the camera swapped COLOR 1..4's settings for the mode's own
                                    * (a photo C mode assigned in P keeps 162 at P's 76: k1's 162 missed it); with the
                                    * films in, rc_go re-applies them */
@@ -16251,7 +16251,7 @@ fnl_sxb:
                                    * switches films at 897), not at a later GUI event: on the camera the GUI got no
                                    * event until a half-press (k3: "it switches after a half-press") */
 01:
- mov 1440,d0
+ mov SID_MODE_DIAL_DONE,d0
  mov d2,d1
  mov (rc_in),a0
  mov d3,a1
@@ -16259,7 +16259,7 @@ fnl_sxb:
  mov d2,mdr
  jmp sl_set0                      /* 1440 itself: stock */
 0:
- cmp 901,d0
+ cmp SID_COLOR_MODE,d0
  bne 1f
  mov 1,d2                         /* a picture-mode change: the group's settings are kept at the next GUI event */
  movbu d2,(el_pk)                 /* (gx_map), not only at the next shutter event */
@@ -16281,7 +16281,7 @@ fnl_sxb:
 04:
  call lv_due,[d2,d3],12           /* #54: and the label shows no picture until the switch (d1, a0, a1 kept) */
 03:
- mov 901,d0
+ mov SID_COLOR_MODE,d0
 02:
  add -16,sp                       /* dr5: the dial position on COLOR keeps this choice (dm_rec); */
  mov a0,(4,sp)                    /* dr6: all on the stack (the camera's dial handler and the power-on */
@@ -16292,10 +16292,10 @@ fnl_sxb:
  mov (8,sp),a1
  mov (12,sp),d1
  add 16,sp
- mov 901,d0
+ mov SID_COLOR_MODE,d0
  jmp fl_set
 1:
- cmp 897,d0
+ cmp SID_MODE_FAMILY,d0
  beq 2f
  jmp sl_set0
 2:
@@ -16315,7 +16315,7 @@ fnl_sxb:
  cmp 0,d1
  bne 41f
 40:
- mov 897,d0                       /* stock, with the family back in d1 */
+ mov SID_MODE_FAMILY,d0           /* stock, with the family back in d1 */
  mov (a3),d1
  jmp sl_set0
 41:                               /* v0.27 dr3 (owner): each position -> a mode (its own / CRT / ART / COLOR / MONO);
@@ -16335,7 +16335,7 @@ fnl_sxb:
  mov dm_fam,a3                    /* not COLOR: that mode's family, the stock way */
  asl2 d0
  add d0,a3
- mov 897,d0
+ mov SID_MODE_FAMILY,d0
  mov (a3),d1
  jmp sl_set0
 43:
@@ -16361,20 +16361,20 @@ fnl_sxb:
  mov d1,d3
  bra 55f
 44:
- mov 897,d0
- mov 901,d1
+ mov SID_MODE_FAMILY,d0
+ mov SID_COLOR_MODE,d1
  jmp sl_set0
 55:
  add -12,sp                       /* (0) call slot, (4) a0, (8) a1 */
  mov a0,(4,sp)
  mov a1,(8,sp)
- mov 897,d0
- mov 901,d1
+ mov SID_MODE_FAMILY,d0
+ mov SID_COLOR_MODE,d1
  call manager,[d2,d3,a2,a3],68    /* the family: COLOR */
  mov (4,sp),a0
  mov (8,sp),a1
  add 12,sp
- mov 901,d0
+ mov SID_COLOR_MODE,d0
  cmp 11,d3
  bcc 6f
  add -1,d3                        /* COLOR k */
@@ -16512,7 +16512,7 @@ dm_put:
 
  .balign 4
 dm_fam:
- .long 900, 899, 901, 988         /* CRT, ART, COLOR, MONO */
+ .long SID_CRT_MODE, SID_ART_MODE, SID_COLOR_MODE, SID_MONO_MODE
 dm_ok:                            /* `call dm_ok,[],0` -> d1 1 when P is valid and the films are loaded, else 0
                                    * (PVAL's checks with d1 / a1; d0, a0 and a1 kept: a1 is the SetValue's mode).
                                    * dr6: a1 on the stack, not in a global (two tasks may be here at once) */
@@ -17001,14 +17001,14 @@ ex_fill:
  mov 1,d0
  movbu d0,(ex_sok)
 1:
- mov 38017,d0                     /* the picture mode, as the capture side reads it (wb_get): 6 -> 40209; */
+ mov KEY_PICTURE_MODE,d0          /* the picture mode, as the capture side reads it (wb_get): 6 -> KEY_PICTURE_MODE_6; */
  clr d1                           /* 11 = COLOR, its number 63153 (1..4) */
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
  cmp 6,d0
  bne 12f
- mov 40209,d0
+ mov KEY_PICTURE_MODE_6,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -17016,7 +17016,7 @@ ex_fill:
 12:
  cmp 11,d0
  bne 80f
- mov 63153,d0
+ mov KEY_COLOR_PROFILE,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -17363,7 +17363,7 @@ ex_live:
  beq 9f                           /* with or without a medium */
  PVAL 9f
  mov a2,(16,sp)
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode (sget does not keep a2) */
  mov (16,sp),a2
  mov fl_cvt,a0
@@ -17380,9 +17380,9 @@ ex_live:
  mov d2,(20,sp)
  mov ex_rec,a3
  call pf_capto,[d2,d3,a2,a3],28   /* COLOR k now -> ex_rec (keeps d2, d3, a2, a3) */
- mov 1578,d0
+ mov SID_WB_MODE_STILLS,d0
  call sget,[],4                   /* the camera's WB mode */
- mov 0x615d1944,a0
+ mov WB_TUNE_IDS,a0
  clr d3
 3:
  mov (a0),d1
@@ -17399,7 +17399,7 @@ ex_live:
  mov d1,(28,sp)
  cmp 9,d0                         /* Custom WB: its Kelvin too */
  bne 6f
- mov 107,d0
+ mov SID_CUSTOM_WB_KELVIN,d0
  call sget,[],4
  add -2000,d0
  mov 100,d1
@@ -18111,7 +18111,7 @@ dg_prep:
  bne 80f
  add 0x3f7b,d0
  asl2 d0
- mov (0x60379740),a0              /* the picture table */
+ mov (PICTURE_TABLE_PTR),a0       /* the picture table */
  add d0,a0
  mov (a0),a0
  mov a0,d0
@@ -20305,7 +20305,7 @@ lv_end:                           /* `call lv_end,[],4` from rc_go: lv_hold <- 0
  mov LV_ITEM,d0
  mov LV_RLEN,d1
  mov 0,a1
- call ds_put,[d2,a2],16
+ call prop_set,[d2,a2],16
 9:
  ret [],4
 
@@ -20748,7 +20748,7 @@ cm_load:
  movbu (a0),d0
 93:
  mov d0,d3
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  cmp d3,d0
  bne 96f
@@ -20757,7 +20757,7 @@ cm_load:
  cmp d1,d0
  beq 97f
 96:
- mov 901,d0
+ mov SID_COLOR_MODE,d0
  mov d3,d1
  mov (rc_in),a0
  mov 0,a1
@@ -20781,7 +20781,7 @@ dm_know:
  movbu (dm_pos),d0
  cmp 4,d0
  bcs 9f
- mov 897,d0
+ mov SID_MODE_FAMILY,d0
  call sget,[],4
  mov dm_fam,a0
  clr d1
@@ -20802,7 +20802,7 @@ dm_know:
 /* cm_val: `call cm_val,[d2,d3,a2,a3],20`, a2 = P -> d0 = the choice now (FV0 + j for a film on the picture mode's
  * COLOR k, else COLOR k's picture mode; 0 when the picture mode is not COLOR 1..4). */
 cm_val:
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  mov d0,d3
  call fl_k,[],0
@@ -21094,7 +21094,7 @@ cm_gnow:
  mov 5,d0
  ret [],0
 2:
- movbu (0xa32d9d0c),d0
+ movbu (UI_DIAL),d0
  mov d0,d1
  or 0xc0,d1
  movbu d1,(cm_code)
@@ -22046,10 +22046,10 @@ vf_def:
  mov a1,a2
  mov mdr,d0
  mov d0,a3                        /* MDR back after the getter, as sl_gb keeps it */
- mov 38681,d0                     /* key 0x9719, the stills Noise Filter (-2..+1) */
+ mov KEY_NOISE_FILTER,d0          /* stills Noise Filter (-2..+1) */
  clr d1
  mov 0,a0
- call nf_get,[d2,d3],12           /* the stock getter 0x60063380, as the row's own read (sl_get, label 94) */
+ call getter,[d2,d3],12           /* the stock getter 0x60063380, as the row's own read (sl_get, label 94) */
  extb d0
  mov d0,(a2)
  mov a3,d0
@@ -22454,7 +22454,7 @@ bl_gv:
  mov a2,a1
  mov 4,d1
 4:
- movbu (32 + 50,a1),d0
+ movbu (SLOT_BASE + SLOT_BORDER,a1),d0
  extb d0
  add 5,d0                         /* -5..5 -> 0..10; 5 is Border 0 */
  cmp 11,d0
@@ -22467,7 +22467,7 @@ bl_gv:
  bne 4b
  bra 9f
 5:
- mov 111,d0                       /* the picture mode, through the GUI's own read (ex_live's id) */
+ mov SID_PICTURE_MODE,d0          /* the picture mode, through the GUI's own read (ex_live's id) */
  mov sp,a0
  add 4,a0
  call gui_get,[d2,d3,a2,a3],28    /* keeps d2, d3, a2, a3 */
@@ -22488,7 +22488,7 @@ bl_gv:
  asl 6,d1
  add 32,d1
  add d1,a2                        /* COLOR k's slot */
- movbu (50,a2),d0                 /* the Border -5..-1 / 1..5 (as xb_gs; 2026-11-18: either colour, the same frame) */
+ movbu (SLOT_BORDER,a2),d0        /* the Border -5..-1 / 1..5 (as xb_gs; 2026-11-18: either colour, the same frame) */
  extb d0
  clr d2                           /* d2: BLB for -1..-5 (the sign is lost by the abs below; bl_band reads it back) */
  cmp 0,d0
@@ -22992,7 +22992,7 @@ bl_band:
  bcs 20f                          /* of the whole width: 1024, or 900 (om-emu, 0,0 900 x 600) */
  mov a0,(bb_a0)
  mov a1,(bb_a1)
- mov (0x603713a4),a0
+ mov (GUI_STATE_PTR),a0
  cmp 0,a0
  beq 21f
  movbu (a0),d0
@@ -23359,7 +23359,7 @@ bz_scr:
  beq 1f
  cmp PNL_SCP,d0
  beq 8f
- mov (0x603713a4),a0
+ mov (GUI_STATE_PTR),a0
  cmp 0,a0
  beq 8f                           /* no GUI yet */
  movbu (a0),d0
@@ -23839,7 +23839,7 @@ bz_prof:
  mov 0,a2
  cmp 0,a0
  beq 1f
- movbu (50,a0),d0
+ movbu (SLOT_BORDER,a0),d0
  extb d0
  mov d0,a2
 1:

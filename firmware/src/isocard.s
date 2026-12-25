@@ -57,7 +57,7 @@ pi_l2:
  * screen's ISO steps reach it as 1701, om-emu 2026-12-01), before its first 5 bytes (`mov d1,a2; mov d0,d3; exthu d3;
  * mov d3,d0`). 1701: the block's pb_cs (may change d1). Anything else at once back. Free here: a0, a1, a2, d2, d3. */
 pi_cs:
- cmp 1701,d0                      /* only the ISO as picked: the camera makes 6 from it */
+ cmp SID_ISO,d0                   /* only the ISO as picked: the camera makes 6 from it */
  bne pi_csr
  PIJ pi_cs1, PB_CS, a2
 pi_csr:                           /* the 5 bytes the hook replaced, then on in the camera's function */
@@ -215,7 +215,7 @@ pi_rst:
  mov 6,d0
  call pi_put,[d2,d3,a2,a3],24
  movhu (PI_C + 6),d1
- mov 1701,d0
+ mov SID_ISO,d0
  call pi_put,[d2,d3,a2,a3],24
  clr d0
  call LOCK,[d2],8

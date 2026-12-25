@@ -2080,7 +2080,7 @@ cv_pic:
  .set CV_TINT0, 32
  .set CV_PAL0, 29                  /* 29, 30 blue, 32, 33 the graph's tints */
  .set CV_PALN, 5
- .set CV_PALT, 0x614a5fe0 + 4 * CV_TINT0
+ .set CV_PALT, CURVE_PALETTE + 4 * CV_TINT0
 cv_tset:
  mov (cv_palk),d0                 /* once: all our colors of this palette (CV_PAL0.., build.py) to the screen. The */
  cmp 0,d0                         /* camera sends the palette when the control panel or Picture Mode opens: on the SD */
@@ -2090,7 +2090,7 @@ cv_tset:
  mov CV_PAL0,d0
  mov CV_PALN,d1
  mov cv_lobj,a0
- mov 0x614a5fe0 + 4 * CV_PAL0,a1
+ mov CURVE_PALETTE + 4 * CV_PAL0,a1
  calls gpi_setpal
 2:
  mov (cv_on),d0
