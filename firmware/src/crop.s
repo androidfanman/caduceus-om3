@@ -1593,6 +1593,7 @@ cr_lbs:                           /* a0 = the label widget, d0 = its choice; the
  mov (cr_lbn),d1
  inc d1
  mov d1,(cr_lbn)
+cr_lbr:                           /* playfilm.s pb_lbs enters here: a0, d0 and the frame as above */
  add -12,sp
  mov a0,(4,sp)
  mov d0,(8,sp)

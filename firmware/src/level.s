@@ -202,6 +202,12 @@ hz_upd0:
  bge 14f
  add 900,d2
 14:
+ call hz_mir,[],4                 /* the selfie position: the side tilt the other way round, as the camera's gauge */
+ cmp 0,d0
+ beq 70f
+ not d2
+ inc d2
+70:
  call hzc_ld,[d2,d3,a2,a3],20     /* lv9: the chosen colours, lv11: what the line shows (once a power-on) */
  movhu (10,sp),d0                 /* lv10: the forward / back tilt (0.1 degree) */
  exth d0
@@ -345,6 +351,27 @@ hz_upd0:
  mov (20,sp),d0
  call hz_lg,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],40
+
+/* hz_mir: `call hz_mir,[],4` -> d0 = 1 when the camera turns its own gauge's side tilt round (0x60b9cd86, in
+ * OlyHfwOpeLevel::getSlope): the same three stock calls. Uses d0, d1, a0, a1. */
+ .set HZ_MIRROR, 678              /* the setting getSlope reads last; it must be 1 */
+hz_mir:
+ mov 1,d0
+ clr d1
+ call lv_out,[d2,d3,a2,a3],24
+ cmp 1,d0
+ bne 8f
+ call lv_self,[],4
+ cmp 0,d0
+ beq 8f
+ mov HZ_MIRROR,d0
+ call aget,[],4
+ cmp 1,d0
+ bne 8f
+ ret [],4
+8:
+ clr d0
+ ret [],4
 
 /* hz_h2 <- .hook_lv2 (jmp, lv4): the camera's second shooting-screen updater 0x611d307b (called from the first at
  * 0x612309b7 and from 0x61287cce / 0x6128814f), after its 38 item fills and before it compares each item buffer with
