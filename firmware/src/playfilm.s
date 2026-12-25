@@ -114,7 +114,7 @@ pb_txt:
  * (n, or 0: the photo has no film), -1 when nothing was read for it; outside playback -1, and pb_fn forgotten (0xff).
  * Uses d0, d1, a0. */
 pb_lbl:
- mov (CR_GUI),a0
+ mov (GUI_STATE_PTR),a0
  cmp 0,a0
  beq 7f
  movbu (a0),d1

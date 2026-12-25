@@ -19,7 +19,7 @@ sw_tab:                           /* picture mode -> the row's bar id (as nr_tab
  .long 54, SWB, 55, SWB + 1, 56, SWB + 2, 64, SWB + 3
 sw_title:
  .short 4, ST_SWT
- .long 0x6154b480
+ .long LABEL_TAIL
 sw_l0:                            /* the title with its value; the row's order: Off, B&W, then the swaps (sw_val) */
  OPT 0, 4, ST_SW0
  OPT 1, 4, ST_SW0 + 6

@@ -49,7 +49,7 @@
  .set CPUID, 0x8050
  .set GUI_TID, 168
  .set GUI_ENTRY, 0x6119a095
- .set GUI_STATE, 0x603713bc        /* the GUI state after the last event */
+ .set GUI_STATE_LAST, 0x603713bc   /* the GUI state after the last event */
  .set GUI_PM, 0x0418               /* Picture Mode */
  .set EV_OKUP, 0x900d              /* the GUI event of OK's release (nothing to do with no press before it) */
  .set GUI_IDLE, 704                /* its stack in use at its main loop's wait (its drawing waits are deeper: 1612) */
@@ -707,7 +707,7 @@ k_quiet:
  * and cv_gx opens the page again with the films (with no key pressed the camera sends none). As the camera's own post at
  * 0x6119a063: the message (7 words) built at (36,sp), then passed at (4,sp). */
 k_wake:
- mov (GUI_STATE),d0
+ mov (GUI_STATE_LAST),d0
  cmp GUI_PM,d0
  bne 9f
  mov sp,a2

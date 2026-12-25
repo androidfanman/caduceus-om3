@@ -87,7 +87,7 @@ si_upd:
  mov sp,a0
  add 4,a0
  mov 44,d0
- call si_get44,[d2,d3,a2,a3],28
+ call gui_get,[d2,d3,a2,a3],28
  mov (4,sp),d0
  cmp 1,d0
  beq 8f

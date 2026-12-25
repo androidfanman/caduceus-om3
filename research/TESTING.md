@@ -78,8 +78,8 @@ a file other than notes and Markdown changed after the recorded commit, or when 
 The runner records a pass only when that digest equals the checkout's and the tree is clean, so a build from another
 commit cannot record one.
 
-The gate, the digest, the debug log's format check, and the notes tool have unit tests that need no firmware (standard library only):
-`python3 -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py tools/test/test_log_format.py tools/test/test_notes.py`.
+The gate, the digest, the debug log's format check, the notes tool, and the assembly names check have unit tests that need no firmware:
+`python3 -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py tools/test/test_log_format.py tools/test/test_notes.py tools/test/test_check_asm_names.py`.
 
 | Test | Checks |
 |---|---|

@@ -16,15 +16,16 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Wide sprintf 0x610fc42c, wide copy 0x610fce25: arguments unknown. Analysis.
 
 ## Pictures and icons
-- Picture table `*(0x60379740) + 4 x id` gives the descriptor (WB± 12545 is type 11, 82 x 30). Camera-tested ([design language](../../../docs/DESIGN.md)).
+- Picture table `*(0x60379740) + 4 x id` (`PICTURE_TABLE_PTR`) gives the descriptor (WB± 12545 is type 11, 82 x 30). Camera-tested ([design language](../../../docs/DESIGN.md)).
 - Picture lookup 0x610f5611: d0 picture id returns the descriptor ([HS curve](../2026-11-13-the-highlight-shadow-curve-on-the-camera-s.md)).
 - Picture draw 0x610eb153: d0 id, d1 / a1 x / y, (4,sp) / (8,sp) w / h. Analysis. GUI bitmap draw 0x610f784f: arguments unknown. Analysis.
 - Guide picture widget place 0x61451e50 / 0x61451e58. Camera-tested ([Lightroom-order rows](../2026-12-12-picture-mode-rows-in-lightroom-order.md)).
 
 ## Menus and row pages
+- Label tail 0x6154b480 (`LABEL_TAIL`): a zero word that ends each stock label {u16 type, u16 id, u32}. Camera-tested ([slider rows](../2026-11-07-picture-mode-sliders-tests-2-4.md)).
 - Wheel screen constructor 0x61176e92, vtable 0x61452398, pointer list 0x60377954 + 4k (12 slots, none free). Analysis ([row page titles](../2026-12-13-row-page-titles-in-camera-font.md)).
 - Label widget 0x6128b0fd (record type 4 uses the string getter). Analysis.
-- GUI variable setter 0x610cd5c4. Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md); its hook went with Film Rolls, [2026-12-21](../2026-12-21-film-rolls-taken-out-of-main.md)).
+- GUI variable setter 0x610cd5c4 (`prop_set`). Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md); its hook went with Film Rolls, [2026-12-21](../2026-12-21-film-rolls-taken-out-of-main.md)).
 - WB menu, WB row on the left 0x611d1efd: 12 stock bytes hooked to `fw_ttl` (the '*' follows our film shift). Camera-tested ([WB '*'](../2026-12-18-wb-star-on-a-film-means-changed.md)).
 - Colour-profile descriptor table 0x615ae61c, router 0x61223ca6, child refresh 0x611b20ea. Emulator only ([emulator traces](../2026-11-04-colour-profile-editor-emulator-traces-om-emu.md)).
 - Color Filter page (item 5396): object lookup 0x611c3058 (table 0x615366cc, {picture mode, object}), '*' lookup 0x611d18c1 (table 0x6154cb70, {mode, filter id, level id}). `build.py` points both at tables of ours with 8 entries. It changes the pointers at 0x611c306e and 0x611d18d9 and the counts at 0x611c3083 and 0x611d1907. Page update 0x611d14d6. Emulator ([Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
@@ -38,11 +39,14 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Card gate: media word 0x603692f8 == 0xF000, get_tid 0x6003193e. Camera-tested (same entry).
 
 ## Settings storage
-- Settings getter 0x60063380: d0 id, d1 0, a0 0, `[d2,d3],12`, returns the value. Camera-tested. Not safe during the capture (v0.24 reboot) (same entry).
+- Settings getter 0x60063380 (`getter`): d0 id, d1 0, a0 0, `[d2,d3],12`, returns the value. Camera-tested. Not safe during the capture (v0.24 reboot) (same entry).
 - Setters 0x603f1b24 and the facade setter 0x61085d05. The facade is camera-tested ([Fn lever](../2026-12-04-31-fn-lever-keeps-drive-and-subject.md)).
 - Validator table 0x6061912c: 1712 records of 20 B. Analysis ([arrow keys](../2026-11-09-arrow-keys-and-button-function.md)).
+- WB fine-tune ids, table 0x615d1944 (`WB_TUNE_IDS`): 13 x u32 {WB mode, stills A-B id, movie A-B id}. Camera-tested ([film WB](../2026-11-12-film-wb-a-film-sets-the-camera-s-wb.md)).
 
 ## Other
+- GUI state 0x62ce5864 (`GUI_STATE`): u8 parent, u8 child. The word 0x603713a4 (`GUI_STATE_PTR`) points at it. Emulator ([debug log dl8](../2026-11-15-debug-log-dl8-the-report-redone.md)).
+- Mode dial position 0xa32d9d0c (`UI_DIAL`) and photo / movie / S&Q switch 0xa32d9d0d (`UI_PSW`, 2 photo), one byte each. Emulator (same entry).
 - Color Filter matrix lookup 0x60514687: `call ..,[],0`, d0 id 0x80 | level << 4 | filter, returns a0 = 3 x 3 s16 (rows sum to 256) or 0, uses d1 / a1 / MDR. Called by the matrix function 0x605147a2. Emulator ([Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
 - Colour builder 0x60518381 (records at output + 836, stride 24). Camera-tested (proven on the camera).
 - Stock 12 colour areas, table 0x606ba608. Camera-tested ([colour areas](../2026-12-17-stock-colour-areas-found.md)).
@@ -50,7 +54,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Section loader 0x60045ed5, loaded-end word 0x60045e9c. Camera-tested (proven on the camera).
 - OpenVG calls (vgCreatePath 0x617b4958, eglSwapBuffers 0x617997b3): arguments unknown. Analysis, not opened in the sweep.
 - Gamma curve copier 0x605169a4: `call ..,[d2,d3,a2,a3],32`, a0 the output block (tables go to +1252, 640 bytes apart), a1 / d0 / d1 the R / G / B curve objects (256 entries at +144). Called from the RGB gamma stage 0x60516ad9, which skips it when the curves are the last pass's. Emulator ([live tone](../2026-12-19-live-view-keeps-its-tone-tables.md)).
-- GPISetPalette 0x610f717b: d0 the first entry, d1 how many, a0 a layer object ((72) gives the layer number), a1 the ARGB words, `calls`. The curve pages' 256 entries are at 0x614a5fe0, their record at 0x614a63e0. Palette 62 (Picture Mode's left column and guide) is at 0x614a67f0; `cf_blue` sends its entry 53 ([see-through colors](../2026-12-23-left-column-colors-see-through.md)). Emulator ([menu before the hooks](../2026-12-19-half-press-restart-from-the-color-mix-page.md)).
+- GPISetPalette 0x610f717b: d0 the first entry, d1 how many, a0 a layer object ((72) gives the layer number), a1 the ARGB words, `calls`. The curve pages' 256 entries are at 0x614a5fe0 (`CURVE_PALETTE`), their record at 0x614a63e0. Palette 62 (Picture Mode's left column and guide) is at 0x614a67f0; `cf_blue` sends its entry 53 ([see-through colors](../2026-12-23-left-column-colors-see-through.md)). Emulator ([menu before the hooks](../2026-12-19-half-press-restart-from-the-color-mix-page.md)).
 - GUI message builder 0x610f48c3: `call ..,[d2,d3,a2,a3],44`, d0 the event, d1 its parameter, a0 = a1 = 0, (4,sp) where the 7 words go. Sender 0x610f48ef: `call ..,[d2,d3,a2,a3],24`, d0 0, the 7 words at (4,sp). Emulator (same entry).
 - GUI state dispatcher 0x610f5f88: the next state in d0 at 0x610f6016 (0x0403 the control panel, 0x0418 Picture Mode). It frees and makes the screens. Emulator (same entry).
 - Panel asked for last, u16 0x6037a360: cleared at 0x611d04ec, Picture Mode's update shows its panel (500) anew through ShowPanelEx 0x61296e8e (d0 the panel, d1 1; we do not call it). The screen's constructor 0x611c76db sets the number to the panel on the screen. Emulator (same entry).

@@ -81,6 +81,7 @@ No long-lived beta branches.
 - **Only proven space for code:** the section tails ext1–ext10, the GUIDES.BIN code block and the probed section 6
   extension (0x60f49800..0x60f99800). Gaps between sections are NOT loaded on the camera. The exact limits, the
   calling convention and their notes are in `.claude/rules/firmware-safety.md`. Read it before you place code.
+- **Assembly names (`firmware/src/`):** `.claude/rules/firmware-asm.md`.
 - **Test order (owner, 2026-11-15):** build → emulator where it can show something → the owner's camera test → done.
   **Nothing counts as done until it passes the owner's in-camera test.** The owner flashes; Claude only prepares files.
 

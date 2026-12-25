@@ -47,7 +47,7 @@ st_bv:
  MO_ROW d3, 3f
  jmp mo_bv
 3:
- movbu (63,a2),d0
+ movbu (SLOT_BASE - 2 + SLOT_TONE_BALANCE,a2),d0
  extb d0
  cmp -5,d0
  bge 1f
@@ -302,11 +302,11 @@ st_rd:
  mov a2,a0
  add d0,a0
  add 32,a0
- movbu (56,a0),d0                 /* Shadows strength (0..10) and colour (0..11; no strength: ST_NONE) */
+ movbu (SLOT_SHADOW_STRENGTH,a0),d0 /* Shadows strength (0..10) and colour (0..11; no strength: ST_NONE) */
  call st_code,[],0
  movbu d0,(st_fv)
  mov d0,d1
- movbu (55,a0),d0
+ movbu (SLOT_SHADOW_COLOR,a0),d0
  cmp 12,d0
  bcs 4f
  clr d0
@@ -316,11 +316,11 @@ st_rd:
  mov ST_NONE,d0
 4:
  movbu d0,(st_v)
- movbu (58,a0),d0                 /* Highlights */
+ movbu (SLOT_HIGHLIGHT_STRENGTH,a0),d0 /* Highlights */
  call st_code,[],0
  movbu d0,(st_fv + 2)
  mov d0,d1
- movbu (57,a0),d0
+ movbu (SLOT_HIGHLIGHT_COLOR,a0),d0
  cmp 12,d0
  bcs 4f
  clr d0
@@ -330,7 +330,7 @@ st_rd:
  mov ST_NONE,d0
 4:
  movbu d0,(st_v + 1)
- movbu (33,a0),d0                 /* Tone Balance -5..5 */
+ movbu (SLOT_TONE_BALANCE,a0),d0  /* Tone Balance -5..5 */
  call hb_clamp,[],0
  add 5,d0
  movbu d0,(st_fv + 1)

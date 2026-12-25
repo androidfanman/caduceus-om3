@@ -21,7 +21,7 @@
  .balign 4
 sp_cell:                          /* the row's cell picture list, as 5397's 0x6154be9c */
  .short 3, IC_SP
- .long 0x6154b480
+ .long LABEL_TAIL
 sp_a0:                            /* hb_pu's a0 over sp_sync */
  .long 0
 sp_ed:                            /* the wheel editor ed_init last saw (ei_page), until the next screen update: its */
@@ -250,7 +250,7 @@ sp_all:
  bgt 7f
  mov d3,d0
  asl 6,d0
- add 65,d0
+ add SLOT_BASE + SLOT_TONE_BALANCE,d0
  mov d0,(st_boff)
  movbu d1,(d0,a2)
  mov 2,d0
@@ -344,33 +344,33 @@ sp_def:
  asl 6,d3
  add d3,a0
  add 32 + 53,a0                   /* film j's record +53 */
- movbu (56,a3),d0
+ movbu (SLOT_SHADOW_STRENGTH,a3),d0
  movbu (1,a0),d1
  cmp d1,d0
  bne 7f
  cmp 0,d0
  beq 1f
- movbu (55,a3),d0
+ movbu (SLOT_SHADOW_COLOR,a3),d0
  movbu (a0),d1
  cmp d1,d0
  bne 7f
 1:
- movbu (58,a3),d0
+ movbu (SLOT_HIGHLIGHT_STRENGTH,a3),d0
  movbu (3,a0),d1
  cmp d1,d0
  bne 7f
  cmp 0,d0
  beq 8f
- movbu (57,a3),d0
+ movbu (SLOT_HIGHLIGHT_COLOR,a3),d0
  movbu (2,a0),d1
  cmp d1,d0
  bne 7f
  bra 8f
 5:
- movbu (56,a3),d0
+ movbu (SLOT_SHADOW_STRENGTH,a3),d0
  cmp 0,d0
  bne 7f
- movbu (58,a3),d0
+ movbu (SLOT_HIGHLIGHT_STRENGTH,a3),d0
  cmp 0,d0
  bne 7f
 8:

@@ -20,6 +20,9 @@
  * fields of this block (entry 0, once, before the block is published). No mul/div (MDR is the weight getter's return).
  */
  .am33_2
+ .include "stock.inc"
+ .include "keys.inc"
+ .include "slot.inc"
  .text
  .global _start
 _start:
@@ -72,7 +75,7 @@ xb_nrel:
 
 /* xb_slot: `call xb_slot,[d2,d3],12` -> a1 = slot entry S of the effective COLOR1..4 profile, or 0. Uses d0, d1, a0. */
 xb_slot:
- mov 63153,d0
+ mov KEY_COLOR_PROFILE,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -102,7 +105,7 @@ xb_slot:
 
  .macro ARTB reg                  /* \reg = this look's Art Effect (S+50), 0 without XB_ART */
  .if XB_ART
- movbu (50,a1),\reg
+ movbu (SLOT_BORDER,a1),\reg
  .else
  clr \reg
  .endif
@@ -153,7 +156,7 @@ xb_cap:
  call xb_slot,[d2,d3],12
  cmp 0,a1
  beq 7f
- movbu (53,a1),d0                 /* #91: Grain on this COLOR -> its photo takes our grain texture (xb_wl): the editor's
+ movbu (SLOT_GRAIN,a1),d0         /* #91: Grain on this COLOR -> its photo takes our grain texture (xb_wl): the editor's
                                      fd_dec gives it the Detail processing where the camera chose Drive Priority's */
  cmp 0,d0
  beq 33f
@@ -173,20 +176,20 @@ xb_cap:
                                    * a still with any of them kept the camera's strong Shading) */
  .endif
  .if XB_FX
- movbu (49,a1),d0
+ movbu (SLOT_GLOW,a1),d0
  .else
  clr d0
  .endif
  cmp 0,d0
  bne 2f                           /* Glow / Clarity: the Soft Focus passes (+ CPU grain if Grain) */
  .if XB_HL
- movbu (30,a1),d0                 /* v0.28: the Halation row alone -> the Soft Focus passes too (xb_wt: w 1024, no glow) */
+ movbu (SLOT_HALATION,a1),d0      /* v0.28: the Halation row alone -> the Soft Focus passes too (xb_wt: w 1024, no glow) */
  extb d0
  cmp 0,d0
  bgt 2f
  .endif
  .if XB_BD
- movbu (50,a1),d0                 /* borders: the Border row alone -> the Soft Focus passes too (w 1024: xb_gs draws it) */
+ movbu (SLOT_BORDER,a1),d0        /* borders: the Border row alone -> the Soft Focus passes too (w 1024: xb_gs draws it) */
  extb d0
  cmp 0,d0
  bne 2f                           /* white 1..5 and black -1..-5 (test 3 had bgt: black never got the passes) */
@@ -204,23 +207,23 @@ xb_cap:
  cmp 0,d0
  bne 3f                           /* an Art Effect */
 5:
- movbu (53,a1),d0                 /* plain: Grain 0..3 -> the camera's own grain (xb_dev) */
+ movbu (SLOT_GRAIN,a1),d0         /* plain: Grain 0..3 -> the camera's own grain (xb_dev) */
  cmp 0,d0
  beq 1f
  .if XB_SHG                        /* v0.24 camera (owner): High grain rebooted the camera; the likely cause is the
-                                   * stock settings getter (AGET) called from the capture pipeline here: off */
+                                   * stock settings getter (aget) called from the capture pipeline here: off */
  /* film test 11 (owner, camera): with Shading on, the camera's grain (its MONO route) made the picture monochrome ->
   * then the CPU grain, as with an Art Effect. (2026-11-18: this comment used to swallow the `mov d1,(4,sp)`; off, XB_SHG 0) */
  add -12,sp
  mov d1,(4,sp)
  mov a1,(8,sp)
- mov 63153,d0                     /* the effective COLOR profile 1..4 (xb_slot found it) */
+ mov KEY_COLOR_PROFILE,d0         /* the effective COLOR profile 1..4 (xb_slot found it) */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
  add 911,d0                       /* its Shading: setting 912 + k */
- call AGET,[],4
+ call aget,[],4
  mov (4,sp),d1
  mov (8,sp),a1
  add 12,sp
@@ -228,7 +231,7 @@ xb_cap:
  cmp 0,d0
  bne 2f
  .endif
- movbu (53,a1),d0
+ movbu (SLOT_GRAIN,a1),d0
  cmp 3,d0
  bls 4f
  mov 3,d0
@@ -236,7 +239,7 @@ xb_cap:
  movbu d0,(xb_gt)
  bra 1f
 3:
- movbu (53,a1),d0                 /* Art Effect + Grain: the Soft Focus passes for the CPU grain (w 1024), */
+ movbu (SLOT_GRAIN,a1),d0         /* Art Effect + Grain: the Soft Focus passes for the CPU grain (w 1024), */
  cmp 0,d0
  beq 1f
  bra 1f                           /* ft8: Art Effects take the texture (Grainy Film's list) */
@@ -302,7 +305,7 @@ xb_rv:
 xb_sh:
  mov d1,(4,sp)
  mov a1,(8,sp)
- mov 63433,d0                     /* 0xf7c9: the current picture mode's Shading */
+ mov KEY_SHADING,d0               /* the current picture mode's Shading */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -354,7 +357,7 @@ xb_lv:
  call xb_own,[],0                 /* v0.25: COLOR k's own Glow / Art Effect are not used (no film) */
  cmp 0,d0
  bne 9f
- movbu (49,a1),d0
+ movbu (SLOT_GLOW,a1),d0
  .else
  clr d0
  .endif
@@ -379,7 +382,7 @@ xb_wt:
  cmp 0,a1
  beq 8f
  .if XB_FX
- movbu (49,a1),d1
+ movbu (SLOT_GLOW,a1),d1
  .else
  clr d1
  .endif
@@ -432,9 +435,9 @@ xb_nr:
  add 8,sp
  cmp 0,a1
  beq 9f
- cmp 33049,d1                     /* v0.22 key 0x8119 Sharpness (capture): slot +54 Sharp -5..+2 */
+ cmp KEY_SHARPNESS,d1             /* v0.22 Sharpness (capture): slot +54 Sharp -5..+2 */
  bne 4f
- movbu (54,a1),d0
+ movbu (SLOT_SHARP,a1),d0
  extb d0
  cmp 2,d0
  ble 3f
@@ -445,9 +448,9 @@ xb_nr:
  mov -7,d0                        /* -5 = Off: below every class base, so the gain index is 0 */
  bra 6f
 4:
- cmp 38681,d1
+ cmp KEY_NOISE_FILTER,d1
  bne 5f
- movbu (51,a1),d0                 /* NR 1..4 */
+ movbu (SLOT_NOISE_FILTER,a1),d0  /* NR 1..4 */
  add -1,d0
  cmp 4,d0
  bcc 9f
@@ -456,7 +459,7 @@ xb_nr:
  extb d0
  bra 6f
 5:
- movbu (52,a1),d0                 /* v0.21 VigFix 1: Shading Comp. reads 0 (Off) */
+ movbu (SLOT_VIGFIX,a1),d0        /* v0.21 VigFix 1: Shading Comp. reads 0 (Off) */
  cmp 1,d0
  bne 9f
  clr d0
@@ -644,7 +647,7 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  cmp 0,a1
  beq 90f
  .if XB_HL
- movbu (30,a1),d0                 /* v0.28: the Halation row 1..5 (slot +30; 0 and below: none) */
+ movbu (SLOT_HALATION,a1),d0      /* v0.28: the Halation row 1..5 (slot +30; 0 and below: none) */
  extb d0
  cmp 0,d0
  ble 6f
@@ -664,7 +667,7 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
 6:
  .endif
  .if XB_BD
- movbu (50,a1),d0                 /* borders: the Border row 1..5 white, -1..-5 black (slot +50; 0: none) */
+ movbu (SLOT_BORDER,a1),d0        /* borders: the Border row 1..5 white, -1..-5 black (slot +50; 0: none) */
  extb d0
  cmp 0,d0
  beq 16f
@@ -679,7 +682,7 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  mov d0,(20,sp)
 16:
  .endif
- movbu (53,a1),d0                 /* Grain 1..3 (older 4, 5 -> 3) */
+ movbu (SLOT_GRAIN,a1),d0         /* Grain 1..3 (older 4, 5 -> 3) */
  cmp 0,d0
  beq 91f
  mov (4,sp),a0                    /* this photo's own texture (its job + 8324): no CPU grain. Not xb_tx: the next */
@@ -716,11 +719,11 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  mov (4,sp),a0
  add 28,sp
  movm (sp),[d2,d3,a2,a3]
- jmp SF_ENT
+ jmp sf_stock
 10:
  mov d0,(8,sp)
  mov (4,sp),a0
- mov SF_ENT,a1
+ mov sf_stock,a1
  calls (a1)
  mov d0,(12,sp)
  clr d2                           /* glow-shots-1: our passes' start (USCLK), 0 = none timed */
@@ -1037,10 +1040,10 @@ xb_tex:
  call xb_slot,[d2,d3],12
  cmp 0,a1
  beq 9f
- movbu (53,a1),d0                 /* Grain 1..3 */
+ movbu (SLOT_GRAIN,a1),d0         /* Grain 1..3 */
  cmp 0,d0
  beq 9f
- movbu (49,a1),d1                 /* rc2c: Glow / Clarity AND Frame with Grain: the camera wrote no picture (owner,
+ movbu (SLOT_GLOW,a1),d1          /* rc2c: Glow / Clarity AND Frame with Grain: the camera wrote no picture (owner,
                                      PB081509..511): no texture there -> the CPU grain (slower), as v0.22 */
  cmp 0,d1
  beq 3f
@@ -1214,7 +1217,7 @@ xb_wl:                            /* a0 = S (ft8b: the builder's (4,sp)) */
  call xb_slot,[d2,d3],12
  cmp 0,a1
  beq 9f
- movbu (53,a1),d0
+ movbu (SLOT_GRAIN,a1),d0
  cmp 0,d0
  beq 9f
  ARTB d0                 /* ft9: every Grain still but Star Light (fine on COLOR's list) takes Grainy Film's
@@ -1619,14 +1622,14 @@ xb_lkh:
  add d3,a0
  clr d0
  movbu d0,(P_LIDX,a0)
- call FACADE,[],4                 /* ... then SetValue(901, the film): fl_set -> fl_sw loads it as built */
+ call facade,[],4                 /* ... then SetValue(901, the film): fl_set -> fl_sw loads it as built */
  mov (a0),a2
  mov (4,a2),a2
  mov (16,sp),d0
  add FV0,d0
  mov d0,a1
  clr d1
- mov 901,d0
+ mov SID_COLOR_MODE,d0
  calls (a2)
  mov 1,d3
  movbu (24,sp),d0
@@ -1692,7 +1695,7 @@ xb_rpre:
  mov (a0),a0
  cmp 0,a0
  beq 9f
- call REFRESH,[d2,d3,a2,a3],68
+ call refresh,[d2,d3,a2,a3],68
  add 4,d3
  cmp 176,d3
  bne 1b
@@ -2799,7 +2802,7 @@ xb_gl:                            /* Glow 1..5 -> w (Caduceus bloom LUT) */
 xb_cl:                            /* Clarity 1..5 -> w > 1024 (unsharp mask, Caduceus) */
  .hword 1100, 1180, 1260, 1340, 1420
 xb_nm:                            /* NR 1 Std, 2 Low, 3 Off, 4 High (v0.23) -> the stills Noise Filter value (stock -2..+1) */
- .byte 0, -1, -2, 1
+ .byte NF_STANDARD, NF_LOW, NF_OFF, NF_HIGH
 
 /* xb_wbc (v0.25 WB grid row): `calls` from wb_draw, d0 = A-B, d1 = G-M (-7..+7) -> a0 = the left cell's picture
  * stream (100 x 76, OSD type 11), d0 = its length, or d0 = 0 (then the firmware shows the camera's WB± picture).
@@ -2857,7 +2860,7 @@ xb_wbc:
  add d0,a1
  bra 3f
 2:
- mov (0x60379740),a0              /* the word at (0x60379740) + 4 x 12545 -> its descriptor {14, 82, 30, ...} */
+ mov (PICTURE_TABLE_PTR),a0       /* the word at (0x60379740) + 4 x 12545 -> its descriptor {14, 82, 30, ...} */
  add 50180,a0
  mov (a0),a0
  cmp 0,a0
@@ -3527,7 +3530,7 @@ xb_xmp:
  clr d3
  mov d3,(8,sp)                    /* name: none */
  mov d3,(12,sp)                   /* record: none */
- mov 63153,d0
+ mov KEY_COLOR_PROFILE,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12           /* the getter may use a2 / a3: P is fetched after it */

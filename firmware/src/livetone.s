@@ -159,7 +159,7 @@ gs_look:
  mul d1,d0
  mov cv_ram + CV_LV,a0
  add d0,a0
- mov (64,a2),d0                    /* slot +33 */
+ mov (SLOT_BASE + SLOT_TONE_BALANCE - 1,a2),d0
  lsr 8,d0
  and 0xff,d0
  movhu (16,a0),d2
@@ -167,9 +167,9 @@ gs_look:
  asl 16,d1
  or d1,d0
  mov d0,(a3)
- mov (84,a2),d0                    /* slot +55 .. +58 */
+ mov (SLOT_BASE + SLOT_SHADOW_COLOR - 3,a2),d0 /* slot +55 .. +58 */
  lsr 24,d0
- mov (88,a2),d1
+ mov (SLOT_BASE + SLOT_SHADOW_STRENGTH,a2),d1
  asl 8,d1
  or d1,d0
  mov d0,(4,a3)

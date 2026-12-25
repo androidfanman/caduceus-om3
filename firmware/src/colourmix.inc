@@ -47,7 +47,7 @@ mx_go:
 1:
  call mx_photo,[],0               /* mix test 2 (owner: "Photos only"): video (recording, its live view) stays stock */
  mov d0,(8,sp)                    /* a photo mode (the matrix goes here at 8) */
- mov 63153,d0                     /* effective COLOR profile number (as st_run) */
+ mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number (as st_run) */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -226,7 +226,7 @@ mx_photo:
  mov 1,d0
  ret [],0
 3:
- movbu (0xa32d9d0d),d0
+ movbu (UI_PSW),d0
  cmp 2,d0
  beq 1b
 8:
@@ -413,7 +413,7 @@ lc_mx:
 mx_l1:
  .long 0
  .short 3, CVI_MXC
- .long 0x6154b480
+ .long LABEL_TAIL
 
 /* mx_star: the column's "row changed?" switch for MX_IT (as ck_star's other callers): d2 = 1 when COLOR k has no mix */
 mx_star:

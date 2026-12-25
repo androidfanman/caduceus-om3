@@ -6141,10 +6141,10 @@ def run_fddrive(emu, build, out, card0):
 # xb_gs (code block +56, the Soft Focus blend setup's wrapper) took Grain / Halation / Border / Shading from xb_slot
 # (the camera's picture mode), not from the job: an Art Filter's Soft Focus passes got our CPU grain. fix114-1: xb_gs
 # acts on COLOR jobs only (S+10276 -> job, job+5352 = 11). Called natively on a fake S with COLOR 1's Grain at 5,
-# stopped at the stock setup SF_ENT: our path calls it with xb_gs's frame on the stack (sp - 44), the stock path jumps
+# stopped at the stock setup sf_stock: our path calls it with xb_gs's frame on the stack (sp - 44), the stock path jumps
 # to it with sp as at the call. The restart itself needs a still: camera-only (research/TESTING.md, "Past regressions").
 ARTBKT = 'art-filter-job-takes-no-film-grain'
-ARTBKT_SF_ENT = 0x604be2aa
+ARTBKT_SF_STOCK = 0x604be2aa
 ARTBKT_CASES = [('color-job', 11, True), ('art-filter-job', 0x01010065, False), ('no-job', None, False)]
 
 
@@ -6155,7 +6155,7 @@ def run_artbkt(emu, build, out, card0):
     def case(name, key):
         mem = [['B', 'fcff'], ['B+2', f'=({target})-B'], ['B+0x200+5352', f'={key or 0}'],   # calls xb_gs
                ['B+0x100+10276', '=B+0x200' if key is not None else '=0'], [grain, '05']]
-        return {'name': name, 'pc': 'B', 'stop': [f'{ARTBKT_SF_ENT:#x}'], 'max': 20000, 'mem': mem,
+        return {'name': name, 'pc': 'B', 'stop': [f'{ARTBKT_SF_STOCK:#x}'], 'max': 20000, 'mem': mem,
                 'regs': {'a0': 'B+0x100'}, 'restore': [[grain, '00']]}
     spec = [case(n, k) for n, k, _ in ARTBKT_CASES]
     d = out / ARTBKT
@@ -6191,7 +6191,7 @@ def run_grainjob(emu, build, out, card0):
     sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
     at = lambda name: f"W(P+{sym['XPTR']})+{xb[name] - 0x10000000:#x}"
     grain = 'P+32+53'                                        # COLOR 1's Film Grain level
-    spec = [{'name': name, 'pc': 'B', 'stop': [f'{ARTBKT_SF_ENT:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
+    spec = [{'name': name, 'pc': 'B', 'stop': [f'{ARTBKT_SF_STOCK:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
              'mem': [['B', 'fcff'], ['B+2', f"=({at('xb_gs')})-B"], ['B+0x3000+5352', '=11'], ['B+0x3000+8324', f'={texture}'],
                      ['B+0x100+10276', '=B+0x3000'], [at('xb_tx'), f'{tx:02x}'], [grain, '05']],
              'restore': [[grain, '00'], [at('xb_tx'), '00']]} for name, texture, tx, _ in GRAINJOB_CASES]
