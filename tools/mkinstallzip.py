@@ -3,7 +3,8 @@
 patch.json and card files, and from v0.41 the SD card build's (firmware/sdcard/sdcard.py, the release's sd.json:
 patch.py --sd and the launcher's "Which build?"). A few hundred KB instead of the whole repository.
 
-usage: mkinstallzip.py vX [--out DIR]    writes DIR/caduceus-om3-vX-install.zip (default DIR: the current folder)
+usage: mkinstallzip.py vX [--out DIR]    writes DIR/caduceus-om3-vX-install.zip (default DIR: the current folder),
+                                       which unzips to a folder of the same name
 """
 import argparse, zipfile
 from pathlib import Path
@@ -11,7 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCHERS = ('Make SD card files (Mac).command', 'Make SD card files (Windows).bat', 'Make SD card files (Linux).sh')
 FIRMWARE_FILES = ('patch.py', 'frames.py', 'sdcard/sdcard.py')
-FOLDER = 'caduceus-om3-install'
 FILE_MODE = 0o644 << 16
 EXECUTABLE_MODE = 0o755 << 16
 README = '''Caduceus for OM-3: install
@@ -25,8 +25,8 @@ The guide: https://androidfanman.github.io/caduceus-om3/pages/install/
 '''
 
 
-def add(z, name, data, mode=FILE_MODE):
-    info = zipfile.ZipInfo(f'{FOLDER}/{name}', date_time=(2026, 1, 1, 0, 0, 0))
+def add(z, folder, name, data, mode=FILE_MODE):
+    info = zipfile.ZipInfo(f'{folder}/{name}', date_time=(2026, 1, 1, 0, 0, 0))
     info.compress_type = zipfile.ZIP_DEFLATED
     info.external_attr = mode
     z.writestr(info, data)
@@ -40,16 +40,17 @@ def main():
     rdir = ROOT / 'releases' / a.release
     if not (rdir / 'patch.json').is_file():
         raise SystemExit(f'no release {a.release}')
-    dest = Path(a.out) / f'caduceus-om3-{a.release}-install.zip'
+    folder = f'caduceus-om3-{a.release}-install'
+    dest = Path(a.out) / f'{folder}.zip'
     with zipfile.ZipFile(dest, 'w') as z:
-        add(z, 'README.txt', README)
+        add(z, folder, 'README.txt', README)
         for n in LAUNCHERS:
-            add(z, n, (ROOT / n).read_bytes(), EXECUTABLE_MODE if n.endswith(('.command', '.sh')) else FILE_MODE)
+            add(z, folder, n, (ROOT / n).read_bytes(), EXECUTABLE_MODE if n.endswith(('.command', '.sh')) else FILE_MODE)
         for n in FIRMWARE_FILES:
-            add(z, f'firmware/{n}', (ROOT / 'firmware' / n).read_bytes())
+            add(z, folder, f'firmware/{n}', (ROOT / 'firmware' / n).read_bytes())
         for f in sorted(rdir.iterdir()):
             if f.name in ('patch.json', 'sd.json') or f.suffix == '.BIN':
-                add(z, f'releases/{a.release}/{f.name}', f.read_bytes())
+                add(z, folder, f'releases/{a.release}/{f.name}', f.read_bytes())
     print(dest)
 
 
