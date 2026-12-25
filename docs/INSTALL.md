@@ -43,7 +43,8 @@ The usual build. Follow steps 1 to 5 below, then [how to use it](USING.md).
 1. Open the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) on GitHub.
 2. Under *Assets*, download **`caduceus-om3-v0.42.1-install.zip`** (the name carries the version). It is small, a few
    hundred KB: only what you need.
-3. Unzip the file anywhere, for example on your Desktop. You get a folder called `caduceus-om3-install`.
+3. Unzip the file anywhere, for example on your Desktop. You get a folder whose name starts with
+   `caduceus-om3-`.
 
 (Older releases have no install zip. Use the green **Code** button on the
 [project page](https://github.com/androidfanman/caduceus-om3), then **Download ZIP**: you get the whole project in a
