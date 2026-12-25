@@ -719,11 +719,11 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  mov (4,sp),a0
  add 28,sp
  movm (sp),[d2,d3,a2,a3]
- jmp SF_ENT
+ jmp sf_stock
 10:
  mov d0,(8,sp)
  mov (4,sp),a0
- mov SF_ENT,a1
+ mov sf_stock,a1
  calls (a1)
  mov d0,(12,sp)
  clr d2                           /* glow-shots-1: our passes' start (USCLK), 0 = none timed */
