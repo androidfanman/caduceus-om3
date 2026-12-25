@@ -289,7 +289,6 @@ EXT_END = 0x6103f000                       # section 7's start: the end of the c
 SD_CRUMBS = 0x6103ef00                     # the SD card build's breadcrumbs (BC in sdcard/v41.s): SCRATCH ends before them
 SCRATCH = (('dg_b0', 'dg_bend', 0), ('CV_WRK', None, 0x9000), ('HR_WRK', 'HR_END', 0), ('dg_rix', None, 9 * 894), ('GS_DATA', 'GS_END', 0))   # (start symbol, end symbol or None, size):
                                            # back to back from EXT15[1] to SD_CRUMBS; the camera leaves unloaded RAM there alone (GX3)
-                                            # gentler Shading s1: + 16 KB for the vignette pass and its tables (still inside the reserve)
 EXT3 = (0x6081fe10, 0x6081fffc)            # section-3 tail (FF from 0x6081fe00, end 0x60820000)
 EXT5 = (0x60adb5b0, 0x60adb7f0)            # section-5 tail (FF from 0x60adb5a0, end 0x60adb800)
 EXT6 = (0x60f49590, 0x60f497f0)            # section-6 tail (FF from 0x60f49580, end 0x60f49800)          # section-10 tail (FF from 0x61aa42f0, end 0x61aa4800)          # section-4 tail (FF from 0x60a8f088, end 0x60a8f800)
@@ -421,8 +420,6 @@ def build(defaults, testfile, out):
     (out / 'fvver.inc').write_text('fv_ver:\n .short ' + ', '.join(map(str, fv)) + '\n')
     import halation                               # v0.28: the halation numbers and tables (firmware/halation.py)
     (out / 'hl_tab.inc').write_text(halation.inc())
-    import shading                                # gentler Shading s1 (#22): the vignette's mask (firmware/shading.py)
-    (out / 'vg_tab.inc').write_text(shading.inc())
     # v0.28 Blacks / Whites grid: our pictures in place of the camera's WB grid pictures (editor.s bwg_swap / bwg_ent)
     bw = ['.balign 4', 'bwg_ent:', ' .long ' + ', '.join(f'bwg_d{i}' for i in range(8))]
     streams = []
@@ -1497,7 +1494,6 @@ def make_xblock(out, sy, xtag):
                FL_HAS=sy['fl_has'], aget=0x603f039d, TXGET=0x604cd921, TXATT=0x604bc0cf, TXPF=0x604b77fb, TWO=sy['TWO'], TW_LEN=sy['TW_LEN'], FV0=sy['FV0'],
                WB_V=sy['wb_v'], wb_wtk=sy['wb_wtk'], wb_wem=sy['wb_wem'], HL_RUN=sy['hl_sel'], RZ_EFF=sy['rz_effx'], BD_RUN=sy['bd_run'], TYPEMAP=0x60555b58,
                TG_OWN=sy['tg_own'], TG_BAD=sy['tg_bad'], GS_EFF=sy['gs_eff'], FD_G=sy['fd_g'], FD_LO=sy['fd_lo'],
-               VG_RUN=sy['vg_run'], VG_LVL=sy['vg_lvl'], VG_NT=sy['vg_nt'], VG_ND=sy['vg_nd'],
                PT_N=sy['pt_n'], PT_US=sy['pt_us'], PT_MX=sy['pt_mx'], PT_MN=sy['pt_mn'], PT_GN=sy['pt_gn'])    # glow-shots-1: our passes' timing (log)
     sys.path.insert(0, str(ROOT / 'firmware'))
     import mkicons                                # v0.25 WB grid row: the left cell's glyphs (xblock xb_wbc)

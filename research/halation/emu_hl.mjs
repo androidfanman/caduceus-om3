@@ -1,7 +1,7 @@
 // Runs the firmware's halation pass (hradius.s `hl_sel`) directly in om-emu on test frames, for the bit-exact check
 // against research/halation/hr_model.py and the instruction counts (our script; emu_hr_check.py drives it).
 //   OM_EMU_MODEL=E147 node emu_hl.mjs EMU_DIR MAIN.BIN CARD.omsd SPEC.json OUT.json
-// SPEC: {hl_run, flush, lock, unlock, cases: [{name, in, out, W, H, pitch, level}]} (addresses as numbers; optional fn and
+// SPEC: {hl_run, flush, lock, unlock, cases: [{name, in, out, W, H, pitch, level}]} (addresses as numbers; a case's a1: the photo's job, 0 none; optional fn and
 // frame: another pass with the same record and level, called `call fn,[d2,d3,a2,a3],frame`: research/border). Each case:
 // the frame (raw 4:2:2, H x pitch bytes) is written to DRAM at FRAME (uncached view, so hl_open uses it directly, no
 // bus window), a guard pattern after it, a buffer record {bus, 0, format 0x0c02, memHw, W, H}; then a stub
@@ -65,7 +65,7 @@ function secondPhoto(c, max, us) {
   const back = dd.m.getRegs().slice(), frame = new Uint8Array(fs.readFileSync(c.in)), was = rd(FRAME2, frame.length);
   dd.write(FRAME2, frame); dd.write(REC2, record(FRAME2, c));
   dd.write(STUB2, Uint8Array.from([0xdd, ...u32b((spec.hl_run - STUB2) | 0), 0xf0, 124, 0xcb, 0xcb]));
-  const r = back.slice(); r[0] = c.level; r[4] = REC2; r[8] = SP2; r[9] = STUB2; dd.m.setRegs(r);
+  const r = back.slice(); r[0] = c.level; r[4] = REC2; r[5] = c.a1 ?? 0; r[8] = SP2; r[9] = STUB2; dd.m.setRegs(r);
   let k = 0, sleeps = 0, waiting = null;
   const run = (firstDone) => {
     for (; k < max; k++) {
@@ -118,7 +118,7 @@ for (const cs of spec.cases) {
     pokes.push([Number(a), rd(Number(a), code.length)]); dd.write(Number(a), Uint8Array.from(code));
   }
   const r = saved.slice(); r[14] = 0;
-  r[0] = cs.level; r[1] = cs.d1 ?? 0x11111111; r[2] = 0x22222222; r[3] = 0x33333333; r[4] = REC; r[5] = 0x55555555;
+  r[0] = cs.level; r[1] = cs.d1 ?? 0x11111111; r[2] = 0x22222222; r[3] = 0x33333333; r[4] = REC; r[5] = cs.a1 ?? 0;   // a1: the photo's job, 0 none
   r[6] = 0x66666666; r[7] = 0x77777777; r[8] = SP; r[9] = STUB; r[11] = 0x12345678;
   dd.m.setRegs(r);
   const mrets = new Map(), got = [], freed = [];
