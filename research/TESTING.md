@@ -140,6 +140,21 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `static:arrow-lists` | #213: the arrows' validator lists (sids 50..53) hold none of 682, 3428 and 44 and still hold Off, WB, ISO, AE BKT, Focus Stacking and Multiple Exposure; Fn (47) and Delete (570) keep all three |
 | `static:aspect-reads` | #220: every place in the stock firmware that names Image Aspect (269 or 12417) is in `tools/test/aspect_reads.tsv` with a state and a reason |
 | `crop-image-aspect-screen-shows-crop-sizes` | #97: Shooting Menu 1 > Image Aspect, after the first half-press, on XPan and on 21:9: the row names (RAW, Large ...) are drawn and the two screens differ (their own names and sizes) |
+| `color-name-is-kept-and-shown` | COLOR names: a name typed for COLOR 1 is Picture Mode's title, also after a power-off |
+| `color-name-and-custom-mode-names-stay-apart` | COLOR names: naming COLOR 1 leaves C1's name, and naming C1 leaves COLOR 1's |
+| `color-name-menu-key-cancels` | COLOR names: MENU in the keyboard keeps nothing |
+| `color-name-deleted-gives-the-cameras-title` | COLOR names: a deleted name gives "Color Profile 1" back |
+| `color-name-gives-way-to-a-film` | COLOR names: a film on COLOR 1 shows its own name |
+| `color-name-waits-for-the-cameras-own-save` | COLOR names: End during the camera's own save of its settings: the name is kept at the next shooting-screen update |
+| `color-name-info-on-the-color-row` | COLOR names: INFO on Picture Mode's COLOR row opens the keyboard, End comes back with the new name shown |
+| `color-name-info-menu-key-cancels` | COLOR names: MENU in that keyboard keeps nothing and comes back to Picture Mode |
+| `color-name-info-delete-key-deletes` | COLOR names: Delete in the keyboard opened with INFO deletes a letter |
+| `color-name-info-half-press-leaves` | COLOR names: a half-press leaves that keyboard for shooting, keeping nothing |
+| `color-name-info-mode-dial-leaves` | COLOR names: a turn of the mode dial leaves that keyboard, as it leaves Picture Mode |
+| `color-name-info-power-switch-leaves` | COLOR names: the power switch with that keyboard up reaches the shutdown screen |
+| `color-name-delete-without-the-keyboard-is-the-cameras` | COLOR names: with no keyboard up, Delete in Picture Mode still goes to the camera's handler |
+| `color-name-info-end-held-resets-nothing` | COLOR names: OK held on that keyboard's End does not reset the COLOR profile |
+| `color-name-info-only-without-a-film` | COLOR names: INFO on another row, or with a film on the COLOR, opens no keyboard; no "Name [INFO]" hint with a film |
 | `noise-filter-row-follows-the-camera-setting` | A COLOR profile without a film, its Noise Filter on Camera: the Noise Filter row has no '*' with the camera's own Noise Filter on Standard or on Off, and gets one when Standard is chosen while the camera is on Off (v0.30 test 13) |
 | `curves-file-kept-in-camera` | v0.30 `CURVES.BIN`: taken at the first half-press, a film picked shows its values, kept over a boot with no file, the same file again changes nothing |
 | `curves-file-new-values-follow-edits-stay` | A new `CURVES.BIN` reaches a film you never changed; a curve changed on the RGB page stays when another file comes |

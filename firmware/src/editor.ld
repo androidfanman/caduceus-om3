@@ -116,6 +116,10 @@ SECTIONS {
   .hook_evm     0x6020dcaa : { *(.hook_evm) }   /* #127: the other level write's OSD1 call -> bz_osd2 */
   .hook_rt      0x610dabe4 : { *(.hook_rt) }    /* #159: the picture object's draw, its end -> rt_draw (row page titles in the camera's font) */
   .hook_fv      0x6120b698 : { *(.hook_fv) }    /* fwver: the Firmware Version page's build, its end -> fv_add */
+  .hook_cno     0x611f9f3a : { *(.hook_cno) }   /* COLOR names: a name keyboard opens */
+  .hook_cnl     0x611aee2b : { *(.hook_cnl) }   /* ... loads C1's name */
+  .hook_cns     0x611af1fb : { *(.hook_cns) }   /* ... saves it */
+  .hook_cnr     0x612040b9 : { *(.hook_cnr) }   /* ... the Custom Mode page draws a row's value */
   .ext2         0x607187a8 : { *(.ext2) }
   .ext7         0x6164afd0 : { *(.ext7) }
   .ext3         0x6081fe10 : { *(.ext3) }
@@ -138,6 +142,16 @@ PA_START      = 0x6108dcc7;   /* peaking from the menu, "stays on" (peakhooks.s)
 PA_END        = 0x6108dda6;   /* ... its end */
 PA_DMODE      = 0x61087e84;   /* ... the display mode read */
 PA_B9         = 0x610b9eb7;   /* ... the GUI loop's first handler */
+scr_new       = 0x6124f4e5;   /* ... Picture Mode's screen: make (d0 kind, d1 item -> a0), end, free, event */
+scr_end       = 0x6124f435;
+scr_free      = 0x60dd92c2;
+scr_ev        = 0x6124f6c7;
+pm_del        = 0x6125c7a7;   /* Picture Mode's Delete handler, slot 165 of the table at 0x615d08d0 */
+kb_open       = 0x611ae9e2;   /* COLOR names: the name editor's open (d0 what, a0 editor) */
+kb_lback      = 0x611aee79;
+kb_sback      = 0x611af201;
+cp_c5         = 0x612040dd;   /* the Custom Mode page's value drawing: C5, and after its id checks */
+cp_go         = 0x612040e2;
 si_sv0        = 0x60b8781f;   /* screen info: the facade's stock SetValue (vtable +4) */
 si_back       = 0x61230443;   /* screen info: after the hook's replaced mov 0x62ceeb54,a0 */
 hz_backt      = 0x6109ff6f;   /* #206 lv20: after .hook_lvt (mov 200,d1; mov 0x610a0184,a0) */

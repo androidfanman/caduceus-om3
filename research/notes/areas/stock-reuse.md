@@ -32,6 +32,9 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Picture Mode row's own four step cases 0x611c23ca, 0x611c2525, 0x611c2688, 0x611c27e9: step the value, then make the row list again. Our cases jump there. Emulator (same entry).
 - Picture service 0x60b1ced8: draws the page pictures by type (7 = Color Filter). It reads settings with 0x603f039d and returns 0xF0000001 when setting 989 (the MONO profile) is 0. `build.py` points its three reads at 0x60b1d375, 0x60b1d391 and 0x60b1d3f0 at `cf_draw`. Emulator (same entry).
 - Color Filter picture 0x61051129: draws the wheel, the level's ring, the spoke and the knob from the level (0..3) and the filter's place (0..8); names by place at 0x6154b890. Read only, not called by us ([wheel](../2026-12-24-the-color-filter-page-s-wheel.md)).
+- Picture Mode's screen: make 0x6124f4e5 (`scr_new`, d0 kind, d1 item, returns a0; 18 / 111 Picture Mode, 8 / 0x284 C1's name keyboard), end 0x6124f435, free 0x60dd92c2, give an event 0x6124f6c7 (`scr_ev`, `call ..,[d2,d3,a2,a3],64`, d0 event, d1, a0 the screen; returns 1 End, 2 MENU for the keyboard). The object is at 0x6037dfa0, the keyboard's vtable is 0x615781f4. Emulator; open, type and show camera-tested ([COLOR names](../2026-12-16-color-names-for-color-1-4.md)).
+- Picture Mode's handler table 0x615d08d0: slot 165 (0x615d0b64) is Delete's handler 0x6125c7a7, which we call when the name keyboard is not up. Emulator (same entry).
+- Name keyboard: opens at 0x611ae9e2 (`kb_open`, `call ..,[d2,d3,a2,a3],68`, d0 what it edits: 8..12 C1..C5, 13..17 movie; a0 the editor). Names are one setting a character, ids in ten lists of 12 at 0x61526f14, loaded at 0x611aee0d and saved from 0x611af1df. Open, type and show camera-tested (same entry).
 
 ## Files and card
 - fopen 0x608d4d22, fclose 0x608d4d2b, fseek 0x608d4fb1 (2 SET, 0 CUR, 1 END), ftell 0x608d4f47, fread 0x608d4eb7, fwrite 0x608d4da9. Camera-tested ([proven on the camera](../2026-11-04-proven-on-the-camera.md)). The camera's fopen "w" does not truncate ([curves build](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
@@ -96,7 +99,7 @@ Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9;
 
 ## Patch sites
 
-Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 113 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
+Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 117 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
 
 | Address | Hook | Stock code there | Our use | Source |
 |---|---|---|---|---|
@@ -133,6 +136,10 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x60c140a6 | hook_czl | adjustZoomFrameLimitPos after its row pick: asl 4,d0; add d0,a0. | cr_zl takes Magnify's movement limits from the crop's strip. | crop.s |
 | 0x60c15483 | hook_cz1 | getZoomArea calls 0x60c14644,[d2],16. | cr_za1 makes Magnify work inside a crop. | crop.s |
 | 0x60c7c18a | hook_crq* | mov d0,d3, mov 57,a3, mov a3,(sp) in a [d2,d3,a2,a3],20 frame. | cr_pqo handles crop picture records for the playback label. | crop.s |
+| 0x611aee2b | hook_cnl | The name loader: mov 0x61526f14,a3 (C1's name ids). | cn_ll gives our ids when one of our COLOR rows opened the keyboard. | colornames.s |
+| 0x611af1fb | hook_cns | The name saver: mov 0x61526f14,a1. | cn_sl, as hook_cnl, for saving. | colornames.s |
+| 0x611f9f3a | hook_cno | A keyboard opens: call 0x611ae9e2,[d2,d3,a2,a3],68. | cn_open notes whose name this opening is for, then opens. | colornames.s |
+| 0x612040b9 | hook_cnr | The C1..C5 page draws a row's value: cmp 5401,d0; beq 0x612040dd; bra 0x612040e2. | cn_rd draws no value on our rows. | colornames.s |
 | 0x60dc4bb1 | hook_crh* | movm [d2,d3,a2,a3],(sp), add -256,sp at the function start. | cr_dhm draws the live histogram for a crop. | crop.s |
 | 0x61042760 | hook_crf | The subject frame drawing's ratio compare (CPU 3). | cr_sf hands XPan / 21:9 16:9's row and 5:4 4:3's, so the face / eye frames draw at the crops (#197). | crop.s |
 | 0x610427a0 | hook_csf | The frame hand-over after its row pick (CPU 3): mov d1,(12,sp); movhu (16,sp),d3. | cr_sfr cuts the subject frames to the crop's strip. | crop.s |

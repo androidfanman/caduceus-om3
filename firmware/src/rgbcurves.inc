@@ -1240,7 +1240,7 @@ cv_ev90:
  mov (20,sp),a1
  add 24,sp
  movm (sp),[d2,d3,a2,a3]
- jmp pm_ev
+ jmp cn_ev                        /* COLOR names (colornames.s), then pm_ev */
 
 /* cv_dty: `call cv_dty,[d2,d3,a2,a3],20`: P dirty (saved at the next half-press / on leaving Picture Mode), the
  * curves drawn again. Uses d0. */
@@ -1540,7 +1540,7 @@ cv_ic8:                           /* the camera's own H&S page (not a film): its
  mov (cv_gmd),d1                  /* before cv_on says ours, had it at stock). MDR kept and put back. */
  mov d1,mdr
 9:
- jmp ar_ic
+ jmp cn_ic                        /* COLOR names: the "Name [INFO]" pictures, then ar_ic */
 
 /* cv_box (from cv_ic: our curve picture's lookup; d0 the id; d1, a0 free): at the object's own draw (return HS_HDRAW,
  * the object at (16,sp); om-emu: object 3991 at x 544 (viewfinder 464), y 150, 300 x 300, its box clipping the picture, which is
