@@ -40,7 +40,7 @@ b5_rd:
  mov a1,(12,sp)
  mov mdr,d1
  mov d1,(16,sp)
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  call fl_k,[],0
  mov d0,(b5_fk)
@@ -72,6 +72,14 @@ b5_rd:
 /* cv_pu <- .hook_pu (the screen update's end, (4,sp) -> the current item): the RGB / Mix rows keep cv_on, the H&S row
  * has its page's, any other row -> off; off the H&S row our page ends. Then pu_hook. Uses d0, a0. */
 cv_pu:
+ movbu (gx_one),d0                /* the page opened again (cv_gx): its panel too */
+ cmp 2,d0
+ bne 2f
+ mov 1,d0
+ movbu d0,(gx_one)
+ clr d0
+ mov d0,(PNL_ASK)
+2:
  mov (4,sp),a0
  movhu (a0),d0
  cmp 5398,d0
@@ -81,24 +89,65 @@ cv_pu:
  movbu d0,(b5_pg)
  mov a0,d0
  cmp MX_IT,d0
- beq 1f
+ bne 3f
+ add -4,sp                        /* our call's slot (the screen update's own (0,sp) stays) */
+ call mx_pub,[d2,d3,a2,a3],20
+ add 4,sp
+ bra 1f
+3:
  mov 0,a0
  mov a0,(cv_on)
+ mov a0,(hv_mxs + HV_UC)
  bra 1f
 2:
  movbu (b5_pg),d0
  mov d0,(cv_on)
+ clr d0
+ mov d0,(hv_mxs + HV_UC)
 1:
  jmp pu_hook
 
-/* cv_gx <- .hook_gx (d0 = the next GUI state; a0, a1, d1 free): any state change -> off; then gx_map */
+/* cv_gx <- .hook_gx (d0 = the next GUI state; a0, a1, d1 free): any state change -> off; then gx_map. Not at the
+ * half-press's own state (GX_HALF): the page is still on the screen there, and drawn again without cv_on it showed the
+ * camera's curve page. The next state change, which closes the page, turns it off. */
+ .set GX_HALF, 0x0104
+ .set GX_PM, 0x0418                /* Picture Mode; GX_PM_BYTES as the dispatcher keeps it, {parent, child} */
+ .set GX_PM_BYTES, 0x1804
+ .set PNL_ASK, 0x6037a360          /* the panel the GUI asked for last; Picture Mode's update (0x611d04ec) shows its own */
+/* SD card build: Picture Mode opened before our code went in is the camera's own page (no films, none of our rows). It is
+ * opened again, once, at the next event (the loader sends one). The camera would keep the screen's objects, in the stock
+ * places and sizes, as its panel is up already: cv_pu clears PNL_ASK (set anew when the page is made) just before the
+ * page's update looks at it, so that shows the panel anew (ShowPanelEx 0x61296e8e). The flashed build has had a state
+ * change by then. */
 cv_gx:
+ movbu (gx_one),d1
+ cmp 0,d1
+ bne 3f
+ mov d0,d1
+ exthu d1
+ cmp 0,d1
+ bne 2f                           /* a state change of the camera's own */
+ mov (8,sp),a0
+ movhu (a0),d1
+ cmp GX_PM_BYTES,d1
+ bne 3f
+ mov GX_PM,d0
+ mov 2,d1
+ bra 4f
+2:
+ mov 1,d1
+4:
+ movbu d1,(gx_one)
+3:
  mov d0,d1
  exthu d1
  cmp 0,d1
  beq 1f
+ cmp GX_HALF,d1
+ beq 1f
  mov 0,a1
  mov a1,(cv_on)
+ mov a1,(hv_mxs + HV_UC)
  clr d1
  movbu d1,(b5_pg)
 1:
@@ -241,10 +290,10 @@ b5_vbw:                           /* d1 = 2 Blacks, 0 Whites */
  and 3,d2
  asl 6,d2
  add d2,a0
- movbu (79,a0),d0
+ movbu (SLOT_BASE + SLOT_BLACKS,a0),d0
  cmp 0,d3
  bne 3f
- movbu (80,a0),d0
+ movbu (SLOT_BASE + SLOT_WHITES,a0),d0
 3:
  extb d0
  cmp -7,d0
@@ -318,8 +367,8 @@ b5_zk:
  movbu (39,a1),d0
  movbu (40,a1),d1
 1:
- movbu d0,(79,a0)
- movbu d1,(80,a0)
+ movbu d0,(SLOT_BASE + SLOT_BLACKS,a0)
+ movbu d1,(SLOT_BASE + SLOT_WHITES,a0)
 9:
  ret [d2],8
 
@@ -444,7 +493,7 @@ b5_dr:
  B5P 3f
  asl 6,d0
  add d0,a0
- movbu (79,a0),d0
+ movbu (SLOT_BASE + SLOT_BLACKS,a0),d0
  extb d0
  cmp -7,d0
  blt 1f
@@ -452,7 +501,7 @@ b5_dr:
  bgt 1f
  movbu d0,(b5_bk)
 1:
- movbu (80,a0),d0
+ movbu (SLOT_BASE + SLOT_WHITES,a0),d0
  extb d0
  cmp -7,d0
  blt 3f
@@ -576,6 +625,8 @@ b5_sd2:                           /* b5_star's d2 around ck_star */
  .long 0
 b5_rec:
  .space 20
+gx_one:                           /* 1: a GUI state change was seen since our code went in; 2: and Picture Mode's panel is to be made anew */
+ .byte 0
 b5_pg:
  .byte 0
 b5_sh:

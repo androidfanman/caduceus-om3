@@ -19,7 +19,6 @@
  .set PK_S2A, 0x60cc49ae          /* cmp 1,d1; beq +14 in entryREADY_TRIG2 */
  .set PK_S2B, 0x60cc5057          /* cmp 1,d1; beq +13 in entryREADY_TRIG2 */
  .set PK_REC, 20
- .set PK_PICTAB, 0x60379740       /* the camera's picture table (pointer) */
  .set PK_HDMI, 0x2a12             /* the [HDMI] indicator's picture */
                                   /* Half-press only (peakhp.s): two more calls go to our routines */
  .set PK_S3, 0x60cc6399           /* call startPeaking,[d2,a2,a3],20 in entrySTANDBY -> pk_r3 */
@@ -113,7 +112,7 @@ pk_apply:
  * peak_picture: our own lettering, a type-11 stream, read through the uncached view). While it is in, an HDMI cable's
  * indicator reads PEAK too; with the row Off the camera's picture goes back.
  *
- * pk_si <- si_upd's last instruction (screeninfo.s: `jmp pk_si`, then on to fc_upd from here): our own code, no
+ * pk_si <- si_upd's last instruction (through minss.s ls_upd), then back to the updater: our own code, no
  * stock byte. The shooting screen's updater (0x6122fb93, GUI task, about 6 times a second) has
  * built its item buffers and is about to compare them with the last update's and send the changed ones. All
  * registers are the updater's again; d0, d1, a0, a1 are free (the stock code reloads them). (12,sp) = the updater's
@@ -122,7 +121,7 @@ pk_apply:
  * the [HDMI] indicator (om-emu: steady over 16 updates; the location pin at +394 blinks). It is drawn where the
  * remaining movie time is, so that item is cleared for the update (GUI variable 34 +16, (8,sp), as screen info hides
  * it). The builders set both fields again at every update, so with the field 0 nothing is written and the screen is
- * the camera's at the next update. Not without our picture in (pk_pc). Then on to fc_upd. */
+ * the camera's at the next update. Not without our picture in (pk_pc). Then the 6 bytes .hook_si replaced, and back. */
 pk_si:
  movbu (pk_pc),d0
  cmp 1,d0
@@ -142,7 +141,8 @@ pk_si:
  clr d0
  movbu d0,(16,a0)                 /* the indicator sits in its place: not both at once */
 9:
- jmp fc_upd
+ mov 0x62ceeb54,a0                /* the 6 bytes .hook_si replaced */
+ jmp si_back
 
 /* pk_pic: `call pk_pic,[d2,d3,a2,a3],24` from pk_hp at each shutter event, the hooks in: our picture in while
  * "Peaking at half-press" is not Off, the camera's back while it is. Local (4) LOCK's token. */
@@ -161,7 +161,7 @@ pk_pic:
  cmp 0,d1
  bne 9f                           /* on and ours in: nothing */
 2:
- mov (PK_PICTAB),a0
+ mov (PICTURE_TABLE_PTR),a0
  cmp 0,a0
  beq 9f
  add PK_HDMI * 4,a0               /* (two steps: om-emu traps on `mov (d32,an),an`) */
@@ -222,9 +222,7 @@ pk_pic:
  .set PA_S1, 0x610aae0f           /* the toggle: call 0x6108dda6,[d2],8 (PA_END) */
  .set PA_S2, 0x61081b5f           /* the GUI loop: call 0x610b9eb7,[d2,d3,a2,a3],24 (PA_B9) */
  .set PA_KIND, 0x62b7f7e8         /* u32 the GUI's MF Assist kind: 0 none, 3 the button's peaking, 1 / 2 the ring's */
- .set PA_LG, 0x62ce5864           /* u16 the display's state: 0x0801 the shooting screen */
  .set PA_LENS, 0xa32d3d32         /* u8 1 an electronic lens attached, 0 none or one without contacts */
- .set PA_DIAL, 0xa32d9d0c         /* u8 the mode dial: 8 = B */
  .set PA_BACK, 0x0300006d        /* the GUI's message when the shooting screen is back (om-emu) */
  .set PA_NON, 0                   /* u32 starts that worked */
  .set PA_NFAIL, 4                 /* u32 starts the camera refused */
@@ -319,7 +317,7 @@ pa_chk:
  movbu (PA_GO,a3),d0
  cmp 1,d0
  bne 9f
- movhu (PA_LG + 0x40000000),d0    /* set by the display's task too: through the uncached view */
+ movhu (GUI_STATE + 0x40000000),d0 /* set by the display's task too: through the uncached view */
  cmp 0x0801,d0
  bne 9f                           /* not the shooting screen: the go waits */
  movbu d3,(PA_GO,a3)
@@ -329,7 +327,7 @@ pa_chk:
  call ss_photo,[],0
  cmp 0,d0
  beq 9f                           /* video / S&Q: not ours */
- movbu (PA_DIAL),d0
+ movbu (UI_DIAL),d0
  cmp 8,d0
  beq 9f                           /* B: not ours */
  call PA_DMODE,[d2],8
@@ -416,12 +414,12 @@ pa_v:                             /* "stays on"'s variables, by offset */
 pa_ld:                            /* pa_txt: after each string, a byte variable (0x80 | offset), a word (offset), 0xfe the kind, 0xff end */
  .byte 0x80 | PA_HK, 0x80 | PA_WANT, 0xfe, PA_NON, PA_NFAIL, PA_NOFF, 0xff
 pa_s:
- .asciz "; always on: hooks "
- .asciz ", wanted "
- .asciz ", kind (3 on) "
- .asciz ", brought back "
- .asciz ", refused "
- .asciz ", button offs "
+ .asciz " on_hooks="
+ .asciz " on_wanted="
+ .asciz " on_kind="
+ .asciz " on_back="
+ .asciz " on_refused="
+ .asciz " on_button_offs="
  .asciz ""
  .balign 4
 
@@ -481,17 +479,17 @@ pk_pay:
  .include "peakpic.inc"           /* the build's: PK_PAYLEN and the picture's bytes (build.py, mkicons.peak_picture) */
  .balign 4
 pk_s1:
- .asciz "\r\nPeaking: at half-press (0 Off, 1 Keep on, 2 Half-press only) "
+ .asciz "\r\npeaking: half_press="
 pk_s1b:
- .asciz ", stays on (0 Off, 1 On) "
+ .asciz " stays_on="
 pk_s2:
- .asciz ", hooks (1 in, 2 the camera's bytes differ, 0 none) "
+ .asciz " hooks="
 pk_s3:
- .asciz ", half-presses that kept it "
+ .asciz " kept="
 pk_s4:
- .asciz "; half-press only "
+ .asciz " half_only="
 pk_s5:
- .asciz ", half-presses that showed it "
+ .asciz " half_only_shown="
 pk_s6:
- .asciz "; PEAK on the screen while it is on (1 our picture in, 2 the camera's picture differs, 0 none) "
+ .asciz " peak_sign="
  .balign 4

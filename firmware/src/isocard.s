@@ -5,13 +5,13 @@
  * the photo modes; a film without one, video / S&Q, or no file: ISO as before, and the ISO from before the hold comes
  * back. The code is on the card (OM3MOD/CODE.BIN, built from isoblock.s by firmware/build.py, tied to this exact
  * firmware build by its tag), loaded at the first shutter event with the films in (never at start-up), as Film Rolls'
- * FILMROLL.BIN is (frcard.s). Flashed here: the loader, four stubs (each "loaded? its code, else stock"), the filter
+ * FILMROLL.BIN was (frcard.s, removed 2026-12-21). Flashed here: the loader, four stubs (each "loaded? its code, else stock"), the filter
  * for the card file's own hook in the camera's Set(id, value), and the fallback that gives the earlier ISO back when
  * the card has no CODE.BIN. Without CODE.BIN and with no earlier ISO kept, nothing here changes a setting.
  *
- * Calls in editor.s / frcard.s: lg_pr -> pi_fchp (fc_hp, then pi_hp: every shutter event), rc_go -> pi_fix (a mode
- * change with the films in), gx_map -> pi_pm (a picture-mode change, once its screen closes), fc_txt -> pi_txt (the
- * debug log). The card file adds one hook itself at load: the camera's Set(id, value) 0x603f1ea1 -> pi_cs. Research
+ * Calls in editor.s: lg_pr -> pi_fchp (pk_hp, then pi_hp: every shutter event), rc_go -> pi_fix (a mode change
+ * with the films in), gx_map -> pi_pm (a picture-mode change, once its screen closes), lg_now -> pi_txt (the debug
+ * log). The card file adds one hook itself at load: the camera's Set(id, value) 0x603f1ea1 -> pi_cs. Research
  * notes: research/NOTES.md "Film ISO". */
  .set PB_HP, 8                     /* the block's entries (isoblock.s, 8 bytes apart) */
  .set PB_FIX, 16
@@ -48,16 +48,16 @@ pi_st:                            /* 0 not looked, 1 loaded, 2 no file, 3 bad si
 pi_path:
  .asciz "C:\\OM3MOD\\CODE.BIN"
 pi_l1:
- .asciz "\r\nFilm ISO: code file "
+ .asciz "\r\nfilm-iso: code="
 pi_l2:
- .asciz ", earlier ISO back without it "
+ .asciz " fallback_back="
  .balign 4
 
 /* pi_cs <- the card file's hook at 0x603f1ea1, the camera's Set(d0 id, d1 value) (all of the panel's and the ISO
  * screen's ISO steps reach it as 1701, om-emu 2026-12-01), before its first 5 bytes (`mov d1,a2; mov d0,d3; exthu d3;
  * mov d3,d0`). 1701: the block's pb_cs (may change d1). Anything else at once back. Free here: a0, a1, a2, d2, d3. */
 pi_cs:
- cmp 1701,d0                      /* only the ISO as picked: the camera makes 6 from it */
+ cmp SID_ISO,d0                   /* only the ISO as picked: the camera makes 6 from it */
  bne pi_csr
  PIJ pi_cs1, PB_CS, a2
 pi_csr:                           /* the 5 bytes the hook replaced, then on in the camera's function */
@@ -68,10 +68,9 @@ pi_csr:                           /* the 5 bytes the hook replaced, then on in t
  mov 0x603f1ea6,a0
  jmp (a0)
 
-/* pi_fchp: `call pi_fchp,[d2,d3,a2,a3],24` from lg_pr in fc_hp's place (no room in .ext13 for a call more): Film
- * Rolls' fc_hp, peaking from the menu's pk_hp (peakmenu.s), then pi_hp in this frame */
+/* pi_fchp: `call pi_fchp,[d2,d3,a2,a3],24` from lg_pr (no room in .ext13 for a call more; the name is from when Film
+ * Rolls' fc_hp came first): peaking from the menu's pk_hp (peakmenu.s), then pi_hp in this frame */
 pi_fchp:
- call fc_hp,[d2,d3,a2,a3],24
  call pk_hp,[d2,d3,a2,a3],24      /* peaking from the menu: its rows, its hooks (peakmenu.s) */
  jmp pi_hp
 
@@ -216,7 +215,7 @@ pi_rst:
  mov 6,d0
  call pi_put,[d2,d3,a2,a3],24
  movhu (PI_C + 6),d1
- mov 1701,d0
+ mov SID_ISO,d0
  call pi_put,[d2,d3,a2,a3],24
  clr d0
  call LOCK,[d2],8

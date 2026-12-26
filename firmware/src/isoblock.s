@@ -19,7 +19,7 @@
  * stills values (pb_isos) are taken: a file with any other value is refused whole. Read at the first shutter event
  * and again when a card comes back after none. card/mkfilmiso.py makes the same bytes. */
  .am33_2
- .include "frsyms.inc"            /* the build's: FV0, NF (from the firmware; written for frblock.s) */
+ .include "frsyms.inc"            /* the build's: FV0, NF (from the firmware; the name is from Film Rolls' frblock.s) */
  .set PF_MAGIC, 0x49504d4f        /* "OMPI" */
  .set PF_LEN, 176
  .set PI_C, 0x6295d300            /* the earlier ISO in M (isocard.s) */
@@ -514,7 +514,7 @@ pb_cs:
 9:
  jmp pi_csr
 
-/* pb_txt: `call pb_txt,[d2,d3,a2,a3],24` from pi_txt (after "Film ISO: code file 1") */
+/* pb_txt: `call pb_txt,[d2,d3,a2,a3],24` from pi_txt (after "film-iso: code=1") */
 pb_txt:
  LGS pb_s1
  movbu (pb_fok),d0
@@ -559,25 +559,25 @@ pb_txt:
  /* (other card features in this block: their debug-log lines go here) */
  ret [d2,d3,a2,a3],24
 pb_s1:
- .asciz "; film ISO file (1 valid, 2 bad, 0 none) "
+ .asciz " file="
 pb_s2:
- .asciz "; this film's set ISO: "
+ .asciz " set_iso="
 pb_sn:
  .asciz "none"
 pb_s3:
- .asciz "; ISO put back "
+ .asciz " put_back="
 pb_s4:
- .asciz ", held "
+ .asciz " held="
 pb_s5:
- .asciz ", refused "
+ .asciz " refused="
 pb_s6:
- .asciz "; earlier ISO kept: "
+ .asciz " earlier_iso="
 pb_s7:
- .asciz " (given back "
+ .asciz " given_back="
 pb_s8:
- .asciz "); hook "
+ .asciz " hook="
 pb_s9:
- .asciz ", file reads "
+ .asciz " reads="
  .balign 4
 
 /* pb_reloc: entry 0, `calls` from pi_hp: every listed field + or - the delta, then pb_init; d0 = the block. Runs

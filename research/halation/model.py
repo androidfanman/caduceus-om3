@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Caduceus for OM-3 halation (v0.28 h4): the exact integer model of the camera's pass (editor.s `hl_run`).
+"""Caduceus for OM-3 halation (v0.28 h4): the exact integer model of its first pass, Bloom
+(`hl_run`). The firmware draws with `hr_run` instead (hr_model.py, which takes its blur from here).
 
 Our own code. The method (a threshold-excess grid of 64 px cells, a small blur, a soft knee, then a tint that fades on
 bright pixels) follows Caduceus for the E-P7's halation by cakelesscoder (docs/HALATION_RED.md, camera-tested there);

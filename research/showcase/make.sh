@@ -14,8 +14,11 @@
 # v0.40's screens: IMG = a v0.40 build (the Firmware Version page shows VERSION's first word: use the release's build).
 # WHEEL_IMG (default IMG) makes the five wheel pages: on v0.40 om-emu leaves the wheel's dial label (Sat / Hue / Lum /
 # Tint, #64) blank, so the page keeps v0.30's (WHEEL_IMG=$OM3_WORK/out-NAME/main.bin of v0.30.3, its "Vivid" label).
+# v0.42 moved the rows, so step 2 below still walks v0.41's order and would overwrite the page's screens with wrong ones:
+# they were shot by hand with shoot.sh and finished by wheel42.py (README.md, "v0.42"). It stops unless SCREENS=old.
 # Work files go to SHOWCASE_WORK (default $OM3_WORK/showcase).
 set -e
+[ "$SCREENS" = old ] || { echo "make.sh: the screen walks are for v0.41 and older, see README.md (v0.42)"; exit 1; }
 H="$(cd "$(dirname "$0")" && pwd)"
 : "${OM3_REPO:?load ~/om3-work/env.sh first}"
 export SHOWCASE_WORK=${SHOWCASE_WORK:-$OM3_WORK/showcase}
@@ -38,7 +41,7 @@ L='s1 ok ok right right right right shot:f01.png'; for i in $(seq -w 2 20); do L
 IMG=${WHEEL_IMG:-$IMG} "$H/shoot.sh" wheels "s1 ok ok down down down $(r sub-1 7) $(r main-1 5) sub+1 $(r main-1 5) shot:w1.png info info $(r sub+1 6) $(r main+1 5) shot:w2.png info $(r sub-1 6) $(r main-1 5) sub-1 $(r main-1 5) sub-1 $(r main-1 5) sub+1 sub+1 shot:w3.png info $(r main+1 10) shot:w4.png info $(r sub+1 5) $(r main+1 10) shot:w5.png" > /dev/null
 # the other rows on COLOR 1 at each demo's "after" value (Vignette Correction: its default On, no dial). Mix: Red Sat +3,
 # Hue +4; RGB: Blue point 2 +5, point 4 -4.
-"$H/shoot.sh" rows "s1 ok ok down $(r main+1 3) $(r sub-1 4) shot:mix.png down info info sub-1 $(r main+1 5) sub-1 sub-1 $(r main-1 4) shot:rgb.png down down $(r main+1 5) shot:bal.png down down $(r main+1 7) $(r sub+1 7) shot:curve.png down down $(r main+1 2) shot:con.png down $(r main+1 2) shot:sharp.png down main+1 shot:noise.png down main+1 shot:vigoff.png down $(r main-1 5) shot:shade.png down $(r main+1 5) shot:glow.png down $(r main+1 5) shot:halo.png down $(r main+1 5) shot:grain.png down main+1 shot:gsize.png down $(r left 3) shot:border.png" > /dev/null
+"$H/shoot.sh" rows "s1 ok ok down $(r main+1 3) $(r sub-1 4) shot:mix.png down info info sub-1 $(r main+1 5) sub-1 sub-1 $(r main-1 4) shot:rgb.png down down $(r main+1 5) shot:bal.png down down $(r main+1 7) $(r sub+1 7) shot:curve.png down down $(r main+1 2) shot:con.png down $(r main+1 2) shot:sharp.png down main+1 shot:noise.png down main+1 shot:vigoff.png down $(r main-1 5) shot:shade.png down $(r main-1 5) shot:glow.png down $(r main+1 5) shot:halo.png down $(r main+1 5) shot:grain.png down main+1 shot:gsize.png down $(r left 3) shot:border.png" > /dev/null
 "$H/shoot.sh" vig "s1 ok ok $(r down 11) shot:vig.png" > /dev/null
 "$H/shoot.sh" bwgrid "s1 ok ok $(r down 7) ok $(r right 7) shot:bw.png" > /dev/null
 "$H/shoot.sh" wbgrid "s1 ok ok $(r down 5) ok $(r right 7) shot:wb.png" > /dev/null
@@ -51,7 +54,7 @@ IMG=${WHEEL_IMG:-$IMG} "$H/shoot.sh" wheels "s1 ok ok down down down $(r sub-1 7
 M='s1 menu left left left left left ok ok'
 "$H/shoot.sh" buttons "$M down down down down down ok right right ok down shot:up.png ok shot:uppick.png menu down down down down down down ok right right right shot:dialpick.png ok shot:dial.png" > /dev/null
 # v0.29.3: the Delete row (trash icon, right after ▼) set to the Digital Tele-converter, and its options
-"$H/shoot.sh" delete "$M down down down down down ok right right ok down down down down down ok down down down down down down shot:delpick.png ok shot:del.png" > /dev/null
+"$H/shoot.sh" delete "$M down down down down down ok right right ok down down down down down ok left left down down down down down down shot:delpick.png ok shot:del.png" > /dev/null
 # v0.40: Image Aspect on the super control panel (its cell, the main dial six steps from 4:3 to XPan)
 "$H/shoot.sh" crop "s1 wait wait ok down down right right $(r 'main+1 wait' 6) shot:scp-xpan.png" > /dev/null
 # v0.40: Custom menu > 4. Information > Camera Info Settings > Information 1 (as emu_test's SI_HIDE_MODE): the cursor on

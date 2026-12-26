@@ -396,8 +396,8 @@ nf_cur:
  clr d0
  ret [d2,d3,a2,a3],20
 
-/* CADLOG (cm_txt, CUSTOM MODES): "New film sets taken this power-on: N, films changed in the last M of 20, COLORs
- * made from the new films R, per-mode looks marked K". */
+/* CADLOG (cm_txt, CUSTOM MODES): the new film sets taken this power-on, the films changed in the last one, the
+ * COLORs made from the new films, the per-mode looks marked. */
 nf_txt:
  LGS nf_s1
  mov (nf_nt),d0
@@ -413,13 +413,13 @@ nf_txt:
  LGD
  ret [d2,d3],12
 nf_s1:
- .asciz "\r\nNew film sets taken this power-on: "
+ .asciz "\r\nnew-films: sets="
 nf_s2:
- .asciz ", films changed in the last "
+ .asciz " films_changed="
 nf_s3:
- .asciz " of 20, COLORs made from the new films "
+ .asciz " colors_made="
 nf_s4:
- .asciz ", per-mode looks marked "
+ .asciz " looks_marked="
 
  .balign 4
 nf_chg:                           /* bit j: film j's record changed in the last new set */

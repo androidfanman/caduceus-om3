@@ -80,9 +80,11 @@ hz_ic:
  * camera's orientation), (16) the buffer. */
 hz_upd0:
  mov a0,(16,sp)
+ clr d0                           /* lv20: the refresh asked for has come (hz_tcb) */
+ mov d0,(hz_tp)
  call hzc_ld,[d2,d3,a2,a3],20     /* lv14: the record (once a power-on), then the gauge's boxes for the choice, before */
  call hzc_bxs,[d2,d3,a2,a3],20    /* the camera first makes the panel (om-emu: after the updater's first runs) */
- mov (hz_nu),d0                   /* lv3: the debug log's LEVEL line (hz_txt): updates, byte 0 seen, last changes */
+ mov (hz_nu),d0                   /* lv3: the debug log's level lines (hz_txt): updates, byte 0 seen, last changes */
  inc d0
  mov d0,(hz_nu)
  movbu (a0),d2                    /* d2 = byte 0 */
@@ -139,7 +141,7 @@ hz_upd0:
  add 4,a0
  call LV_GET,[d2,d3,a2,a3],20     /* as the camera's own callers (0x6045092a) */
 8:
- movhu (6,sp),d0                  /* lv10: the last reading, for the LEVEL line */
+ movhu (6,sp),d0                  /* lv10: the last reading, for the level lines */
  exth d0
  mov d0,(hz_lr)
  movhu (10,sp),d0
@@ -200,6 +202,12 @@ hz_upd0:
  bge 14f
  add 900,d2
 14:
+ call hz_mir,[],4                 /* the selfie position: the side tilt the other way round, as the camera's gauge */
+ cmp 0,d0
+ beq 70f
+ not d2
+ inc d2
+70:
  call hzc_ld,[d2,d3,a2,a3],20     /* lv9: the chosen colours, lv11: what the line shows (once a power-on) */
  movhu (10,sp),d0                 /* lv10: the forward / back tilt (0.1 degree) */
  exth d0
@@ -280,7 +288,7 @@ hz_upd0:
  mov d0,(hz_P)
  mov d3,(hz_md)
  mov d2,(hz_q)
- mov (USCLK),d0                   /* lv5: the longest picture's time (us; USCLK counts down) for the LEVEL line */
+ mov (USCLK),d0                   /* lv5: the longest picture's time (us; USCLK counts down) for the level lines */
  mov d0,(hz_t0)
  mov d2,d0
  call hz_bld,[d2,d3,a2,a3],40
@@ -344,6 +352,27 @@ hz_upd0:
  call hz_lg,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],40
 
+/* hz_mir: `call hz_mir,[],4` -> d0 = 1 when the camera turns its own gauge's side tilt round (0x60b9cd86, in
+ * OlyHfwOpeLevel::getSlope): the same three stock calls. Uses d0, d1, a0, a1. */
+ .set HZ_MIRROR, 678              /* the setting getSlope reads last; it must be 1 */
+hz_mir:
+ mov 1,d0
+ clr d1
+ call lv_out,[d2,d3,a2,a3],24
+ cmp 1,d0
+ bne 8f
+ call lv_self,[],4
+ cmp 0,d0
+ beq 8f
+ mov HZ_MIRROR,d0
+ call aget,[],4
+ cmp 1,d0
+ bne 8f
+ ret [],4
+8:
+ clr d0
+ ret [],4
+
 /* hz_h2 <- .hook_lv2 (jmp, lv4): the camera's second shooting-screen updater 0x611d307b (called from the first at
  * 0x612309b7 and from 0x61287cce / 0x6128814f), after its 38 item fills and before it compares each item buffer with
  * its last copy (0x611d33d8). The camera sends the level display through it most of the time (lv3's log: 19 runs of
@@ -375,7 +404,54 @@ hz_h2:
 .section .hook_lv2,"ax"
  jmp hz_h2                        /* stock 0x611d33d8: mov 2664,a2; add d3,a2 (5 B) */
 
+/* lv20 (#206, "the line still feels laggy"): the shooting screen is refreshed by the camera application's software
+ * timer 11, 200 ms, periodic, made each time live view starts (0x6109ff56) and stopped when it ends (0x6109ffb1); its
+ * callback 0x610a0184 (a0 the machine) posts event 0x3000065, which ends in GUI event 0xf001 and the updaters. The
+ * level is read only there, so the line could not follow faster. hz_tmk makes the same timer at 50 ms with hz_tcb,
+ * which runs the camera's callback on every fourth tick, as stock (200 ms), and on the others only while our line is
+ * on the screen (hz_on), the switch is at photo and the refresh asked for before has come (hz_tp, cleared by hz_upd0):
+ * a busy GUI task gets no more than the camera's own. */
+ .set HZ_TMS, 50
+.section .hook_lvt,"ax"
+ jmp hz_tmk                       /* stock 0x6109ff66: mov 200,d1; mov 0x610a0184,a0 (9 B) */
+ .byte 0xcb, 0xcb, 0xcb, 0xcb
+
 .section .ext11,"ax"
+
+/* hz_tmk <- .hook_lvt: d0 the timer's number (kept), d1 the period, a0 the callback; a1 is loaded after */
+hz_tmk:
+ clr d1
+ mov d1,(hz_tn)
+ mov d1,(hz_tp)
+ mov HZ_TMS,d1
+ mov hz_tcb,a0
+ jmp hz_backt
+
+/* hz_tcb: the timer's callback, `calls` with a0 the machine (kept for the camera's own); d0 / d1 are free */
+hz_tcb:
+ mov (hz_tn),d0
+ inc d0
+ mov d0,(hz_tn)
+ and 200 / HZ_TMS - 1,d0          /* 200 ms / HZ_TMS: a power of two */
+ beq 2f                           /* the camera's own tick */
+ mov (hz_on),d0
+ cmp 0,d0
+ beq 9f
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 9f
+ mov (hz_tp),d0
+ cmp 0,d0
+ bne 9f
+ mov (hz_tf),d0
+ inc d0
+ mov d0,(hz_tf)
+2:
+ mov 1,d0
+ mov d0,(hz_tp)
+ jmp HZ_TCB0
+9:
+ retf [],0
 
 /* hz_lg: `call hz_lg,[d2,d3,a2,a3],20`, d0 = the change key: a new key goes into the ring of the last 16 (key, update) */
 hz_lg:
@@ -398,7 +474,7 @@ hz_lg:
 1:
  ret [d2,d3,a2,a3],20
 
-/* hz_txt: `call hz_txt,[d2,d3,a2,a3],24` from lg_write: the debug log's LEVEL line (lv3, diagnostic) */
+/* hz_txt: `call hz_txt,[d2,d3,a2,a3],24` from lg_diag: the debug log's level lines (lv3, diagnostic) */
 hz_txt:
  LGS hz_s1
  mov (hz_nu),d0
@@ -497,6 +573,9 @@ hz_txt:
  LGS hz_s21                       /* lv10b: the picture shown: its colour (palette index), w x h, bytes */
  mov (hz_c),d0
  LGD
+ LGS hz_s35                       /* lv20: the marks' */
+ mov (hz_cm),d0
+ LGD
  LGS hz_s22
  mov (hz_slot),d2
  mov d2,a0
@@ -536,6 +615,9 @@ hz_txt:
  LGS hz_s14
  mov (hz_ivs),d0
  LGD
+ LGS hz_s36                       /* lv20: refreshes asked for between the camera's own */
+ mov (hz_tf),d0
+ LGD
  LGS hz_s6
  mov (hz_ri),d2                   /* the oldest shown: hz_ri - 8 (0 while fewer; lv11: 8 of the 16 kept, the log is */
  mov d2,d3                        /* full near its end) */
@@ -570,6 +652,7 @@ hz_txt:
  inc d2
  bra 3b
 5:
+ LGS lg_qt
  ret [d2,d3,a2,a3],24
 
 /* hz_sd: `call hz_sd,[d2,d3,a2,a3],20`: d0 in decimal with its sign (lv10) */
@@ -603,15 +686,23 @@ hz_init:
  * the same line standing up, HZ_PH high, moved right by P, the marks on the middle columns, top and bottom. */
 hz_bld:
  movbu (hzc_rec + 12),d1          /* lv9: the colour chosen for tilted (Grid Settings > Level Color (Tilted)), */
- cmp HZ_GRN,d0                    /* within HZ_GRN x 0.1 degree the one for level (lv1..8: white / green); lv10: */
- bgt 1f                           /* level both ways */
+ mov d1,d3                        /* within HZ_GRN x 0.1 degree the one for level (lv1..8: white / green). lv20 (#206): */
+ cmp HZ_GRN,d0                    /* d1 the line's, when level side to side, d3 the marks', when level both ways */
+ bgt 1f
  cmp -HZ_GRN,d0
  blt 1f
  mov (hz_pit),d2
  cmp HZ_GRN,d2
- bgt 1f
+ bgt 6f
  cmp -HZ_GRN,d2
- blt 1f
+ blt 6f
+ movbu (hzc_rec + 13),d1
+ mov d1,d3
+ bra 1f
+6:                                /* only side to side: the line, but not with Vertical (the side tilt is not read); */
+ movbu (hzc_rec + 14),d2          /* lv21: also facing up / down (owner, lv20: "straight downwards ... does not work */
+ cmp 2,d2                         /* the same") */
+ beq 1f
  movbu (hzc_rec + 13),d1
 1:
  and LV_NC - 1,d1                 /* lv11: never past the table (hzc_ld / hzc_put keep both < LV_NC) */
@@ -619,6 +710,12 @@ hz_bld:
  add d1,a0
  movbu (a0),d1
  mov d1,(hz_c)
+ mov d1,(hz_cs)
+ and LV_NC - 1,d3
+ mov hzc_pal,a0
+ add d3,a0
+ movbu (a0),d3
+ mov d3,(hz_cm)
  cmp HZ_RMAX,d0                   /* the line stops turning at HZ_RMAX x 0.1 degree */
  ble 2f
  mov HZ_RMAX,d0
@@ -753,7 +850,7 @@ hz_bld:
  blt 11f
  cmp 0,d0
  bgt 11f
- mov (hz_c),d1                    /* lv8: the marks in the line's colour, white / green (owner, lv7; lv1..7: grey 46) */
+ mov (hz_cm),d1                   /* lv8: the marks white / green (owner, lv7; lv1..7: grey 46); lv20: their own */
 11:
  mov d1,(20,sp)
  mov (8,sp),d0                    /* A = (H - 2y - 1) / 2 + T (0.5 - 340), Q16: the line's height over this row's */
@@ -834,8 +931,12 @@ hz_bld:
  mov (hz_wd),d0                   /* the marks: the middle column (the reference) */
  lsr 1,d0
  asl 16,d0
+ mov (hz_cm),d1                   /* lv20: the marks' own colour */
+ mov d1,(hz_cs)
  bra 64f
 63:
+ mov (hz_c),d1
+ mov d1,(hz_cs)
  mov (hz_S),d1                    /* the line: x = w / 2 + P + S Y / 2 */
  mul d1,d0
  asr 1,d0
@@ -958,7 +1059,7 @@ hz_seg:
  mov (hz_bs),d2
  sub d2,d1
  call hz_run,[d2,d3,a2,a3],20
- mov (hz_c),d0
+ mov (hz_cs),d0
  mov (hz_bs + 8),d1
  mov (hz_bs + 4),d2
  sub d2,d1
@@ -1099,7 +1200,7 @@ hz_wd:
  .long HZ_W
 hz_sl:
  .long 250
-hz_lr:                            /* lv10: the last reading: side, forward / back, orientation (the LEVEL line) */
+hz_lr:                            /* lv10: the last reading: side, forward / back, orientation (the level lines) */
  .long 0
 hz_lp:
  .long 0
@@ -1116,6 +1217,10 @@ hz_T:                             /* hz_bld's: the slope (Q16), the row's A, the
 hz_A:
  .long 0
 hz_c:
+ .long 0
+hz_cm:                            /* lv20: the marks' colour, and the one hz_seg draws with now */
+ .long 0
+hz_cs:
  .long 0
 hz_o:
  .long 0
@@ -1144,6 +1249,12 @@ hz_bmx:                           /* lv5: the longest hz_bld (us) */
  .long 0
 hz_tl:                            /* lv6: USCLK at the last update with the level shown */
  .long 0
+hz_tn:                            /* lv20: ticks since the timer was made; 1 while a refresh is on its way; extra */
+ .long 0                          /* refreshes asked for */
+hz_tp:
+ .long 0
+hz_tf:
+ .long 0
 hz_ivs:                           /* the sum of the intervals (ms) */
  .long 0
 hz_iv:                            /* the intervals: < 50, < 100, < 200, < 400 ms, more */
@@ -1157,17 +1268,17 @@ hz_hist:                          /* updates by byte 0: 0 .. 14, 15 = more (lv15
 hz_ring:                          /* the last 16 changes: key (byte 0, orientation, valid, line on), update */
  .fill 32, 4, 0
 hz_s1:
- .asciz "\r\n\r\nLEVEL (#167 lv19): updates "
+ .asciz "\r\nlevel: updates="
 hz_s2:
- .asciz "); byte 0 seen: "
+ .asciz " byte0=\""
 hz_s3:
  .asciz ", "
 hz_s4:
- .asciz ": "
+ .asciz ":"
 hz_s5:
- .asciz "; pictures "
+ .asciz "\" pictures="
 hz_s6:
- .asciz "; last changes (update: byte 0/orientation/valid/line)"
+ .asciz "\r\nlevel-changes: last=\""
 hz_s7:
  .asciz " "
 hz_s8:
@@ -1175,65 +1286,69 @@ hz_s8:
 hz_s9:
  .asciz "/"
 hz_s10:
- .asciz " (second updater "
+ .asciz " second="
 hz_s11:
- .asciz ", the longest (us) "
+ .asciz " max_us="
 hz_s12:
- .asciz "; intervals (ms)"
+ .asciz "\r\nlevel-intervals:"
  .balign 8
 hz_s13:                           /* 8 B each */
- .asciz " <50 "
+ .asciz " lt50="
  .balign 8
- .asciz ", <100 "
+ .asciz " lt100="
  .balign 8
- .asciz ", <200 "
+ .asciz " lt200="
  .balign 8
- .asciz ", <400 "
+ .asciz " lt400="
  .balign 8
- .asciz ", more "
+ .asciz " more="
  .balign 8
 hz_s14:
- .asciz ", all "
+ .asciz " all_ms="
 hz_s15:
- .asciz "; colours tilted "
+ .asciz " tilted="
 hz_s16:
- .asciz ", level "
+ .asciz " level="
 hz_s17:
- .asciz "; last reading (0.1 degree): side "
+ .asciz "\r\nlevel-reading: side_deg10="
 hz_s18:
- .asciz ", forward / back "
+ .asciz " forward_deg10="
 hz_s19:
- .asciz ", orientation "
+ .asciz " orientation="
 hz_s20:
  .asciz "-"
 hz_s25:
- .asciz ", shows "
+ .asciz " shows="
 hz_s26:
- .asciz ", gauge "
+ .asciz " gauge="
 hz_s27:
- .asciz "; boxes put right "
+ .asciz " boxes_fixed="
 hz_s28:
- .asciz ", refused "
+ .asciz " boxes_refused="
 hz_s29:
- .asciz "; the start before: no restart seen"
+ .asciz "\r\nlevel-before: restarted=no"
 hz_s30:
- .asciz "; the start before: RESTARTED, level stage "
+ .asciz "\r\nlevel-before: restarted=yes stage="
 hz_s31:
- .asciz ", its last update at (us) "
+ .asciz " last_us="
 hz_s32:
- .asciz ", updates "
+ .asciz " updates="
 hz_s33:
- .asciz ", boxes put right "
+ .asciz " boxes_fixed="
 hz_s34:
- .asciz "; the start before: memory kept over a quick off / on (damaged), not a restart"
+ .asciz "\r\nlevel-before: restarted=no memory=damaged"
 hz_s21:
- .asciz "; shown: palette "
+ .asciz "\r\nlevel-shown: palette="
+hz_s35:
+ .asciz " marks="
+hz_s36:
+ .asciz " extra="
 hz_s22:
- .asciz ", "
+ .asciz " size="
 hz_s23:
- .asciz " x "
+ .asciz "x"
 hz_s24:
- .asciz ", bytes "
+ .asciz " bytes="
  .balign 4
 hz_slot:                          /* the slot word hz_ic answers: the descriptor shown */
  .long hz_d1

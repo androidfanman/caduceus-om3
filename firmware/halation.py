@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""v0.28 halation (h2): the tuning numbers and tables, shared by the firmware build (editor.s `hl_run`, via hl_tab.inc) and
-the exact Python model (research/halation/model.py). Our own numbers; the method follows Caduceus for the E-P7's
+"""v0.28 halation (h2): the tuning numbers and tables, shared by the firmware build (hradius.s `hr_run`, via hl_tab.inc) and
+the exact Python model (research/halation/hr_model.py). Our own numbers; the method follows Caduceus for the E-P7's
 halation by cakelesscoder (credited in NOTICE / README)."""
 T = 200                            # threshold on Y: only Y above it lights the grid
 K = 900                            # the soft curve u = 255 v / (v + K): no hard ceiling, so halos fade out
@@ -36,7 +36,7 @@ def gy():
 
 
 def check_fast_path():
-    """The conditions under which h7's shortcuts give the model's bytes exactly (editor.s hl_sp / hl_row):
+    """The conditions under which h7's shortcuts give the model's bytes exactly (editor.s HLPS / hr_row):
     one-sided chroma clamps, g <= 1 changes nothing, g, w and c stay below 256, no 32-bit overflow."""
     gmax = max(GMAX.values())
     assert KCB <= 0 <= KCR, 'Cb only falls and Cr only rises: one clamp each'

@@ -18,8 +18,6 @@
                                    * Hue; their dial labels Hue / Saturation / Luminance (0: S -> H -> L, open on S) */
  .set HL_FAIL, 1                  /* hl_ok: not the gate's context */
  .set HL_NOMED, 2                 /* hl_ok: the gate's context, no medium mounted */
- .set UI_PSW, 0xa32d9d0d          /* the photo / movie / S&Q switch byte (UI_IN), 2 = photo */
- .set UI_DIAL, 0xa32d9d0c         /* the mode dial's position (UI_IN) */
 /* OM-3 1.1 editor test 1 (= probe 2 + on-camera Hue/Light pages + card save).
  * Probe 2 part: looks in a heap block, loaded from C:\OM3MOD\BUNDLES.BIN when valid.
  * Adapted from Caduceus SD loader v3 (cakelesscoder/caduceus-ep7, Apache-2.0): same state encoding,
@@ -35,6 +33,9 @@
  * The COLOR hook reads the published block only; STATE 0 / 0xFFFF -> stock output.
  * No store into the loaded image; stores: STATE (2x), the heap block, stack frames.
  */
+ .include "stock.inc"
+ .include "keys.inc"
+ .include "slot.inc"
  .include "screeninfo.inc"        /* screen info: ids, SICHK */
  .include "peakmenu.inc"          /* peaking from the menu: its ids, PKCHK (peakmenu.s) */
 .section .hook_color,"ax"
@@ -227,88 +228,10 @@
 hl_pp:
  call color_builder,[d2,d3,a2,a3],96
 hl_pp_cb:                         /* tools/test/emu_test.py enters here */
- mov 0x202,d1                     /* want 2 << 8 | mask 2 */
- mov 32 + 31,a0
- mov (SEC_READY),d0               /* section 6 (slot_any) ready? Before it STATE is 0: the same exit */
+ mov (SEC_READY),d0               /* section 6 (hl_go) ready? Before it STATE is 0: the same exit */
  and 0x20,d0
- beq 8f                           /* short, so the gate stays right before the call; Z still set at 8 */
- call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
- cmp 0,d0
-8:
  beq hl_out
- mov 63153,d0                     /* effective COLOR profile number (as capture population) */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- add -1,d0
- cmp 4,d0
- bcc hl_out                       /* not COLOR1..4 */
- mov d0,d1                        /* d1 = slot 0..3 */
- movhu (STATE),d0                 /* P, valid since slot_any: STATE and the header change only before publish */
- add -1,d0
- mov d0,a1
- add POOL,a1                      /* a1 = block (uncached) */
- asl 6,d1
- add d1,a1
- add 32,a1                        /* a1 = slot entry */
- movbu (31,a1),d0
- btst 2,d0
- beq hl_out                       /* H/L not enabled for this slot */
- clr d1
-hl_v:                             /* all 24 values -7..7 before any write */
- movbu (d1,a1),d0
- extb d0
- add 7,d0
- cmp 14,d0
- bhi hl_out
- inc d1
- cmp 24,d1
- bne hl_v
- mov (SEC_READY),d0               /* #172: the hue table is in section 6 (ready since slot_any above; the gate */
- and 0x20,d0                      /* stays right before the call for static_check's section order) */
- beq hl_out
- call ht_get,[],4                 /* a0 = hue_tab */
- add -16,sp
- mov d2,(0,sp)
- mov d3,(4,sp)
- mov a3,(8,sp)
- mov a2,(12,sp)
- mov a0,d3
- mov (12,a2),a0
- add 854,a0                       /* output record 0, hue field (+18) */
- mov hl_lut,a3
- mov d3,a2                        /* a2 = hue_tab */
- clr d2
-hl_w:
- mov d2,d3
- add 30,d3
- movbu (d3,a3),d0                 /* w = perm[r] (UI sector of record r) */
- movbu (d0,a1),d1
- extb d1
- add 7,d1
- mov d0,d3
- asl 4,d3
- add d3,d1                        /* #172: row w (16 hw), column ui + 7 */
- add d1,d1
- movhu (d1,a2),d1                 /* hue table */
- movhu d1,(a0)
- add 12,d0
- movbu (d0,a1),d1
- extb d1
- add 7,d1
- add d1,d1
- movhu (d1,a3),d1                 /* lightness LUT */
- movhu d1,(4,a0)
- add 24,a0
- inc d2
- cmp 12,d2
- bne hl_w
- mov (0,sp),d2
- mov (4,sp),d3
- mov (8,sp),a3
- mov (12,sp),a2
- add 16,sp
+ jmp hl_go
 hl_out:
  jmp color_resume
 
@@ -487,7 +410,7 @@ ed_set:
  add 32,d2
  movbu d1,(d2,a2)                 /* the value first ... */
  and 0xc0,d2                      /* 64*slot (32 + 12 + 11 < 64) */
- add 63,d2
+ add SLOT_BASE + SLOT_FLAGS,d2
  movbu (d2,a2),d1
  or 2,d1
  movbu d1,(d2,a2)                 /* ... then the slot's H/L enable bit ... */
@@ -542,7 +465,7 @@ s_x:                              /* Extras page: d2 = 64*slot + slice, d1 = val
  cmp 28,d3
  bcc 7f                           /* not WB */
  and 0xc0,d2
- add 57,d2                        /* ... then wb_flags (+25): bit0 on, bit7 off */
+ add SLOT_BASE + SLOT_WB_FLAGS,d2 /* ... then wb_flags (+25): bit0 on, bit7 off */
  movbu (d2,a2),d1
  or 1,d1
  and 0x7f,d1
@@ -595,11 +518,6 @@ ext1_end:
 
 /* ------------------------------------------------------------------ section-4 tail */
 .section .ext12,"ax"
-.balign 2
-ht_get:                           /* #172: a0 = hue_tab, for hl_pp in section 1 (behind its SEC_READY gate) */
- mov hue_tab,a0
- ret [],4
-
 .balign 2
 hue_tab:                          /* #172 even hue steps: raw hue for UI colour w, step ui at (16 w + ui + 7) x 2.
  * The camera turns every colour by the same amount per raw unit, less for a pale colour (2026-12-17,
@@ -1449,26 +1367,26 @@ ed_isdef:
  clr d3
  btst 0x100,d1                    /* the HSL row's '*' (ed_isdef): its own settings only; the profile's (ed_isd0): all */
  beq 84f
- movbu (56,a0),d3                 /* v0.26: the split toning strengths +56, +58; split-tone row: the profile's '*' only (the */
- movbu (58,a0),d1                 /* tints have their own row and '*' now, sp_star) */
+ movbu (SLOT_SHADOW_STRENGTH,a0),d3 /* v0.26: the split toning strengths +56, +58; split-tone row: the profile's '*' only (the */
+ movbu (SLOT_HIGHLIGHT_STRENGTH,a0),d1 /* tints have their own row and '*' now, sp_star) */
  or d1,d3
- movbu (47,a0),d1                 /* Blacks, Whites, Extras Glow/Clarity, Art Effect, NR, VigFix: any non-zero */
+ movbu (SLOT_BLACKS,a0),d1        /* Blacks, Whites, Extras Glow/Clarity, Art Effect, NR, VigFix: any non-zero */
  or d1,d3
- mov (48,a0),d1                   /* +48..51 (slot entries are 4-aligned: P + 32 + 64k) */
+ mov (SLOT_WHITES,a0),d1          /* +48..51 (slot entries are 4-aligned: P + 32 + 64k) */
  or d1,d3
- movhu (52,a0),d1                 /* +52, +53: VigFix, Grain */
+ movhu (SLOT_VIGFIX,a0),d1        /* +52, +53: VigFix, Grain */
  or d1,d3
- movbu (54,a0),d1                 /* +54 Sharp (v0.26: +55, a split toning colour, alone is no change) */
+ movbu (SLOT_SHARP,a0),d1         /* +54 Sharp (v0.26: +55, a split toning colour, alone is no change) */
  or d1,d3
- movbu (30,a0),d1                 /* v0.28 Halation */
+ movbu (SLOT_HALATION,a0),d1      /* v0.28 Halation */
  or d1,d3
- movbu (33,a0),d1                 /* v0.28 Tone Balance (its own row, so a change shows on the profile too) */
+ movbu (SLOT_TONE_BALANCE,a0),d1  /* v0.28 Tone Balance (its own row, so a change shows on the profile too) */
  or d1,d3
- movbu (25,a0),d1                 /* WB on (bit0 set, bit7 clear) and shifted: the WB row's, not the HSL row's */
+ movbu (SLOT_WB_FLAGS,a0),d1      /* WB on (bit0 set, bit7 clear) and shifted: the WB row's, not the HSL row's */
  and 0x81,d1
  cmp 1,d1
  bne 84f
- movhu (26,a0),d1
+ movhu (SLOT_WB_AB,a0),d1
  or d1,d3
 84:
  cmp 0,d3
@@ -1500,18 +1418,18 @@ ed_isdef:
  asl 6,d1
  mov a2,a0
  add d1,a0
- movbu (57,a0),d3                 /* slot +25: WB on (bit0 set, bit7 clear), then +26 / +27 */
+ movbu (SLOT_BASE + SLOT_WB_FLAGS,a0),d3 /* slot +25: WB on (bit0 set, bit7 clear), then +26 / +27 */
  and 0x81,d3
  cmp 1,d3
  bne 8b
- movhu (58,a0),d3
+ movhu (SLOT_BASE + SLOT_WB_AB,a0),d3
  bra 73f
 72:
  asl 6,d1
  mov a2,a0
  add d1,a0
- movbu (79,a0),d3                 /* slot +47 Blacks, +48 Whites */
- movbu (80,a0),d1
+ movbu (SLOT_BASE + SLOT_BLACKS,a0),d3 /* slot +47 Blacks, +48 Whites */
+ movbu (SLOT_BASE + SLOT_WHITES,a0),d1
  or d1,d3
 73:
  cmp 0,d3
@@ -1585,16 +1503,16 @@ t1:
  clr d1                           /* any COLOR slot with Blacks/Whites? */
  mov 4,d2
 t2:
- movbu (47,a0),d0
+ movbu (SLOT_BLACKS,a0),d0
  or d0,d1
- movbu (48,a0),d0
+ movbu (SLOT_WHITES,a0),d0
  or d0,d1
  add 64,a0
  add -1,d2
  bne t2
  cmp 0,d1
  beq t9                           /* no getter call */
- mov 63153,d0                     /* effective COLOR profile number */
+ mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12           /* keeps a2/a3 */
@@ -1605,7 +1523,7 @@ t2:
  add 32,d0
  mov a2,a0
  add d0,a0                        /* a0 = slot entry */
- movbu (47,a0),d0                 /* Blacks */
+ movbu (SLOT_BLACKS,a0),d0        /* Blacks */
  extb d0
  add 7,d0                         /* v0.28 g2: -7..+7 (was -5..+5), the same step */
  cmp 15,d0
@@ -1613,7 +1531,7 @@ t2:
  mov 7,d0
 3:
  add -7,d0
- movbu (48,a0),d1                 /* Whites */
+ movbu (SLOT_WHITES,a0),d1        /* Whites */
  extb d1
  add 7,d1
  cmp 15,d1
@@ -1655,74 +1573,7 @@ t2:
  mov 1025,d0
  mul d0,d3
  mov d3,(44,sp)                   /* K = span * 1025 */
- mov a3,a0
- add 3832,a0                      /* a0 = O+3832 */
- mov (3828,a3),a1
- cmp a0,a1
- beq 1f
- clr d1
-2:
- movhu (d1,a1),d0
- movhu d0,(d1,a0)
- add 2,d1
- cmp 512,d1
- bne 2b
- mov a0,(3828,a3)                 /* O+3828 = O+3832 */
-1:
- mov (a3),d0
- and -65537,d0                    /* clear O+0 bit 16, as the stock tone step does */
- mov d0,(a3)
- mov a0,a1
- add 512,a1
- clr d3                           /* running max */
-10:
- movhu (a0),d0
- cmp 1023,d0
- bls 11f
- mov 1023,d0
-11:
- mov 1023,d1                      /* toe crush: y -= cB * ((t*t>>10)*t>>10) >> 10, t = 1023 - y */
- sub d0,d1
- mov d1,d2
- mul d1,d2
- lsr 10,d2
- mul d1,d2
- lsr 10,d2
- mov (36,sp),d1
- mul d1,d2
- lsr 10,d2
- sub d2,d0
- bge 12f
- clr d0
-12:
- mov d0,d2                        /* shoulder push: y += cW * ((y*y>>10)*y>>10) >> 10 */
- mul d0,d2
- lsr 10,d2
- mul d0,d2
- lsr 10,d2
- mov (40,sp),d1
- mul d1,d2
- lsr 10,d2
- add d2,d0
- cmp 1023,d0
- bls 13f
- mov 1023,d0
-13:
- mov (44,sp),d1                   /* y = lo + (y*K + 0xFFFFF) >> 20 */
- mul d1,d0
- add 1048575,d0
- lsr 20,d0
- mov (32,sp),d1
- add d1,d0
- cmp d3,d0                        /* running max */
- bcc 14f
- mov d3,d0
-14:
- mov d0,d3
- movhu d0,(a0)
- add 2,a0
- cmp a1,a0
- bne 10b
+ jmp tw_go                        /* the table (livetone.s; section 6 is in: tn_g); comes back at t9 */
 t9:
  mov (28,sp),d0
  mov d0,mdr
@@ -2659,8 +2510,15 @@ x_tagref:
 /* pm_color <- the Picture Mode column builder 0x611bd814, its switch on the picture mode (table 0x61533520: the
  * COLOR 1-4 entries, stock 0x611bd8fd `mov 0x61530758,a3` and the shared `mov 6,d0`): our list, our count. */
 pm_color:
+ call cf_blue,[d2,d3,a2,a3],20    /* our cells' blue, opaque */
+ call cf_bw,[d2,d3,a2],16         /* Color Filter's row, below Color Channels, only on a black and white COLOR */
  mov pm_list,a3
+ cmp 0,d0
  mov PM_N,d0
+ beq 1f
+ mov pm_listf,a3
+ inc d0
+1:
  jmp pm_back                      /* 0x611bd90f: stores the count, copies the list */
 .balign 4
 pm_list:                          /* item ids, in Lightroom's panel order (menu-order, 2026-12-12): Picture Mode, then
@@ -2673,6 +2531,11 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
                                    * the WB grid (no G-M row). tools/test/emu_test.py PM_ROWS lists the same order. */
  .long 111, 5398, 5397, ST_IT, MX_IT, SW_IT, AB_IT, 8, 7, VF_IT, 5399, GL_IT, HL_IT, GS_IT, FR_IT
 .set PM_N, (. - pm_list) / 4
+pm_listf:                         /* pm_list with the camera's Color Filter row (filterrow.s) */
+ .long 111, 5398, 5397, ST_IT, MX_IT, SW_IT, CF_IT, AB_IT, 8, 7, VF_IT, 5399, GL_IT, HL_IT, GS_IT, FR_IT
+.if . - pm_listf - 4 - 4 * PM_N
+ .error "pm_listf is not pm_list and Color Filter"
+.endif
 
 /* Picture Mode rows of COLOR 1-4 that are Extras settings of the selected look (slot k = P + 32 + 64k):
  *   class 1 Sharp:  the stock Sharpness slider (item 7), slot +54, -5..+2; its bar is setting 904 + k (stock)
@@ -2721,11 +2584,13 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
  .endm
 .set GSB, 0x7e90                  /* g2: their bar ids + k (row 9: the films' FLB rows end at 0x7e83) */
 .set SZB, 0x7e98
-.set SW_IT, 5374                  /* Channel Swap: the Channel Swap row (class 18: 0 Off .. 5 BRG, 6..10 B&W and its filters; swaprow.s) */
+.set SW_IT, 5374                  /* Channel Swap: the Color Channels row (class 18: its places 0 Off, 1 B&W, 2 R-G .. 6 BRG; swaprow.s) */
+.set CF_IT, 5396                  /* Color Filter: the camera's own row and page (MONO 1-4's), filterrow.s */
+.set CFB, 0x7eec                  /* its '*' ids + k (after SWB + 0..3) */
 .set SWB, 0x7ee8                  /* its bar ids + k (after TBB + 0..3) */
-.set ST_SWT, 0x7f80               /* its strings: "Channel Swap", ST_SW0 + s "Channel Swap: Off" .., ST_SWS + s "Off" .. */
+.set ST_SWT, 0x7f80               /* its strings: "Color Channels", ST_SW0 + s "Color Channels: Off" .., ST_SWS + s "Off" .. */
 .set ST_SW0, 0x7f81
-.set ST_SWS, 0x7f8c               /* black and white: was 0x7f87 (ST_SW0 + 0..10 now) */
+.set ST_SWS, 0x7f88
 .set ST_IT, 5375                  /* the Split toning row: the wheel row (5397) again, on its Shadows / Highlights pages (splitrow.s) */
 .set IC_SP, 0x7f7d                 /* its cell picture (mkicons PICTURES[23], ic_ent 23) */
 .set RZB, 0x7ed8                  /* its bar ids + k (row 13, after Halation's HLB + 0..3; fl_isdef sends them to rz_def) */
@@ -2750,7 +2615,7 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set IC_GM, 0x7f83
 .set IC_V0, 0x7f84                /* "Corrections" for both values (left column, 100 x 76); IC_V1: Channel Swap's B&W cell (mkicons bw_cell) */
 .set IC_V1, 0x7f85
-.set IC_N0, 0x7f86                /* Channel Swap's B&W Yellow / Orange / Red / Green cells (mkicons bw_cell; were "Noise / Off" .. "/ High": the Noise Filter row, out of the list since menu-order) */
+.set IC_N0, 0x7f86                /* IC_N0 .. IC_N3: unused (the Noise Filter row's cells; that row is out of the list) */
 .set IC_N1, 0x7f87
 .set IC_N2, 0x7f88
 .set IC_N3, 0x7f89
@@ -2840,27 +2705,27 @@ it_tab:                           /* the stock 17 item entries (filled by build.
  .long HL_IT, 0, 0, 0, hl_title, 0, 10 << 16, 0, 0, 0          /* v0.28: icon 10 = IC_HL */
  .long GS_IT, 0, 0, 0, gs_title, 0, 12 << 16, 0, 0, 0          /* g2: a slider as Halation; icon 12 = IC_GR */
  .long MX_IT, 0, 0, 0, 0x6154bd18, 0x1b, 0, 0, 0, 0             /* colour mix: as H&S's entry (item 5398) */
- .long SW_IT, sw_title, sw_l0, 11, 0, sw_l1, 11, 0, sw_l2, 11    /* Channel Swap: a choice row as Noise Filter */
+ .long SW_IT, sw_title, sw_l0, 7, 0, sw_l1, 7, 0, sw_l2, 7    /* Channel Swap: a choice row as Noise Filter */
  .long ST_IT, 0, 0, 0, 0, 0, 0, sp_cell, 0, 0                  /* Split toning: as the wheel row's entry (item 5397), its own cell picture */
 .section .ext11,"ax"
 ab_title:
  .short 4, ST_AB
- .long 0x6154b480
+ .long LABEL_TAIL
 gl_title:
  .short 4, ST_GLC
- .long 0x6154b480
+ .long LABEL_TAIL
 fr_title:
  .short 4, ST_BDR
- .long 0x6154b480
+ .long LABEL_TAIL
 hl_title:
  .short 4, ST_HAL
- .long 0x6154b480
+ .long LABEL_TAIL
 gs_title:                         /* g2: the camera's own "Film Grain Effect" (string 2778), the row's title until now */
  .short 4, 2778
- .long 0x6154b480
+ .long LABEL_TAIL
 nr_title:
  .short 4, 188                    /* string 188 "Noise Filter" */
- .long 0x6154b480
+ .long LABEL_TAIL
 vf_title:
  .short 4, ST_VIG                 /* our string "Corrections" (st_get); the camera's own would be 254 "Shading
  .long 0x6154b480                 * Comp.", too close to Shading (owner, 2026-11-07) */
@@ -2870,7 +2735,7 @@ vf_title:
  .macro OPT v, t, id
  .long \v
  .short \t, \id
- .long 0x6154b480
+ .long LABEL_TAIL
  .endm
 nr_l0:
  OPT -2, 4, 1845                  /* "Noise Filter Off" */
@@ -2904,7 +2769,7 @@ wb_l1:                            /* the left column: the WB± picture over the 
 wb_l2:                            /* the strip (under the grid): the camera's WB± picture */
  OPT 0, 3, 12545
 nr_s2v:                           /* NR slot value 1..4 (index 0..3) -> Noise Filter value; 0 Camera: the camera's own */
- .byte 0, -1, -2, 1
+ .byte NF_STANDARD, NF_LOW, NF_OFF, NF_HIGH
 nr_v2s:                           /* Noise Filter value -2..+1 (index + 2) -> slot value */
  .byte 3, 2, 1, 4
 
@@ -2969,7 +2834,7 @@ gr_lc:
 st_get:
  cmp ST_SWT,d0                    /* Channel Swap: its strings (swaprow.s sw_str) */
  bcs 47f
- cmp ST_SWS + 11,d0
+ cmp ST_SWS + 7,d0
  bcc 47f
  jmp sw_str
 47:
@@ -3044,7 +2909,7 @@ cr_stk:
 .balign 2
 abs_str:                          /* v0.25 the WB grid row's title; colour menu (test 7): "WB Compensation" */
  .short 87, 66, 32, 67, 111, 109, 112, 101, 110, 115, 97, 116, 105, 111, 110, 0
-glc_str:                          /* "Glow" (v0.25 owner: + Glow, - Clarity; the row is named for its + side); test 7 "Glow Effect" */
+glc_str:                          /* "Glow"; test 7 "Glow Effect" */
  .short 71, 108, 111, 119, 32, 69, 102, 102, 101, 99, 116, 0
 bdr_str:                          /* borders: "Border" (was "Frame") */
  .short 66, 111, 114, 100, 101, 114, 0
@@ -3061,7 +2926,7 @@ vig_str:                          /* "Corrections" (menu-order: Vignette Correct
  * 54/55/56/64), else 0. As 0x611c308a (Film Grain's lookup) answers its callers. */
 ch_id:
  mov d1,d2
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* picture mode (keeps d2) */
  cmp 54,d0
  beq 3f
@@ -3260,7 +3125,7 @@ sl_slot:
  bne 8f
 1:
  mov d1,d3                        /* the class, over the getter */
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* picture mode (keeps d2, d3) */
  mov d3,d1
  clr d2
@@ -3290,9 +3155,9 @@ sl_slot:
 
 /* sl_val: d1 class, a0 slot -> d0 the row's value (Sharp -5..+2, Grain 0..3, NR -2..+1, VigFix -1..0). */
  .macro SL_VAL
- cmp 18,d1                        /* Channel Swap: Channel Swap 0..10 */
+ cmp 18,d1                        /* Channel Swap: its places 0..6 */
  bne 78f
- call sw_eff,[d2,d3,a2],16        /* keeps a3 */
+ call sw_val,[d2,d3,a2],16        /* keeps a3 */
  bra 99f
 78:
  cmp 17,d1                        /* Halation Radius 0..3 (rz_eff: the curves record's spare byte, bits 5..6) */
@@ -3328,50 +3193,48 @@ sl_slot:
 86:
  cmp 12,d1
  bne 88f
- movbu (30,a0),d0                 /* v0.28 Halation 0..5 (slot +30) */
+ movbu (SLOT_HALATION,a0),d0      /* v0.28 Halation 0..5 (slot +30) */
  extb d0
  bra 99f
 88:
  cmp 13,d1
  bne 87f
- movbu (33,a0),d0                 /* v0.28 Tone Balance -5..+5 (slot +33) */
+ movbu (SLOT_TONE_BALANCE,a0),d0  /* v0.28 Tone Balance -5..+5 (slot +33) */
  extb d0
  bra 99f
 87:
  cmp 9,d1
  bne 83f
- movbu (49,a0),d0                 /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot) */
+ movbu (SLOT_GLOW,a0),d0          /* v0.25 Glow -5..-1 / Clarity +1..+5 (the slot), shown as it is */
  extb d0
- not d0                           /* the row shows it the other way: + Glow, - Clarity (owner) */
- inc d0
  bra 99f
 83:
  cmp 10,d1
  bne 84f
- movbu (50,a0),d0                 /* borders: Border -5..+5 (slot +50; v0.25 Frame's byte) */
+ movbu (SLOT_BORDER,a0),d0        /* borders: Border -5..+5 (slot +50; v0.25 Frame's byte) */
  extb d0
  bra 99f
 84:
  cmp 7,d1
  bne 81f
- movbu (26,a0),d0                 /* A-B */
+ movbu (SLOT_WB_AB,a0),d0         /* A-B */
  extb d0
  bra 99f
 81:
  cmp 8,d1
  bne 82f
- movbu (27,a0),d0                 /* G-M */
+ movbu (SLOT_WB_GM,a0),d0         /* G-M */
  extb d0
  bra 99f
 82:
  cmp 2,d1
  bne 91f
- movbu (53,a0),d0
+ movbu (SLOT_GRAIN,a0),d0
  bra 99f
 91:
  cmp 3,d1
  bne 92f
- movbu (51,a0),d0
+ movbu (SLOT_NOISE_FILTER,a0),d0
  cmp 0,d0
  beq 94f                          /* Camera: the camera's own Noise Filter */
  cmp 5,d0
@@ -3383,33 +3246,33 @@ sl_slot:
  extb d0
  bra 99f
 94:
- mov 38681,d0                     /* key 0x9719, the stills Noise Filter (-2..+1) */
+ mov KEY_NOISE_FILTER,d0          /* stills Noise Filter (-2..+1) */
  clr d1
  mov 0,a0
- call nf_get,[d2,d3],12           /* the stock getter 0x60063380 (MDR: sl_get puts it back) */
+ call getter,[d2,d3],12           /* the stock getter 0x60063380 (MDR: sl_get puts it back) */
  extb d0
  bra 99f
 92:
  cmp 5,d1
  bne 95f
- movbu (47,a0),d0                 /* Blacks */
+ movbu (SLOT_BLACKS,a0),d0        /* Blacks */
  extb d0
  bra 99f
 95:
  cmp 6,d1
  bne 96f
- movbu (48,a0),d0                 /* Whites */
+ movbu (SLOT_WHITES,a0),d0        /* Whites */
  extb d0
  bra 99f
 96:
  cmp 4,d1
  bne 93f
- movbu (52,a0),d0
+ movbu (SLOT_VIGFIX,a0),d0
  and 1,d0
  xor 1,d0                         /* slot 0 Camera -> 1 On, 1 Off -> 0 Off */
  bra 99f
 93:
- movbu (54,a0),d0
+ movbu (SLOT_SHARP,a0),d0
  extb d0
 99:
  .endm
@@ -3426,6 +3289,12 @@ sl_get:
 5:
  jmp dl_get
 6:
+ cmp 50,d0                        /* the arrows' functions (ar_rd) */
+ bcs 4f
+ cmp 53,d0
+ bhi 4f
+ jmp ar_rd
+4:
  cmp 571,d0                       /* v0.27 the Creative Dial rows (dm_get) */
  beq 7f
  cmp 54,d0
@@ -3441,6 +3310,14 @@ sl_get:
                                    * v0.25), but our row once after MENU from the WB fine-tune screen (gr_bk) */
  bne 1f
  mov 111,d1
+ movbu (cf_keep),d0
+ cmp 2,d0                         /* Color Channels' dial step made the rows again: the cursor stays on it */
+ bne 3f
+ clr d0
+ movbu d0,(cf_keep)
+ mov SW_IT,d1
+ bra 2f
+3:
  movbu (gr_bk),d0
  cmp 0,d0
  beq 2f
@@ -3450,7 +3327,7 @@ sl_get:
  clr d0
  rets
 1:
- jmp fl_get                       /* v0.24 film list: 901 for the list / left column, FLB + j (film j there?) */
+ jmp cf_get                       /* Color Filter on COLOR 1-4, then fl_get. v0.24 film list: 901 for the list / left column, FLB + j (film j there?) */
 sl_gb:
  movm [d2,d3,a2,a3],(sp)
  add -4,sp                        /* (0,sp): the return address slot of our own call */
@@ -3642,7 +3519,7 @@ sl_cnt:
  mov 4,d0                         /* 17 Halation Radius Bloom / Tight / Medium / Wide */
  cmp 17,a3
  beq 6f
- mov 11,d0                        /* Channel Swap: 18 Channel Swap Off .. BRG, B&W .. B&W Green */
+ mov 7,d0                         /* 18 Color Channels Off, B&W, R-G .. BRG */
  cmp 18,a3
  beq 6f
  mov 11,d0                        /* v0.28: 13 Tone Balance -5..+5 */
@@ -3695,7 +3572,7 @@ sl_cnt:
  mov 4,d1                         /* 17 Halation Radius 0, 4 */
  cmp 17,a3
  beq 99f
- mov 11,d1                        /* Channel Swap: 18 Channel Swap 0, 11 (black and white 6..10) */
+ mov 7,d1                         /* 18 Color Channels 0, 7 */
  cmp 18,a3
  beq 99f
  mov -5,d0                        /* v0.28: 13 Tone Balance -5, 11 */
@@ -3829,7 +3706,7 @@ pf_vbi:
 /* sl_sel <- facade +40 word 0x60e5749c (selectable: d0 id, d1 value, a0 -> d0 1 / 0); else stock 0x60b86a01. */
 sl_sel:
  SICHK si_sel                     /* screen info (screeninfo.s) */
- cmp 901,d0                       /* v0.24: the COLOR picture mode, our film values FV0 + j */
+ cmp SID_COLOR_MODE,d0            /* v0.24: the COLOR picture mode, our film values FV0 + j */
  bne sl_sel0
  cmp FV0,d1
  blt sl_sel0
@@ -3887,7 +3764,7 @@ sl_set:
 3:
  movhu d2,(gr_row)
 1:
- jmp sx_set                       /* v0.24 901 (films, COLOR 1-4) -> fl_set; v0.27 897 (the Creative Dial) -> dm_set */
+ jmp cf_set                       /* Color Filter on COLOR 1-4, then sx_set. v0.24 901 (films, COLOR 1-4) -> fl_set; v0.27 897 (the Creative Dial) -> dm_set */
 sl_set0:
  mov d0,d2                        /* a stills WB fine-tune (1580..1605) the camera's screens write -> fw_ued (on a film: into it) */
  add -1580,d2                     /* (d2 is free here: sl_set0b sets it from MDR) */
@@ -3937,7 +3814,7 @@ sl_set0b:
  cmp 5,d1
  bgt 7f
  mov d2,a3
- movbu d1,(62,a3)
+ movbu d1,(SLOT_BASE + SLOT_HALATION,a3)
  jmp s_dirty
 14:
  cmp 13,a3
@@ -3947,7 +3824,7 @@ sl_set0b:
  cmp 5,d1
  bgt 7f
  mov d2,a3
- movbu d1,(65,a3)
+ movbu d1,(SLOT_BASE + SLOT_TONE_BALANCE,a3)
  jmp s_dirty
 15:
  cmp 9,a3
@@ -3956,10 +3833,8 @@ sl_set0b:
  blt 7f
  cmp 5,d1
  bgt 7f
- not d1                           /* the row's + Glow / - Clarity -> the slot's - Glow / + Clarity */
- inc d1
  mov d2,a3
- movbu d1,(81,a3)
+ movbu d1,(SLOT_BASE + SLOT_GLOW,a3)
  jmp s_dirty
 12:
  cmp 10,a3
@@ -3971,7 +3846,7 @@ sl_set0b:
  cmp 5,d1
  bgt 7f
  mov d2,a3
- movbu d1,(82,a3)
+ movbu d1,(SLOT_BASE + SLOT_BORDER,a3)
  jmp s_dirty
 13:
  cmp 7,a3
@@ -3982,19 +3857,19 @@ sl_set0b:
  blt 7f
  cmp 7,d1
  bgt 7f
- mov 58,d3
+ mov SLOT_BASE + SLOT_WB_AB,d3
  cmp 7,a3
  beq 11f
- mov 59,d3
+ mov SLOT_BASE + SLOT_WB_GM,d3
 11:
  add d2,d3
  mov d3,a3
  movbu d1,(a3)
  mov d2,a3
- movbu (57,a3),d3
+ movbu (SLOT_BASE + SLOT_WB_FLAGS,a3),d3
  or 1,d3
  and 0x7f,d3
- movbu d3,(57,a3)
+ movbu d3,(SLOT_BASE + SLOT_WB_FLAGS,a3)
  call gr_now,[d2,d3,a2,a3],20     /* v0.25: the grid's dot and the title's numbers follow */
  jmp s_dirty
 10:
@@ -4005,7 +3880,7 @@ sl_set0b:
  cmp 2,d1
  bgt 7f
  mov d2,a3
- movbu d1,(86,a3)
+ movbu d1,(SLOT_BASE + SLOT_SHARP,a3)
  jmp s_dirty
 2:
  cmp 2,a3
@@ -4015,7 +3890,7 @@ sl_set0b:
  cmp 3,d1
  bgt 7f
  mov d2,a3
- movbu d1,(85,a3)
+ movbu d1,(SLOT_BASE + SLOT_GRAIN,a3)
  jmp s_dirty
 3:
  cmp 3,a3
@@ -4024,14 +3899,14 @@ sl_set0b:
  blt 7f
  cmp 1,d1
  bgt 7f
- mov d0,(gr_sv)                   /* s_dirty reads d0, a0, a1: kept across nf_get as gr_now keeps them */
+ mov d0,(gr_sv)                   /* s_dirty reads d0, a0, a1: kept across getter as gr_now keeps them */
  mov a0,(gr_sv + 8)
  mov a1,(gr_sv + 12)
  mov d1,d3
- mov 38681,d0                     /* key 0x9719, the stills Noise Filter (-2..+1) */
+ mov KEY_NOISE_FILTER,d0          /* stills Noise Filter (-2..+1) */
  clr d1
  mov 0,a0
- call nf_get,[d2,d3],12
+ call getter,[d2,d3],12
  extb d0
  cmp d3,d0                        /* the camera's own value -> 0 Camera, as after a reset, so no '*' */
  beq 48f
@@ -4044,7 +3919,7 @@ sl_set0b:
  clr d3
 49:
  mov d2,a3
- movbu d3,(83,a3)
+ movbu d3,(SLOT_BASE + SLOT_NOISE_FILTER,a3)
  mov (gr_sv),d0
  mov (gr_sv + 8),a0
  mov (gr_sv + 12),a1
@@ -4056,14 +3931,14 @@ sl_set0b:
  blt 7f
  cmp 7,d1
  bgt 7f
- add 79,d2                        /* P + 64k + 32 + 47 */
+ add SLOT_BASE + SLOT_BLACKS,d2   /* P + 64k + 32 + 47 */
  cmp 5,a3
  beq 6f
  inc d2                           /* +48 */
 6:
  mov d2,a3
  movbu d1,(a3)
- sub 79,d2                        /* (s_dirty needs no d2) */
+ sub SLOT_BASE + SLOT_BLACKS,d2   /* (s_dirty needs no d2) */
  jmp s_dirty
 5:
  cmp 0,d1                         /* VigFix 0 Off / 1 On -> +52 (1 Off, 0 Camera) */
@@ -4073,7 +3948,7 @@ sl_set0b:
  mov d1,d3
  xor 1,d3
  mov d2,a3
- movbu d3,(84,a3)
+ movbu d3,(SLOT_BASE + SLOT_VIGFIX,a3)
  jmp s_dirty
 7:
  clr d0
@@ -4277,9 +4152,8 @@ rv_chk:
  * the picture's descriptor; 0 for id 0): our ids IC_BK .. IC_END - 1 -> their word in ic_ent, else as stock
  * ((0x60379740) + 4 id). */
 /* r4 (2026-11-20, debug log only): hl_xrec `call hl_xrec,[d2,d3],12` from hl_tk(3): when this Halation photo (tv0 -
- * tv3) is the longest yet, its parts and pauses -> hl_xt .. hl_xym. lg_hlx `call lg_hlx,[d2,d3,a2,a3],20` from lg_sum:
- * "; Halation's longest photo T (pass A a, map b, pass C c, pauses for the camera n (s ms)); longest single pause P ms"
- * (hl_ysx, from hl_yld). After speed-1's 4388 ms photo, whose parts the log did not keep. */
+ * tv3) is the longest yet, its parts and pauses -> hl_xt .. hl_xym. lg_hlx `call lg_hlx,[d2,d3,a2,a3],20` from lg_diag:
+ * that photo's line and the longest single pause (hl_ysx, from hl_yld), then the halation-photos line (hr_wn, hr_nn). After speed-1's 4388 ms photo, whose parts the log did not keep. */
 hl_xrec:
  mov (hl_tv),d0
  mov (hl_tv + 12),d1
@@ -4333,6 +4207,12 @@ lg_hlx:
  call lg_d,[d2,d3],12
  mov hx_t4,a0
  call lg_s,[],0
+ mov (hr_wn),d0
+ call lg_d,[d2,d3],12
+ mov hx_t5,a0
+ call lg_s,[],0
+ mov (hr_nn),d0
+ call lg_d,[d2,d3],12
  ret [d2,d3,a2,a3],20
  .balign 4
 hl_xt:                            /* the longest Halation photo this power-on (ms), its parts (ms), sleeps and their ms */
@@ -4350,13 +4230,15 @@ hl_xym:
 hl_ysx:                           /* the longest single sleep (us) */
  .long 0
 hx_t1:
- .asciz "; Halation's longest photo "
+ .asciz "\r\nhalation-longest: total_ms="
 hx_t2:
- .asciz " (pass A "
+ .asciz " pass_a_ms="
 hx_t3:
- .asciz " ms)); longest single pause "
+ .asciz " max_pause_ms="
 hx_t4:
- .asciz " ms"
+ .asciz "\r\nhalation-photos: waited="
+hx_t5:
+ .asciz " no_glow="
  .balign 2
 ic_get:
  mov d0,d1
@@ -4486,7 +4368,7 @@ ic_get1:
  cmp IC_END,d1
  bcs 3f
 ic_stk:
- mov (0x60379740),a0
+ mov (PICTURE_TABLE_PTR),a0
  exthu d0
  asl2 d0
  add d0,a0
@@ -4686,7 +4568,7 @@ sh_build:
  bne 9f
  mov 1,d0
  mov d0,(sh_try)
- mov (0x60379740),a0
+ mov (PICTURE_TABLE_PTR),a0
  add 4 * 16244,a0
  mov (a0),a2                      /* its descriptor */
  cmp 0,a2
@@ -4791,12 +4673,12 @@ wb_draw:
  mov d0,a3
  cmp 0,d0
  bne 1f
- movbu (26,a0),d2
- movbu (27,a0),d3
+ movbu (SLOT_WB_AB,a0),d2
+ movbu (SLOT_WB_GM,a0),d3
  bra 2f
 1:
- movbu (47,a0),d2
- movbu (48,a0),d3
+ movbu (SLOT_BLACKS,a0),d2
+ movbu (SLOT_WHITES,a0),d3
 2:
  extb d2
  extb d3
@@ -5120,11 +5002,11 @@ gr_pub:
  mov (gr_mode),d0                 /* v0.28 Blacks / Whites: +47 / +48 */
  cmp 0,d0
  beq 5f
- add 21,a2
+ add SLOT_BLACKS - SLOT_WB_AB,a2
 5:
- movbu (26,a2),d2
+ movbu (SLOT_WB_AB,a2),d2
  extb d2                          /* A-B */
- movbu (27,a2),d3
+ movbu (SLOT_WB_GM,a2),d3
  extb d3                          /* G-M */
  mov gr_blk,a2
  clr d0
@@ -5283,35 +5165,6 @@ gx_map:
  mov d3,mdr
  add 16,sp
 2:
- movbu (cr_rch),d1                /* crop83-2: the next GUI state change (a screen the user opens) stops crop.s cr_chk */
- cmp 0,d1
- beq 84f
- mov d0,d1
- exthu d1
- cmp 0,d1
- beq 84f
- clr d1
- movbu d1,(cr_rch)
-84:
- movbu (cr_on),d1                 /* #83: the crop back at the GUI's first state change, after the films (crop.s cr_el) */
- cmp 0,d1
- bne 85f
- mov d0,d1
- exthu d1
- cmp 0,d1
- beq 85f
- mov mdr,d3
- add -16,sp
- mov d3,(4,sp)
- mov d0,(8,sp)
- mov a1,(12,sp)
- call cr_el,[d2,d3,a2,a3],20
- mov (12,sp),a1
- mov (8,sp),d0
- mov (4,sp),d3
- mov d3,mdr
- add 16,sp
-85:
  mov d0,d1                        /* #31 fl7: the Fn lever at each GUI state change (fnlever.s fnl_el): the first ends
                                     the start-up; later ones catch a lever moved while the camera was off */
  exthu d1
@@ -5323,6 +5176,7 @@ gx_map:
  mov d0,(8,sp)
  mov a1,(12,sp)
  call fnl_el,[d2,d3,a2,a3],20
+ call cr_sdr,[d2,d3,a2,a3],20     /* crop built-in, SD card build: the crop set again after a start without our code */
  mov (12,sp),a1
  mov (8,sp),d0
  mov (4,sp),d3
@@ -5573,7 +5427,7 @@ fw_keep:
  mov 1,d3
 1:
  mov d3,(8,sp)
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode now (keeps d2, d3) */
  mov fl_cvt,a0
  clr d1
@@ -5601,9 +5455,9 @@ fw_keep:
 5:
  asl 6,d1
  mov d1,(12,sp)
- mov 1578,d0
+ mov SID_WB_MODE_STILLS,d0
  call sget,[],4                   /* the camera's WB mode */
- mov 0x615d1944,a0
+ mov WB_TUNE_IDS,a0
  clr d2
 6:
  mov (a0),d1
@@ -5620,7 +5474,7 @@ fw_keep:
  mov d1,(20,sp)
  cmp 9,d0                         /* CWB: its Kelvin too */
  bne 8f
- mov 107,d0
+ mov SID_CUSTOM_WB_KELVIN,d0
  call sget,[],4
  add -2000,d0
  mov 100,d1
@@ -5638,7 +5492,7 @@ fw_keep:
  mov d0,(20,sp)
 8:
  mov (12,sp),d2
- add 66,d2                        /* P + 32 + 64 k + 34 */
+ add SLOT_BASE + SLOT_WB_KELVIN,d2 /* P + 32 + 64 k + 34 */
  mov (24,sp),a2
  mov a2,a0
  add d2,a0
@@ -5662,7 +5516,7 @@ fw_apply:
  mov d0,(12,sp)
  mov (12,sp),d0
  asl 6,d0
- add 66,d0
+ add SLOT_BASE + SLOT_WB_KELVIN,d0
  mov a2,a0
  add d0,a0                        /* slot +34 of COLOR k */
  movbu (2,a0),d0
@@ -5680,7 +5534,7 @@ fw_apply:
  mov d1,d2
  add d1,d1
  add d2,d1                        /* 12 x code */
- mov 0x615d1944,a1
+ mov WB_TUNE_IDS,a1
  add d1,a1
  mov (a1),d2                      /* the mode */
 1:
@@ -5704,14 +5558,14 @@ fw_apply:
  mov (8,sp),a1
  call manager,[d2,d3,a2,a3],68
  mov (12,sp),d1
- mov 107,d0
+ mov SID_CUSTOM_WB_KELVIN,d0
  mov (4,sp),a0
  mov (8,sp),a1
  call manager,[d2,d3,a2,a3],68
  mov 9,d0
  mov d0,(12,sp)                   /* the mode back */
 2:
- mov 1578,d0
+ mov SID_WB_MODE_STILLS,d0
  mov (12,sp),d1
  mov (4,sp),a0
  mov (8,sp),a1
@@ -5735,7 +5589,7 @@ fw_apply:
 /* fw_cur: `call fw_cur,[d2,d3,a2,a3],20` -> d0 = the COLOR (0..3) the camera is on (setting 111 in fl_cvt), -1 when
  * on none of them. */
 fw_cur:
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  mov fl_cvt,a0
  clr d2
@@ -5786,6 +5640,87 @@ fw_nf:
  * No state, nothing at a dial turn or a pick, nothing saved by us but the film's own edits (P+DIRTY, as its HSL). */
 .section .ext15,"ax"
  .balign 2
+/* hl_go <- hl_pp (section 1), in the COLOR stage's frame, a2 = C: COLOR k's Hue / Luminance into the 12 records. Every
+ * register but d0, d1, a0, a1 kept. Frame: (4..16) registers, (20) the 24 values + 7, read from the slot in words (P is
+ * uncached) and checked -7..7 before any write. */
+hl_go:
+ mov 0x202,d1                     /* want 2 << 8 | mask 2 */
+ mov SLOT_BASE + SLOT_FLAGS,a0
+ call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
+ cmp 0,d0
+ beq 9f
+ mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number (as capture population) */
+ clr d1
+ mov 0,a0
+ call getter,[d2,d3],12
+ extbu d0
+ add -1,d0
+ cmp 4,d0
+ bcc 9f                           /* not COLOR1..4 */
+ mov d0,d1                        /* d1 = slot 0..3 */
+ movhu (STATE),d0                 /* P, valid since slot_any: STATE and the header change only before publish */
+ add -1,d0
+ mov d0,a1
+ add POOL,a1                      /* a1 = block (uncached) */
+ asl 6,d1
+ add d1,a1
+ add 32,a1                        /* a1 = slot entry */
+ movbu (SLOT_FLAGS,a1),d0
+ btst 2,d0
+ beq 9f                           /* H/L not enabled for this slot */
+ add -44,sp
+ mov d2,(4,sp)
+ mov d3,(8,sp)
+ mov a2,(12,sp)
+ mov a3,(16,sp)
+ clr d2
+ .irp o, 0, 4, 8, 12, 16, 20      /* per byte v + 7, each 0..14: no borrow or carry between bytes while that holds */
+ mov (\o,a1),d0
+ xor 0x80808080,d0
+ add -0x79797979,d0
+ mov d0,(20 + \o,sp)
+ or d0,d2
+ add 0x01010101,d0
+ or d0,d2
+ .endr
+ and 0xf0f0f0f0,d2
+ bne 8f
+ mov (12,a2),a0
+ add 854,a0                       /* output record 0, hue field (+18) */
+ mov sp,a1
+ add 20,a1
+ mov hl_lut,a3
+ mov hue_tab,a2
+ clr d2
+1:
+ mov d2,d3
+ add 30,d3
+ movbu (d3,a3),d0                 /* w = perm[r] (UI sector of record r) */
+ movbu (d0,a1),d1
+ mov d0,d3
+ asl 4,d3
+ add d3,d1                        /* #172: row w (16 hw), column ui + 7 */
+ add d1,d1
+ movhu (d1,a2),d1                 /* hue table */
+ movhu d1,(a0)
+ add 12,d0
+ movbu (d0,a1),d1
+ add d1,d1
+ movhu (d1,a3),d1                 /* lightness LUT */
+ movhu d1,(4,a0)
+ add 24,a0
+ inc d2
+ cmp 12,d2
+ bne 1b
+8:
+ mov (4,sp),d2
+ mov (8,sp),d3
+ mov (12,sp),a2
+ mov (16,sp),a3
+ add 44,sp
+9:
+ jmp hl_out
+
 /* fw_cs: `call fw_cs,[d2,d3,a2,a3],20` -> a0 = the slot of the COLOR the camera is on (P + 32 + 64 k), a1 = P; a0 0
  * when the films are not in or the camera is on one of its own picture modes. Reads only. */
 fw_cs:
@@ -5805,16 +5740,16 @@ fw_cs:
 /* fw_sv: `call fw_sv,[],0`, a0 = a slot, d0 = a stills fine-tune id - 1580 (0..25) -> d0 = the slot's shift for it
  * (A-B for 0..12, G-M for 13..25; -7..7), 0 when the slot's shift is off (+25 & 0x81 != 1). Uses d0, d1. */
 fw_sv:
- movbu (25,a0),d1
+ movbu (SLOT_WB_FLAGS,a0),d1
  and 0x81,d1
  cmp 1,d1
  bne 8f
  cmp 13,d0
  bcc 1f
- movbu (26,a0),d0
+ movbu (SLOT_WB_AB,a0),d0
  bra 2f
 1:
- movbu (27,a0),d0
+ movbu (SLOT_WB_GM,a0),d0
 2:
  extb d0
  FWCL d0
@@ -5822,6 +5757,156 @@ fw_sv:
 8:
  clr d0
  ret [],0
+/* ------------------------------------------------------------------ the WB '*' on a COLOR (#208). The camera draws it when
+ * a WB mode's A-B or G-M is not 0, so a film's built-in shift starred every mode. On a COLOR the '*' now means changed:
+ * only on the WB mode in use, while its shift differs from the film's own (from 0 without a film). Only the '*' checks
+ * are answered here: the values shown and the photo's reads stay fw_get's and fw_wbg's. */
+/* fw_pk: `call fw_pk,[],0`, a0 = a slot -> d0 = its WB shift, A-B and G-M in one number, 0 when it is off (+25 & 0x81
+ * != 1). Uses d1. */
+fw_pk:
+ movbu (SLOT_WB_FLAGS,a0),d0
+ and 0x81,d0
+ cmp 1,d0
+ bne 8f
+ movbu (SLOT_WB_AB,a0),d0
+ asl 8,d0
+ movbu (SLOT_WB_GM,a0),d1
+ or d1,d0
+ ret [],0
+8:
+ clr d0
+ ret [],0
+/* fw_two: `call fw_two,[d2,d3,a2,a3],20`, a0 = a COLOR's slot, a1 = P (as fw_cs gives them) -> d0 = its WB shift
+ * (fw_pk), d1 = its film's as built (0 without a film). Reads only. */
+fw_two:
+ mov a1,a2
+ mov a0,d2
+ sub a2,d2                        /* 32 + 64 k */
+ lsr 6,d2
+ call fw_pk,[],0
+ mov d0,d3                        /* the slot's */
+ call fl_film,[],0
+ cmp 0,d0
+ blt 1f
+ mov d0,d2
+ mov (LPTR,a2),a0
+ call fl_has,[],0
+ cmp 0,d0
+ beq 1f
+ asl 6,d2
+ mov (LPTR,a2),a0
+ add d2,a0
+ add 32 + 36 - SLOT_WB_FLAGS,a0   /* the film's record as a slot: its +36..+38 are the slot's +25..+27 */
+ call fw_pk,[],0
+ mov d0,d1
+ mov d3,d0
+ ret [d2,d3,a2,a3],20
+1:
+ clr d1
+ mov d3,d0
+ ret [d2,d3,a2,a3],20
+/* fw_dif: `call fw_dif,[d2,d3,a2,a3],20`, a0, a1 as fw_two's -> d0 1 when the two differ, else 0. Reads only. */
+fw_dif:
+ call fw_two,[d2,d3,a2,a3],20
+ sub d1,d0
+ beq 1f
+ mov 1,d0
+1:
+ ret [d2,d3,a2,a3],20
+/* fw_star: `call fw_star,[d2,d3,a2,a3],20`, d0 = a stills fine-tune id - 1580 (0..25), a0 = the slot of the COLOR in use,
+ * a1 = P -> d0 1 for a '*'. The camera's checks read a mode's A-B and G-M and take either: the A-B read answers for
+ * both, the G-M read is 0. */
+fw_star:
+ cmp 13,d0
+ bcc 8f
+ mov a0,a2
+ mov a1,a3
+ add 1580,d0
+ mov WB_TUNE_IDS,a0               /* 13 x {mode, stills A-B id, movie id}: the id is in it */
+1:
+ mov (4,a0),d1
+ cmp d0,d1
+ beq 2f
+ add 12,a0
+ bra 1b
+2:
+ mov (a0),d2                      /* its WB mode */
+ mov SID_WB_MODE_STILLS,d0
+ call sget,[],4
+ cmp d2,d0                        /* the one in use? */
+ bne 8f
+ mov a2,a0
+ mov a3,a1
+ call fw_dif,[d2,d3,a2,a3],20
+ ret [d2,d3,a2,a3],20
+8:
+ clr d0
+ ret [d2,d3,a2,a3],20
+/* fw_ttl: `call fw_ttl,[],4` from .hook_wbt (0x611d1efd, the WB menu's WB row on the left; the caller's frame is at
+ * (4,sp): (36) the menu, its +5252 not 0 for the movie WB, (88) A-B, (84) G-M) -> d0 not 0 for the '*'. Off a COLOR and
+ * for the movie WB: the camera's own test. */
+fw_ttl:
+ mov (4 + 36,sp),a0
+ movhu (5252,a0),d0
+ cmp 0,d0
+ bne 1f
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 1f
+ call fw_dif,[d2,d3,a2,a3],20
+ ret [],4
+1:
+ mov (4 + 88,sp),d0
+ mov (4 + 84,sp),d1
+ or d1,d0
+ ret [],4
+/* fw_dst: in place of the panel's and the shooting screen's `call gui_get,[d2,d3,a2,a3],28` for the A-B (39) and G-M
+ * (132) of the WB mode in use, read only for the '*' (build.py WB_STAR_SITES; d0 id, a0 out). On a COLOR in a photo
+ * mode: A-B 1 when the shift was changed, else 0, and G-M 0 (the camera takes either). Everything else: on to the stock
+ * read, in the same frame. fw_ws keeps the last answer for the debug log. */
+fw_dst:
+ mov d0,(4,sp)
+ mov a0,(8,sp)
+ movbu (cm_init),d0               /* the shooting screen also draws while the camera starts and the films load: the */
+ movbu (el_hold),d1               /* stock read until the first look put the films in (cm_go), or the early load did */
+ or d1,d0                         /* (el_hold: this task made it, and a shift can be changed before a half-press) */
+ beq 9f
+ call mx_photo,[],0
+ cmp 0,d0
+ beq 9f
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 9f
+ mov (4,sp),d1
+ clr d0
+ cmp 39,d1
+ bne 1f
+ call fw_dif,[d2,d3,a2,a3],20
+ mov d0,d1
+ inc d1
+ movbu d1,(fw_ws)
+1:
+ mov (8,sp),a0
+ mov d0,(a0)
+ clr d0                           /* read */
+ ret [d2,d3,a2,a3],28
+9:
+ clr d0
+ movbu d0,(fw_ws)
+ mov (4,sp),d0
+ mov (8,sp),a0
+ jmp gui_get
+ .balign 4
+fw_rds:                           /* return addresses of the reads for the '*' only */
+ .long 0x611d2234, 0x611d223f     /* the WB menu's list of modes, 7 shown: A-B, G-M */
+ .long 0x611d238d, 0x611d2398     /* 6 shown */
+ .long 0x612ce53e, 0x612ce579     /* the WB icon builders (analysis: not seen running in om-emu) */
+ .long 0x612d0115, 0x612d0150
+ .long 0x6120093d, 0x61200951
+FW_RDN = (. - fw_rds) / 4
+fw_ws:                            /* fw_dst's last answer: 0 the camera's own, 1 no '*', 2 a '*' */
+ .byte 0
+ .balign 2
 /* fw_get <- jmp from sl_get's chain for a stills fine-tune id 1580..1605, where it went on to vf_get (GetValue as it
  * came: d0 id, a0 facade, a1 out, `rets`): read by the camera's screens while the camera is on COLOR k -> the
  * slot's shift, d0 0. Everything else: on to vf_get as it came (MDR too). */
@@ -5838,12 +5923,38 @@ fw_get:
  call fw_cs,[d2,d3,a2,a3],20
  cmp 0,a0
  beq 7f
+ mov (16,sp),d0                   /* read only for a '*' (#208)? By the reader's return address */
+ cmp 0x611d2876,d0                /* the WB menu's A-B / G-M readers give the values shown too: by theirs */
+ beq 1f
+ cmp 0x611d28c2,d0
+ bne 2f
+1:
+ mov (36 + 20,sp),d0
+2:
+ mov fw_rds,a2
+ mov FW_RDN,d2
+3:
+ mov (a2),d1
+ cmp d0,d1
+ beq 4f
+ inc4 a2
+ add -1,d2
+ bne 3b
+ bra 5f
+4:
+ mov (4,sp),d0
+ add -1580,d0
+ call fw_star,[d2,d3,a2,a3],20
+ bra fw_gs
+5:
  mov (4,sp),d0
  add -1580,d0
  call fw_sv,[],0
  mov (4,sp),d1
  add -1580,d1
 fw_gv:                            /* (the tests' mark: d0 = the shift given, d1 = id - 1580) */
+ nop
+fw_gs:
  mov (12,sp),a1
  mov d0,(a1)
  mov (16,sp),d0
@@ -5892,15 +6003,15 @@ fw_ued:
  add -1580,d0
  cmp 13,d0
  bcc 1f
- movbu d1,(26,a3)
+ movbu d1,(SLOT_WB_AB,a3)
  bra 2f
 1:
- movbu d1,(27,a3)
+ movbu d1,(SLOT_WB_GM,a3)
 2:
- movbu (25,a3),d3
+ movbu (SLOT_WB_FLAGS,a3),d3
  or 1,d3
  and 0x7f,d3
- movbu d3,(25,a3)
+ movbu d3,(SLOT_WB_FLAGS,a3)
  mov (4,sp),d0
  mov (12,sp),a0
  mov (16,sp),a1
@@ -5918,7 +6029,7 @@ fw_ueb:
  jmp sl_set0b
 /* fw_wbg <- jmp from wb_get (the capture's WB fine-tune reads, the getter's own frame: d0 key, d1 idx, a0 0; d2 / d3
  * saved by the site's call; section 6 in): the stock value; on a COLOR profile with the films in, the profile's slot
- * shift in its place (A-B: 34041 and Auto's 7401 / 7433; G-M: 38521 and Auto's 7417 / 7449), 0 when its shift is
+ * shift in its place (KEY_WB_AB and KEY_WB_AUTO_AB*; KEY_WB_GM and KEY_WB_AUTO_GM*), 0 when its shift is
  * off. As v0.21..v0.40's wb_get, which added it to the stock value. */
 fw_wbg:
  mov d0,d2                        /* key */
@@ -5929,14 +6040,14 @@ fw_wbg:
  call slot_any,[d2,d3,a2],16
  cmp 0,d0
  beq 9f
- mov 38017,d0                     /* picture mode (6 -> 40209), as capture population reads it */
+ mov KEY_PICTURE_MODE,d0          /* picture mode (6 -> KEY_PICTURE_MODE_6), as capture population reads it */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
  cmp 6,d0
  bne 1f
- mov 40209,d0
+ mov KEY_PICTURE_MODE_6,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -5944,7 +6055,7 @@ fw_wbg:
 1:
  cmp 11,d0                        /* COLOR profiles only */
  bne 9f
- mov 63153,d0
+ mov KEY_COLOR_PROFILE,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -5961,18 +6072,18 @@ fw_wbg:
  add d1,a0
  add 32,a0                        /* the slot */
  clr d0                           /* A-B */
- cmp 34041,d2
+ cmp KEY_WB_AB,d2
  beq 2f
- cmp 7401,d2
+ cmp KEY_WB_AUTO_AB,d2
  beq 2f
- cmp 7433,d2
+ cmp KEY_WB_AUTO_AB_2,d2
  beq 2f
  mov 13,d0                        /* G-M */
- cmp 38521,d2
+ cmp KEY_WB_GM,d2
  beq 2f
- cmp 7417,d2
+ cmp KEY_WB_AUTO_GM,d2
  beq 2f
- cmp 7449,d2
+ cmp KEY_WB_AUTO_GM_2,d2
  bne 9f
 2:
  call fw_sv,[],0
@@ -6232,7 +6343,7 @@ fl_rec:
  .irp j, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
  .long FV0 + \j
  .short 4, \base + \j
- .long 0x6154b480
+ .long LABEL_TAIL
  .endr
  .endm
 fl_l0:                            /* item 111's title list: the stock 48 (build.py), then the films */
@@ -6243,14 +6354,14 @@ fl_l1:                            /* the left column */
  .irp j, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
  .long FV0 + \j
  .short 3, IC_FL0 + \j
- .long 0x6154b480
+ .long LABEL_TAIL
  .endr
 fl_l2:                            /* the strip */
  .space 48 * 12
  .irp j, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
  .long FV0 + \j
  .short 3, IC_FM0 + \j
- .long 0x6154b480
+ .long LABEL_TAIL
  .endr
 fl_rtab:                          /* the held-OK reset's {picture mode, row count, rows} table (stock 0x61536324, 8
                                    * entries: MONO / COLOR 1-4), then the films with COLOR's rows (film test 4) */
@@ -6339,9 +6450,9 @@ fl_get:
  mov (LPTR,a2),a3
  cmp 0,a3
  beq 8f
- cmp 901,d2
+ cmp SID_COLOR_MODE,d2
  beq 1f
- cmp 111,d2                       /* film test 6: the Picture Mode row's left cell (0x611d08f4) shows the film too */
+ cmp SID_PICTURE_MODE,d2          /* film test 6: the Picture Mode row's left cell (0x611d08f4) shows the film too */
  bne 12f
  mov (4,sp),d1
  cmp 0x611d08f4,d1
@@ -6362,7 +6473,7 @@ fl_get:
  cmp 0x611b32ae,d1                /* only the list builder (film test 4: 0x611d1869 is the "COLOR k changed?" check */
  bne 8f                           /* behind the Reset guide and the held-OK reset: it must see COLOR k) */
 fl_g2:
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode (keeps d2, d3, a2, a3) */
  call fl_k,[],0
  cmp 0,d0
@@ -8041,7 +8152,7 @@ fl_tt:
  * it is chosen in the list (fl_tt: the film's name, or "Color Profile k"); the stock title moved to "Picture Mode"
  * when the row was reached with up / down (owner, film test 4: "the name goes away"). Else as stock. */
 fl_pm:
- mov (0x603713a4),a0
+ mov (GUI_STATE_PTR),a0
  cmp 0,a0
  beq 9f
  movbu (a0),d1
@@ -8051,7 +8162,7 @@ fl_pm:
  cmp 0x18,d1
  bne 9f
  add -4,sp
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode */
  add 4,sp
  mov d0,d1
@@ -8639,6 +8750,15 @@ fl_isdef0:
  call sw_def,[d2,d3,a2],16
  ret [d2,d3,a2],24
 44:
+ mov (4,sp),d0                    /* Color Filter: its '*' ids -> cf_def (filterrow.s) */
+ exthu d0
+ mov d0,d1
+ add -CFB,d1
+ cmp 4,d1
+ bcc 45f
+ call cf_def,[d2,d3,a2],16
+ ret [d2,d3,a2],24
+45:
  mov (4,sp),d0                    /* g2: the Film Grain / Grain Size bars -> gs_def */
  exthu d0
  mov d0,d1
@@ -8925,7 +9045,7 @@ s_tch:                            /* the timer start's frame; d2 / d3 are saved 
  cmp 8000,d1
  bne 9f
  mov a0,d2
- mov (0x603713a4),a0              /* the GUI state's two bytes {parent, child}, as fl_pm */
+ mov (GUI_STATE_PTR),a0           /* the GUI state's two bytes {parent, child}, as fl_pm */
  cmp 0,a0
  beq 8f
  movbu (a0),d3
@@ -9114,11 +9234,11 @@ fd_log:                           /* `call fd_log,[d2,d3],12` from the debug log
  call lg_d,[d2,d3],12
  ret [d2,d3],12
 fd_l1:
- .asciz "\r\n#91 Low ISO Processing at the last photo: "
+ .asciz "\r\nlow-iso: last=\""
 fd_l2:
- .asciz "; grain photos given the Detail processing "
+ .asciz "\" grain_to_detail="
 fd_l3:
- .asciz ", Detail already "
+ .asciz " already_detail="
 fd_dr:
  .asciz "Drive Priority"
 fd_de:
@@ -9147,8 +9267,8 @@ fd_lo:                            /* #91: the last photo's Low ISO Processing as
  * makes P rows of that (period P). When the whole tile is in one bus window segment (tg_op) P = 128 and tg_str makes
  * rows 128..767 from 16 strips of 12 blocks (40 rows x 128 px) of those rows at random places, some upside down, the
  * joins crossfaded: fewer repeats than g3's full-width strips. Otherwise P = 768 (the whole tile that way, rows by
- * tg_put). tg_bad = 1 when anything fails (the code block then gives the texture no weight: no grain rather than a
- * wrong one). Time (ms) -> tg_ms, count tg_n, the fast way tg_nf.
+ * tg_put). Rows 768..1535 are a copy (tg_dup). tg_bad = 1 when anything fails (the code block then gives the texture
+ * no weight: no grain rather than a wrong one). Time (ms) -> tg_ms, count tg_n, the fast way tg_nf.
  * Locals: (0) call slot, (4) bus, (8) work (malloc), (12) the parameter table (tg_g4p / tg_g4bw), (16) start, (20)
  * failed. The rest in the work buffer (GW_X). */
  .set TG_ROWB, 3072
@@ -9197,8 +9317,6 @@ fd_lo:                            /* #91: the last photo's Low ISO Processing as
  .set G4_PAR, 52
 tg_fill:
  mov d0,(4,sp)
- mov sp,a1                        /* speed-1: this task's stack address, for the debug log */
- mov a1,(tg_spv)
  clr d0
  mov d0,(8,sp)
  mov d0,(20,sp)
@@ -9298,7 +9416,7 @@ tg_fill:
  bne 80f
  mov (CX_FAST,a3),d0
  cmp 0,d0
- beq 85f
+ beq 84f
  mov a3,a0
  call tg_str,[d2,d3,a2,a3],40
  cmp 0,d0
@@ -9306,7 +9424,11 @@ tg_fill:
  mov (tg_nf),d0
  inc d0
  mov d0,(tg_nf)
- bra 85f
+84:
+ mov a3,a0
+ call tg_dup,[d2,d3,a2,a3],32
+ cmp 0,d0
+ beq 85f
 80:
  mov 1,d0
  mov d0,(20,sp)
@@ -9342,8 +9464,8 @@ tg_fill:
  * filtered noise. Random bytes per plane row r: tg_seed(r, plane) as xorshift32 words, word g = pixels 4g, 4g + 1,
  * 4g + 2, 4g + 3 from its bytes 0, 2, 1, 3. Y: V = the vertical sum over rows y .. y + T - 1 (tg_vt; the ring keeps
  * T - 1 rows), then the horizontal one (tg_hy) into W's row; Cb / Cr likewise on every row (grain colour, 2026-11-19:
- * full height, so no 2-row steps; 768 samples a row, own taps, Cr its own K), period P. The row to tile rows y and
- * y + 768: fast, one lock (tg_rc); else tg_put twice.
+ * full height, so no 2-row steps; 768 samples a row, own taps, Cr its own K), period P. The row to tile row y: fast,
+ * tg_rc; else tg_put.
  * -> d0 = 0 done, 1 failed. Locals: (4) y, (8) T, (12) plane, (16) token / bus. a3 = the context, a2 its size's row. */
 tg_bnd:
  mov a0,a3
@@ -9447,7 +9569,7 @@ tg_bnd:
  mov d0,(12,sp)
  cmp 3,d0
  bcs 12b
-20:                               /* the row to tile rows y and y + 768 */
+20:                               /* the row to tile row y (tg_dup makes row y + 768) */
  mov (CX_FAST,a3),d0
  cmp 0,d0
  beq 22f
@@ -9461,7 +9583,6 @@ tg_bnd:
  mul d1,d0
  add d0,a0
  mov (CX_W,a3),a1
- clr d0
  call tg_rc,[d2,d3,a2,a3],16
  mov (16,sp),d0
  call tg_cl,[d2,d3,a2,a3],20
@@ -9473,13 +9594,6 @@ tg_bnd:
  mov (CX_BUS,a3),d1
  add d1,d0
  mov d0,(16,sp)
- mov (CX_W,a3),a0
- mov TG_ROWB,d1
- call tg_put,[d2,d3,a2,a3],40
- cmp 0,d0
- bne 79f
- mov (16,sp),d0
- add TG_HALF,d0
  mov (CX_W,a3),a0
  mov TG_ROWB,d1
  call tg_put,[d2,d3,a2,a3],40
@@ -9832,8 +9946,8 @@ tg_hc:
  TGH tg_h6c, 6, 4, 0
 
 .section .ext13,"ax"               /* g4: the strips (ext12 is full; the GX4-proven reserve) */
-/* tg_str: `call tg_str,[d2,d3,a2,a3],40`, a0 = the context (the band in tile rows 0..127): tile rows 128..767 (and
- * 896..1535) from G4_NST strips of G4_H rows (tg_tab, tg_cmp); a strip's first Bh rows crossfaded (tg_bl, weights
+/* tg_str: `call tg_str,[d2,d3,a2,a3],40`, a0 = the context (the band in tile rows 0..127): tile rows 128..767
+ * from G4_NST strips of G4_H rows (tg_tab, tg_cmp); a strip's first Bh rows crossfaded (tg_bl, weights
  * GP_WH) from the strip before going on (strip 0: the band going on, its rows 0..); then rows 0..Bh - 1 from the last
  * strip going on (the tile's wrap; in order, reading the tile as it is then). A crossfaded row is made in the work
  * buffer (the new row n in W2 = W + 3072, the one going on p in W) and blended once into the tile (speed, 2026-11-19). A lock (tg_lk .. tg_ul) for each
@@ -9877,7 +9991,6 @@ tg_str:
  add GW_V,a0
  mov (CX_TA,a3),a1
  mov (8,sp),d0
- clr d1
  mov a3,a2
  call tg_cmp,[d2,d3,a2,a3],56
  mov (CX_PAR,a3),a2
@@ -9891,7 +10004,6 @@ tg_str:
  clr d0
  clr d1
  mov TG_ROWB,d2
- clr d3
  call tg_cp,[d2,d3,a2,a3],44
  bra 13f
 12:
@@ -9899,7 +10011,6 @@ tg_str:
  mov (CX_TB,a3),a1
  mov (8,sp),d0
  add G4_H,d0
- clr d1
  mov a3,a2
  call tg_cmp,[d2,d3,a2,a3],56
  mov (CX_PAR,a3),a2
@@ -9936,7 +10047,6 @@ tg_str:
  mov d0,a0
  mov (CX_TA,a3),a1
  mov (8,sp),d0
- mov 1,d1
  mov a3,a2
  call tg_cmp,[d2,d3,a2,a3],56
  mov (CX_PAR,a3),a2
@@ -9974,7 +10084,6 @@ tg_str:
  mov (CX_TA,a3),a1
  mov (8,sp),d0
  add G4_H,d0
- clr d1
  mov a3,a2
  call tg_cmp,[d2,d3,a2,a3],56
  mov (CX_PAR,a3),a2
@@ -9987,7 +10096,6 @@ tg_str:
  clr d0
  clr d1
  mov TG_ROWB,d2
- clr d3
  call tg_cp,[d2,d3,a2,a3],44
  mov (8,sp),d0
  asl2 d0
@@ -10013,7 +10121,7 @@ tg_str:
 /* tg_bl: `call tg_bl,[d2,d3,a2,a3],24`, a0 = a tile row (cached view), a1 = W (p, the row going on; n, the new row,
  * at a1 + 3072), d1 = weights c | s << 16: out = clamp(mid + ((c (p - mid) + s (n - mid) + 128) >> 8)), mid 48 for Y
  * (even bytes), 128 for Cb / Cr (odd), computed as clamp((c p + s n + K) >> 8), K = mid 256 + 128 - mid (c + s);
- * written at a0 and a0 + TG_HALF. 4 bytes a turn, about 38 K instructions (was 58 K). Locals: (4) p's end. */
+ * written at a0. 4 bytes a turn, about 38 K instructions (was 58 K). Locals: (4) p's end. */
  .macro TGCL r                     /* clamp to 0..255: one compare when it is in range (speed, 2026-11-19) */
  cmp 255,\r
  bls 9f
@@ -10064,9 +10172,8 @@ tg_bl:
  TGBB 1, a2
  TGBB 2, a3
  TGBB 3, a2
- mov (a1),d0                      /* speed-1: two word stores through the window (were eight byte stores) */
+ mov (a1),d0                      /* speed-1: one word store through the window */
  mov d0,(a0)
- mov d0,(TG_HALF,a0)
  add 4,a1
  add 4,a0
  mov (4,sp),d0
@@ -10184,15 +10291,14 @@ tg_br:
  ret [d2],8
 
 /* tg_cmp: `call tg_cmp,[d2,d3,a2,a3],56`, a0 = the row to make (a tile row in the cached view, or W's row), a1 = a
- * strip table, a2 = the context (CX_VW: the tile's view), d0 = strip row i (G4_H.. = the strip going on), d1 = 1:
- * also write it 768 rows down. Block j: its band row (tg_br) from byte Dj + sxb, 256 B to byte Dj (tg_cp); its first
+ * strip table, a2 = the context (CX_VW: the tile's view), d0 = strip row i (G4_H.. = the strip going on).
+ * Block j: its band row (tg_br) from byte Dj + sxb, 256 B to byte Dj (tg_cp); its first
  * G groups crossfaded from block j - 1 going on (tg_jn). Locals: (4) the row, (8) the entry, (12) the context, (16) i,
- * (20) both halves, (24) j, (28) the block before's band row, (32) its sxb, (36) this block's band row. */
+ * (24) j, (28) the block before's band row, (32) its sxb, (36) this block's band row. */
 tg_cmp:
  mov a0,(4,sp)
  mov a2,(12,sp)
  mov d0,(16,sp)
- mov d1,(20,sp)
  mov a1,(8,sp)
  mov a1,a0                        /* the block before block 0: block 11 */
  add G4_LAST,a0
@@ -10222,7 +10328,6 @@ tg_cmp:
 2:
  mov (4,sp),a0
  mov 256,d2
- mov (20,sp),d3
  call tg_cp,[d2,d3,a2,a3],44
  mov (12,sp),a2                   /* its start, crossfaded */
  mov (CX_PAR,a2),a3
@@ -10240,7 +10345,6 @@ tg_cmp:
 4:
  mov (4,sp),a0
  mov (28,sp),a1
- mov (20,sp),d3
  call tg_jn,[d2,d3,a2,a3],44
 3:
  mov (36,sp),d0
@@ -10258,7 +10362,7 @@ tg_cmp:
  ret [d2,d3,a2,a3],56
 
 /* tg_cp: `call tg_cp,[d2,d3,a2,a3],44`, a0 = a row, d0 = its byte offset, a1 = the source row, d1 = its offset,
- * d2 = bytes, d3 = 1: also 768 rows down: row[(d0 + b) mod 3072] = source[(d1 + b) mod 3072] for b < d2 (all multiples
+ * d2 = bytes: row[(d0 + b) mod 3072] = source[(d1 + b) mod 3072] for b < d2 (all multiples
  * of 4). Locals: (4) the row, (8) the source, (12) its offset, (16) left, (20) the row's offset, (24) this piece. */
 tg_cp:
  mov a0,(4,sp)
@@ -10288,30 +10392,20 @@ tg_cp:
  mov (4,sp),a0
  mov (20,sp),d0
  add d0,a0
- mov a0,a2                        /* the second write: 768 rows down, or the same place again */
- cmp 0,d3
- beq 4f
- add TG_HALF,a2
-4:
  mov d2,d1                        /* 16 bytes a turn, then the last 0..3 words */
  lsr 4,d1
  beq 51f
 5:
  mov (a1),d0
  mov d0,(a0)
- mov d0,(a2)
  mov (4,a1),d0
  mov d0,(4,a0)
- mov d0,(4,a2)
  mov (8,a1),d0
  mov d0,(8,a0)
- mov d0,(8,a2)
  mov (12,a1),d0
  mov d0,(12,a0)
- mov d0,(12,a2)
  add 16,a1
  add 16,a0
- add 16,a2
  add -1,d1
  bne 5b
 51:
@@ -10322,9 +10416,7 @@ tg_cp:
  mov (a1),d0
  inc4 a1
  mov d0,(a0)
- mov d0,(a2)
  inc4 a0
- inc4 a2
  add -4,d1
  bne 52b
 53:
@@ -10349,10 +10441,10 @@ tg_cp:
  ret [d2,d3,a2,a3],44
 
 /* tg_jn: `call tg_jn,[d2,d3,a2,a3],44`, a0 = a row, d0 = its byte offset, a1 = the source row (p: the block before
- * going on), d1 = its offset (both multiples of 4), a2 = weights (c | s << 16, one a byte), d2 = groups (4 bytes),
- * d3 = 1: also 768 rows down. Each byte: clamp(mid + ((c (p - mid) + s (n - mid) + 128) >> 8)), n = the row's byte,
+ * going on), d1 = its offset (both multiples of 4), a2 = weights (c | s << 16, one a byte), d2 = groups (4 bytes).
+ * Each byte: clamp(mid + ((c (p - mid) + s (n - mid) + 128) >> 8)), n = the row's byte,
  * mid 48 (even bytes: Y) / 128 (odd: Cb, Cr); offsets round the row. Locals: (4) the row, (8) the source, (12) the
- * row's offset, (16) the source's, (20) groups left, (24) both halves, (28) pixels left in the group. */
+ * row's offset, (16) the source's, (20) groups left. */
  .macro TGJB q, mid
  mov (a2),d1
  inc4 a2
@@ -10370,7 +10462,6 @@ tg_cp:
  asr 8,d0
  TGCL d0
  movbu d0,(\q,a0)
- movbu d0,(\q,a3)
  .endm
 tg_jn:
  mov a0,(4,sp)
@@ -10378,32 +10469,17 @@ tg_jn:
  mov d0,(12,sp)
  mov d1,(16,sp)
  mov d2,(20,sp)
- mov d3,(24,sp)
 1:
  mov (4,sp),a0
  mov (12,sp),d0
  add d0,a0
- mov a0,a3                        /* the second write: 768 rows down, or the same place again */
- mov (24,sp),d0
- cmp 0,d0
- beq 2f
- add TG_HALF,a3
-2:
  mov (8,sp),a1
  mov (16,sp),d0
  add d0,a1
- mov 2,d0
- mov d0,(28,sp)
-3:
  TGJB 0, 48
  TGJB 1, 128
- add 2,a0
- add 2,a1
- add 2,a3
- mov (28,sp),d0
- add -1,d0
- mov d0,(28,sp)
- bne 3b
+ TGJB 2, 48
+ TGJB 3, 128
  mov (12,sp),d0
  add 4,d0
  cmp TG_ROWB,d0
@@ -10572,29 +10648,70 @@ tg_cl:
  call UNLOCK,[d2],8
  ret [d2,d3,a2,a3],20
 
-/* tg_rc: `call tg_rc,[d2,d3,a2,a3],16`, a0 = a tile row (cached view), a1 = the source row: the row written at a0
- * and a0 + TG_HALF (768 rows down), 16 bytes a turn. About 2.9 K instructions (d0, the old shift, is not used: its one
- * caller gave 0). */
+/* tg_rc: `call tg_rc,[d2,d3,a2,a3],16`, a0 = a tile row (cached view), a1 = the source row, 16 bytes a turn. */
 tg_rc:
  mov TG_ROWB / 16,d2
 1:
  mov (a1),d0
  mov d0,(a0)
- mov d0,(TG_HALF,a0)
  mov (4,a1),d0
  mov d0,(4,a0)
- mov d0,(TG_HALF + 4,a0)
  mov (8,a1),d0
  mov d0,(8,a0)
- mov d0,(TG_HALF + 8,a0)
  mov (12,a1),d0
  mov d0,(12,a0)
- mov d0,(TG_HALF + 12,a0)
  add 16,a1
  add 16,a0
  add -1,d2
  bne 1b
  ret [d2,d3,a2,a3],16
+
+/* tg_dup: `call tg_dup,[d2,d3,a2,a3],32`, a0 = the context, no lock held: rows 768..1535 = rows 0..767 (already out of
+ * the cache), by the image processor's copy: 1.5 ms on the camera, where the CPU takes 23 ms. An error there: the CPU
+ * copies, 8 rows a lock; a tile across the window's edge then fails (no grain). -> d0 = 0 done, 1 failed. Locals: (4) (8) the source's bus address, (12) the row. */
+tg_dup:
+ mov a0,a3
+ mov (CX_BUS,a3),d0
+ mov d0,(4,sp)
+ clr d1
+ mov d1,(8,sp)
+ mov d1,(12,sp)
+ add TG_HALF,d0
+ mov d0,a0
+ mov 0,a1
+ mov TG_HALF,d0
+ call ENG_CP,[d2,a2],64
+ exthu d0
+ cmp 0,d0
+ beq 9f
+1:
+ mov a3,a0
+ call tg_lk,[d2,d3,a2,a3],20
+ cmp 0,d0
+ bne 9f
+2:
+ mov (12,sp),d0
+ call tg_tr,[],0
+ mov d0,a1
+ add TG_HALF,d0
+ mov d0,a0
+ clr d0
+ clr d1
+ mov TG_ROWB,d2
+ call tg_cp,[d2,d3,a2,a3],44
+ mov (12,sp),d0
+ inc d0
+ mov d0,(12,sp)
+ and 7,d0
+ bne 2b
+ mov a3,a0
+ call tg_ul,[d2,d3,a2,a3],20
+ mov (12,sp),d0
+ cmp 768,d0
+ bcs 1b
+ clr d0
+9:
+ ret [d2,d3,a2,a3],32
 
  .balign 4
 tg_sb:                            /* this tile's seed */
@@ -10615,15 +10732,15 @@ tg_w:                             /* the last tile's size */
  .byte 0
  .balign 4
 tg_l1:
- .asciz "\r\nGrain tiles (grain colour g6): made "
+ .asciz "\r\ngrain-tiles: made="
 tg_l2:
- .asciz ", failed "
+ .asciz " failed="
 tg_l3:
- .asciz ", last size "
+ .asciz " last_size="
 tg_l4:
- .asciz ", last time (ms) "
+ .asciz " last_ms="
 tg_l5:
- .asciz ", fast "
+ .asciz " fast="
  .balign 4
 
 /* ------------------------------------------------------------------ better grain g2: the Film Grain and Grain Size rows
@@ -10673,7 +10790,7 @@ gs_ga:
 gs_eff:
  mov a0,a1
  call gs_ga,[d2,d3,a2],16
- movbu (53,a1),d2                 /* the level */
+ movbu (SLOT_GRAIN,a1),d2         /* the level */
  clr d3                           /* G */
  cmp 0,a0
  beq gs_dc
@@ -10722,7 +10839,7 @@ gs_wr:
  mov gs_lv,a0
  add d2,a0
  movbu (a0),d0
- movbu d0,(53,a1)
+ movbu d0,(SLOT_GRAIN,a1)
  mov gs_dv,a0
  add d0,a0
  movbu (a0),d0
@@ -10887,6 +11004,7 @@ s_xmp:
  mov d2,a0                        /* the packet as copied into this JPEG */
  calls (a1)
 9:
+ call cr_xmp,[d2,d3,a2,a3],28     /* crop built-in 6 (crop.s): cad:Crop="XPan" etc. with a crop set */
  add 16,sp
  mov 2301,a0
  add d2,a0
@@ -10899,7 +11017,7 @@ s_xmp:
  *   +79..+84 the colour mix (hue R, strength R, hue G, strength G, hue B, strength B), -7..7 as the slot keeps them,
  *   +85 Film Grain strength 0..5 (0 when the record's grain level +51 is 0; else the slot's grain byte G's 1..5 when
  *       given (bit 7), else the level's 2 / 3 / 5), +86 Grain Size 1 Fine, 2 Medium, 3 Coarse (Medium unless G gives it),
- *   +87 the Channel Swap row's value 0..10 (sw_of; black and white: 6 + its filter, the slot's +1, sw_flt).
+ *   +87 the Color Channels value (sw_of 0..5; black and white: 6 + the filter byte, the slot's +1, sw_flt).
  * Uses d0, d1, a0, a1, MDR; d2, d3, a2, a3 come back. */
 xm_ext:
  mov d2,d0
@@ -10988,13 +11106,13 @@ xm_ext:
  * (Highlights). v0.28 t2: strength s 0..10 in half the v0.26 step (>> 9; 10 = v0.26's 5), stored as a code -5..5
  * (v >= 0: s = 2v, so v0.26 values keep their strength; v < 0: s = -2v - 1), inside every firmware's range checks.
  * Camera-proven with fixed values (probe st1). Gates: COLOR still
- * (key 11, or 12 with +1731 0, as tone); P valid; a strength set; R, G and B tables identical before (stock COLOR
- * copies one curve three times: a repeated pass never bends twice and art curves are left alone).
+ * (key 11, or 12 with +1731 0, as tone); P valid; a strength or a curve set; gs_c's mark (livetone.s): the stage copied
+ * one curve three times in this pass (#216: a repeated pass never bends twice, also when R, G and B bend alike).
  * Frame: (0) getter return, (4..28) registers, (32..52) Ks R G B, Kh R G B (st_all reads them, keep in sync), (56)
- * strengths / curves mask, (64) d0, v0.28 (76) c, (80) f1 = 2^27 / c, (84) f2 = 2047 << 16 / (4095 - c),
- * rgb-curves (96) k, then the COLOR's curved channels (rgbcurves.inc:
- * each entry also gets its channel's curve delta D(t); a COLOR with curves and no split toning runs with K = 0).
- * Stores: own stack frame, O+1252..O+3171, cv_pb / cv_pp. */
+ * strengths / curves mask, (60) k, (64) d0, (68) cv_set's area, (72) its gs_hd or 0, v0.28 (76) c, (80) f1 = 2^27 / c,
+ * (84) f2 = 2047 << 16 / (4095 - c), (88) P, (92) the mark, rgb-curves (96) k, then the COLOR's curved channels
+ * (rgbcurves.inc: each entry also gets its channel's curve delta D(t); a COLOR with curves and no split toning runs with K = 0).
+ * Stores: own stack frame, O+1252..O+3171, the area (gs_own), this CPU's set (gs_put). */
 .section .ext11,"ax"
 /* s_lv6: s_lv's body. #68: no Glow / Art Effect flags in video or S&Q (recording, its live view), as mx_photo. */
 s_lv6:
@@ -11034,6 +11152,14 @@ slot_any:
  ret [d2,d3,a2],16
 
 st_run:
+ mov d0,a0                        /* #216: fresh tables only (gs_c's mark, livetone.s; tn_g's call frame is 56) */
+ mov (56 + 20,sp),d0
+ cmp GS_MINB,d0
+ mov a0,d0
+ bcc 1f
+ mov d3,a0
+ jmp tone_next
+1:
  add -100,sp
  mov d0,(64,sp)
  mov d1,(4,sp)
@@ -11078,40 +11204,31 @@ st_run:
  cmp d1,d0
  bne s9
  PVAL s9                          /* a2 = P (uses d3, a2) */
- clr d1                           /* any strength on COLOR 1-4? (else no getter call) */
- mov a2,a0
- mov 4,d2
-12:
- movbu (88,a0),d0
- or d0,d1
- movbu (90,a0),d0
- or d0,d1
- add 64,a0
- add -1,d2
- bne 12b
- cmp 0,d1
- bne 13f
- call cv_any,[d2],8               /* rgb-curves: or a curve point set on any COLOR */
- cmp 0,d0
- beq s9
-13:
- mov a2,(52,sp)                   /* P (the Kh B slot is written later) */
- mov 63153,d0                     /* effective COLOR profile number */
+ mov a2,(88,sp)                   /* P */
+ mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12           /* keeps a2/a3 */
- mov (52,sp),a2
+ mov (88,sp),a2
  add -1,d0
  cmp 4,d0
  bcc s9
  mov d0,(96,sp)                   /* rgb-curves: k */
- mov d0,d2
+ mov d0,(60,sp)                   /* k for gs_put ((96) is cv_set's mask later) */
+ call gs_own,[d2],8
+ mov a0,(68,sp)
+ mov d0,(72,sp)
+ mov a0,a1                        /* the look first, then the values: gs_put compares */
+ add GS_CVLK,a1
+ mov (96,sp),d0
+ call gs_look,[d2,d3,a2,a3],20
+ mov (96,sp),d2
  asl 6,d2
  add d2,a2                        /* a2 = P + 64k: the slot is at +32 */
  clr d2                           /* any strength? */
  mov sp,a1
  add 32,a1                        /* a1 = Ks R */
- mov 87,d3                        /* Shadows: slot +55 / +56 */
+ mov SLOT_BASE + SLOT_SHADOW_COLOR,d3 /* Shadows: slot +55 / +56 */
 2:
  movbu (d3,a2),d0                 /* colour */
  inc d3
@@ -11153,17 +11270,18 @@ st_run:
  mul d1,d0
  mov d0,(8,a1)
  add 12,a1
- cmp 91,d3                        /* then Highlights: slot +57 / +58 */
+ cmp SLOT_BASE + SLOT_HIGHLIGHT_STRENGTH + 1,d3 /* then Highlights: slot +57 / +58 */
  bne 2b
- mov d2,(56,sp)                   /* rgb-curves: COLOR k's curves (blocks, cv_pp), as a mask */
+ mov d2,(56,sp)                   /* rgb-curves: COLOR k's curves (into the area), as a mask */
  mov (96,sp),d0
+ mov (68,sp),a0
  call cv_set,[d2,d3,a2,a3],20
  mov d0,(96,sp)
  mov (56,sp),d2
  or d0,d2
  cmp 0,d2
- beq s9                           /* both strengths 0 and no curve */
- movbu (65,a2),d1                 /* v0.28 Tone Balance b (slot +33), -5..+5 */
+ beq s8                           /* both strengths 0 and no curve */
+ movbu (SLOT_BASE + SLOT_TONE_BALANCE,a2),d1 /* v0.28 Tone Balance b (slot +33), -5..+5 */
  extb d1
  cmp -5,d1
  bge 33f
@@ -11189,26 +11307,27 @@ st_run:
  ext d0
  div d1,d0
  mov d0,(84,sp)
- mov a3,a0
- add 1252,a0                      /* a0 = R table */
- mov a0,a1
- add 640,a1                       /* a1 = G table */
- clr d1
-5:
- movhu (d1,a0),d0
- movhu (d1,a1),d2
- cmp d0,d2
- bne s9                           /* R != G: already toned, or not one curve */
- add 640,d1
- movhu (d1,a1),d2                 /* B (G + 640) */
- add -640,d1
- cmp d0,d2
- bne s9
- add 2,d1
- cmp 640,d1
- bne 5b
  mov sp,a0                        /* the table pass (rgbcurves.inc), with this frame's K, c, f1, f2 */
  call st_all,[d2,d3,a2,a3],132
+ mov (72,sp),d0
+ cmp 0,d0
+ beq s9
+ mov (12,sp),a0                   /* C */
+ mov (4,a0),a0
+ movhu (14,a0),d0                 /* a live view job's tables: the set for the next ones */
+ cmp 0x1000,d0
+ beq s8
+ mov (100 + 56 + 20,sp),d0
+ mov d0,(92,sp)
+ mov sp,a0
+ call gs_put,[d2,d3,a2,a3],28
+s8:
+ mov (72,sp),d0
+ cmp 0,d0
+ beq s9
+ mov d0,a0
+ clr d0
+ movbu d0,(8,a0)
 s9:
  mov (28,sp),d0
  mov d0,mdr
@@ -11271,10 +11390,10 @@ st_k:                             /* K per strength step, R G B, for the wheel's
  add -5,d3
  add d3,a2
  add d3,a2                        /* a2 = P + 64k + 2 (axis - 5) */
- movbu (87,a2),d0                 /* the page's colour */
+ movbu (SLOT_BASE + SLOT_SHADOW_COLOR,a2),d0 /* the page's colour */
  cmp d2,d0
  bne 73f
- movbu (88,a2),d0                 /* its strength code (st_run: v >= 0 -> 2v, v < 0 -> -2v - 1) */
+ movbu (SLOT_BASE + SLOT_SHADOW_STRENGTH,a2),d0 /* its strength code (st_run: v >= 0 -> 2v, v < 0 -> -2v - 1) */
  extb d0
  cmp 0,d0
  bge 74f
@@ -11385,7 +11504,7 @@ tn_set:
  add -5,d3
  add d3,d0
  add d3,d0                        /* 64k + 2 (axis - 5) */
- add 87,d0                        /* P offset of the page's colour byte */
+ add SLOT_BASE + SLOT_SHADOW_COLOR,d0 /* P offset of the page's colour byte */
  mov d0,a3                        /* kept for s_cur */
  cmp 0,d1
  bne 3f
@@ -11550,192 +11669,6 @@ tg_sel:
 9:
  jmp gd_s11
 
-/* ================================================================== automatic SD loading (v0.25 + SD-native worker)
- * Port of research/caduceus-sd-native-candidate/native2.s (OM-3 research, offline-qualified only): a worker task polls the
- * loader's section masks and the medium word, and wakes the HLS_EVENT task, which runs pr_gate (the same gate the
- * half-press hook uses) without any key. The OK trigger and the half-press hook stay as fallbacks (pr_gate is once per
- * power-on: STATE). Hooks: 0x60af0fb9 (HLS_EVENT entry) and 0x60af101c (its receive boundary), both stock calls.
- * nm_load / nm_pick / nm_path moved to .ext11 (they run only after pr_gate, when every section is loaded) to give this
- * code room in section 4.
- */
-/* Placed, trimmed E147 native SD-load path (offline research; see REPORT.md).
- *
- * Linked into reclaimed main-image space in section 4, not into emulator scratch RAM. No data RAM of its own:
- * the worker keeps its state in a callee-saved register (d3) and on its own stack.
- *
- *   sdl_ready          leaf helper shared by the worker and the consumer: d0 = 0 when the loader's section masks and
- *                  the kind-4 media word allow a load, nonzero otherwise. Clobbers d0, d1.
- *   sdl_create_worker  HLS_EVENT task, called from sdl_boot_stub: heap stack, stock create wrapper, stock activate.
- *   sdl_boot_stub      patch site 0x60af0fb9 (HLS_EVENT entry after stock init, before its receive loop).
- *   sdl_worker_entry   task SDLOAD: poll, then one zero-timeout wake to the HLS queue; back off after each send.
- *   sdl_receive_probe  patch site 0x60af101c (HLS_EVENT receive boundary): private wake, tested OK trigger, stock sdl_classifier.
- *
- * Assembler switch (build.py --variant): --defsym NO_BOOT=1 builds the receive hook and consumer without the worker task
- * (the OK-trigger control). Without it the image is the full automatic path.
- */
-  .equ SDL_TAG, 0x0100f7ed
-  .equ SDL_SECTION_LOADED, 0xa32de590
-  .equ SDL_SECTION_INIT, 0xa32de58c
-  .equ SDL_MEDIA4, 0x60369308
-  .equ SDL_MEDIA3, 0x60369300
-  .equ SDL_MEDIA1, 0x603692f8
-  .equ SDL_QUEUE, 0x60043180
-  .equ SDL_POLL_TICKS, 100
-  .equ SDL_WORKER_PRIORITY, 56
-  .equ SDL_WORKER_STACK, 2048
-  .equ SDL_REQ_LOADED, 0x3ff           /* all ten sections copied (as pr_gate) */
-  .equ SDL_REQ_INIT, 0x2e9             /* the init mask bits the load needs (research/caduceus-sd-native-*) */
-  .equ SDL_SEND_PERIOD, 10           /* polls skipped after every send attempt: one wake per SDL_SEND_PERIOD+1 polls */
-
-/* experiment/no-autoload (owner, 2026-11-11): the two hooks are left out, so 0x60af0fb9 / 0x60af101c stay stock: no
- * SDLOAD worker, no OK trigger, no sdl_poke. The films load at the first half-press (pr_gate from the shutter hook), as
- * in v0.26.1. The sdl_* code below stays in the build, unreachable. Stock 0x60af0fb9: call 0x60af0fff,[d2,d3,a2,a3],24;
- * stock 0x60af101c: call 0x60af10da,[],0. */
-
-.section .ext4,"ax"
-sdl_ready:
-  mov (SDL_SECTION_LOADED),d0
-  not d0
-  and SDL_REQ_LOADED,d0
-  mov (SDL_SECTION_INIT),d1
-  not d1
-  and SDL_REQ_INIT,d1
-  or d1,d0
-  mov (SDL_MEDIA4),d1
-  xor 0xf000,d1
-  or d1,d0
-  retf [],0
-
-sdl_boot_stub:
-  call sdl_create_worker,[a2],20
-  call sdl_hls_loop,[d2,d3,a2,a3],24
-  ret [],4
-
-sdl_create_worker:
-  mov a0,a2                       /* the HLS object the stock loop needs; a2 survives every call below */
-  mov SDL_WORKER_STACK,d0
-  mov sdl_heap_tag,a0
-  mov 260,d1
-  call sdl_heap_alloc,[],4
-  cmp 0,a0
-  beq sdl_create_done
-  mov SDL_WORKER_PRIORITY,d0
-  mov d0,(4,sp)
-  mov SDL_WORKER_STACK,d0
-  mov d0,(8,sp)
-  mov a0,(12,sp)
-  mov sdl_worker_name,a0
-  clr d0
-  mov d0,d1
-  mov sdl_worker_entry,a1
-  call sdl_task_create,[d2,d3,a2,a3],56
-  cmp 0,d0
-  blt sdl_create_done
-  exth d0
-  call sdl_task_start,[d2,d3,a2],16
-sdl_create_done:
-  mov a2,a0
-  ret [a2],20
-
-sdl_worker_entry:
-  add -24,sp                      /* (0,sp) belongs to CALL: it writes the return address there */
-  clr d0
-  mov d0,(4,sp)                   /* wake message {0, SDL_TAG, 0} at 4, descriptor {message, 12} at 16 */
-  mov d0,(12,sp)
-  mov SDL_TAG,d0
-  mov d0,(8,sp)
-  mov sp,a0
-  add 4,a0
-  mov a0,(16,sp)
-  mov 12,d0
-  mov d0,(20,sp)
-  clr d3                          /* d3: polls left before the next send */
-sdl_worker_loop:
-  mov SDL_POLL_TICKS,d0
-  call sdl_dly_tsk,[d2,a2,a3],16
-  movhu (STATE),d0
-  cmp 0,d0
-  bne sdl_worker_done                 /* the loader has begun (or the OK trigger won): stand down */
-  cmp 0,d3
-  beq sdl_worker_try
-  add -1,d3
-  bra sdl_worker_loop
-sdl_worker_try:
-  call sdl_ready,[],0
-  cmp 0,d0
-  bne sdl_worker_loop
-  mov SDL_SEND_PERIOD,d3
-  movhu (SDL_QUEUE),d0
-  clr d1
-  mov sp,a0
-  add 16,a0
-sdl_worker_send_call:
-  call sdl_queue_send,[d2,d3,a2,a3],48
-sdl_worker_send_result:
-  bra sdl_worker_loop
-sdl_worker_done:
-   call sdl_ext_tsk,[a2],8
-  ret [],24
-
-sdl_worker_name:
-  .asciz "SDLOAD"
-
-.section .ext4,"ax"
-sdl_receive_probe:
-  cmp SDL_TAG,d0
-  beq sdl_auto_event
-  cmp 0x02000004,d0
-  bne sdl_classify
-  movhu (STATE),d1
-  cmp 0,d1
-  bne sdl_classify
-  mov (SDL_MEDIA4),d1
-  cmp 0xf000,d1
-  beq sdl_ok_load
-  mov (SDL_MEDIA3),d1
-  cmp 0xf000,d1
-  beq sdl_ok_load
-  mov (SDL_MEDIA1),d1
-  cmp 0xf000,d1
-  bne sdl_classify
-sdl_ok_load:
-  /* CALL does not push the return address, but the loop owns (4,sp)..(12,sp): save the live registers below it. */
-  add -16,sp
-  mov d0,(4,sp)
-  mov a0,(8,sp)
-  mov a1,(12,sp)
-sdl_ok_gate_call:
-  call pr_gate,[d2,d3,a2,a3],36
-  mov (4,sp),d0
-  mov (8,sp),a0
-  mov (12,sp),a1
-  add 16,sp
-sdl_classify:
-  call sdl_classifier,[],0
-  jmp sdl_resume
-
-sdl_auto_event:
-  movhu (STATE),d1
-  cmp 0,d1
-  bne sdl_consume
-  call sdl_ready,[],0
-  cmp 0,d0
-  bne sdl_consume
-  clr d0
-  call sdl_drive_status,[d2,d3,a2,a3],20
-sdl_consumer_drive_result:
-  and 0x10bf,d0
-  cmp 0x1080,d0
-  bne sdl_consume
-  call sdl_ready,[],0                 /* the status call can block: check the media word again before the load */
-  cmp 0,d0
-  bne sdl_consume
-sdl_auto_gate_call:
-  call pr_gate,[d2,d3,a2,a3],36
-  call sdl_poke,[d2,d3,a2,a3],28     /* sd2: live view was built before the load: make it pick the look up now */
-sdl_consume:
-  jmp sdl_next_receive
-
 /* ------------------------------------------------------------------ v0.26.2: no out-of-range bytes from EDITS.BIN into BUNDLES.BIN
  * Found and fixed by fernandezk26 (github.com/fernandezk26/camera-stuff, v0.26.3; Apache-2.0), ported here without the stored-WB parts.
  * Films saved by v0.24 / v0.25 hold whatever the heap held in record +53..+63 (the EDITS image block was not zeroed and
@@ -11830,43 +11763,6 @@ tw_san:
  bne 1b
  ret [d2,a2],12
 
-/* sdl_poke: `call sdl_poke,[d2,d3,a2,a3],28` after the automatic load (HLS_EVENT task). Owner, sd1 on the camera: after
- * power-on live view showed the stock COLOR, not the film, until something rebuilt it (the half-press used to). When the
- * block is published and the picture mode is COLOR k: the wheel's cursor setting 2197 + k re-written with its own value,
- * the same poke the editor uses after every change (k_cur + SetValue), which is what makes live view take the slot. */
-.section .ext11,"ax"
-sdl_poke:
- movhu (STATE),d0
- cmp 0,d0
- beq 9f
- cmp 0xae81,d0
- bcc 9f                           /* 0xffff: tried, nothing published */
- mov 111,d0
- call sget,[],4
- call fl_k,[],0
- cmp 0,d0
- blt 9f
- add 2197,d0
- mov d0,d2
- call facade,[],4
- mov (a0),a2
- mov (12,a2),a2                   /* GetValue(id, &value) */
- mov sp,a1
- add 8,a1
- mov d2,d0
- calls (a2)
- cmp 0,d0
- bne 9f
- call facade,[],4
- mov (a0),a2
- mov (4,a2),a2                    /* SetValue(id, mode 0, value) */
- mov (8,sp),a1
- clr d1
- mov d2,d0
- calls (a2)
-9:
- ret [d2,d3,a2,a3],28
-
 /* sd3: the super control panel's Picture Mode cell steps with the dials through its own table (0x615384b4, 6 x {key, count,
  * default, records}; records 20 B {0, value, 0, 0, availability id}). Entry 5 (key 901: the COLOR position) had COLOR 1-4;
  * build.py points it here: the stock four, then the films FV0 + j with FLB + j (the step helpers skip a film that is
@@ -11960,18 +11856,25 @@ fl_stw:
  jmp stw_back
 
 
-/* ---------------------------------------------------------------- debug log (v0.27; the report redone in dl8 / dl9, 2026-11-15)
- * Off unless the card holds OM3MOD/DEBUG.TXT (any content) (checked once, at the first gated half-press of a power-on).
- * When on, every shutter button event (half-press, release; after the editor's save) rewrites OM3MOD/CADLOG.TXT, a
- * plain text report of a fixed 9216 B (v0.30 test 10; dl9 8192) (the camera's fopen "w" does not truncate): the build and SUMMARY; START-UP (the
- * settings block, where the films came from, what loaded, the card files against this firmware); NOW (shooting mode,
- * picture mode and film, the film on each COLOR, the films with changes); CAMERA (the camera's own settings); SAVES;
- * CUSTOM MODES; BUTTONS AND DIALS; the last 32 events, newest first (so a full report loses the oldest). Lives in
- * ext13 (v0.30 test 10: the GX4-proven reserve after the RGB work area, 0x60fac000; build.py raises the loader's end
- * word to cover it); its variables are in the same loaded RAM. Stores: its own variables and buffers, its own frames, and one counter in ex_fill
- * (lg_np). Reads only: P (PVAL), the getter (sget), tg_ptr, the films-block / custom-mode / per-mode variables, the
- * mode's code (rc_in + 24), the mode dial / photo-movie-S&Q switch bytes (0xa32d9d0c / d) and the GUI state (LG_GUI).
- * No settings writes, nothing at start-up. research/NOTES.md, "Debug log dl8" and "dl9". */
+/* ---------------------------------------------------------------- debug log
+ * Off unless the card holds OM3MOD/DEBUG.TXT (any content), checked once, at the first gated shutter event of a
+ * power-on. When on, every shutter button event (half-press, release) is noted in lg_ring, and a release rewrites
+ * OM3MOD/CADLOG.TXT. CADPREV.TXT keeps the last power-on's log (lg_keep).
+ *
+ * Nobody may notice the log. The shutter waits for this task (HLS_EVENT), so here it opens no file but DEBUG.TXT,
+ * writes nothing at a half-press, and builds the text in memory. All other card work is the writer task's (lg_wk).
+ * The text is built here, not in the writer: it needs the settings getter, which is not safe during a capture.
+ *
+ * The format (tools/test/log_format.py checks every log the tests read; research/notes/areas/debug-log.md):
+ *   - a fixed 9216 B, spaces at the end: the camera's fopen "w" does not truncate;
+ *   - the title, the "log:" line, a "WARN topic: text" line per problem (or "OK no warnings"), then the sections:
+ *     [NOW] [STARTUP] [CAMERA] [SAVES] [CUSTOM MODES] [BUTTONS] [EVENTS] [DIAG] [END];
+ *   - a line is "topic: key=value key=value". Names are lower case. A value with a space stands in quotes, "-" is not
+ *     known, yes / no is a flag, and a unit is in the key (last_ms). Only [EVENTS] is a table;
+ *   - a feature's counters are one topic in [DIAG], which a full report cuts first ("[END] truncated=yes").
+ *
+ * Lives in ext13 (0x60fac000), its variables too. Stores: its own variables, buffers and frames, and one counter in
+ * ex_fill (lg_np). No settings writes, nothing at start-up. */
 .section .ext13,"ax"
  .macro LGS s                     /* append the string at \s (uses d0, a0, a1) */
  mov \s,a0
@@ -11990,8 +11893,8 @@ fl_stw:
  .macro LGN                       /* CR LF; the next line starts (uses d0, a0, a1) */
  call lg_nl,[],0
  .endm
- .set LSLOT, 100                  /* dl8: one stored event line (lg_lines): up to 98 characters, CR LF */
- .set LG_GUI, 0x62ce5864          /* dl8: the GUI state {parent, child} (0x610fcf81 loads it; gx_map's (8,sp)) */
+ .set LSLOT, 108                  /* dl8: one stored event line (lg_lines): up to 106 characters, CR LF */
+ .set LG_ENDR, 128                /* kept free for [END] after the last line: more than lg_s's longest string */
  .set LG_NC, 63                   /* dl8: lg_cid / lg_cv entries */
  .set CI_KEL, 62
  .set CI_TVS, 17                  /* lg_cv indexes (lg_cid's order) */
@@ -12013,7 +11916,7 @@ fl_stw:
  .set CI_DROW, 31
  .set CI_MBTN, 35
  .set CI_DIAL, 46
- .set KST_W, 26                   /* dl8: key words of START-UP, CUSTOM MODES, BUTTONS AND DIALS */
+ .set KST_W, 26                   /* dl8: key words of STARTUP, CUSTOM MODES, BUTTONS */
  .set KCM_W, 40
  .set KBT_W, 42                   /* lg_cv[CI_BTN .. CI_DIAL + 15] */
 lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call ed_trig; jmp trig_resume` there */
@@ -12035,12 +11938,12 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call ub_try,[d2,d3,a2,a3],36     /* films in camera memory: a block write held back by the camera's own save */
  call el_card,[d2,d3,a2,a3],36
  call ck_card,[d2,d3,a2,a3],24    /* v0.30 test 9: CURVES.BIN, after el_card's films */
- call cr_hp,[d2,d3,a2,a3],20      /* crop modes: the first shutter event after an early load (crop.s) */
+ call cr_sdr,[d2,d3,a2,a3],20     /* crop built-in, SD card build: as at a GUI state change (crop.s) */
  call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
                                    * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
  call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
- call pi_fchp,[d2,d3,a2,a3],24    /* Film Rolls' fc_hp (FILMROLL.BIN once, then the roll's ISO and film, its record:
-                                     frcard.s), then Film ISO's pi_hp (isocard.s): one call for both, .ext13 is full */
+ call pi_fchp,[d2,d3,a2,a3],24    /* peaking from the menu's pk_hp, then Film ISO's pi_hp (isocard.s): one call for
+                                     both, .ext13 is full */
  call lg_write,[d2,d3,a2,a3],40
  call ex_live,[d2,d3,a2,a3],48    /* v0.28 pc1: the film's settings now, for the next photo's code */
  call lg_ptm,[d2,d3],12           /* glow-shots-1: how long the shutter waited for our code at this event */
@@ -12074,8 +11977,13 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  call fclose,[d2,a2,a3],16
  mov 1,d0
  movbu d0,(lg_on)
- call lg_chk,[d2,d3,a2,a3],40     /* dl6: the card files' presence and header checksums, once */
- call lg_mkw,[d2,d3,a2,a3],32     /* #85: the log writer task (lg_wk), once: CADLOG.TXT is written from there */
+ call lg_mkw,[d2,d3,a2,a3],32     /* #85: the log writer task (lg_wk), once: all of the log's other card work */
+ mov (lg_tid),d0
+ cmp 0,d0
+ bgt 2f
+ mov 2,d0                         /* no task: no log (never from this task: the shutter waits for it) */
+ movbu d0,(lg_on)
+ jmp lg_out
 2:
  mov (lg_n),d2                    /* the event (lg_ring) */
  inc d2
@@ -12089,15 +11997,19 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  mov lg_ring,a3
  add d1,a3
  mov d2,(a3)
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* d0 = the picture mode setting (keeps d2/d3/a2/a3) */
  mov d0,(4,a3)
- mov 897,d0                       /* v0.27 research: the active picture-mode family (the Creative Dial) */
+ mov SID_MODE_FAMILY,d0           /* v0.27 research: the active picture-mode family (the Creative Dial) */
  call sget,[],4
  movhu d0,(12,a3)
  call lg_mode,[],0                /* dl2: the shooting mode */
  movbu d0,(14,a3)
  movbu d1,(15,a3)
+ call lg_tick,[d2,d3],16
+ mov d0,(36,a3)
+ movbu (lg_rel),d0
+ movbu d0,(40,a3)
  mov (4,a3),d0
  call fl_k,[],0                   /* dl5 (camera dl3: a film reads as its COLOR, 54): COLOR k, and its look n -> */
  movbu d0,(11,a3)                 /* +11 k (255 = not a COLOR), +10 film 5k + n (1..20, 0 = none), as fl_get */
@@ -12142,10 +12054,8 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  bne 18f
  jmp lg_out                       /* noted in memory only; the next write has it */
 18:
- mov (lg_tid),d0                  /* #85: with the log writer, not while it copies lg_buf (lg_bc); else lg_bb = 1. */
- cmp 0,d0                         /* (8,sp) LOCK's token, (12,sp) lg_bc: d2 / d3 / a2 / a3 stay as the build had them */
- ble 19f
- clr d0
+ clr d0                           /* #85: not while the writer copies lg_buf (lg_bc); else lg_bb = 1. (8,sp) LOCK's
+                                   * token, (12,sp) lg_bc: d2 / d3 / a2 / a3 stay as the build had them */
  call LOCK,[d2],8
  mov d0,(8,sp)
  movbu (lg_bc),d0
@@ -12162,24 +12072,41 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  beq 19f
  jmp lg_out                       /* noted in memory only; the next release's report has it */
 19:
+ mov (USCLK),d0
+ mov d0,(lg_bt0)
  mov (lg_w),d0
  inc d0
  mov d0,(lg_w)
  mov lg_buf,a0                    /* the text */
  mov a0,(lg_cur)
  mov a0,(lg_ls)
- mov lg_bend,a0
+ mov lg_bend - LG_ENDR,a0
  mov a0,(lg_lim)
- call lg_sum,[d2,d3,a2,a3],24     /* the build, SUMMARY */
- call lg_stc,[d2,d3,a2,a3],24     /* START-UP (kept text while its inputs are the same) */
+ clr d0
+ movbu d0,(lg_cut)
+ call lg_sum,[d2,d3,a2,a3],24     /* the build, the counters, the warnings */
  call lg_now,[d2,d3,a2,a3],24     /* NOW (ours) */
+ call lg_stc,[d2,d3,a2,a3],24     /* STARTUP (kept text while its inputs are the same) */
  call lg_cnow,[d2,d3,a2,a3],24    /* CAMERA */
  call lg_svt,[d2,d3,a2,a3],24     /* SAVES */
  call lg_cmc,[d2,d3,a2,a3],24     /* CUSTOM MODES (the same) */
- call lg_btc,[d2,d3,a2,a3],24     /* BUTTONS AND DIALS (the same) */
- call cr_txt,[d2,d3,a2,a3],24     /* CROP MODES (crop.s) */
- call hz_txt,[d2,d3,a2,a3],24     /* #167 lv3: LEVEL (level.s, diagnostic) */
+ call lg_btc,[d2,d3,a2,a3],24     /* BUTTONS (the same) */
  call lg_evt,[d2,d3,a2,a3],24     /* the last 32 events, newest first */
+ call lg_diag,[d2,d3,a2,a3],24    /* DIAG: the features' counters, last, so a full report loses these first */
+ mov (lg_cur),a0
+ cmp lg_bend - LG_ENDR,a0
+ bcs 21f
+ mov 1,d0
+ movbu d0,(lg_cut)
+21:
+ mov lg_bend,a0
+ mov a0,(lg_lim)
+ LGS lg_end
+ movbu (lg_cut),d0
+ cmp 0,d0
+ beq 22f
+ LGS lg_tr
+22:
  mov (lg_cur),a0                  /* camera: fopen "w" does not truncate (dl3, 2026-11-10): always the same length, */
  mov lg_bend,a1                   /* spaces after the text, CR LF last; dl8: only up to where the last report's text */
  add -2,a1                        /* ended (lg_pend; 0 at the first write: all), the rest is spaces already */
@@ -12223,28 +12150,19 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  movbu d0,(a1)
  mov 10,d0
  movbu d0,(1,a1)
- mov (lg_tid),d0                  /* #85: the log writer task writes it (lg_wk), not this task (the shutter's) */
- cmp 0,d0
- ble 20f
- mov 1,d0
+ mov 1,d0                         /* #85: the log writer task writes it (lg_wk), not this task (the shutter's) */
  movbu d0,(lg_rdy)
  clr d0
  movbu d0,(lg_bb)
- jmp lg_out
-20:
- mov lg_plog,a0                   /* CADLOG.TXT (no log writer task: here, as before #85) */
- mov lg_mw,a1
- call fopen,[],4
- cmp 0,a0
- beq lg_out
- mov a0,(4,sp)
- mov (4,sp),a1
- mov lg_bend - lg_buf,d1
- mov 1,d0
- mov lg_buf,a0
- call fwrite,[d2,d3,a2,a3],24
- mov (4,sp),a0
- call fclose,[d2,a2,a3],16
+ mov (lg_bt0),d0                  /* how long the build took (us) */
+ mov (USCLK),d1
+ sub d1,d0
+ and 0x7fffffff,d0
+ mov d0,(lg_bus)
+ mov (lg_bmx),d1
+ cmp d1,d0
+ bls lg_out
+ mov d0,(lg_bmx)
 lg_out:
  ret [d2,d3,a2,a3],40
 
@@ -12254,13 +12172,13 @@ lg_out:
  * Now lg_write still notes every event and builds the report at a release (lg_due, as before; no card work), and a
  * task of ours, CADLOG (lg_wk), copies the report and writes the file. Made once, at the first event of a power-on
  * with DEBUG.TXT (after the first half-press: nothing at start-up); with DEBUG.TXT off nothing changes (no task).
- * If it cannot be made (lg_tid -1) lg_write writes as before. research/NOTES.md, "#85". */
- .set LG_POLL, 100                /* the writer's poll: sdl_dly_tsk ticks (ms), as the SDLOAD worker's */
+ * If it cannot be made (lg_tid -1) there is no log. research/notes/areas/debug-log.md. */
+ .set LG_POLL, 100                /* the writer's poll: sdl_dly_tsk ticks (ms) */
  .set LG_WPRI, 56                 /* its priority (the SDLOAD worker's, camera-run in sd1..sd3) */
  .set LG_WSTK, 4096               /* its stack (heap, as SDLOAD's 2048; fopen / fwrite / fclose call the file task) */
 
 /* lg_mkw: `call lg_mkw,[d2,d3,a2,a3],32` from lg_write (HLS_EVENT task), once: the writer's buffer (malloc, as sd_load
- * and the code block) and stack (sdl_heap_alloc, as sdl_create_worker), the task (the stock create wrapper and start)
+ * and the code block) and stack (sdl_heap_alloc), the task (the stock create wrapper and start)
  * -> lg_tid (> 0), else lg_tid -1. Frame: (0) call slot, (4) priority, (8) stack size, (12) stack: task_create's. */
 lg_mkw:
  mov -1,d0
@@ -12301,13 +12219,14 @@ lg_mkw:
  * no shutter event came since the last poll, it takes the report under LOCK (not while lg_write builds it: lg_bb;
  * lg_bc while it copies), copies lg_buf to its own buffer (lg_wbf) by words and writes CADLOG.TXT from there (the
  * card's medium word checked first, as hl_ok). It never ends (the camera's power-off ends it). d3: lg_n at the last
- * poll; (4,sp) the file handle. */
+ * poll; (4,sp) the file handle. Also once a power-on: lg_keep before the first write, lg_chk when no report waits. */
 lg_wk:
  add -8,sp                        /* (0,sp) belongs to CALL: it writes the return address there */
  clr d3
 1:
  mov LG_POLL,d0
  call sdl_dly_tsk,[d2,a2,a3],16
+ call lg_tick,[d2,d3],16          /* at least once per USCLK turn (about 35 min), so no time is lost */
  mov (lg_n),d0
  mov d0,d1
  sub d3,d1
@@ -12317,10 +12236,26 @@ lg_wk:
  movbu (lg_rel),d0
  cmp 0,d0
  beq 1b                           /* the shutter button held (a half-press) */
- call fc_idle,[d2,d3,a2,a3],24    /* Film Rolls B1: the roll's card file, written here when it changed (frcard.s) */
- movbu (lg_rdy),d0
+ call lg_med,[],0
  cmp 0,d0
- beq 1b
+ beq 1b                           /* no card: the report waits (lg_rdy stays) */
+ movbu (lg_rdy),d0                /* one piece of card work a poll, so a new half-press never meets two */
+ cmp 0,d0
+ bne 4f
+ movbu (lg_ckd),d0
+ cmp 0,d0
+ bne 1b
+ mov 1,d0
+ movbu d0,(lg_ckd)
+ call lg_chk,[d2,d3,a2,a3],40     /* dl6: the card files' presence and header checksums, once */
+ bra 1b
+4:
+ movbu (lg_kpt),d0
+ cmp 0,d0
+ bne 5f
+ call lg_keep,[d2,d3,a2,a3],24    /* #202: once, before the first write replaces the last power-on's log */
+ bra 1b
+5:
  clr d0
  call LOCK,[d2],8
  mov 0,a3
@@ -12352,17 +12287,9 @@ lg_wk:
  bne 3b
  clr d0
  movbu d0,(lg_bc)
- mov 61440,d1                     /* the card mounted (hl_ok's medium words) */
- mov (MS_A),d0
- cmp d1,d0
- beq 4f
- mov (MS_B),d0
- cmp d1,d0
- beq 4f
- mov (MS_C),d0
- cmp d1,d0
- bne 1b
-4:
+ call lg_med,[],0                 /* still mounted after the copy */
+ cmp 0,d0
+ beq 1b
  mov (USCLK),d0                   /* glow-shots-1: the write's time, its wait behind the camera's own card work included */
  mov d0,(lg_wt0)
  mov lg_plog,a0                   /* CADLOG.TXT */
@@ -12386,9 +12313,9 @@ lg_wkw:                           /* the writer's fwrite (tests watch it) */
  mov d0,(lg_wms)
  mov (lg_wmx),d1
  cmp d1,d0
- bls 5f
+ bls 6f
  mov d0,(lg_wmx)
-5:
+6:
  mov (lg_wd),d0
  inc d0
  mov d0,(lg_wd)
@@ -12397,8 +12324,128 @@ lg_wkn:
  .asciz "CADLOG"
  .balign 4
 
+/* lg_med: `call lg_med,[],0` -> d0 1 when a card is mounted (hl_ok's medium words), else 0. Uses d1. */
+lg_med:
+ mov 61440,d1
+ mov (MS_A),d0
+ cmp d1,d0
+ beq 1f
+ mov (MS_B),d0
+ cmp d1,d0
+ beq 1f
+ mov (MS_C),d0
+ cmp d1,d0
+ beq 1f
+ clr d0
+ ret [],0
+1:
+ mov 1,d0
+ ret [],0
+
+/* lg_keep (#202): `call lg_keep,[d2,d3,a2,a3],24` from lg_wk, once a power-on, before its first write: CADLOG.TXT (the
+ * last power-on's log) -> CADPREV.TXT, through lg_wbf (free until lg_wk copies a report into it). lg_wbf starts as
+ * spaces, so a shorter log from an older version is padded: fopen "w" does not truncate. CADLOG.TXT stays whole until
+ * the copy is closed. No CADLOG.TXT: CADPREV.TXT stays as it is. (4,sp) the file handle. */
+lg_keep:
+ mov 1,d0
+ movbu d0,(lg_kpt)
+ mov (lg_wbf),a0
+ mov lg_bend - lg_buf,d1
+ lsr 2,d1
+ mov 0x20202020,d0
+1:
+ mov d0,(a0)
+ inc4 a0
+ add -1,d1
+ bne 1b
+ mov lg_plog,a0
+ mov lg_mr,a1
+ call fopen,[],4
+ cmp 0,a0
+ beq 9f
+ mov a0,(4,sp)
+ mov (4,sp),a1
+ mov lg_bend - lg_buf,d1
+ mov 1,d0
+ mov (lg_wbf),a0
+ call fread,[d2,d3,a2,a3],24
+ mov (4,sp),a0
+ call fclose,[d2,a2,a3],16
+ mov (lg_wbf),a0                  /* nothing read: keep the older copy */
+ mov (a0),d0
+ cmp 0x20202020,d0
+ beq 9f
+ mov lg_pprv,a0
+ mov lg_mw,a1
+ call fopen,[],4
+ cmp 0,a0
+ beq 9f
+ mov a0,(4,sp)
+ mov (4,sp),a1
+ mov lg_bend - lg_buf,d1
+ mov 1,d0
+ mov (lg_wbf),a0
+ call fwrite,[d2,d3,a2,a3],24
+ mov (4,sp),a0
+ call fclose,[d2,a2,a3],16
+9:
+ ret [d2,d3,a2,a3],24
+
+/* lg_tick: `call lg_tick,[d2,d3],16` -> d0 = ms since power-on, time asleep may be missing (USCLK counts down from
+ * 0x7fffffff in us and starts again about every 35 min). Under LOCK: lg_write and lg_wk both call it. lg_upl: USCLK
+ * at the last whole ms counted. */
+lg_tick:
+ clr d0
+ call LOCK,[d2],8
+ mov d0,(4,sp)
+ mov (USCLK),d3
+ and 0x7fffffff,d3
+ mov (lg_upl),d0
+ sub d3,d0
+ and 0x7fffffff,d0
+ clr d1
+ mov d1,mdr
+ mov 1000,d1
+ divu d1,d0
+ mov mdr,d1                       /* the us left over: counted next time */
+ add d3,d1
+ and 0x7fffffff,d1
+ mov d1,(lg_upl)
+ mov (lg_up),d2
+ add d0,d2
+ mov d2,(lg_up)
+ mov (4,sp),d0
+ call UNLOCK,[d2],8
+ mov d2,d0
+ ret [d2,d3],16
+
+/* lg_sec: `call lg_sec,[d2,d3],12`, d0 = ms -> seconds with 3 decimals. */
+lg_sec:
+ clr d1
+ mov d1,mdr
+ mov 1000,d1
+ divu d1,d0
+ mov mdr,d3
+ LGD
+ LGS lg_dot
+ cmp 100,d3
+ bcc 1f
+ LGS lg_ze
+ cmp 10,d3
+ bcc 1f
+ LGS lg_ze
+1:
+ mov d3,d0
+ LGD
+ ret [d2,d3],12
+ .balign 4
+lg_upl:
+ .long 0x7fffffff
+lg_up:                            /* ms counted so far */
+ .long 0
+
 /* ---- glow-shots-1 (2026-11-19, owner: "I cannot take more than one picture in a row if I have glow or halation on"):
- * the debug log's third line gets the shot timing, so a camera test shows where a quick second shot waits. USCLK is
+ * the debug log's [DIAG] gets the shot timing, so a camera test shows where a quick second shot waits. USCLK is
  * the camera's microsecond counter (it counts down; camera-read since the start-up timing of 2026-11-14 and grain g1b).
  *   - our code at each shutter event (lg_pr to trig_resume, the shutter waits for it): last and longest, and the
  *     longest's event number; a report shows the times up to the event before it (its own is still running);
@@ -12442,6 +12489,12 @@ lg_pme:                           /* its event (lg_n) */
  .long 0
 lg_wt0:                           /* USCLK before the writer's fopen */
  .long 0
+lg_bt0:                           /* USCLK when lg_write starts a report */
+ .long 0
+lg_bus:                           /* the last report's build (us) */
+ .long 0
+lg_bmx:                           /* the longest (us) */
+ .long 0
 lg_wms:                           /* the writer's last CADLOG.TXT write (ms) */
  .long 0
 lg_wmx:                           /* the longest (ms) */
@@ -12452,16 +12505,20 @@ pt_us:                            /* the last one's passes (us) */
  .long 0
 pt_mx:                            /* the longest (us) */
  .long 0
+pt_mn:                            /* its number, counted as pt_n */
+ .long 0
+pt_gn:                            /* photos with the CPU grain (no texture) */
+ .long 0
 
 /* ---- glow-shots-2 (2026-11-19; cad: "glow is faster, but halation still seems very slow"). glow-shots-1 on the camera:
  * our passes 1361 / 1742 ms a photo (Halation alone, indoors), and in Single the presses during them took no shot,
  * while Glow (the camera's own passes on the image processor, no CPU of ours) shot freely and the shutter handler ran
- * at once (our code at shutter events 0 ms). hl_run runs in the capture job's task with the lock (interrupts and
+ * at once (our code at shutter events 0 ms). hr_run runs in the capture job's task with the lock (interrupts and
  * dispatch off) held for most of its 1.4-1.7 s, so the camera's own tasks on that CPU barely run; the guess
  * (analysis): live view / AF work there, and Single (S-AF) waits for them. So:
- *   - hl_yld at the end of each of hl_run's lock groups (passes A and C, lock given back): while the shutter button
- *     is half-pressed (hl_hp), sleep one tick (sdl_dly_tsk 1: the OS's delay, as the log writer and the SDLOAD worker
- *     call it; it does nothing with dispatch off) so the camera's tasks get this CPU; until the photo's sleeps add up
+ *   - hl_yld at the end of each of hr_run's lock groups (passes A and C, lock given back): while the shutter button
+ *     is half-pressed (hl_hp), sleep one tick (sdl_dly_tsk 1: the OS's delay, as the log writer
+ *     calls it; it does nothing with dispatch off) so the camera's tasks get this CPU; until the photo's sleeps add up
  *     to HL_YUS (r1, 2026-11-20; was at most 800 sleeps: a held burst stretched a photo to 4.9 s on the camera, each
  *     sleep lasting ~5 ms while the burst's own work ran). The measured time decides, so a long tick can't stretch it.
  *   - hl_tk: the times of pass A (reading the frame), the map (blur, curve) and pass C (drawing) for the log.
@@ -12472,47 +12529,8 @@ rz_pay2:                          /* r4: the Halation Radius cells that rz_pay (
  .space 4352
 rz_pend2:
  .balign 2
-.section .ext11,"ax"               /* r5: hl_ga .. hl_c2 moved here from .ext13 (room for rz_pay2) */
+.section .ext11,"ax"               /* r5: hl_yld .. hl_c2 moved here from .ext13 (room for rz_pay2) */
  .balign 4
-/* hl_ga (speed-1, 2026-11-19): `call hl_ga,[d2],8`, d0 = bytes -> a0 = a 64-byte aligned buffer of at least that many
- * bytes, through its cached alias, or 0. malloc gives the uncached heap (0xa...; every access ~50 ns on the camera):
- * hl_run's grids are now used through the cached alias, as tg_fill's work buffer. The buffer is malloc(d0 + HL_GA)
- * rounded up to 64 bytes, so no line it touches through the cache holds a neighbour's bytes (a write-back would
- * otherwise put a stale copy of them back); malloc's pointer is kept in the 4 bytes before it, written uncached.
- * Not the uncached heap (never seen): given back, 0. hl_gf: `call hl_gf,[],4`, a0 = hl_ga's buffer: free. The
- * caller writes the lines back (FLUSH) before hl_gf. */
- .set HL_GA, 128
-hl_ga:
- add HL_GA,d0
- call malloc,[],4
- mov a0,d0
- cmp 0,d0
- beq 9f
- cmp 0xa0000000,d0
- bcs 8f
- cmp 0xb8000000,d0
- bcc 8f
- mov d0,d2
- add 64,d0
- and -64,d0
- mov d0,a0
- mov d2,(-4,a0)                   /* malloc's pointer (uncached) */
- add -0x40000000,d0
- mov d0,a0                        /* the cached alias */
- ret [d2],8
-8:
- call free,[],4
- mov 0,a0
-9:
- ret [d2],8
-hl_gf:
- mov a0,d0
- add 0x40000000,d0
- mov d0,a0
- mov (-4,a0),a0
- call free,[],4
- ret [],4
-
 /* hl_yld: `call hl_yld,[d2,d3,a2,a3],20`, no lock held (capture job's task): the sleep above; counts hl_yn, hl_yus. */
 hl_yld:
  movbu (hl_hp + 0x40000000),d0    /* the uncached alias (written by lg_pr on another CPU) */
@@ -12615,7 +12633,7 @@ hl_tk:
 9:
  ret [d2,d3],12
  .balign 4
-hl_tv:                            /* USCLK at hl_run's four points (hl_tk) */
+hl_tv:                            /* USCLK at hr_run's four points (hl_tk) */
  .long 0, 0, 0, 0
 hl_yn:                            /* this photo's sleeps (hl_yld) */
  .long 0
@@ -12633,12 +12651,8 @@ hl_lym:                           /* their time (ms) */
  .long 0
 hl_tn:                            /* photos timed */
  .long 0
-hl_spv:                           /* speed-1: the stack address seen by the last hl_run / tg_fill (debug log) */
- .long 0
-hl_cp:                            /* the colour table hl_run / hr_run add (hl_sel: hl_cb, or hl_c0 for black and white) */
+hl_cp:                            /* the color table hr_run's photo adds (hl_cb, or hl_c0 for black and white); hr_busy guards it */
  .long hl_cb
-tg_spv:
- .long 0
 hl_c2:                            /* pass C reached on this photo */
  .byte 0
 .section .ext13,"ax"
@@ -12660,9 +12674,13 @@ lg_bb:                            /* lg_write building lg_buf */
  .byte 0
 lg_bc:                            /* lg_wk copying lg_buf */
  .byte 0
+lg_ckd:                           /* 1: lg_wk has checked the card files (lg_chk) */
+ .byte 0
+lg_kpt:                           /* #202: lg_keep ran this power-on */
+ .byte 0
  .balign 4
 
-/* lg_top: `call lg_top,[d2,d3,a2,a3],24`: START-UP and the card files. */
+/* lg_top: `call lg_top,[d2,d3,a2,a3],24`: STARTUP and the card files. */
 lg_top:
  LGS lg_t4
  PVAL 5f
@@ -12714,7 +12732,6 @@ lg_top:
  LGS lg_miss
  movhu (STATE),d0
  LGD
- LGS lg_k0
 7:
  PVAL 15f                         /* dl6: card files vs this firmware (a2 = P, or 0) */
  bra 16f
@@ -12737,10 +12754,15 @@ lg_top:
  add -1,d3
  cmp 0,d3
  bne 17b
- mov lg_c1,a0
+ mov lg_yes,a0
  cmp 0,d2
- beq 19f
- mov lg_c2,a0
+ beq 18f
+ mov lg_no,a0
+18:
+ mov (lg_ft + 20 * (LG_NF - 1) + 12),d0
+ cmp 0,d0
+ bne 19f
+ mov lg_dash,a0                   /* the writer has not checked them yet */
 19:
  call lg_s,[],0
  mov lg_ft,a3
@@ -12759,14 +12781,16 @@ lg_top:
  mov (a0),a0
  call lg_s,[],0
  cmp 3,d2
- bne 21f
+ beq 22f
+ LGS lg_qt
+ bra 21f
+22:
  LGS lg_c4
  mov (16,a3),d0
  call lg_h,[],0
  LGS lg_c5
  mov (8,a3),d0
  call lg_h,[],0
- LGS lg_k0
 21:
  add 20,a3
  add -1,d3
@@ -12784,6 +12808,77 @@ lg_top:
  mov (ck_nm),d0
  LGD
  ret [d2,d3,a2,a3],24
+
+/* lg_wst: `call lg_wst,[d2,d3,a2,a3],24`: NOW's line on the WB '*' (#208): on a COLOR its shift, its film's, whether they
+ * differ (fw_dif), and fw_dst's last answer to the panel or the shooting screen. */
+lg_wst:
+ call fw_cs,[d2,d3,a2,a3],20
+ cmp 0,a0
+ beq 9f
+ mov a0,a2
+ mov a1,a3
+ LGS lg_ws0
+ mov a2,a0
+ mov a3,a1
+ call fw_two,[d2,d3,a2,a3],20
+ mov d1,d2
+ call lg_wsp,[d2,d3],12
+ LGS lg_ws1
+ mov d2,d0
+ call lg_wsp,[d2,d3],12
+ LGS lg_ws2
+ mov a2,a0
+ mov a3,a1
+ call fw_dif,[d2,d3,a2,a3],20
+ LGY
+ LGS lg_ws3
+ movbu (fw_ws),d0
+ mov lg_wsw,a0
+ call lg_nth,[],0
+ call lg_s,[],0
+ LGS lg_qt
+9:
+ ret [d2,d3,a2,a3],24
+lg_wsp:                           /* `call lg_wsp,[d2,d3],12`: d0 = a shift (fw_pk) -> "A-B n, G-M n" */
+ mov d0,d3
+ LGS lg_wsa
+ mov d3,d0
+ lsr 8,d0
+ call lg_wsn,[d2,d3],12
+ LGS lg_wsg
+ mov d3,d0
+ call lg_wsn,[d2,d3],12
+ ret [d2,d3],12
+lg_wsn:                           /* `call lg_wsn,[d2,d3],12`: d0's low byte, signed, in decimal */
+ extb d0
+ mov d0,d2
+ cmp 0,d2
+ bge 1f
+ LGS lg_wsm
+ clr d0
+ sub d2,d0
+ mov d0,d2
+1:
+ mov d2,d0
+ LGD
+ ret [d2,d3],12
+lg_ws0:
+ .asciz "\r\nwb-star: set=\""
+lg_ws1:
+ .asciz "\" film=\""
+lg_ws2:
+ .asciz "\" changed="
+lg_ws3:
+ .asciz " on_screen=\""
+lg_wsa:
+ .asciz "A-B "
+lg_wsg:
+ .asciz ", G-M "
+lg_wsm:
+ .asciz "-"
+lg_wsw:
+ .ascii "camera's own\000no\000yes\000"
+ .balign 4
 
 /* lg_now: `call lg_now,[d2,d3,a2,a3],24`: NOW: the shooting mode (and a custom mode's Save Settings), the picture mode
  * and its film, the film on each COLOR, the films with changes (fl_fch: the camera's '*'), the editor. */
@@ -12804,7 +12899,6 @@ lg_now:
  mov d3,d0
  lsr 4,d0
  LGD
- LGS lg_k0
  cmp 53,d2                        /* a photo custom mode: its Save Settings (1880..1884) */
  bcs 1f
  cmp 58,d2
@@ -12820,7 +12914,7 @@ lg_now:
 1:
  call lg_gp,[d3],8                /* a2 = P or 0 */
  LGS lg_w5
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  mov d0,d2
  call fl_k,[],0
@@ -12844,7 +12938,7 @@ lg_now:
  mov d2,d0
  LGD
  LGS lg_w7
- mov 897,d0
+ mov SID_MODE_FAMILY,d0
  call sget,[],4
  call lg_fm,[d2,d3],12
  cmp 0,a2
@@ -12861,14 +12955,15 @@ lg_now:
  mov d2,d0
  inc d0
  LGD
- LGS lg_c3
+ LGS lg_w9b
  mov 0,a3
  mov d2,d0
  call lg_kf,[d2,d3,a3],16
  cmp 0,d0
  bge 71f
- LGS lg_wa
+ LGS lg_none
 71:
+ LGS lg_qt
  inc d2
  cmp 4,d2
  bcs 7b
@@ -12893,8 +12988,10 @@ lg_now:
  cmp 20,d2
  bcs 72b
  cmp 0,d3
- bne 8f
+ bne 75f
  LGS lg_none
+75:
+ LGS lg_qt
 8:
  LGS lg_k7
  mov (EMARK,a2),d1
@@ -12908,7 +13005,7 @@ lg_now:
  call lg_gsn,[d2,d3,a2,a3],24     /* better grain g2: each COLOR's Film Grain strength and Grain Size */
  call lg_rzn,[d2,d3,a2,a3],24     /* Halation Radius: each COLOR's (hrrow.s) */
  call lg_swn,[d2,d3,a2,a3],24     /* Channel Swap: each COLOR's Channel Swap (swaprow.s) */
- call fc_txt,[d2,d3,a2,a3],24     /* Film Rolls (frcard.s, the card file) */
+ call lg_wst,[d2,d3,a2,a3],24     /* #208: the WB '*' */
 9:
  ret [d2,d3,a2,a3],24
 
@@ -12942,7 +13039,6 @@ lg_svt:
  LGS lg_x5
  movbu (UB_DIRTY),d0
  LGD
- LGS lg_k0
  LGS lg_x6
  mov (cm_nw),d0
  LGD
@@ -12981,15 +13077,12 @@ cm_txt:
  LGS cm_s2
  movbu (ss_v0),d0
  LGY
- LGS lg_k0
- LGN
- LGS cm_s3
  mov 5,d2                         /* P group first, then C1..C5 */
 1:
- LGN
+ LGS cm_s3
  mov d2,d0
  call lg_gn,[d2,d3],12
- LGT 11
+ LGS cm_s3b
  cmp 5,d2
  bne 2f
  LGS lg_dash
@@ -13010,7 +13103,7 @@ cm_txt:
  mov cm_ram + CM_SPM,a2
  add d2,a2
 3:
- LGT 26
+ LGS cm_s3c
  mov 0x80,d1                      /* the group's flag: bit n (Cn+1), bit 7 the P group */
  cmp 5,d2
  beq 32f
@@ -13026,7 +13119,7 @@ cm_txt:
  mov cm_s5,a0
 31:
  call lg_s,[],0
- LGT 46
+ LGS cm_s3d
  LGS lg_dash
  bra 6f
 4:
@@ -13044,11 +13137,11 @@ cm_txt:
  inc d3
  cmp 4,d3
  bcs 5b
- LGT 46
+ LGS cm_s3d
  movbu (a2),d0
  call lg_ch,[d2,d3],12
 6:
- LGT 59
+ LGS cm_s3e
  mov 1,d1                         /* the per-mode set */
  asl d2,d1
  mov lg_kept,a0
@@ -13062,6 +13155,7 @@ cm_txt:
  mov cm_s7,a0
 7:
  call lg_s,[],0
+ LGS lg_qt
  cmp 5,d2
  bne 8f
  clr d2
@@ -13096,7 +13190,6 @@ cm_txt:
  call lg_s,[],0
  mov d2,d0
  LGD
- LGS lg_k0
  LGS cm_sc                        /* counters */
  mov (cm_na),d0
  LGD
@@ -13145,9 +13238,7 @@ cm_txt:
  mov (ss_ml),d0
  and 0xffff,d0
  LGD
- LGS lg_k0
-9:
- LGS cm_sf                        /* rc_tr: the last 8 cm_go runs, newest first */
+9:                                /* rc_tr: the last 8 cm_go runs, newest first */
  clr d2
 10:
  movbu (rc_ti),d0
@@ -13160,8 +13251,7 @@ cm_txt:
  mov (a3),d0
  cmp 0,d0
  beq 19f
- LGN
- LGS cm_sg                        /* "  after event N" (the low 8 bits kept: the nearest number) */
+ LGS cm_sg                        /* the event number (the low 8 bits kept: the nearest number) */
  movbu (a3),d1
  mov (lg_n),d0
  sub d1,d0
@@ -13170,7 +13260,7 @@ cm_txt:
  sub d0,d1
  mov d1,d0
  LGD
- LGS lg_c3
+ LGS cm_sm
  movbu (1,a3),d0                  /* the code, or 0xc0 | the mode dial's position */
  cmp 0xc0,d0
  bcs 11f
@@ -13200,7 +13290,7 @@ cm_txt:
  beq 13f
  LGS cm_sj
 13:
- LGS cm_sk
+ LGS cm_sd
  movbu (3,a3),d0
  and 0x7f,d0
  LGD
@@ -13214,7 +13304,7 @@ cm_txt:
  bcs 10b
  ret [d2,d3,a2,a3],24
 
-/* lg_evt: `call lg_evt,[d2,d3,a2,a3],24`: the last 32 events, newest first: their stored lines (lg_line, LSLOT B
+/* lg_evt: `call lg_evt,[d2,d3,a2,a3],24`: EVENTS: the last 32 events, newest first: their stored lines (lg_line, LSLOT B
  * each, CR LF included), copied by words (spaces before the header's CR LF bring lg_cur to a 4-byte boundary); only
  * whole lines, while they fit before lg_bend. */
 lg_evt:
@@ -13253,8 +13343,8 @@ lg_evt:
  mov (lg_cur),a1
  mov a1,d0
  add LSLOT,d0
- cmp lg_bend,d0
- bhi 9f
+ cmp lg_bend - LG_ENDR,d0
+ bhi 8f
  mov d2,d0
  and 31,d0
  mov LSLOT,d1
@@ -13272,12 +13362,15 @@ lg_evt:
  mov a1,(lg_cur)
  add -1,d2
  bra 3b
+8:
+ mov 1,d0
+ movbu d0,(lg_cut)
 9:
  ret [d2,d3,a2,a3],24
 
 /* lg_cam: `call lg_cam,[d2,d3,a2,a3],24`, a3 = this event's lg_ring entry: the camera's own values now (getter only):
  * shutter / aperture as the AE left them (4000 / 4001, APEX x 256), ISO (6), exp comp (2), WB (1578, movie 1579), Custom
- * WB (107, K; read only when WB is Custom), the screen (LG_GUI), photos so far; drive (3265), AF mode (289), image
+ * WB (107, K; read only when WB is Custom), the screen (GUI_STATE), photos so far; drive (3265), AF mode (289), image
  * quality (861) cost ~2k instructions each, so one of them is read per event (lg_fv, at most 3 events old). */
 lg_cam:
  mov 4000,d0
@@ -13301,11 +13394,11 @@ lg_cam:
  mov 2,d0
  call sget,[],4
  movhu d0,(22,a3)
- movbu (0xa32d9d0d),d1            /* the photo / movie / S&Q switch: 2 photo */
- mov 1578,d0
+ movbu (UI_PSW),d1                /* the photo / movie / S&Q switch: 2 photo */
+ mov SID_WB_MODE_STILLS,d0
  cmp 2,d1
  beq 1f
- mov 1579,d0
+ mov SID_WB_MODE_MOVIE,d0
 1:
  call sget,[],4
  movbu d0,(24,a3)
@@ -13313,7 +13406,7 @@ lg_cam:
  movbu d1,(25,a3)
  cmp 9,d0                         /* Custom WB: its Kelvin */
  bne 2f
- mov 107,d0
+ mov SID_CUSTOM_WB_KELVIN,d0
  call sget,[],4
  clr d1
  mov d1,mdr
@@ -13345,7 +13438,7 @@ lg_cam:
  movhu d0,(28,a3)
  mov (lg_fv + 8),d0
  movhu d0,(30,a3)
- movhu (LG_GUI),d0
+ movhu (GUI_STATE),d0
  movhu d0,(32,a3)
  mov (lg_np),d0
  movhu d0,(34,a3)
@@ -13388,39 +13481,49 @@ lg_line:
  mov a0,(lg_ls)
  add LSLOT - 4,a0
  mov a0,(lg_lim)
- LGS lg_e1
  mov (a3),d0
  LGD
- LGT 7
+ LGT 5
+ mov (36,a3),d0
+ call lg_sec,[d2,d3],12
+ LGT 15
+ movbu (40,a3),d0
+ mov lg_ha,a0
+ cmp 0,d0
+ beq 5f
+ mov lg_re,a0
+5:
+ call lg_s,[],0
+ LGT 20
  movbu (14,a3),d0
  movbu (15,a3),d1
  call lg_mn,[d2,d3],12
- LGT 16
+ LGT 29
  movhu (32,a3),d0
  call lg_scr,[d2,d3],12
- LGT 24
+ LGT 37
  movhu (16,a3),d0
  exth d0
  call lg_tv,[d2,d3],12
- LGT 32
+ LGT 45
  movhu (18,a3),d0
  exth d0
  call lg_av,[d2,d3],12
- LGT 38
+ LGT 51
  movhu (20,a3),d0
  call lg_iso,[d2,d3],12
- LGT 48
+ LGT 58
  movhu (22,a3),d0
  exth d0
  call lg_ev,[d2,d3],12
- LGT 53
+ LGT 63
  movbu (24,a3),d0
  movbu (25,a3),d1
  call lg_wbn,[d2,d3],12
- LGT 64
+ LGT 75
  mov a3,a0
  call lg_pic,[d2,d3],12
- LGT 73
+ LGT 84
  movhu (26,a3),d0
  call lg_dvh,[d2,d3],12
  LGS lg_sl
@@ -13429,10 +13532,10 @@ lg_line:
  LGS lg_sl
  movhu (30,a3),d0
  call lg_dvh,[d2,d3],12
- LGT 86
+ LGT 96
  movbu (8,a3),d0
  LGY
- LGT 90
+ LGT 100
  movbu (9,a3),d0
  cmp 255,d0
  bne 1f
@@ -13441,7 +13544,7 @@ lg_line:
 1:
  LGD
 2:
- LGT 93
+ LGT 103
  movhu (34,a3),d0
  LGD
  mov (a3),d0                      /* the slot */
@@ -13482,11 +13585,7 @@ lg_new:
  add d0,a3
  ret [],0
 
- .macro LGF s                     /* SUMMARY's "Look at": ", " before all but the first (d3 counts) */
- cmp 0,d3
- beq 1f
- LGS lg_cm
-1:
+ .macro LGF s                     /* a WARN line (d3 counts) */
  LGS \s
  inc d3
  .endm
@@ -13500,147 +13599,26 @@ lg_new:
  LGS lg_rb
  .endm
 
-/* lg_sum: `call lg_sum,[d2,d3,a2,a3],24`: the build, the counters, SUMMARY (now, films, saves, photos, what to look at). */
+/* lg_sum: `call lg_sum,[d2,d3,a2,a3],24`: the title, the log line (the build, the counters), the warnings. */
 lg_sum:
  LGS lg_t1
  LGS lg_ver
+ LGS lg_t1b
+ call lg_new,[],0
+ mov (36,a3),d0
+ call lg_sec,[d2,d3],12
  LGS lg_t2
  mov (lg_n),d0
  LGD
  LGS lg_t3
  mov (lg_w),d0
  LGD
- mov (lg_tid),d0                  /* #85: who writes the file */
- mov lg_t3b,a0
- cmp 0,d0
- bgt 175f
- mov lg_t3c,a0
-175:
- call lg_s,[],0
- LGS tg_l1                        /* better grain g1: our grain tiles */
- mov (tg_n),d0
+ LGS lg_t3d
+ mov (lg_np),d0
  LGD
- LGS tg_l2
- mov (tg_nb),d0
+ LGS lg_t3e
+ movbu (rc_ti),d0
  LGD
- LGS tg_l3
- movbu (tg_w),d0
- LGD
- LGS tg_l4
- mov (tg_ms),d0
- LGD
- LGS tg_l5                        /* g3: tiles made the fast way */
- mov (tg_nf),d0
- LGD
- call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
- call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s) */
- call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
- call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
- call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
- call cv_glog,[d2,d3,a2,a3],24     /* camera test 2: the Curves title's guide object (rgbcurves.inc cv_gfd) */
- LGS vg_l1                        /* gentler Shading s1: our vignettes */
- mov (vg_n),d0
- LGD
- LGS vg_l2
- mov (vg_nt),d0
- LGD
- LGS vg_l3
- mov (vg_nd),d0
- LGD
- LGS vg_l4
- movbu (vg_lvc),d0
- extb d0
- cmp 0,d0
- bge 177f
- LGS vg_mi
- movbu (vg_lvc),d0
- extb d0
- not d0
- inc d0
-177:
- LGD
- LGS vg_l5
- mov (vg_ms),d0
- LGD
- LGS gs1_t1                        /* glow-shots-1: shot timing (ms) */
- mov (lg_pms),d0
- LGD
- LGS gs1_t2
- mov (lg_pmx),d0
- LGD
- LGS gs1_t3
- mov (lg_pme),d0
- LGD
- LGS gs1_t4
- mov (lg_wms),d0
- LGD
- LGS gs1_t2
- mov (lg_wmx),d0
- LGD
- LGS gs1_t5
- mov (pt_n),d0
- LGD
- LGS gs1_t6
- mov (pt_us),d0
- call lg_ums,[],0
- LGD
- LGS gs1_t2
- mov (pt_mx),d0
- call lg_ums,[],0
- LGD
- LGS gs2_t1                       /* glow-shots-2: Halation's last photo, per pass */
- mov (hl_ma),d0
- LGD
- LGS gs2_t2
- mov (hl_mb),d0
- LGD
- LGS gs2_t3
- mov (hl_mc),d0
- LGD
- LGS gs2_t4
- mov (hl_lyn),d0
- LGD
- LGS gs2_t6
- mov (hl_lym),d0
- LGD
- LGS gs2_t5
- LGS sp1_t1                       /* speed-1: where the stacks are (0x6.. cached, 0xa.. uncached) */
- mov (hl_spv),d0
- call lg_h,[],0
- LGS sp1_t2
- mov (tg_spv),d0
- call lg_h,[],0
- call lg_hlx,[d2,d3,a2,a3],20     /* r4: Halation's longest photo and longest single pause */
- LGS lg_y0                        /* now: mode, exposure, WB, picture, screen */
- call lg_new,[],0
- movbu (14,a3),d0
- movbu (15,a3),d1
- call lg_mn,[d2,d3],12
- LGS lg_cm
- movhu (16,a3),d0
- exth d0
- call lg_tv,[d2,d3],12
- LGS lg_sp
- movhu (18,a3),d0
- exth d0
- call lg_av,[d2,d3],12
- LGS lg_sp
- movhu (20,a3),d0
- call lg_iso,[d2,d3],12
- LGS lg_y1
- movhu (22,a3),d0
- exth d0
- call lg_ev,[d2,d3],12
- LGS lg_y2
- movbu (24,a3),d0
- movbu (25,a3),d1
- call lg_wbn,[d2,d3],12
- LGS lg_y3
- mov a3,a0
- call lg_pic,[d2,d3],12
- LGS lg_y4
- movhu (32,a3),d0
- call lg_scr,[d2,d3],12
  call lg_gp,[d3],8                /* a2 = P or 0; the card files that do not match -> lg_mm */
  clr d2
  mov lg_ft,a3
@@ -13658,64 +13636,6 @@ lg_sum:
  cmp 0,d3
  bne 1b
  mov d2,(lg_mm)
- LGS lg_y5                        /* films, card files, saves */
- movbu (ub_st),d0
- mov lg_u0,a0
- cmp 0,d0
- beq 3f
- movbu (ub_src),d0
- asl2 d0
- mov lg_srt,a0
- add d0,a0
- mov (a0),a0
-3:
- call lg_s,[],0
- LGS lg_y6
- mov (lg_mm),d0
- cmp 0,d0
- bne 4f
- LGS lg_c1
- bra 5f
-4:
- LGD
- LGS lg_y6b
-5:
- LGS lg_y7
- mov (lg_ns),d0
- LGD
- LGS lg_y8                        /* photos, mode changes, custom modes with films */
- mov (lg_np),d0
- LGD
- LGS lg_y9
- movbu (rc_ti),d0
- LGD
- LGS lg_ya
- clr d3
- clr d2
-6:
- movbu (cm_ram + CM_FL),d0
- mov 1,d1
- asl d2,d1
- and d1,d0
- beq 8f
- cmp 0,d3
- beq 7f
- LGS lg_sp
-7:
- inc d3
- LGS lg_mC
- mov d2,d0
- inc d0
- LGD
-8:
- inc d2
- cmp 5,d2
- bcs 6b
- cmp 0,d3
- bne 10f
- LGS lg_none
-10:
- LGS lg_yb                        /* what to look at (d3 counts) */
  clr d3
  cmp 0,a2
  bne 21f
@@ -13761,8 +13681,127 @@ lg_sum:
 28:
  cmp 0,d3
  bne 29f
+ mov (lg_ft + 20 * LG_NF - 8),d0   /* the last file's found word: 0 until lg_chk is through */
+ cmp 0,d0
+ bne 30f
+ LGS lg_la9
+ bra 29f
+30:
  LGS lg_la8
 29:
+ ret [d2,d3,a2,a3],24
+
+/* lg_diag: `call lg_diag,[d2,d3,a2,a3],24`: DIAG: each feature's counters, a line each. The Fn lever's are first: up to
+ * 32 lines of events. */
+lg_diag:
+ LGS lg_dh
+ call fnl_log,[d2,d3,a2,a3],24     /* #31 fl2: Fn lever flips, Drive / Subject Detection kept and put back (fnlever.s).
+                                   * First: its newest events are last, and a full report cuts the end */
+ LGS tg_l1                        /* better grain g1: our grain tiles */
+ mov (tg_n),d0
+ LGD
+ LGS tg_l2
+ mov (tg_nb),d0
+ LGD
+ LGS tg_l3
+ movbu (tg_w),d0
+ LGD
+ LGS tg_l4
+ mov (tg_ms),d0
+ LGD
+ LGS tg_l5                        /* g3: tiles made the fast way */
+ mov (tg_nf),d0
+ LGD
+ call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
+ call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
+ call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
+ call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
+ call cv_glog,[d2,d3,a2,a3],24     /* camera test 2: the Curves title's guide object (rgbcurves.inc cv_gfd) */
+ LGS vg_l1                        /* gentler Shading s1: our vignettes */
+ mov (vg_n),d0
+ LGD
+ LGS vg_l2
+ mov (vg_nt),d0
+ LGD
+ LGS vg_l3
+ mov (vg_nd),d0
+ LGD
+ LGS vg_l4
+ movbu (vg_lvc),d0
+ extb d0
+ cmp 0,d0
+ bge 177f
+ LGS vg_mi
+ movbu (vg_lvc),d0
+ extb d0
+ not d0
+ inc d0
+177:
+ LGD
+ LGS vg_l5
+ mov (vg_ms),d0
+ LGD
+ LGS gs1_t1                        /* glow-shots-1: shot timing (ms) */
+ mov (lg_pms),d0
+ LGD
+ LGS gs1_t2
+ mov (lg_pmx),d0
+ LGD
+ LGS gs1_t3
+ mov (lg_pme),d0
+ LGD
+ LGS gs1_t7
+ mov (lg_bus),d0
+ LGD
+ LGS gs1_t8
+ mov (lg_bmx),d0
+ LGD
+ LGS gs1_t4
+ mov (lg_wms),d0
+ LGD
+ LGS gs1_t2
+ mov (lg_wmx),d0
+ LGD
+ LGS gs1_t5
+ mov (pt_n),d0
+ LGD
+ LGS gs1_t6
+ mov (pt_us),d0
+ call lg_ums,[],0
+ LGD
+ LGS gs1_t2
+ mov (pt_mx),d0
+ call lg_ums,[],0
+ LGD
+ LGS gs1_t9
+ mov (pt_mn),d0
+ LGD
+ LGS gs1_ta
+ mov (pt_gn),d0
+ LGD
+ LGS gs2_t1                       /* glow-shots-2: Halation's last photo, per pass */
+ mov (hl_ma),d0
+ LGD
+ LGS gs2_t2
+ mov (hl_mb),d0
+ LGD
+ LGS gs2_t3
+ mov (hl_mc),d0
+ LGD
+ LGS gs2_t4
+ mov (hl_lyn),d0
+ LGD
+ LGS gs2_t6
+ mov (hl_lym),d0
+ LGD
+ call lg_hlx,[d2,d3,a2,a3],20     /* r4: Halation's longest photo and longest single pause */
+ call lg_gp,[d3],8
+ cmp 0,a2
+ beq 1f
+ call pi_txt,[d2,d3,a2,a3],24     /* peaking from the menu's line, then Film ISO's (isocard.s) */
+1:
+ call cr_txt,[d2,d3,a2,a3],24     /* the crop (crop.s) */
+ call hz_txt,[d2,d3,a2,a3],24     /* #167 lv3: the level (level.s) */
  ret [d2,d3,a2,a3],24
 
 /* lg_cnow: `call lg_cnow,[d2,d3,a2,a3],24`: CAMERA: the newest event's values (lg_cam) and the cached ones (lg_crf). */
@@ -13772,7 +13811,7 @@ lg_cnow:
  movhu (16,a3),d0
  exth d0
  call lg_tv,[d2,d3],12
- LGS lg_sp
+ LGS lg_z0b
  movhu (18,a3),d0
  exth d0
  call lg_av,[d2,d3],12
@@ -13799,14 +13838,13 @@ lg_cnow:
  movbu (24,a3),d0
  movbu (25,a3),d1
  call lg_wbn,[d2,d3],12
- LGS lg_lb
+ LGS lg_z3a
  movbu (24,a3),d0
  LGD
  LGS lg_z3b
  LGC CI_KEL
  LGS lg_z3c
  LGC CI_MWB
- LGS lg_rb
  LGS lg_z4                        /* the rest, as the camera's codes */
  movhu (26,a3),d0
  call lg_dvh,[d2,d3],12
@@ -13832,7 +13870,6 @@ lg_cnow:
  LGC CI_VQ
  LGS lg_z5f
  LGC CI_HS
- LGS lg_rb
  LGS lg_z6                        /* the Fn lever, the arrow pad */
  LGC CI_LEV
  LGS lg_z6b
@@ -13841,17 +13878,17 @@ lg_cnow:
  LGS lg_z6c
  mov (lg_cv + 4 * CI_MPAD),d0
  call lg_pad,[d2,d3],12
+ LGS lg_qt
  LGS lg_z7                        /* the screen */
  movhu (32,a3),d0
  mov d0,d2
  call lg_scr,[d2,d3],12
- LGS lg_lb
+ LGS lg_z7b
  mov d2,d0
  call lg_h4,[],0
- LGS lg_rb
  ret [d2,d3,a2,a3],24
 
-/* lg_btn: `call lg_btn,[d2,d3,a2,a3],24`: BUTTONS AND DIALS from lg_cv: photo and video buttons, our Creative Dial
+/* lg_btn: `call lg_btn,[d2,d3,a2,a3],24`: BUTTONS from lg_cv: photo and video buttons, our Creative Dial
  * rows, the dial functions in P / A / S / M for both Fn lever positions. */
 lg_btn:
  LGS lg_b0
@@ -13901,33 +13938,32 @@ lg_btn:
  inc d2
  cmp 4,d2
  bcs 1b
+ LGS lg_qt
  LGS lg_b3                        /* dials, lever position 1, then 2 */
  mov CI_DIAL,d2
  call lg_dl,[d2,d3,a2,a3],24
+ LGS lg_qt
  LGS lg_b4
  mov CI_DIAL + 2,d2
  call lg_dl,[d2,d3,a2,a3],24
+ LGS lg_qt
  ret [d2,d3,a2,a3],24
 
 /* lg_bl: `call lg_bl,[d2,d3,a2,a3],24`, d2 = the first lg_cv index, a3 = the names (pointers), d3 = how many ->
- * "Name function, ..." */
+ * a name="function" pair each */
 lg_bl:
- mov 0,a2                         /* a2: 0 before the first */
 1:
- cmp 0,a2
- beq 2f
- LGS lg_cm
-2:
- mov 1,a2
+ LGS lg_sp
  mov (a3),a0
  call lg_s,[],0
- LGS lg_sp
+ LGS lg_eq
  mov d2,d0
  asl2 d0
  mov lg_cv,a0
  add d0,a0
  mov (a0),d0
  call lg_fn,[d2,d3],12
+ LGS lg_qt
  inc d2
  inc4 a3
  add -1,d3
@@ -14001,7 +14037,7 @@ lg_pic:
 9:
  ret [d2,d3],12
 
-/* lg_scr: `call lg_scr,[d2,d3],12`, d0 = the GUI state (child << 8 | parent, as LG_GUI) -> a short name. */
+/* lg_scr: `call lg_scr,[d2,d3],12`, d0 = the GUI state (child << 8 | parent, as GUI_STATE) -> a short name. */
 lg_scr:
  mov d0,d2
  mov d0,d1
@@ -14134,10 +14170,9 @@ lg_av:
 9:
  ret [d2,d3],12
 
-/* lg_iso: `call lg_iso,[d2,d3],12`, d0 = the ISO setting (6): 0 Auto, else APEX Sv x 256 (ISO 100 = 1280) -> "ISO n". */
+/* lg_iso: `call lg_iso,[d2,d3],12`, d0 = the ISO setting (6): 0 Auto, else APEX Sv x 256 (ISO 100 = 1280) -> n. */
 lg_iso:
  mov d0,d2
- LGS lg_iso0
  cmp 0,d2
  bne 1f
  LGS lg_auto
@@ -14325,7 +14360,7 @@ lg_gxv:
 9:
  ret [d2,d3],12
 
-/* Kept section text (dl8): START-UP, CUSTOM MODES and BUTTONS AND DIALS change rarely, so each is made only when its
+/* Kept section text (dl8): STARTUP, CUSTOM MODES and BUTTONS change rarely, so each is made only when its
  * inputs (a key of words: lg_kstb / lg_kcmb / lg_kbtb) differ from the last time, and otherwise copied by words from
  * its kept text (ext11). A section starts and ends on a 4-byte boundary (spaces at the ends of lines). */
 lg_al4:                           /* `call lg_al4,[],0`: spaces up to a 4-byte boundary (uses d0, d1, a1) */
@@ -14377,7 +14412,7 @@ lg_kc:
  bne 1b
  mov a1,d0
  add d2,d0
- cmp lg_bend - 8,d0
+ cmp lg_bend - LG_ENDR,d0
  bhi 8f
  mov (8,a3),a0
  mov d2,d1
@@ -14397,7 +14432,7 @@ lg_ks:
  clr d0
  mov d0,(16,a3)
  mov (lg_cur),d2
- cmp lg_bend - 8,d2
+ cmp lg_bend - LG_ENDR,d2
  bcc 9f
  mov (lg_scs),a0
  mov a0,d0
@@ -14417,7 +14452,7 @@ lg_ks:
 9:
  ret [d2,d3,a2,a3],24
 
-lg_stc:                           /* `call lg_stc,[d2,d3,a2,a3],24`: START-UP (lg_top), kept */
+lg_stc:                           /* `call lg_stc,[d2,d3,a2,a3],24`: STARTUP (lg_top), kept */
  call lg_kstb,[d2,d3,a2,a3],24
  mov lg_sst,a3
  call lg_kc,[d2,d3,a2,a3],24
@@ -14439,7 +14474,7 @@ lg_cmc:                           /* `call lg_cmc,[d2,d3,a2,a3],24`: CUSTOM MODE
  call lg_ks,[d2,d3,a2,a3],24
 9:
  ret [d2,d3,a2,a3],24
-lg_btc:                           /* `call lg_btc,[d2,d3,a2,a3],24`: BUTTONS AND DIALS (lg_btn), kept; a line only until
+lg_btc:                           /* `call lg_btc,[d2,d3,a2,a3],24`: BUTTONS (lg_btn), kept; a line only until
                                    * lg_crf has read them all once (else the text changed at every event meanwhile) */
  mov (lg_cful),d0
  cmp 0,d0
@@ -14461,7 +14496,7 @@ lg_btc:                           /* `call lg_btc,[d2,d3,a2,a3],24`: BUTTONS AND
 9:
  ret [d2,d3,a2,a3],24
 
-/* lg_kstb: `call lg_kstb,[d2,d3,a2,a3],24`: START-UP's inputs -> lg_key (KST_W words): STATE, P's LOOKS / EDITS /
+/* lg_kstb: `call lg_kstb,[d2,d3,a2,a3],24`: STARTUP's inputs -> lg_key (KST_W words): STATE, P's LOOKS / EDITS /
  * code block / guide pictures / NAMES pointers, tg_ptr, the films block's state, each card file's {found, CRC}. */
 lg_kstb:
  mov lg_key,a3
@@ -14614,6 +14649,7 @@ lg_gsn:
  cmp 4,d3
  bcs 1b
 9:
+ LGS lg_qt
  ret [d2,d3,a2,a3],24
 
 /* lg_ckn: `call lg_ckn,[d2,d3,a2,a3],24` (v0.30 test 10): NOW's curves and mix: each COLOR's slot against the
@@ -14648,6 +14684,7 @@ lg_ckn:
  inc d2
  cmp 4,d2
  bcs 1b
+ LGS lg_qt
  call lg_new,[],0                 /* the picture mode's COLOR */
  movbu (11,a3),d2
  cmp 4,d2
@@ -14781,6 +14818,12 @@ lg_chk:                           /* `call lg_chk,[d2,d3,a2,a3],40`: each lg_ft 
  bne 1b
  ret [d2,d3,a2,a3],40
 lg_vd:                            /* `call lg_vd,[],0`: a3 = lg_ft row, a2 = P or 0 -> d0 verdict (lg_vt) */
+ mov (12,a3),d0
+ cmp 0,d0
+ bne 10f
+ mov 12,d0
+ ret [],0
+10:
  mov (4,a3),d1                    /* films in camera memory: LOOKS / EDITS / BUNDLES when the camera has its block */
  cmp 3,d1
  bcs 20f
@@ -14866,9 +14909,9 @@ lg_vd:                            /* `call lg_vd,[],0`: a3 = lg_ft row, a2 = P o
  * S 3, M 4, B 62, C1..C5 53..57, video / S&Q 10 (om-emu); 0 not known yet), d1 the mode dial's position (0 S, 1 A, 2 P,
  * 3..7 C5..C1, 8 B, 9 M) | the photo / movie / S&Q switch (2 / 1 / 0) << 4. Reads only. Uses d0, d1, a0. */
 lg_mode:
- movbu (0xa32d9d0d),d1
+ movbu (UI_PSW),d1
  asl 4,d1
- movbu (0xa32d9d0c),d0
+ movbu (UI_DIAL),d0
  and 15,d0
  or d0,d1
  clr d0
@@ -15100,6 +15143,8 @@ lg_kf:
  bcs 21f
  cmp 127,d0
  bcc 21f
+ cmp 34,d0                        /* no quote: the value stands in quotes */
+ beq 21f
  movbu d0,(a1)
  inc a1
 21:
@@ -15437,6 +15482,8 @@ lg_on:
  .byte 0
 lg_dty:
  .byte 0
+lg_cut:                           /* 1: this report ran out of room */
+ .byte 0
  .balign 4
 lg_ft:                            /* {path, kind, this build's header CRC (build.py), found, header CRC} (20 B):
                                    * kind 0 GUIDES, 1 LABELS, 2 TONES, 3 LOOKS, 4 written by the camera */
@@ -15448,9 +15495,9 @@ lg_ft:                            /* {path, kind, this build's header CRC (build
  .long lg_f5, 4, 0, 0, 0
  .set LG_NF, 6
 lg_fmt:                           /* sid 897 family -> name */
- .long 901, lg_n1, 988, lg_n2, 899, lg_n3, 900, lg_n4, 898, lg_n5, 0
+ .long SID_COLOR_MODE, lg_n1, SID_MONO_MODE, lg_n2, SID_ART_MODE, lg_n3, SID_CRT_MODE, lg_n4, 0
 lg_vt:
- .long lg_v0, lg_v1, lg_v2, lg_v3, lg_v4, lg_v5, lg_v6, lg_v7, lg_v8, lg_v9, lg_v10, lg_v11
+ .long lg_v0, lg_v1, lg_v2, lg_v3, lg_v4, lg_v5, lg_v6, lg_v7, lg_v8, lg_v9, lg_v10, lg_v11, lg_v12
 lg_srt:                           /* ub_src: where the films came from */
  .long lg_r0, lg_r1, lg_r2, lg_r3
 lg_cpt:                           /* mode codes 1..4 */
@@ -15462,7 +15509,7 @@ lg_mm:                            /* dl8: card files that do not match (lg_sum) 
 lg_fv:                            /* dl8: drive (3265), AF mode (289), image quality (861), -1 until read (lg_cam) */
  .long -1, -1, -1
 lg_fid:
- .short 3265, 289, 861
+ .short SID_DRIVE, 289, 861
 lg_fi:
  .byte 0
  .balign 4
@@ -15513,8 +15560,8 @@ lg_fnt:                           /* button / dial function codes -> name (resea
  .long 1697, lg_fn13, 1699, lg_fn12, 2, lg_fn1, 17, lg_fn14, 1701, lg_fn2, 1578, lg_fn3, 0
 lg_isot:                          /* ISO in 1/3 steps from 64 (Sv x 256 - 1280) x 3 / 256 + 2 */
  .long 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600, 32000, 40000, 51200, 64000, 80000, 102400
-lg_tvs:                           /* shutter in 1/3 steps, 60" (Tv -6) .. 1/32000 (Tv 15) */
- .ascii "60\"\00050\"\00040\"\00030\"\00025\"\00020\"\00015\"\00013\"\00010\"\0008\"\0006\"\0005\"\0004\"\0003.2\"\0002.5\"\0002\"\0001.6\"\0001.3\"\0001\"\0001/1.3\0001/1.6\0001/2\0001/2.5\0001/3\0001/4\0001/5\0001/6\0001/8\0001/10\0001/13\0001/15\0001/20\0001/25\0001/30\0001/40\0001/50\0001/60\0001/80\0001/100\0001/125\0001/160\0001/200\0001/250\0001/320\0001/400\0001/500\0001/640\0001/800\0001/1000\0001/1250\0001/1600\0001/2000\0001/2500\0001/3200\0001/4000\0001/5000\0001/6400\0001/8000\0001/10000\0001/12800\0001/16000\0001/20000\0001/25600\0001/32000\000"
+lg_tvs:                           /* shutter in 1/3 steps, 60s (Tv -6) .. 1/32000 (Tv 15) */
+ .ascii "60s\00050s\00040s\00030s\00025s\00020s\00015s\00013s\00010s\0008s\0006s\0005s\0004s\0003.2s\0002.5s\0002s\0001.6s\0001.3s\0001s\0001/1.3\0001/1.6\0001/2\0001/2.5\0001/3\0001/4\0001/5\0001/6\0001/8\0001/10\0001/13\0001/15\0001/20\0001/25\0001/30\0001/40\0001/50\0001/60\0001/80\0001/100\0001/125\0001/160\0001/200\0001/250\0001/320\0001/400\0001/500\0001/640\0001/800\0001/1000\0001/1250\0001/1600\0001/2000\0001/2500\0001/3200\0001/4000\0001/5000\0001/6400\0001/8000\0001/10000\0001/12800\0001/16000\0001/20000\0001/25600\0001/32000\000"
 lg_avs:                           /* f-number in 1/3 steps, f/1.0 (Av 0) .. f/32 (Av 10) */
  .ascii "1.0\0001.1\0001.2\0001.4\0001.6\0001.8\0002.0\0002.2\0002.5\0002.8\0003.2\0003.5\0004.0\0004.5\0005.0\0005.6\0006.3\0007.1\0008.0\0009.0\00010\00011\00013\00014\00016\00018\00020\00022\00025\00029\00032\000"
  .balign 4
@@ -15527,7 +15574,8 @@ lg_ring:                          /* 32 x 48 B {u32 number, u32 picture mode, u8
                                    * (lg_mode); dl8 (lg_cam): +16 s16 shutter (4000) and +18 aperture (4001) at the
                                    * half-press, +20 ISO (6), +22 exp comp (2), +24 u8 WB (1578 / movie 1579), +25 Custom
                                    * WB / 100 K (107), +26 drive (3265), +28 AF mode (289), +30 image quality (861), +32
-                                   * the screen (GUI state), +34 photos so far (lg_np)} */
+                                   * the screen (GUI state), +34 photos so far (lg_np),
+                                   * +36 u32 ms since power-on (lg_tick), +40 u8 1 a release, 0 a half-press} */
  .space 32 * 48
 lg_buf:
  .space 9216                       /* v0.30 test 10: 8192 -> 9216 (curves / CURVES.BIN / #54 lines) */
@@ -15538,87 +15586,91 @@ lg_pon:
  .asciz "C:\\OM3MOD\\DEBUG.TXT"
 lg_plog:
  .asciz "C:\\OM3MOD\\CADLOG.TXT"
+lg_pprv:                          /* #202: the last power-on's log */
+ .asciz "C:\\OM3MOD\\CADPREV.TXT"
 lg_mr:
  .asciz "r"
 lg_mw:
  .asciz "w"
  .include "lgver.inc"
 lg_t1:
- .asciz "Caduceus for OM-3 debug log\r\nBuild: "
+ .asciz "Caduceus for OM-3 debug log\r\nlog: format=2 build=\""
+lg_t1b:
+ .asciz "\" uptime_s="
 lg_t2:
- .asciz "\r\nWritten at shutter button event "
+ .asciz " events="
 lg_t3:
- .asciz " (a half-press and its release count one each); log writes this power-on: "
-lg_t3b:
- .asciz ", written in the background"
-lg_t3c:
- .asciz ", written in the shutter's task"
+ .asciz " writes="
+lg_t3d:
+ .asciz " photos="
+lg_t3e:
+ .asciz " mode_changes="
 gs1_t1:                            /* glow-shots-1: shot timing (lg_sum) */
- .asciz "\r\nShot timing (ms): our code at shutter events last "
+ .asciz "\r\nshot-timing: last_ms="
 gs1_t2:
- .asciz ", longest "
+ .asciz " max_ms="
 gs1_t3:
- .asciz " (event "
+ .asciz " max_at_event="
+gs1_t7:                           /* the report's build, in the shutter's task */
+ .asciz "\r\nlog-build: last_us="
+gs1_t8:
+ .asciz " max_us="
 gs1_t4:
- .asciz "); log file writes last "
+ .asciz "\r\nlog-writes: last_ms="
 gs1_t5:
- .asciz "; photos with our passes (Halation, Border, CPU grain) "
+ .asciz "\r\nphoto-passes: photos="
 gs1_t6:
- .asciz ", last "
+ .asciz " last_ms="
+gs1_t9:
+ .asciz " max_at_photo="
+gs1_ta:
+ .asciz " cpu_grain="
 gs2_t1:                           /* glow-shots-2 */
- .asciz "; Halation's last photo: pass A "
+ .asciz "\r\nhalation-last: pass_a_ms="
 gs2_t2:
- .asciz ", map "
+ .asciz " map_ms="
 gs2_t3:
- .asciz ", pass C "
+ .asciz " pass_c_ms="
 gs2_t4:
- .asciz ", pauses for the camera "
-gs2_t5:
- .asciz " ms)"
+ .asciz " pauses="
 gs2_t6:
- .asciz " ("
-sp1_t1:                           /* speed-1 */
- .asciz "; stacks at Halation "
-sp1_t2:
- .asciz ", grain tile "
+ .asciz " pause_ms="
 lg_t4:
- .asciz "\r\n\r\nSTART-UP (this power-on)\r\nSettings block: "
+ .asciz "\r\n\r\n[STARTUP]\r\nsettings: block="
 lg_found:
  .asciz "found"
 lg_miss:
- .asciz "missing (state "
-lg_k0:
- .asciz ")"
+ .asciz "missing state="
 lg_u1:
- .asciz "\r\nFilms: "
+ .asciz "\r\nfilms: from=\""
 lg_u0:
- .asciz "not read yet (the first half-press loads them)"
+ .asciz "not read yet\""
 lg_r0:
- .asciz "from the camera's memory"
+ .asciz "the camera"
 lg_r1:
- .asciz "from the card (unlike the films in camera)"
+ .asciz "the card, unlike the camera's"
 lg_r2:
- .asciz "from the card (first time: nothing in the camera yet)"
+ .asciz "the card, first time"
 lg_r3:
- .asciz "none (no films on the card or in the camera)"
+ .asciz "none"
 lg_u2:
- .asciz "; films block in camera memory at power-on: "
+ .asciz "\" camera_block="
 lg_u3:
- .asciz "none or not valid"
+ .asciz "none-or-invalid"
 lg_u4:
- .asciz "valid, generation "
+ .asciz "valid generation="
 lg_k1:
- .asciz "\r\nLoaded: films (LOOKS) "
+ .asciz "\r\nloaded: films="
 lg_k5:
- .asciz ", film changes and pictures (EDITS) "
+ .asciz " edits="
 lg_k4:
- .asciz ", TONES "
+ .asciz " tones="
 lg_k2:
- .asciz "\r\nLoaded: GUIDES code block "
+ .asciz " guides_code="
 lg_k3:
- .asciz ", guide pictures "
+ .asciz " guide_pictures="
 lg_k6:
- .asciz ", NAMES.BIN (optional) "
+ .asciz " names="
 lg_f0:
  .asciz "C:\\OM3MOD\\GUIDES.BIN"
 lg_f1:
@@ -15639,60 +15691,56 @@ lg_n3:
  .asciz "ART"
 lg_n4:
  .asciz "CRT"
-lg_n5:
- .asciz "898 (not a dial position)"
 lg_c0:
- .asciz "\r\nCard files: "
-lg_c1:
- .asciz "all match this firmware"
-lg_c2:
- .asciz "MISMATCH - see the lines marked MISMATCH or MISSING"
+ .asciz "\r\ncard-files: match="
 lg_c6:
- .asciz "\r\n  "
+ .asciz "\r\ncard-file: name="
 lg_c3:
- .asciz ": "
+ .asciz " state=\""
 lg_c4:
- .asciz " (its checksum "
+ .asciz "\" checksum="
 lg_c5:
- .asciz ", this firmware's copy "
+ .asciz " expected="
 lg_v0:
- .asciz "matches this firmware"
+ .asciz "OK"
 lg_v1:
  .asciz "MISSING"
 lg_v2:
- .asciz "MISMATCH - made for a different firmware build"
+ .asciz "MISMATCH: made for a different firmware build"
 lg_v3:
- .asciz "MISMATCH - a different version, not the copy made for this firmware"
+ .asciz "MISMATCH: a different version"
 lg_v4:
- .asciz "MISMATCH - damaged or the wrong format (the camera refused it)"
+ .asciz "MISMATCH: damaged or the wrong format"
 lg_v5:
- .asciz "OK (your own films)"
+ .asciz "OK, your own films"
 lg_v6:
- .asciz "OK (written by the camera)"
+ .asciz "OK, written by the camera"
 lg_v7:
- .asciz "not made yet (normal: the camera makes it when you save edits)"
+ .asciz "not made yet"
 lg_v8:
- .asciz "not checked (no settings block)"
+ .asciz "not checked, no settings block"
 lg_v9:
- .asciz "not needed (kept in the camera's memory)"
+ .asciz "not needed, kept in the camera"
 lg_v10:
- .asciz "on the card (taken when unlike the camera's own films)"
+ .asciz "on the card, taken when unlike the camera's films"
 lg_v11:
- .asciz "on the card, not used (kept in the camera's memory)"
+ .asciz "on the card, not used"
+lg_v12:
+ .asciz "not checked yet"
 lg_w0:
- .asciz "\r\n\r\nNOW\r\nShooting mode: "
+ .asciz "\r\n\r\n[NOW]\r\nmode: name=\""
 lg_w1:
- .asciz " (mode code "
+ .asciz "\" code="
 lg_w1b:
- .asciz " (code "
+ .asciz "\" code="
 lg_w2:
- .asciz ", mode dial position "
+ .asciz " dial="
 lg_w3:
- .asciz ", photo / movie / S&Q switch "
+ .asciz " switch="
 lg_w4:
- .asciz "; Save Settings: "
+ .asciz " save_settings="
 lg_w5:
- .asciz "\r\nPicture mode: "
+ .asciz "\r\npicture: name=\""
 lg_col:
  .asciz "COLOR "
 lg_cm:
@@ -15700,63 +15748,73 @@ lg_cm:
 lg_pmn:
  .asciz "picture mode "
 lg_w6:
- .asciz " (setting 111 = "
+ .asciz "\" setting="
 lg_w7:
- .asciz "); Creative Dial: "
+ .asciz " dial="
 lg_w8:
- .asciz "\r\nCOLOR 1-4: no films loaded"
+ .asciz "\r\nfilms: loaded=no"
 lg_w9:
- .asciz "\r\nCOLOR "
-lg_wa:
- .asciz "its own settings, no film"
+ .asciz "\r\ncolor"
+lg_w9b:
+ .asciz ": film=\""
 lg_wb:
- .asciz "\r\nFilms with changes (a * in the camera): "
+ .asciz "\r\nfilms-changed: films=\""
 lg_none:
  .asciz "none"
 lg_k7:
- .asciz "\r\nEditor opened since power-on: "
+ .asciz "\r\neditor: opened="
 lg_x0:
- .asciz "\r\n\r\nSAVES (this power-on)\r\nEdits waiting to be saved: "
+ .asciz "\r\n\r\n[SAVES]\r\nedits: waiting="
 lg_k9:
- .asciz "; last save result: "
+ .asciz " last_result=\""
 lg_nb:
- .asciz "- (no settings block)"
+ .asciz "- last_result=\"-"
 lg_x1:
- .asciz "; saves at shutter events: "
+ .asciz "\" at_events="
 lg_x2:
- .asciz "\r\nFilms block in camera memory: writes "
+ .asciz "\r\nfilms-block: writes="
 lg_x3:
- .asciz ", generation now "
+ .asciz " generation="
 lg_x4:
- .asciz "; held back for the camera's own save: "
+ .asciz " held="
 lg_x5:
- .asciz " (its changed byte: "
+ .asciz " changed_byte="
 lg_x6:
- .asciz "\r\nCustom-mode record (OM3C): writes "
+ .asciz "\r\ncustom-record: writes="
 lg_x7:
- .asciz ", held back: "
+ .asciz " held="
 lg_x8:
- .asciz "; per-mode record (OM3S): writes "
+ .asciz "\r\nper-mode-record: writes="
 lg_x9:
- .asciz ", not written yet: "
+ .asciz " waiting="
 lg_xa:
- .asciz "\r\nFilms put back after a shooting-mode change: "
+ .asciz "\r\nfilms-put-back: count="
 lg_xb:
- .asciz " (camera settings written: "
+ .asciz " settings_written="
 lg_xc:
- .asciz "); waiting for the next screen event: "
+ .asciz " waiting="
 cm_s1:
- .asciz "\r\n\r\nCUSTOM MODES (records valid at the first look: custom modes "
+ .asciz "\r\n\r\n[CUSTOM MODES]\r\nrecords: custom_valid="
 cm_s2:
- .asciz ", per-mode settings "
+ .asciz " per_mode_valid="
 cm_s3:
- .asciz "Mode       Save Settings  Films on COLOR 1-4  Picture mode Own copy"
+ .asciz "\r\ngroup: name="
+cm_s3b:
+ .asciz " save="
+cm_s3c:
+ .asciz " films=\""
+cm_s3d:
+ .asciz "\" picture=\""
+cm_s3e:
+ .asciz "\" own_copy=\""
+cm_sm:
+ .asciz " mode=\""
 cm_s4:
  .asciz "not assigned"
 cm_s5:
  .asciz "not kept yet"
 cm_s6:
- .asciz "to build from the films"
+ .asciz "to build"
 cm_s7:
  .asciz "not yet"
 lg_kept:
@@ -15765,66 +15823,76 @@ lg_dash:
  .asciz "-"
 lg_sp:
  .asciz " "
+lg_qt:
+ .asciz "\""
+lg_eq:
+ .asciz "=\""
 lg_own:
  .asciz "own"
 cm_s8:
- .asciz "\r\nNow: group "
+ .asciz "\r\ngroup-now: name="
 cm_s9:
- .asciz " (last look: mode code "
+ .asciz " mode_code="
 cm_s9b:
- .asciz " (last look: mode dial position "
+ .asciz " dial="
 cm_sa:
- .asciz "); per-mode set "
+ .asciz " per_mode="
 cm_sb:
- .asciz " (photo check: mode code "
+ .asciz " photo_code="
 cm_sbb:
- .asciz " (photo check: switch position "
+ .asciz " switch="
 cm_sc:
- .asciz "\r\nThis power-on: Assigns "
+ .asciz "\r\ncustom-modes: assigns="
 cm_sd:
- .asciz ", films switched "
+ .asciz " films_switched="
 cm_se:
- .asciz ", picture modes set "
+ .asciz " pictures_set="
 ss_s6:
- .asciz "\r\nPer-mode settings: entries on the camera's own values "
+ .asciz "\r\nper-mode: from_camera="
 ss_s7:
- .asciz ", sets made "
+ .asciz " sets_made="
 ss_s8:
- .asciz ", COLOR rows put back "
+ .asciz " rows_put_back="
 ss_s9:
- .asciz ", sets saved "
+ .asciz " sets_saved="
 ss_s11:
- .asciz ", built from the films "
+ .asciz " from_films="
 ss_s14:
- .asciz ", film changes swapped in "
+ .asciz " changes_swapped="
 ss_s12:
- .asciz "\r\nCamera COLOR values that differed from a Reset custom mode's own: "
+ .asciz "\r\nreset-mismatch: count="
 ss_s13:
- .asciz " (last: set "
+ .asciz " last_set="
 ss_s15:
- .asciz ", COLOR "
+ .asciz " color="
 ss_s16:
- .asciz ", setting "
-cm_sf:
- .asciz "\r\nLast shooting-mode changes (newest first):"
+ .asciz " setting="
 cm_sg:
- .asciz "  after event "
+ .asciz "\r\nmode-change: after_event="
 cm_sh:
- .asciz " (dial position "
+ .asciz "\" dial="
 cm_si:
- .asciz ") -> "
+ .asciz " group="
 cm_sj:
- .asciz ", first look after the films loaded"
-cm_sk:
- .asciz ", films switched "
+ .asciz " first_look=yes"
 cm_sl:
- .asciz ", picture mode set"
+ .asciz " picture_set=yes"
 lg_t7:
- .asciz "\r\n\r\nLAST 32 SHUTTER BUTTON EVENTS (newest first; Drv/AF/Qual: camera codes; Ed: edits waiting; Sv: save result, 1 saved)"
+ .asciz "\r\n\r\n[EVENTS]"
 lg_e0:
- .asciz "#      Mode     Screen  Shutter Aper. ISO       EC   WB         Picture  Drv/AF/Qual  Ed  Sv Photos"
-lg_e1:
- .asciz "#"
+ .asciz "#    Time s    Ev   Mode     Screen  Shutter Aper. ISO    EC   WB          Picture  Drv/AF/Qual Ed  Sv Photos"
+lg_ha:
+ .asciz "half"
+lg_re:
+ .asciz "rel"
+lg_ze:
+ .asciz "0"
+lg_dh:
+ .asciz "\r\n[DIAG]"
+lg_end:
+ .asciz "\r\n[END]"
+lg_tr:
+ .asciz " truncated=yes"
 lg_film:
  .asciz " FILM "
 lg_film0:
@@ -15874,9 +15942,9 @@ lg_gx:
 lg_rst:
  .asciz "Reset"
 lg_q0:
- .asciz "\r\nCurves / mix on COLOR 1-4: "
+ .asciz "\r\ncurves-mix: colors=\""
 lg_gz0:                           /* better grain g2 */
- .asciz "\r\nFilm Grain on COLOR 1-4: "
+ .asciz "\r\nfilm-grain: colors=\""
 lg_gz1:
  .asciz "Off"
 lg_gw:
@@ -15884,161 +15952,143 @@ lg_gw:
 lg_qw:
  .ascii "none\000none (its film has some)\000its film's\000changed\000"
 lg_q1:
- .asciz "\r\nCOLOR "
+ .asciz "\r\ncurves-now: color="
 lg_q2:
- .asciz " curves R "
+ .asciz " r=\""
 lg_q3:
- .asciz ", G "
+ .asciz "\" g=\""
 lg_q4:
- .asciz ", B "
+ .asciz "\" b=\""
 lg_q5:
- .asciz "; mix "
+ .asciz "\" mix=\""
 lg_q6:
- .asciz "; following its film's built-in: curves "
+ .asciz "\" follows_curves="
 lg_q7:
- .asciz ", mix "
+ .asciz " follows_mix="
 lg_q8:
- .asciz " (a slot from before test 9: no follow marks)"
+ .asciz "\" follows_curves=- follows_mix=-"
 lg_q9:
- .asciz "\r\nCURVES.BIN (each film's built-in curves and mix): in camera memory: "
+ .asciz "\r\ncurves-file: in_camera="
 lg_qa:
- .asciz "; this power-on's card: "
+ .asciz " card=\""
 lg_qb:
- .asciz "; films it matches: "
+ .asciz "\" films_matched="
 lg_qc:
- .asciz "\r\nCURVES.BIN: writes to camera memory "
+ .asciz "\r\ncurves-record: writes="
 lg_qst:
- .ascii "none\000taken\000the same\000not valid\000not taken (it matches none of the films), the copy kept\000"
+ .ascii "none\000taken\000the same\000not valid\000matches no film, the copy kept\000"
 lg_qo:                            /* the slot's bytes of the 15 curve values (curvesfile.inc ck_map), then the 6 mix */
  .byte 0, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
 lg_hld:
  .asciz "Hold"
-lg_y0:
- .asciz "\r\n\r\nSUMMARY\r\nNow: "
-lg_y1:
- .asciz ", exp comp "
-lg_y2:
- .asciz ", WB "
-lg_y3:
- .asciz "; "
-lg_y4:
- .asciz "; screen: "
-lg_y5:
- .asciz "\r\nFilms: "
-lg_y6:
- .asciz "; card files: "
-lg_y6b:
- .asciz " not matching this firmware (START-UP)"
-lg_y7:
- .asciz "; saves at shutter events: "
-lg_y8:
- .asciz "\r\nPhotos taken this power-on: "
-lg_y9:
- .asciz "; shooting-mode changes: "
-lg_ya:
- .asciz "; custom modes with films: "
-lg_yb:
- .asciz "\r\nLook at: "
 lg_la0:
- .asciz "no settings block"
+ .asciz "\r\nWARN settings: no settings block"
 lg_la1:
- .asciz "card files"
+ .asciz "\r\nWARN card-files: some do not match this firmware, see [STARTUP]"
 lg_la2:
- .asciz "no films"
+ .asciz "\r\nWARN films: none on the card or in the camera"
 lg_la3:
- .asciz "films block write held back"
+ .asciz "\r\nWARN films: write to camera memory held back"
 lg_la4:
- .asciz "custom-mode record held back"
+ .asciz "\r\nWARN custom-modes: record write held back"
 lg_la5:
- .asciz "per-mode record not written yet"
+ .asciz "\r\nWARN per-mode: record not written yet"
 lg_la6:
- .asciz "films waiting to be put back"
+ .asciz "\r\nWARN films: waiting to be put back"
 lg_la7:
- .asciz "a Reset custom mode's values differ"
+ .asciz "\r\nWARN custom-modes: a Reset custom mode's values differ"
 lg_la8:
- .asciz "nothing unusual"
+ .asciz "\r\nOK no warnings"
+lg_la9:
+ .asciz "\r\nOK no warnings yet, card files not checked"
 lg_z0:
- .asciz "\r\n\r\nCAMERA (its own settings, read only; [n] = the camera's own code)\r\nExposure at the last half-press: "
+ .asciz "\r\n\r\n[CAMERA]\r\nexposure: shutter="
+lg_z0b:
+ .asciz " aperture="
 lg_z1:
- .asciz "; as set: shutter "
+ .asciz " shutter_set="
 lg_z1b:
- .asciz ", aperture "
+ .asciz " aperture_set="
 lg_z2:
- .asciz "\r\n"
+ .asciz " iso="
 lg_z2b:
- .asciz ", exp comp "
+ .asciz " ec="
 lg_z2c:
- .asciz ", flash comp "
+ .asciz " flash_ec="
 lg_z3:
- .asciz "\r\nWhite balance: "
+ .asciz "\r\nwhite-balance: mode=\""
+lg_z3a:
+ .asciz "\" code="
 lg_z3b:
- .asciz "], Custom WB setting "
+ .asciz " kelvin="
 lg_z3c:
- .asciz " K; video WB ["
+ .asciz " video_code="
 lg_z4:
- .asciz "\r\nDrive ["
+ .asciz "\r\ncodes: drive="
 lg_z4b:
- .asciz "], AF mode ["
+ .asciz " af_mode="
 lg_z4c:
- .asciz "], AF target ["
+ .asciz " af_target="
 lg_z4d:
- .asciz "], face / eye ["
+ .asciz " face_eye="
 lg_z4e:
- .asciz "], metering ["
+ .asciz " metering="
 lg_z5:
- .asciz "]\r\nFlash ["
+ .asciz " flash="
 lg_z5b:
- .asciz "], stabiliser ["
+ .asciz " stabilizer="
 lg_z5c:
- .asciz "], aspect ["
+ .asciz " aspect="
 lg_z5d:
- .asciz "], image quality ["
+ .asciz " image_quality="
 lg_z5e:
- .asciz "], video quality ["
+ .asciz " video_quality="
 lg_z5f:
- .asciz "], quick-panel item 1714 ["
+ .asciz " panel_1714="
 lg_z6:
- .asciz "\r\nFn lever ["
+ .asciz "\r\ncontrols: fn_lever="
 lg_z6b:
- .asciz "] (8 = position 2); arrow pad: photo "
+ .asciz " arrows_photo=\""
 lg_z6c:
- .asciz ", video "
+ .asciz "\" arrows_video=\""
 lg_z7:
- .asciz "\r\nScreen at this event: "
+ .asciz "\r\nscreen: name="
+lg_z7b:
+ .asciz " code="
 lg_b0:
- .asciz "\r\n\r\nBUTTONS AND DIALS (read a few at each event, each at most 16 events old)\r\nPhoto buttons: "
+ .asciz "\r\n\r\n[BUTTONS]\r\nphoto:"
 lg_b1:
- .asciz "\r\nVideo buttons: "
+ .asciz "\r\nvideo:"
 lg_b5:
- .asciz "\r\n\r\nBUTTONS AND DIALS: not all read yet (a few at each event, all by the 16th)"
+ .asciz "\r\n\r\n[BUTTONS]\r\nbuttons: read=partial"
 lg_b2:
- .asciz "\r\nCreative Dial rows (ours): "
+ .asciz "\r\ncreative-dial: rows=\""
 lg_b3:
- .asciz "\r\nDials (front / rear), Fn lever position 1: "
+ .asciz "\r\ndials-lever1: front_rear=\""
 lg_b4:
- .asciz "\r\nDials (front / rear), Fn lever position 2: "
+ .asciz "\r\ndials-lever2: front_rear=\""
 lg_bn0:
- .asciz "Fn"
+ .asciz "fn"
 lg_bn1:
- .asciz "REC"
+ .asciz "rec"
 lg_bn2:
- .asciz "|o|"
+ .asciz "o_button"
 lg_bn3:
- .asciz "CP"
+ .asciz "cp"
 lg_bn4:
- .asciz "AF-ON"
+ .asciz "af_on"
 lg_bn5:
- .asciz "Up"
+ .asciz "up"
 lg_bn6:
- .asciz "Left"
+ .asciz "left"
 lg_bn7:
- .asciz "Right"
+ .asciz "right"
 lg_bn8:
- .asciz "Down"
+ .asciz "down"
 lg_bn9:
- .asciz "Delete"
+ .asciz "delete"
 lg_bn10:
- .asciz "L-Fn"
+ .asciz "l_fn"
 lg_dv0:
  .asciz "Normal"
 lg_fn0:
@@ -16101,8 +16151,6 @@ lg_kk:
  .asciz "K"
 lg_wbq:
  .asciz "WB "
-lg_iso0:
- .asciz "ISO "
 lg_auto:
  .asciz "Auto"
 lg_fs:
@@ -16164,7 +16212,7 @@ lg_kcm:
  .space 4 * KCM_W
 lg_kbt:
  .space 4 * KBT_W
-lg_tst:                           /* the kept text of START-UP, CUSTOM MODES, BUTTONS AND DIALS */
+lg_tst:                           /* the kept text of STARTUP, CUSTOM MODES, BUTTONS */
  .space 1024
 lg_tcm:
  .space 2048
@@ -16183,16 +16231,7 @@ sx_set:                           /* from sl_set (entered as the manager: d0 id,
  mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on), for rc_put */
  jmp fnl_sx                       /* #31 (fnlever.s): Drive / Subject Detection noted, in this frame; back at fnl_sxb */
 fnl_sxb:
- cmp 901,d0                       /* Film Rolls: while a roll is in, its film (901) and ISO (6) (fc_lk -> the card file) */
- beq 03f
- cmp 6,d0
- bne 04f
-03:
- call fc_lk,[d2,d3,a2,a3],32
- mov (68,sp),d3                   /* MDR = the setter's return address again (the call changed it) */
- mov d3,mdr
-04:
- cmp 1440,d0                      /* k2: 1440 closes every mode-dial change (om-emu: ... 682, [162], 2188, 1440, */
+ cmp SID_MODE_DIAL_DONE,d0        /* k2: 1440 closes every mode-dial change (om-emu: ... 682, [162], 2188, 1440, */
  bne 0f                           /* 2136 / 2137), after the camera swapped COLOR 1..4's settings for the mode's own
                                    * (a photo C mode assigned in P keeps 162 at P's 76: k1's 162 missed it); with the
                                    * films in, rc_go re-applies them */
@@ -16207,7 +16246,7 @@ fnl_sxb:
                                    * switches films at 897), not at a later GUI event: on the camera the GUI got no
                                    * event until a half-press (k3: "it switches after a half-press") */
 01:
- mov 1440,d0
+ mov SID_MODE_DIAL_DONE,d0
  mov d2,d1
  mov (rc_in),a0
  mov d3,a1
@@ -16215,7 +16254,7 @@ fnl_sxb:
  mov d2,mdr
  jmp sl_set0                      /* 1440 itself: stock */
 0:
- cmp 901,d0
+ cmp SID_COLOR_MODE,d0
  bne 1f
  mov 1,d2                         /* a picture-mode change: the group's settings are kept at the next GUI event */
  movbu d2,(el_pk)                 /* (gx_map), not only at the next shutter event */
@@ -16237,7 +16276,7 @@ fnl_sxb:
 04:
  call lv_due,[d2,d3],12           /* #54: and the label shows no picture until the switch (d1, a0, a1 kept) */
 03:
- mov 901,d0
+ mov SID_COLOR_MODE,d0
 02:
  add -16,sp                       /* dr5: the dial position on COLOR keeps this choice (dm_rec); */
  mov a0,(4,sp)                    /* dr6: all on the stack (the camera's dial handler and the power-on */
@@ -16248,26 +16287,11 @@ fnl_sxb:
  mov (8,sp),a1
  mov (12,sp),d1
  add 16,sp
- mov 901,d0
+ mov SID_COLOR_MODE,d0
  jmp fl_set
 1:
- cmp 897,d0
+ cmp SID_MODE_FAMILY,d0
  beq 2f
- cmp 269,d0                       /* crop83-2: Image Aspect set through the facade (crop.s cr_sv), then stock */
- bne 86f
- add -16,sp
- mov a0,(4,sp)
- mov a1,(8,sp)
- mov d1,(12,sp)
- call cr_sv,[d2,d3,a2,a3],20
- mov (4,sp),a0
- mov (8,sp),a1
- mov (12,sp),d1
- add 16,sp
- mov 269,d0
- mov (68,sp),d2                   /* MDR = the setter's return address again, as the 1440 path leaves it */
- mov d2,mdr
-86:
  jmp sl_set0
 2:
  clr d2
@@ -16286,7 +16310,7 @@ fnl_sxb:
  cmp 0,d1
  bne 41f
 40:
- mov 897,d0                       /* stock, with the family back in d1 */
+ mov SID_MODE_FAMILY,d0           /* stock, with the family back in d1 */
  mov (a3),d1
  jmp sl_set0
 41:                               /* v0.27 dr3 (owner): each position -> a mode (its own / CRT / ART / COLOR / MONO);
@@ -16306,7 +16330,7 @@ fnl_sxb:
  mov dm_fam,a3                    /* not COLOR: that mode's family, the stock way */
  asl2 d0
  add d0,a3
- mov 897,d0
+ mov SID_MODE_FAMILY,d0
  mov (a3),d1
  jmp sl_set0
 43:
@@ -16332,20 +16356,20 @@ fnl_sxb:
  mov d1,d3
  bra 55f
 44:
- mov 897,d0
- mov 901,d1
+ mov SID_MODE_FAMILY,d0
+ mov SID_COLOR_MODE,d1
  jmp sl_set0
 55:
  add -12,sp                       /* (0) call slot, (4) a0, (8) a1 */
  mov a0,(4,sp)
  mov a1,(8,sp)
- mov 897,d0
- mov 901,d1
+ mov SID_MODE_FAMILY,d0
+ mov SID_COLOR_MODE,d1
  call manager,[d2,d3,a2,a3],68    /* the family: COLOR */
  mov (4,sp),a0
  mov (8,sp),a1
  add 12,sp
- mov 901,d0
+ mov SID_COLOR_MODE,d0
  cmp 11,d3
  bcc 6f
  add -1,d3                        /* COLOR k */
@@ -16359,7 +16383,7 @@ fnl_sxb:
  mov d3,d1
  jmp fl_set
 /* dm_turn: `call dm_turn,[d2,d3,a2,a3],24`, d2 = the position the dial is on now (0..3: CRT, ART, COLOR, MONO) ->
- * d0 = its mode (0..3), d1 = the COLOR choice it keeps (dm_cur code, 0 none). Reads only: no setting is written here
+ * d0 = its mode (0..3), d1 = the COLOR choice it keeps (dm_map code, 0 none). Reads only: no setting is written here
  * (dr4 on the camera: writing settings from the power-on path made the start slow and once froze it). The choices are
  * written when the owner changes the COLOR choice (dm_rec, from the SetValue(901) in sx_set). */
 dm_turn:                          /* frame 24: (4) the mode */
@@ -16420,7 +16444,7 @@ dm_rec:                           /* frame 36: (4) a0, (8) a1 of the SetValue, (
  movbu (dm_pos),d3
  cmp 4,d3
  bcc 9f
- mov d1,d2                        /* the value -> a dm_cur code */
+ mov d1,d2                        /* the value -> a dm_map code */
  mov d1,d0
  call fl_k,[],0
  cmp 0,d0
@@ -16481,41 +16505,9 @@ dm_put:
  call manager,[d2,d3,a2,a3],68
  ret [d2,d3,a2,a3],80
 
-dm_cur:                           /* `call dm_cur,[d2,d3,a2,a3],12` -> d0 = the current COLOR choice as a dm_map
-                                   * code (1..4 COLOR k, 11..30 FILM n), 0 if unknown. Uses a0, a1, d1. */
- mov 901,d0
- call sget,[],4                   /* COLOR k's picture mode value (kept while another family is on) */
- call fl_k,[],0
- cmp 0,d0
- blt 9f
- mov d0,d2
- PVAL 9f
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d1
- extb d1
- cmp 1,d1
- blt 8f
- cmp 5,d1
- bgt 8f
- mov d2,d0                        /* FILM 5k + n = code 10 + 5k + n */
- asl2 d0
- add d2,d0
- add d1,d0
- add 10,d0
- ret [d2,d3,a2,a3],12
-8:
- mov d2,d0                        /* COLOR k itself */
- inc d0
- ret [d2,d3,a2,a3],12
-9:
- clr d0
- ret [d2,d3,a2,a3],12
  .balign 4
-dm_a1:
- .long 0
 dm_fam:
- .long 900, 899, 901, 988         /* CRT, ART, COLOR, MONO */
+ .long SID_CRT_MODE, SID_ART_MODE, SID_COLOR_MODE, SID_MONO_MODE
 dm_ok:                            /* `call dm_ok,[],0` -> d1 1 when P is valid and the films are loaded, else 0
                                    * (PVAL's checks with d1 / a1; d0, a0 and a1 kept: a1 is the SetValue's mode).
                                    * dr6: a1 on the stack, not in a global (two tasks may be here at once) */
@@ -16547,8 +16539,6 @@ dm_ok:                            /* `call dm_ok,[],0` -> d1 1 when P is valid a
  mov (0,sp),a1
  add 4,sp
  ret [],0
-dm_own:                           /* the owner's own COLOR choice while a mapped position replaced it (0 = none) */
- .byte 0
 
 /* v0.27 dial rows (owner, 2026-11-10: set in the camera's Button Function menu, as the other buttons). One row per
  * position: CRT -> sid 571, ART -> 54, COLOR -> 55, MONO -> 1966 (buttons of other OM bodies with row, item and picker
@@ -16564,18 +16554,8 @@ dm_own:                           /* the owner's own COLOR choice while a mapped
  .balign 4
 dm_sid:
  .long 571, 54, 55, 1966          /* CRT, ART, COLOR, MONO */
-dm_psid:                          /* dr3: each position's own COLOR choice (PV0 + dm_cur code): unused movie buttons */
+dm_psid:                          /* dr3: each position's own COLOR choice (PV0 + dm_map code): unused movie buttons */
  .long 1958, 1277, 1275, 1284
-dm_lsid:                          /* the position the dial was on last (LV0 + 0..3) */
- .long 1285
-dm_xa0:
- .long 0
-dm_xa1:
- .long 0
-dm_xmd:
- .long 0
-dm_xv:
- .long 0
 dm_pos:                           /* the dial's position (0..3) once known this power-on, else 0xff */
  .byte 0xff
  .balign 4
@@ -16685,8 +16665,11 @@ dm_sh:
  * 2; they use the arrows themselves), plus the arrows' own Flash, Drive, Power Zoom and Touch Lock. build.py: the
  * validator records of ▶ (53) and ▼ (51) point at ar_list; ▲ (50) and ◀ (52) take the validator / row / picker entries
  * of sids 1957 and 572 (buttons of other OM bodies, not on the OM-3; ▲ as PR #26, camera-tested); the stills row list
- * and item-info records gain ▲ ◀; the ▲ / ◀ rules lose their Direct Function branch; 7 shooting states get the ▲ / ◀
- * release events (as PR #26 for ▲). Based on PR #26 by ryanbughuang (research/upkey, research/BUTTONS.md). */
+ * and item-info records gain ▲ ◀; the ▲ / ◀ rules lose their Direct Function branch; the arrows' releases and long
+ * presses reach the functions' states by dl_look. Based on PR #26 by ryanbughuang (research/upkey, research/BUTTONS.md).
+ * Keystone Comp. (682) and Flicker Scan (3428) are not in ar_list: their screens take the arrows' presses for their
+ * own adjustment, so an arrow turns them on and not off (camera-tested, #101, #213). REC (44) is out too: a press on an
+ * arrow starts no recording (camera-tested, #213). An arrow that has one of the three stored reads Off (ar_rd). */
 .section .ext12,"ax"
 ar_get:                           /* .hook_ag (the dispatcher's value read, frame `call ..,[d2],8`, d0 = the key's sid):
                                    * ▲ (50) / ◀ (52) by the arrow-pad mode (sid 158): Direct Function -> the assigned
@@ -16770,21 +16753,19 @@ ar_l158:                          /* the arrow-pad mode's option labels (build.p
 ar_vp:                            /* the same for the ✥ choice screen's picture list (picker variant 0x61571c48) */
  .space 12 * 3
 ar_list:                          /* the arrows' functions (codes; their names: research/NOTES.md "v0.27 arrow keys") */
- .short 3348, 3349, 3350, 3351, 3456, 44, 22, 9, 84, 6, 3341, 3437, 3428, 157, 3462, 1356, 266, 2136, 682, 1468
+ .short 3348, 3349, 3350, 3351, 3456, 22, 9, 84, 6, 3341, 3437, 157, 3462, 1356, 266, 2136, 1468
  .short 475, 90, 140, 216, 404, 856, 69, 88, 1327, 3450, 1712, 1175, 85, 3297, 567, 1898, 106, 2133, 36, 3408
  .short 452, 1108, 3279, 16, 3265, 3409, 425, 3200
 ar_lend:
  .balign 4
 ar_lab:                           /* value labels {code, string << 16 | type, ptr} for ar_list (build.py, from the Fn
                                    * buttons' and the arrows' label lists) */
- .space 12 * 48
+ .space 12 * 45
 ar_rows:                          /* the stills Button Function rows (build.py) */
  .space 2 * 16
  .balign 4
 ar_items:                         /* their item-info records, 28 B each (build.py) */
  .space 28 * 16
-ar_blk:                           /* the 7 shooting states' event blocks with ▲ / ◀ releases (build.py) */
- .space 3200
 ar_pay:                           /* the ▲ / ◀ / ▲◀▶▼ / dial-row picture streams (build.py fills them: 19061 B in v0.27.1;
                                    * v0.28 space: was 81920, sized to fit, build.py asserts they still fit) */
  .space 20480
@@ -16807,6 +16788,8 @@ dl_mrows:                         /* the movie Button Function rows plus Delete'
  .balign 4
  .set DL_SID, 570
  .set DL_MSID, 1276
+ .set AR_UPP, 0x100000a            /* ▲'s press event; ▼ ◀ ▶ are + 4 / 8 / 12 */
+ .set AFON_PRESS, 0x1000032
  .set DL_PRESS, 0x1000026          /* Delete's press event (its release is + 1) */
  .set DL_IC, 14135                /* the camera's trash picture, as on its name-entry screens */
  .set DL_OTHER, 3333              /* the other body's default, no function and not in Fn's list */
@@ -16827,6 +16810,34 @@ dl_get:                           /* from sl_get (d0 DL_SID / DL_MSID, a1 -> the
 1:
  mov d0,(a1)
  clr d0
+ rets
+.set AR_KEYST, 682                /* Keystone Comp. */
+.set AR_FLICK, 3428               /* Flicker Scan */
+.set AR_REC, 44                   /* REC */
+ar_rd:                            /* from sl_get (d0 50..53, a1 -> the value; `rets`): one that does not
+                                   * work on an arrow (AR_KEYST, AR_FLICK, AR_REC) reads as Off */
+ add -12,sp                       /* (0) call slot, (4) a1, (8) mdr */
+ mov a1,(4,sp)
+ mov mdr,d1
+ mov d1,(8,sp)
+ call sget,[],4
+ mov (8,sp),d1
+ mov d1,mdr
+ mov (4,sp),a1
+ add 12,sp
+ar_rdv:                           /* d0 = the stored value (emu_test enters here) */
+ cmp AR_KEYST,d0
+ beq 1f
+ cmp AR_FLICK,d0
+ beq 1f
+ cmp AR_REC,d0
+ bne 2f
+1:
+ mov 3200,d0
+2:
+ mov d0,(a1)
+ clr d0
+ar_rdx:
  rets
 dl_lv:                            /* live view's Delete press handler (a0, a1 as the state machine passes them): a
                                    * Multiple Exposure frame to delete -> stock; else the button function, as AF-ON */
@@ -16851,7 +16862,60 @@ dl_look:                          /* .hook_dl (a3 = found, a2 = its handler, d0 
                                    * long press walks its block again for AF-ON's, so Delete leaves a function's state
                                    * as AF-ON does. #101: the long press too (AF-ON's runs the function's long-press
                                    * step, e.g. Keystone off, by the pressed button's own setting). Playback (0x57xx)
-                                   * keeps its own. */
+                                   * keeps its own.
+                                   * #213: an arrow's release / long press the same, in the button functions' states
+                                   * (0x59xx). Only for the arrow that opened the function (ak_op): one pressed while
+                                   * another button is held changes nothing. Not in 0x5916, where the arrows have a use
+                                   * of their own. Uses d3: the walk starts it again and its return restores it. */
+ mov d0,d2
+ add -AR_UPP,d2
+ cmp 16,d2                        /* ▲ ▼ ◀ ▶: + 0 / 4 / 8 / 12, each press, release, long press */
+ bcc ak_no
+ mov (40,sp),a0                   /* the state machine; (188) = the current state */
+ mov (188,a0),d3
+ add -0x5900,d3
+ and 3,d2
+ beq ak_press
+ cmp 0,a2
+ bne ak_no                        /* the state has its own handler */
+ cmp 0x16,d3
+ beq ak_no
+ cmp 0x100,d3
+ bcc ak_no
+ mov d0,d3
+ sub d2,d3                        /* this arrow's press event */
+ mov (ak_op),a0
+ cmp d3,a0
+ bne ak_no
+ mov AFON_PRESS,d3
+ add d2,d3                        /* AF-ON's release / long press */
+ cmp 0,a3
+ bne ak_null
+ mov d3,d0
+ bra dl_again
+ak_press:                         /* ak_op = the arrow, or 0 when a button function is already open */
+ cmp 0x100,d3
+ bcs 1f
+ mov d0,d2
+1:
+ mov d2,(ak_op)
+ bra ak_no
+ak_null:                          /* listed without a handler: AF-ON's entry is further on among the key events */
+ add 16,a1
+ mov (a1),d2
+ cmp d3,d2
+ beq 2f
+ add -0x1000000,d2
+ cmp 0x100,d2
+ bcs ak_null
+ bra ak_no
+2:
+ mov d3,d0
+ mov 1,d1
+ jmp dl_walk
+ .balign 4
+ak_op: .long 0                    /* the press event of the arrow that opened a button function, else 0 */
+ak_no:
  cmp 0,a3
  bne 8f
  cmp DL_PRESS,d0                  /* d0 = DL_PRESS .. DL_PRESS + 2 (press, release, long press); d0 kept otherwise */
@@ -16867,7 +16931,8 @@ dl_look:                          /* .hook_dl (a3 = found, a2 = its handler, d0 
  cmp 0x400,d2                     /* 0x5800..0x5bff */
  bcc 9f
 2:
- add 12,d0                        /* AF-ON's press / release */
+ add AFON_PRESS - DL_PRESS,d0     /* AF-ON's press / release / long press */
+dl_again:                         /* walk the block again for d0 */
  mov d1,d2
  asl2 d2
  asl2 d2
@@ -16898,7 +16963,6 @@ ex_hook:                          /* jmp from 0x60457578 in the EXIF fill's fram
  mov (44,sp),a0                   /* (8,sp) as it was: 20 + 16 + 8 */
  mov a0,(16,sp)
  call ex_fill,[d2,d3,a2,a3],20
- call fc_shot,[],0                /* Film Rolls: a frame of a roll (the card file; RAM only) */
  mov (4,sp),d0
  mov d0,mdr
  mov (8,sp),d1
@@ -16932,14 +16996,14 @@ ex_fill:
  mov 1,d0
  movbu d0,(ex_sok)
 1:
- mov 38017,d0                     /* the picture mode, as the capture side reads it (wb_get): 6 -> 40209; */
+ mov KEY_PICTURE_MODE,d0          /* the picture mode, as the capture side reads it (wb_get): 6 -> KEY_PICTURE_MODE_6; */
  clr d1                           /* 11 = COLOR, its number 63153 (1..4) */
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
  cmp 6,d0
  bne 12f
- mov 40209,d0
+ mov KEY_PICTURE_MODE_6,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -16947,7 +17011,7 @@ ex_fill:
 12:
  cmp 11,d0
  bne 80f
- mov 63153,d0
+ mov KEY_COLOR_PROFILE,d0
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
@@ -17112,8 +17176,8 @@ ex_cd1:
 2:
  mov ex_nb + 32,a1
  movbu d1,(12,a1)
- cmp 6,d0                         /* photo-code-4: byte 45 = the Channel Swap row's value 0..10 (black and white: 6 + */
- bcs 5f                           /* its filter 0..4, the slot's +1); bytes 46 / 47 stay 0 (spare) */
+ cmp 6,d0                         /* photo-code-4: byte 45 = the Color Channels value 0..5 (black and white: 6 + */
+ bcs 5f                           /* its filter byte, the slot's +1); bytes 46 / 47 stay 0 (spare) */
  movbu (1,a0),d1
  call sw_flt,[],0
  add d1,d0
@@ -17279,7 +17343,6 @@ ex_out:                           /* the record as coded (ex_cd1) */
 nm_ex:
  call nm_load,[d2,d3,a2,a3],36
  call ex_live,[d2,d3,a2,a3],48
- call cr_hp,[d2,d3,a2,a3],20      /* crop modes: at a half-press load, cr_on and the crop back (crop.s) */
  ret [d2,d3,a2,a3],36
 
 /* ex_live: `call ex_live,[d2,d3,a2,a3],48` at each half-press (the first: sd_load via nm_ex; then lg_pr after the editor's save),
@@ -17295,7 +17358,7 @@ ex_live:
  beq 9f                           /* with or without a medium */
  PVAL 9f
  mov a2,(16,sp)
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode (sget does not keep a2) */
  mov (16,sp),a2
  mov fl_cvt,a0
@@ -17312,9 +17375,9 @@ ex_live:
  mov d2,(20,sp)
  mov ex_rec,a3
  call pf_capto,[d2,d3,a2,a3],28   /* COLOR k now -> ex_rec (keeps d2, d3, a2, a3) */
- mov 1578,d0
+ mov SID_WB_MODE_STILLS,d0
  call sget,[],4                   /* the camera's WB mode */
- mov 0x615d1944,a0
+ mov WB_TUNE_IDS,a0
  clr d3
 3:
  mov (a0),d1
@@ -17331,7 +17394,7 @@ ex_live:
  mov d1,(28,sp)
  cmp 9,d0                         /* Custom WB: its Kelvin too */
  bne 6f
- mov 107,d0
+ mov SID_CUSTOM_WB_KELVIN,d0
  call sget,[],4
  add -2000,d0
  mov 100,d1
@@ -18043,7 +18106,7 @@ dg_prep:
  bne 80f
  add 0x3f7b,d0
  asl2 d0
- mov (0x60379740),a0              /* the picture table */
+ mov (PICTURE_TABLE_PTR),a0       /* the picture table */
  add d0,a0
  mov (a0),a0
  mov a0,d0
@@ -18339,710 +18402,43 @@ dg_sbe:
  * Our own code. The method follows Caduceus for the E-P7's halation by cakelesscoder (credited in NOTICE / README);
  * the numbers are ours (firmware/halation.py -> hl_tab.inc) and research/halation/model.py is the exact model.
  * Called by the code block's xb_gs after the Soft Focus blend (buffer 0x1000 complete: YCbYCr 4:2:2, byte 1 = Cb,
- * byte 3 = Cr, offset-binary: camera probe h0). Runs in the capture job's task; three mallocs per call (several CPUs
- * may process stills at once), freed again. Image rows through this CPU's bus window under the firmware's lock, as
+ * byte 3 = Cr, offset-binary: camera probe h0). Runs in the capture job's task. Image rows through this CPU's bus window under the firmware's lock, as
  * xb_grain (camera-proven): the window's cached view, written back (FLUSH) before the lock goes.
- *   A. every 2nd row, every pair's Y0: e = Y0 - T (if > 0) summed into u16 64 x 64 px cells (E), and Y0 >> 2 summed
- *      into a second grid (Q); the cell's mean B = 4 Q / samples
- *   B. E: [1 2 1] / 4 (rounded, edges repeated), HL_BLUR times across, HL_BLUR times down; a broad copy HL_BLUR2 times
- *   map: u by table (hl_lo / hl_hi); n = cells with u >= HL_COVU: none at n >= HL_COVHI % of the cells, full strength
- *      up to HL_COVLO %, faded between (sc); g = (((u gmax) >> 8) sc) >> 8; w = min(255, HL_WMUL (255 - B))
- *   C. per row g and w lerped between the two nearest cell rows, then per pair between cell centres:
- *      Y += ((255 - Y) g HL_KY) >> 16 per pixel; with c = (g w) >> 8: Cb / Cr += (c HL_KCB / HL_KCR) >> 8 (floor,
- *      clamped). h2 (camera h1: the fast grain is in the image before this pass): the chroma weight w comes from the
- *      cell's mean brightness, not each pixel's, so grain and thin lines don't speckle the tint.
- * h7 (the ideas of Caduceus for the E-P7's faster halation, docs/HALATION_RED.md section 23, applied to our pass; the
- * same bytes, checked against the model in om-emu, research/halation/emu_check.py):
- *   A: eight Y0 ORed and compared once (no excess when the OR is <= T), a full cell's 32 pairs in one run (hl_pa);
- *      a full cell's B = Q >> 8 (1024 samples), no division.
- *   B: the blur in place (hl_b1 keeps the old left value).
- *   C: a pair with g <= 1 is left as it is (Y: 255 KY < 2^16; chroma: c = (w) >> 8 = 0), so rows are taken in bands
- *      that share their two cell rows, and per band only the segments (between cell centres) whose ends can reach
- *      g >= 2 (hl_bd); per row their ends lerped (hl_row), then only the pairs from the first to the last g >= 2
- *      (g is monotonic along a segment), 8 pairs a loop turn, g and w in one accumulator, the chroma change by table
- *      (hl_cb / hl_cr: one clamp each, Cb only falls, Cr only rises), g KY once per pair and Y left out while
- *      g < GY (hl_sp).
+ * hradius.s has the pass (hr_run); here are its numbers, its tables, and the parts it calls.
+ *   C: a pair with g <= 1 is left as it is (Y: 255 KY < 2^16; chroma: c = (w) >> 8 = 0), so only the pairs from the first
+ *      to the last g >= 2 are drawn (g is monotonic along a segment), g and w in one accumulator, the chroma change by
+ *      table (hl_cb / hl_cr: one clamp each, Cb only falls, Cr only rises), g KY once per pair and Y left out while
+ *      g < GY (HLPS).
  *   Several rows per lock (and per FLUSH): as many as an estimate of the work keeps under HL_LOCKN instructions with
- *   interrupts masked (the old pass reached ~133 K on one 20 MP row). A group across the window's edge is retried one
- *   row at a time; the one row across it is left as it is, as before. */
+ *   interrupts masked. A group across the window's edge is retried one row at a time; the one row across it is left as
+ *   it is. */
 .section .ext12,"ax"
  .include "hl_tab.inc"
  .balign 4
  .set HL_LOCKN, 120000            /* h7: instructions under one lock, at most (by the estimate) */
  .set HL_PA_PAIR, 10              /* h7: pass A's estimate per pair and per cell (the slow path included) */
  .set HL_PA_CELL, 20
- .set HL_C_PAIR, 44               /* h7: pass C's estimate per pair, per segment and per row (hl_sp, hl_row) */
+ .set HL_C_PAIR, 44               /* h7: pass C's estimate per pair, per segment and per row (hr_row) */
  .set HL_C_SEG, 120
  .set HL_C_ROW, 100
- .set HL_XB, 64 + 512             /* speed-1: hl_row's context (in mem1, just before the band's list): 64 B of values,
+ .set HL_XB, 64 + 512             /* speed-1: hr_row's context (just before the band's list): 64 B of values,
                                      then this photo's copy of hl_cb / hl_cr */
 
-/* hl_run: `call hl_run,[d2,d3,a2,a3],124`, a0 = buffer record, d0 = strength 1..5 (124 = 16 for the saved registers
- * + 108 of locals; a callee's frame is likewise 16 + its locals).
- * Locals: (0) call slot, (4) rec, (8) gmax, (12) W, then GW | GH << 16, (16) H, (20) pitch, (24) bus, (28) pairs,
- * (32) GW, (36) GH, (40) mem1 = E then G (u16 GW x GH), (44) the band's list ((first pair, pairs) u16 pairs, in mem1
- * after the grid: the old blur temp and two lines, max(GW, GH) + 2 + 2 GW u16), (48) pass A's rows per lock, then
- * n_lo, (52) y, (56) token, (60) cached, (64) the row's CPU address (passes A, C) / sc, (68) any / pass C's rows per
- * lock in the band, (72) cells, (76) rows in this group, (80) mem2 = Q then w, (84) the band's B row - A row in bytes
- * (2 GW, or 0 in a band of one cell row), (88) n / an estimate of a row's instructions in the band, (92) the band's end
- * row, (96) the band's A row in bytes, (100) n_hi / the list's length, (104) mem3 = the broad layer (h4). hl_bd and
- * hl_row read these through the frame pointer. */
-hl_run:
- mov a0,(4,sp)
- mov sp,a1                        /* speed-1: this task's stack address, for the debug log */
- mov a1,(hl_spv)
- cmp 1,d0
- bcs 99f
- cmp 5,d0
- bhi 99f
- add -1,d0
- asl2 d0
- mov hl_gmax,a1
- add d0,a1
- mov (a1),d0
- mov d0,(8,sp)
- movhu (16,a0),d0                 /* format 0x0c02 only (as xb_grain) */
- cmp 0x0c02,d0
- bne 99f
- mov (4,a0),d0
- cmp 0,d0
- bne 99f
- movhu (20,a0),d0                 /* W: 64 .. 8192, a multiple of 4 */
- cmp 64,d0
- bcs 99f
- cmp 8193,d0
- bcc 99f
- btst 3,d0
- bne 99f
- mov d0,(12,sp)
- lsr 1,d0
- mov d0,(28,sp)
- movhu (18,a0),d1                 /* memHw >= W */
- mov (12,sp),d0
- cmp d0,d1
- bcs 99f
- btst 1,d1                        /* speed-1: memHw even and the buffer 4-byte aligned (word stores in pass C) */
- bne 99f
- mov (a0),d0
- btst 3,d0
- bne 99f
- add d1,d1
- mov d1,(20,sp)
- movhu (22,a0),d1                 /* H >= 64 */
- cmp 64,d1
- bcs 99f
- mov d1,(16,sp)
- mov (a0),d0
- mov d0,(24,sp)
- mov (12,sp),d0
- add 63,d0
- lsr 6,d0
- mov d0,(32,sp)                   /* GW */
- mov (16,sp),d1
- add 63,d1
- lsr 6,d1
- mov d1,(36,sp)                   /* GH */
- mul d1,d0
- mov d0,(72,sp)                   /* cells */
- add d0,d0                        /* grid bytes */
- mov d0,d2
- mov (32,sp),d0
- mov (36,sp),d1
- cmp d1,d0
- bcc 1f
- mov d1,d0
-1:
- add 2,d0
- add d0,d0                        /* the old blur temp's bytes: the list's room starts here */
- mov d0,d3
- mov (32,sp),d0
- asl2 d0                          /* two lines (the list's room too) */
- add d2,d0
- add d3,d0
- add HL_XB + 6,d0                 /* speed-1: + hl_row's context (HL_XB, 4-byte aligned) before the list */
- and -4,d0
- cmp 16384 - HL_GA,d0             /* speed-1: hl_ga adds HL_GA (the malloc cap 16448) */
- bhi 99f
- call hl_ga,[d2],8                /* speed-1: 64-byte aligned, the cached alias (was malloc, the uncached heap) */
- cmp 0,a0
- beq 99f
- mov a0,(40,sp)
- mov a0,d0
- add d2,d0
- add 3,d0
- and -4,d0
- add HL_XB,d0
- mov d0,(44,sp)                   /* the list (hl_row's context, 4-byte aligned, just before it) */
- mov d2,d0
- call hl_ga,[d2],8                /* Q / w grid */
- cmp 0,a0
- bne 2f
- mov (40,sp),a0
- call hl_gf,[],4
- bra 99f
-2:
- mov a0,(80,sp)
- mov d2,d0
- call hl_ga,[d2],8                /* h4: the broad layer's copy of E */
- cmp 0,a0
- bne 4f
- mov (80,sp),a0
- call hl_gf,[],4
- mov (40,sp),a0
- call hl_gf,[],4
- bra 99f
-4:
- mov a0,(104,sp)
- call FLUSH,[d2,d3],16            /* no stale lines in the window's cached view (and none for the grids') */
- mov (80,sp),a0
- mov (72,sp),d1                   /* zero both grids */
- mov (40,sp),a1
- clr d0
-3:
- movhu d0,(a0)
- movhu d0,(a1)
- add 2,a0
- add 2,a1
- add -1,d1
- bne 3b
- clr d0                           /* glow-shots-2: pass A starts */
- call hl_tk,[d2,d3],12
-
- /* ---- A. the grids: every 2nd row, Y0 of every pair (hl_pa); K sampled rows per lock */
- mov (28,sp),d0                   /* K = max(1, HL_LOCKN / (HL_PA_PAIR pairs + HL_PA_CELL GW + 40)) */
- mov HL_PA_PAIR,d1
- mul d1,d0
- mov (32,sp),d1
- mov HL_PA_CELL,d2
- mul d2,d1
- add d1,d0
- add 40,d0
- mov d0,d1
- mov HL_LOCKN,d0
- call hl_div,[d2,d3,a2,a3],20
- cmp 1,d0
- bcc 5f
- mov 1,d0
-5:
- mov d0,(48,sp)
- clr d0
- mov d0,(52,sp)
-10:
- mov (16,sp),d1                   /* this group: min(K, the sampled rows left) */
- mov (52,sp),d0
- sub d0,d1
- add 1,d1
- lsr 1,d1
- mov (48,sp),d0
- cmp d0,d1
- bcc 11f
- mov d1,d0
-11:
- mov d0,(76,sp)
-12:
- mov (76,sp),d1                   /* rows y, y + 2, ..: 2 (K - 1) pitch + 4 pairs bytes */
- add -1,d1
- add d1,d1
- mov (20,sp),d0
- mul d0,d1
- mov (28,sp),d0
- asl2 d0
- add d0,d1
- mov (52,sp),d0
- mov (20,sp),d2
- mul d2,d0
- mov (24,sp),d2
- add d2,d0
- call hl_open,[d2,d3,a2,a3],28
- mov d0,(56,sp)
- cmp 0,a0
- bne 13f
- mov (76,sp),d0                   /* across the window's edge: one row at a time */
- cmp 1,d0
- beq 18f
- mov (56,sp),d0
- call UNLOCK,[d2],8
- mov 1,d0
- mov d0,(76,sp)
- bra 12b
-13:
- mov a0,d0
- clr d1
- cmp 0xb8000000,d0
- bcs 14f
- add -0x40000000,d0               /* the window's cached view */
- mov 1,d1
-14:
- mov d1,(60,sp)
- mov d0,(64,sp)
-15:
- mov (52,sp),d0                   /* this row's E and Q rows */
- lsr 6,d0
- mov (32,sp),d1
- mul d1,d0
- add d0,d0
- mov (40,sp),a2
- add d0,a2
- mov (80,sp),a3
- add d0,a3
- mov (64,sp),a0
- mov (28,sp),d0
- call hl_pa,[d2,d3,a2,a3],24
- mov (64,sp),d0
- mov (20,sp),d1
- add d1,d0
- add d1,d0
- mov d0,(64,sp)
- mov (52,sp),d0
- add 2,d0
- mov d0,(52,sp)
- mov (76,sp),d0
- add -1,d0
- mov d0,(76,sp)
- bne 15b
- mov (56,sp),d0                   /* speed-1: no FLUSH per group (pass A only reads; FLUSH after the pass) */
- call UNLOCK,[d2],8
- bra 19f
-18:                               /* a row across the window's edge: not counted (as before) */
- mov (56,sp),d0
- call UNLOCK,[d2],8
- mov (52,sp),d0
- add 2,d0
- mov d0,(52,sp)
-19:
- call hl_yld,[d2,d3,a2,a3],20     /* glow-shots-2: the CPU to the camera while the button is half-pressed */
- mov (52,sp),d0
- mov (16,sp),d1
- cmp d1,d0
- bcs 10b
- call FLUSH,[d2,d3],16            /* speed-1: once after pass A (was after every group) */
-
- mov 1,d0                         /* glow-shots-2: pass A done */
- call hl_tk,[d2,d3],12
- /* ---- w: each cell's mean B = 4 Q / samples (a full cell: Q >> 8), w = min(255, HL_WMUL (255 - B)), in place of Q */
- mov (80,sp),a2
- clr d0
- mov d0,(96,sp)                   /* cy */
-20:
- mov (96,sp),d0                   /* sampled rows of this cell row: (min(64, H - 64 cy) + 1) >> 1 */
- asl 6,d0
- mov (16,sp),d1
- sub d0,d1
- cmp 64,d1
- bls 21f
- mov 64,d1
-21:
- add 1,d1
- lsr 1,d1
- mov d1,(100,sp)
- clr d0
- mov d0,(92,sp)                   /* cx */
-22:
- mov (92,sp),d0                   /* pairs of this cell column: min(32, pairs - 32 cx) */
- asl 5,d0
- mov (28,sp),d1
- sub d0,d1
- cmp 32,d1
- bls 23f
- mov 32,d1
-23:
- mov (100,sp),d0
- mul d0,d1                        /* samples */
- movhu (a2),d0
- cmp 1024,d1
- bne 25f
- lsr 8,d0                         /* h7: 4 Q / 1024 */
- bra 26f
-25:
- asl2 d0
- call hl_div,[d2,d3,a2,a3],20     /* B */
-26:
- mov 255,d1
- sub d0,d1
- mov HL_WMUL,d0
- mul d0,d1
- cmp 255,d1
- bls 24f
- mov 255,d1
-24:
- movhu d1,(a2)
- add 2,a2
- mov (92,sp),d0
- inc d0
- mov d0,(92,sp)
- mov (32,sp),d1
- cmp d1,d0
- bcs 22b
- mov (96,sp),d0
- inc d0
- mov d0,(96,sp)
- mov (36,sp),d1
- cmp d1,d0
- bcs 20b
-
- /* ---- B. blur E: a tight layer (HL_BLUR passes) and a broad one (HL_BLUR2, on a copy), mixed (h4) */
- mov (40,sp),a0
- mov (104,sp),a1
- mov (72,sp),d1
-30:
- movhu (a0),d0
- movhu d0,(a1)
- add 2,a0
- add 2,a1
- add -1,d1
- bne 30b
- mov (36,sp),d1
- asl 16,d1
- mov (32,sp),d0
- or d0,d1                         /* GW | GH << 16 */
- mov d1,(12,sp)
- mov (40,sp),a0
- mov HL_BLUR,d0
- call hl_blur,[d2,d3,a2,a3],44
- mov (104,sp),a0
- mov HL_BLUR2,d0
- mov (12,sp),d1
- call hl_blur,[d2,d3,a2,a3],44
- mov (40,sp),a0                   /* E = (E (256 - HL_MIX) + E2 HL_MIX + 128) >> 8 */
- mov (104,sp),a1
- mov (72,sp),d3
-31:
- movhu (a0),d0
- mov 256 - HL_MIX,d1
- mul d1,d0
- movhu (a1),d1
- mov HL_MIX,d2
- mul d2,d1
- add d1,d0
- add 128,d0
- lsr 8,d0
- movhu d0,(a0)
- add 2,a0
- add 2,a1
- add -1,d3
- bne 31b
-
- /* ---- the curve (u in place of E) and the bright-frame count n */
- mov (40,sp),a0
- mov (72,sp),d3
- clr d2
-40:
- movhu (a0),d0
- cmp 1024,d0
- bcc 41f
- lsr 2,d0
- mov hl_lo,a1
- bra 42f
-41:
- lsr 8,d0
- cmp 255,d0
- bls 43f
- mov 255,d0
-43:
- mov hl_hi,a1
-42:
- add d0,a1
- movbu (a1),d0                    /* u */
- movhu d0,(a0)
- cmp HL_COVU,d0
- bcs 44f
- inc d2
-44:
- add 2,a0
- add -1,d3
- bne 40b
- mov d2,(88,sp)
- mov (72,sp),d0                   /* n_lo, n_hi = cells x HL_COVLO / 100, x HL_COVHI / 100 */
- mov HL_COVLO,d1
- mul d1,d0
- mov 100,d1
- call hl_div,[d2,d3,a2,a3],20
- mov d0,(48,sp)
- mov (72,sp),d0
- mov HL_COVHI,d1
- mul d1,d0
- mov 100,d1
- call hl_div,[d2,d3,a2,a3],20
- mov d0,(100,sp)
- mov (88,sp),d2
- cmp d0,d2
- bcc 90f                          /* too much of the frame is bright: no halation */
- mov 256,d0
- mov (48,sp),d1
- cmp d1,d2
- bls 45f
- mov (100,sp),d0                  /* sc = ((n_hi - n) 256) / (n_hi - n_lo) */
- sub d2,d0
- asl 8,d0
- mov (100,sp),d2
- sub d1,d2
- mov d2,d1
- call hl_div,[d2,d3,a2,a3],20
-45:
- mov d0,(64,sp)
- mov (40,sp),a0                   /* g = (((u gmax) >> 8) sc) >> 8 */
- mov (72,sp),d3
- clr d2                           /* OR of g */
- mov (8,sp),a1                    /* speed-1: gmax and sc in registers */
- mov (64,sp),a2
-46:
- movhu (a0),d0
- mov a1,d1
- mul d1,d0
- lsr 8,d0
- mov a2,d1
- mul d1,d0
- lsr 8,d0
- movhu d0,(a0)
- or d0,d2
- add 2,a0
- add -1,d3
- bne 46b
- mov 2,d0                         /* glow-shots-2: the map done (d2 kept) */
- call hl_tk,[d2,d3],12
- cmp 2,d2
- bcs 90f                          /* no g >= 2 anywhere: nothing changes (h7; was: all g = 0) */
- mov (44,sp),a0                   /* speed-1: hl_cb / hl_cr (512 B) into hl_row's context, before the list */
- add -512,a0
- mov (hl_cp),a1                   /* black and white: hl_c0's zeros (hl_sel) */
- mov 128,d1
-47:
- mov (a1),d0
- mov d0,(a0)
- inc4 a0
- inc4 a1
- add -1,d1
- bne 47b
-
- /* ---- C. bands of rows that share their cell rows: the top rows (y < 32: cell row 0 alone), then per cell row r0
-  * the rows 32 + 64 r0 .. + 63 (r0 and r0 + 1, wy = (y - 32) & 63), then the last rows (cell row GH - 1 alone) */
- clr d0
- mov d0,(52,sp)
-50:
- mov (52,sp),d0
- mov (16,sp),d1
- cmp d1,d0
- bcc 90f
- clr d1                           /* A: cell row 0 */
- mov 32,d2                        /* the band's end */
- clr d3                           /* B - A: none */
- cmp 32,d0
- bcs 53f
- add -32,d0
- lsr 6,d0                         /* r0 */
- mov (36,sp),d1
- add -1,d1
- mov (16,sp),d2
- cmp d1,d0
- bcc 53f                          /* r0 >= GH - 1: the last row alone, to the end */
- mov d0,d1
- asl 6,d0
- add 96,d0
- mov d0,d2
- mov (32,sp),d3
- add d3,d3
-53:
- mov (16,sp),d0
- cmp d0,d2
- bls 54f
- mov d0,d2
-54:
- mov d2,(92,sp)
- mov d3,(84,sp)
- mov (32,sp),d0
- mul d0,d1
- add d1,d1
- mov d1,(96,sp)
- mov sp,a0
- call hl_bd,[d2,d3,a2,a3],28      /* the list, its length (100), the estimate (88) */
- mov (100,sp),d0
- cmp 0,d0
- beq 69f                          /* nothing can glow in this band */
- mov (88,sp),d1                  /* rows per lock: max(1, HL_LOCKN / the estimate) */
- mov HL_LOCKN,d0
- call hl_div,[d2,d3,a2,a3],20
- cmp 1,d0
- bcc 55f
- mov 1,d0
-55:
- mov d0,(68,sp)
-56:
- mov (92,sp),d1                   /* this group: min(K, the band's rows left) */
- mov (52,sp),d0
- sub d0,d1
- mov (68,sp),d0
- cmp d0,d1
- bcc 57f
- mov d1,d0
-57:
- mov d0,(76,sp)
-58:
- mov (76,sp),d1                   /* rows y .. y + K - 1: (K - 1) pitch + 4 pairs bytes */
- add -1,d1
- mov (20,sp),d0
- mul d0,d1
- mov (28,sp),d0
- asl2 d0
- add d0,d1
- mov (52,sp),d0
- mov (20,sp),d2
- mul d2,d0
- mov (24,sp),d2
- add d2,d0
- call hl_open,[d2,d3,a2,a3],28
- mov d0,(56,sp)
- cmp 0,a0
- bne 60f
- mov (76,sp),d0                   /* across the window's edge: one row at a time */
- cmp 1,d0
- beq 66f
- mov (56,sp),d0
- call UNLOCK,[d2],8
- mov 1,d0
- mov d0,(76,sp)
- bra 58b
-60:
- mov a0,d0
- clr d1
- cmp 0xb8000000,d0
- bcs 61f
- add -0x40000000,d0               /* the window's cached view */
- mov 1,d1
-61:
- mov d1,(60,sp)
- mov d0,(64,sp)
-62:
- clr d2                           /* wy: (y - 32) & 63 in a band of two cell rows, else 0 */
- mov (84,sp),d0
- cmp 0,d0
- beq 63f
- mov (52,sp),d2
- add -32,d2
- and 63,d2
-63:
- mov (64,sp),a0
- mov sp,a1
- call hl_row,[d2,d3,a2,a3],72
- mov (64,sp),d0
- mov (20,sp),d1
- add d1,d0
- mov d0,(64,sp)
- mov (52,sp),d0
- inc d0
- mov d0,(52,sp)
- mov (76,sp),d0
- add -1,d0
- mov d0,(76,sp)
- bne 62b
- mov (60,sp),d0
- cmp 0,d0
- beq 65f
- call FLUSH,[d2,d3],16
-65:
- mov (56,sp),d0
- call UNLOCK,[d2],8
- bra 67f
-66:                               /* a row across the window's edge: left as it is (as before) */
- mov (56,sp),d0
- call UNLOCK,[d2],8
- mov (52,sp),d0
- inc d0
- mov d0,(52,sp)
-67:
- call hl_yld,[d2,d3,a2,a3],20     /* glow-shots-2: as after pass A's groups */
- mov (52,sp),d0
- mov (92,sp),d1
- cmp d1,d0
- bcs 56b
- jmp 50b
-69:
- mov (92,sp),d0
- mov d0,(52,sp)
- jmp 50b
-90:
- mov 3,d0                         /* glow-shots-2: the end */
- call hl_tk,[d2,d3],12
- call FLUSH,[d2,d3],16            /* speed-1: the grids' dirty lines written back before they go back to the heap */
- mov (104,sp),a0
- call hl_gf,[],4
- mov (80,sp),a0
- call hl_gf,[],4
- mov (40,sp),a0
- call hl_gf,[],4
-99:
- ret [d2,d3,a2,a3],124
-
-/* hl_pa (h7, pass A): `call hl_pa,[d2,d3,a2,a3],24`, a0 = the row's first pair, d0 = pairs, a2 / a3 = this row's E / Q
- * cells (u16): per cell (32 pairs, fewer in the last column) E += sum of max(0, Y0 - HL_T), Q += sum of Y0 >> 2.
- * A full cell: four runs of eight Y0, each ORed and compared once; hl_x8 only when the OR is above HL_T.
- * Locals (0) call slot (hl_x8), (4) the row's end. */
- .macro HLA8S o                    /* eight pairs at \o: d2 += Y0 >> 2; their OR in d1 */
+ .macro HLA8S                      /* eight pairs at a0: d2 += Y0 >> 2; hl_x8s only when their OR is above HL_T */
  clr d1
  .irp k, 0, 4, 8, 12, 16, 20, 24, 28
- movbu (\o+\k,a0),d0
+ movbu (\k,a0),d0
  or d0,d1
  lsr 2,d0
  add d0,d2
  .endr
  cmp HL_T,d1
  bls 96f
- .if \o
- add \o,a0                       /* speed-1: hl_x8 reads through a0 (a1 holds the row's end) */
- .endif
  call hl_x8s,[],0
- .if \o
- add -\o,a0
- .endif
 96:
  .endm
-hl_pa:
- asl2 d0
- add a0,d0
- mov d0,a1                        /* speed-1: the row's end in a1 (was (4,sp)) */
-1:
- mov a1,d0
- mov a0,d1
- sub d1,d0                        /* bytes left in the row */
- beq 9f
- clr d2                           /* Y0 >> 2 sum */
- clr d3                           /* excess sum */
- cmp 128,d0
- bcs 5f
- HLA8S 0
- HLA8S 32
- HLA8S 64
- HLA8S 96
- add 128,a0
- bra 6f
-5:                                /* the last column's part cell: one pair a turn (a1 = the row's end) */
-7:
- movbu (a0),d0
- mov d0,d1
- lsr 2,d1
- add d1,d2
- cmp HL_T,d0
- bls 8f
- add -HL_T,d0
- add d0,d3
-8:
- add 4,a0
- cmp a1,a0
- bne 7b
-6:
- movhu (a2),d0
- add d3,d0
- movhu d0,(a2)
- add 2,a2
- movhu (a3),d0
- add d2,d0
- movhu d0,(a3)
- add 2,a3
- bra 1b
-9:
- ret [d2,d3,a2,a3],24
-
-/* hl_x8s (speed-1, Bloom's hl_pa): `call hl_x8s,[],0` (leaf), a0 = eight pairs: d3 += sum of max(0, Y0 - HL_T);
- * d0 used. hl_x8 (v0.40.2's, a1 = eight pairs) stays below for the Halation Radius pass (hradius.s hr_pa). */
+/* hl_x8s: `call hl_x8s,[],0` (leaf), a0 = eight pairs: d3 += sum of max(0, Y0 - HL_T);
+ * d0 used. */
 hl_x8s:
  .irp k, 0, 4, 8, 12, 16, 20, 24, 28
  movbu (\k,a0),d0
@@ -19054,272 +18450,15 @@ hl_x8s:
  .endr
  retf [],0
 
-/* ---- v0.40.2's HLA8 / hl_x8 / hl_lp / HLP / hl_sp, unchanged: the Halation Radius pass (hradius.s hr_pa, hr_row)
- * calls them as its author wrote it (try/speed-radius, 2026-11-20); Bloom uses speed-1's HLA8S / hl_x8s / HLPS. */
- .macro HLA8 o                    /* eight pairs at \o: d2 += Y0 >> 2; their OR in d1 */
- clr d1
- .irp k, 0, 4, 8, 12, 16, 20, 24, 28
- movbu (\o+\k,a0),d0
- or d0,d1
- lsr 2,d0
- add d0,d2
- .endr
- cmp HL_T,d1
- bls 96f
- mov a0,a1
- add \o,a1
- call hl_x8,[],0
-96:
- .endm
-/* hl_x8: `call hl_x8,[],0` (leaf), a1 = eight pairs: d3 += sum of max(0, Y0 - HL_T); d0 used. */
-hl_x8:
- .irp k, 0, 4, 8, 12, 16, 20, 24, 28
- movbu (\k,a1),d0
- cmp HL_T,d0
- bls 95f
- add -HL_T,d0
- add d0,d3
-95:
- .endr
- retf [],0
-
- .set HR_WY, 12                   /* v0.40.2's hl_row frame: wy and B - A, read by hl_lp (hradius.s hr_row keeps them) */
- .set HR_DB, 16
-/* hl_lp (h7): `call hl_lp,[],0` from hl_row (the call leaves sp as it is, so hl_row's wy and B - A are read through its
- * frame), a0 = A's value (u16) -> d0 = (64 A + (B - A) wy + 32) >> 6, B at a0 + (B - A); d1, d2 used. mul writes
- * MDR, so `ret`, not `retf`. */
-hl_lp:
- movhu (a0),d0
- mov (HR_DB,sp),d1
- movhu (d1,a0),d1
- sub d0,d1
- mov (HR_WY,sp),d2
- mul d2,d1
- asl 6,d0
- add d1,d0
- add 32,d0
- lsr 6,d0
- ret [],0
-
-/* hl_sp (h7): `call hl_sp,[d2,d3,a2,a3],28`, a0 = first pair, d0 = pairs >= 1, d2 = acc = (32 w + 16) << 16 |
- * (32 g + 16) at the first pair, d3 = its step per pair ((dw << 16) + dg; both parts of acc stay in 0..8191). Per
- * pair g = (acc & 0xffe0) >> 5, w = acc >> 21. The leading pairs with g <= 1 are skipped, and the segment ends at the
- * next g <= 1 (g is monotonic along it). Locals (0) call slot, (4) the end, (8) the end of the 8-pair runs. */
- .macro HLP o                     /* one pair at \o (a0 + \o): g >= 2 or out to 9f; a1 = hl_cb */
- mov a2,d0
- and 0xffe0,d0                    /* 32 g */
- cmp 64,d0
- bcc 94f
- jmp 9f                           /* g <= 1: this pair and the rest of the segment stay as they are */
-94:
- mov a2,d1
- lsr 21,d1                        /* w */
- mul d0,d1
- lsr 13,d1                        /* c = (g w) >> 8 */
- movbu (d1,a1),d2                 /* Cb += (c HL_KCB) >> 8 (<= 0): - hl_cb[c], clamped at 0 */
- movbu (\o+1,a0),d3
- sub d2,d3
- bcc 97f
- clr d3
-97:
- movbu d3,(\o+1,a0)
- add 256,d1
- movbu (d1,a1),d2                 /* Cr += (c HL_KCR) >> 8 (>= 0): hl_cr[c], clamped at 255 */
- movbu (\o+3,a0),d3
- add d2,d3
- cmp 255,d3
- bls 98f
- mov 255,d3
-98:
- movbu d3,(\o+3,a0)
- cmp HL_GY32,d0
- bcs 99f                          /* g < GY: ((255 - Y) g HL_KY) >> 16 = 0 */
- mov HL_KY,d2
- mul d2,d0                        /* 32 g HL_KY */
- movbu (\o,a0),d2                 /* Y0 += ((255 - Y0) 32 g HL_KY) >> 21 */
- mov d2,d3
- xor 255,d3
- mul d0,d3
- lsr 21,d3
- add d3,d2
- movbu d2,(\o,a0)
- movbu (\o+2,a0),d2               /* Y1 */
- mov d2,d3
- xor 255,d3
- mul d0,d3
- lsr 21,d3
- add d3,d2
- movbu d2,(\o+2,a0)
-99:
- add a3,a2
- .endm
-hl_sp:
- mov d2,a2
- mov d3,a3
-1:                                /* leading pairs with g <= 1 (a rising segment's start) */
- mov a2,d1
- and 0xffc0,d1
- bne 2f
- add a3,a2
- add 4,a0
- add -1,d0
- bne 1b
- bra 9f
-2:
- mov (hl_cp),a1                   /* black and white: hl_c0's zeros (hl_sel) */
- asl2 d0
- mov a0,d1
- add d0,d1
- mov d1,(4,sp)
- and -32,d0
- beq 5f                           /* fewer than 8 pairs */
- mov a0,d1
- add d0,d1
- mov d1,(8,sp)
-3:
- HLP 0
- HLP 4
- HLP 8
- HLP 12
- HLP 16
- HLP 20
- HLP 24
- HLP 28
- add 32,a0
- mov (8,sp),d0
- cmp d0,a0
- beq 5f
- jmp 3b
-5:
- mov (4,sp),d0
- cmp d0,a0
- beq 9f
-6:
- HLP 0
- add 4,a0
- mov (4,sp),d0
- cmp d0,a0
- beq 9f
- jmp 6b
-9:
- ret [d2,d3,a2,a3],28
-
-
-/* hl_bd (h7): `call hl_bd,[d2,d3,a2,a3],28`, a0 = hl_run's frame: the band's segments that can glow, as (first pair,
- * pairs) u16 pairs in the list (44), their number in (100), an estimate of a row's instructions in (88). Segment
- * j = 0..GW covers the pairs [0, 16) (j = 0), [32 j - 16, min(32 j + 16, pairs)) (0 < j < GW), [32 GW - 16, pairs)
- * (j = GW), between the cell columns L = max(j - 1, 0) and R = min(j, GW - 1); it can glow only when g >= 2 at L or R
- * in the band's cell row A (96) or B (A + (84)): a lerp stays between its ends. Locals (0) call slot, (4) first pair,
- * (8) end. */
-hl_bd:                            /* speed-1: hl_run's frame values (the uncached stack) copied into hl_row's context
-                                     once a band; the same list, count and estimate */
- mov (44,a0),a3                   /* the list */
- mov a3,a2
- add -512,a2                      /* hl_row's context (HX_* at negative offsets) */
- mov a0,(HX_LST,a2)               /* hl_run's frame (HX_* reused here; hl_row sets them again per row) */
- mov (32,a0),d0
- mov d0,(HX_GW,a2)
- mov (28,a0),d0
- mov d0,(HX_FP,a2)                /* pairs */
- mov (84,a0),d0
- mov d0,(HX_DB,a2)
- mov (40,a0),d0
- mov (96,a0),d1
- add d1,d0
- mov d0,(HX_G,a2)                 /* the grid's row A */
- clr d0
- mov d0,(HX_N,a2)                 /* the list's length */
- mov HL_C_ROW,d0
- mov d0,(HX_WY,a2)                /* the estimate */
- clr d3                           /* j */
-1:
- clr d0                           /* first pair, end */
- mov 16,d1
- cmp 0,d3
- beq 4f
- mov d3,d0
- asl 5,d0
- add -16,d0
- mov (HX_FP,a2),d1                /* pairs */
- cmp d1,d0
- bcc 9f                           /* past the row: no more segments */
- mov (HX_GW,a2),d2
- cmp d2,d3
- bcc 4f                           /* j = GW: to the row's end */
- mov d0,d2
- add 32,d2
- cmp d1,d2
- bcc 4f
- mov d2,d1
-4:
- mov d0,(HX_AG,a2)
- mov d1,(HX_AW,a2)
- mov d3,d0                        /* L */
- cmp 0,d0
- beq 5f
- add -1,d0
-5:
- add d0,d0
- mov (HX_G,a2),a0
- add d0,a0
- mov (HX_DB,a2),d2
- movhu (a0),d0
- movhu (d2,a0),d1
- or d1,d0
- mov (HX_GW,a2),d1                /* R */
- add -1,d1
- cmp d1,d3
- bcc 6f
- mov d3,d1
-6:
- add d1,d1
- mov (HX_G,a2),a0
- add d1,a0
- movhu (a0),d1
- or d1,d0
- movhu (d2,a0),d1
- or d1,d0
- cmp 2,d0
- bcs 8f                           /* g <= 1 at both ends in both cell rows */
- mov (HX_AG,a2),d0
- movhu d0,(a3)
- mov (HX_AW,a2),d1
- sub d0,d1
- movhu d1,(2,a3)
- add 4,a3
- mov (HX_N,a2),d0
- inc d0
- mov d0,(HX_N,a2)
- mov HL_C_PAIR,d0
- mul d1,d0
- add HL_C_SEG,d0
- mov (HX_WY,a2),d1
- add d1,d0
- mov d0,(HX_WY,a2)
-8:
- inc d3
- mov (HX_GW,a2),d0
- cmp d0,d3
- bls 1b
-9:
- mov (HX_LST,a2),a0
- mov (HX_N,a2),d0
- mov d0,(100,a0)
- mov (HX_WY,a2),d0
- mov d0,(88,a0)
- ret [d2,d3,a2,a3],28
-
-.section .ext13,"ax"               /* speed-1: hl_row moved here (ext12 is full) */
+.section .ext13,"ax"
  .balign 2
-/* hl_row (h7; speed-1 2026-11-19: the same bytes with no stack traffic per segment): `call hl_row,[d2,d3,a2,a3],72`,
- * a0 = the row's first pair (CPU address), a1 = hl_run's frame, d2 = wy (0..63; 0 in a band of one cell row). For
- * each segment in the band's list: g and w at its ends (HLPL; the right end carried to the next segment when it
- * follows), then the pairs from the first with g >= 2 (the old hl_sp, inline) when an end has g >= 2.
- * The camera's task stacks are uncached (om-emu: sp 0xa21f...; a stack access ~50 ns on the camera, from the
- * glow-shots-2 / v0.40.2 timings), and the old hl_row / hl_lp / hl_sp made ~60 of them per segment. Now the row's
- * values live in a context in mem1 (HL_XB bytes before the list, through the cached alias): 64 bytes of values, then
- * this photo's copy of hl_cb / hl_cr (hl_run copies them before pass C), so a1 is the table and the context at once
- * (the values at negative offsets, HX_*) and the per-pair loop needs no stack at all. */
+/* hr_row (h7; speed-1 2026-11-19): `call hr_row,[d2,d3,a2,a3],72`, a0 = the row's first pair (CPU address), a1 =
+ * hr_run's frame, d2 = wy x 4 (0..60; 0 in a band of one cell row). For each segment in the band's list: g and w at its
+ * ends (HLPL; the right end carried to the next segment when it follows), then the pairs from the first with g >= 2 when
+ * an end has g >= 2. A whole segment with both ends g >= 2 goes to hrfast.s (hr_fs).
+ * The camera's task stacks are uncached (a stack access ~50 ns on the camera), so the row's values live in a context
+ * (HL_XB bytes before the list, through the cached alias): 64 bytes of values, then this photo's copy of hl_cb / hl_cr,
+ * so a1 is the table and the context at once (the values at negative offsets, HX_*). */
  .set HX_ROW, 0 - 64                   /* the row's first pair */
  .set HX_WY, 4 - 64
  .set HX_DB, 8 - 64                    /* B - A (bytes) */
@@ -19337,8 +18476,8 @@ hl_bd:                            /* speed-1: hl_run's frame values (the uncache
  .set HX_NP, 56 - 64
  .set HX_TE, 60 - 64                /* the segment's end */
  .set HX_T, HX_FP                 /* HLP's staged word (HX_FP is free once the pairs start) */
- .macro HLPL                      /* a0 = A's value (u16), a1 = the context -> d0 = (64 A + (B - A) wy + 32) >> 6 (the
-                                     old hl_lp); d1, d2 used */
+ .macro HLPL                      /* a0 = A's value (u16), a1 = the context -> d0 = (64 A + (B - A) wy + 32) >> 6 ; d1, d2
+                                     used */
  movhu (a0),d0
  mov (HX_DB,a1),d1
  movhu (d1,a0),d1
@@ -19355,9 +18494,7 @@ hl_bd:                            /* speed-1: hl_run's frame values (the uncache
  mov a2,d0
  and 0xffe0,d0                    /* 32 g */
  cmp 64,d0
- bcc 94f
- jmp 9f                           /* g <= 1: this pair and the rest of the segment stay as they are */
-94:
+ bcs 92f                          /* g <= 1: this pair and the rest of the segment stay as they are */
  mov a2,d1
  lsr 21,d1                        /* w */
  mul d0,d1
@@ -19381,6 +18518,8 @@ hl_bd:                            /* speed-1: hl_run's frame values (the uncache
 98:
  movbu d3,(\o+3,a0)
  bra 99f
+92:
+ jmp 9f
 95:
  movbu d3,(HX_T + 1,a1)           /* the new bytes staged in the context (cached), then one store to the photo */
  add 256,d1
@@ -19413,7 +18552,7 @@ hl_bd:                            /* speed-1: hl_run's frame values (the uncache
 99:
  add a3,a2
  .endm
-hl_row:
+hr_row:
  mov (44,a1),d3
  add -512,d3                      /* the table copy (a1 from here on) */
  mov d3,a2
@@ -19445,8 +18584,8 @@ hl_row:
  mov a0,(HX_LST,a1)
  mov d0,(HX_NP,a1)
  mov d3,(HX_FP,a1)
- add 16,d3
- lsr 5,d3                         /* j */
+ add 4,d3
+ lsr 3,d3                      /* j */
  mov (HX_PJ,a1),d0
  inc d0
  cmp d0,d3
@@ -19500,6 +18639,16 @@ hl_row:
  or d1,d0
  cmp 2,d0
  bcs 8f
+ mov (HX_NP,a1),d3                /* 8 pairs, both ends g >= 2: the short way (hrfast.s) */
+ cmp 8,d3
+ bne 10f
+ mov (HX_AG,a1),d0
+ cmp 2,d0
+ bcs 10f
+ cmp 2,d1
+ bcs 10f
+ jmp hr_fs
+10:
  mov (HX_AW,a1),d2                /* acc = (32 a_w + 16) << 16 | (32 a_g + 16), step = (b_w - a_w) << 16 + b_g - a_g */
  mov (HX_BW,a1),d3
  sub d2,d3
@@ -19508,6 +18657,7 @@ hl_row:
  mov (HX_AG,a1),d1
  sub d1,d0
  add d0,d3
+ asl2 d3                          /* 8 pairs a cell: four times the step */
  asl 5,d2
  add 16,d2
  asl 16,d2
@@ -19519,7 +18669,7 @@ hl_row:
  mov (HX_ROW,a1),a0
  add d0,a0
  mov (HX_NP,a1),d0
- /* the old hl_sp: a0 = first pair, d0 = pairs >= 1, d2 = acc, d3 = step; per pair g = (acc & 0xffe0) >> 5,
+ /* a0 = first pair, d0 = pairs >= 1, d2 = acc, d3 = step; per pair g = (acc & 0xffe0) >> 5,
   * w = acc >> 21; the leading pairs with g <= 1 skipped, the segment ends at the next g <= 1 (g is monotonic) */
  mov d2,a2
  mov d3,a3
@@ -19537,26 +18687,6 @@ hl_row:
  mov a0,d1
  add d0,d1
  mov d1,(HX_TE,a1)
- and -32,d0
- beq 15f                          /* fewer than 8 pairs */
- mov a0,d1
- add d0,d1
- mov d1,(HX_NP,a1)                /* the end of the 8-pair runs (pairs no longer needed) */
-13:
- HLPS 0
- HLPS 4
- HLPS 8
- HLPS 12
- HLPS 16
- HLPS 20
- HLPS 24
- HLPS 28
- add 32,a0
- mov (HX_NP,a1),d0
- cmp d0,a0
- beq 15f
- jmp 13b
-15:
  mov (HX_TE,a1),d0
  cmp d0,a0
  beq 9f
@@ -19569,6 +18699,7 @@ hl_row:
  jmp 16b
 9:
 8:
+hr_nx:
  mov (HX_N,a1),d0
  add -1,d0
  mov d0,(HX_N,a1)
@@ -19766,11 +18897,11 @@ hl_open:
 /* ================================================================== borders (2026-11-16; feature/image-borders)
  * Our own code. A white border (Y 255, Cb = Cr = 128) painted over the photo's outer edge, the same width on all four
  * sides, on our looks' stills with the Border row 1..5 (slot +50). Called by the code block's xb_gs after halation
- * and grain (buffer 0x1000 complete: YCbYCr 4:2:2 as hl_run takes it), so no glow, halo or grain on the border.
+ * and grain (buffer 0x1000 complete: YCbYCr 4:2:2 as hr_run takes it), so no glow, halo or grain on the border.
  * The JPEG keeps its size; the photo's outer B pixels are covered. RAW files are not touched.
  *   B = (S bd_tab[level - 1]) >> 16 rows top and bottom, S = min(W, H) (1.5 / 3 / 4.5 / 6 / 7.5 % of the short side,
  *   at least 1); left and right in whole pairs: Bp = (B + 1) / 2 pairs (2 Bp px; a pair shares its Cb / Cr).
- * Rows through hl_open as hl_run: several rows per lock (at most BD_LOCKN instructions by the estimate), written
+ * Rows through hl_open as hr_run: several rows per lock (at most BD_LOCKN instructions by the estimate), written
  * through the window's cached view and FLUSHed before the lock goes; a group across the window's edge is retried one
  * row at a time, and a row across it one pair at a time (a pair that cannot be mapped is left as it is).
  * research/border/model.py is the exact model (research/border/emu_check.py: bit-exact in om-emu). */
@@ -19807,7 +18938,7 @@ bd_run:
  mov bd_tab,a1
  add d0,a1
  mov (a1),d3                      /* d3 = the level's width factor */
- movhu (16,a0),d0                 /* format 0x0c02 only (as hl_run) */
+ movhu (16,a0),d0                 /* format 0x0c02 only (as hr_run) */
  cmp 0x0c02,d0
  bne 99f
  mov (4,a0),d0
@@ -19915,6 +19046,31 @@ bd_run:
  sub d0,d1
 12:
  mov d1,(36,sp)
+ mov (68,sp),d0                   /* bands 0 and 2 of a photo as wide as its rows in memory: one run of bytes, which the */
+ cmp 1,d0                         /* image processor fills (3 MB in about 2 ms). An error there: the CPU writes it */
+ beq 16f
+ mov (8,sp),d0
+ asl2 d0
+ mov (16,sp),d3
+ cmp d3,d0
+ bne 16f
+ mov (32,sp),d0                   /* from row y, its rows x pitch bytes */
+ sub d0,d1
+ mul d3,d1
+ mul d3,d0
+ mov (20,sp),d3
+ add d3,d0
+ mov d0,a0
+ mov 0,a1
+ mov d1,d0
+ mov d2,d1
+ call ENG_FL,[d2,d3,a2,a3],136
+ exthu d0
+ cmp 0,d0
+ bne 16f
+ mov (36,sp),d0
+ mov d0,(32,sp)
+16:
  mov (40,sp),d0                   /* K = max(1, BD_LOCKN / (BD_PAIR (a + P - b) + BD_ROW)) */
  mov (8,sp),d1
  add d1,d0
@@ -20954,7 +20110,6 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
 01:
  call ss_pre,[d2,d3,a2,a3],24     /* p1: per-mode settings, before the films switch */
  call cm_go,[d2,d3,a2,a3],24      /* k2: the custom mode's films (film saved with Assign), a2 = P */
- call fc_fix,[d2,d3,a2,a3],24     /* Film Rolls: a roll's ISO, family and film back (frcard.s, the card file) */
  call pi_fix,[d2,d3,a2,a3],24     /* Film ISO: the active film's own ISO after a mode change (isocard.s) */
  call nf_post,[d2,d3,a2,a3],28    /* p1: ss_post, the set's own rows; ss_mask = the COLORs still put back; #86: and
                                      the COLORs on films a new set changed (newfilms.s) */
@@ -21145,7 +20300,7 @@ lv_end:                           /* `call lv_end,[],4` from rc_go: lv_hold <- 0
  mov LV_ITEM,d0
  mov LV_RLEN,d1
  mov 0,a1
- call ds_put,[d2,a2],16
+ call prop_set,[d2,a2],16
 9:
  ret [],4
 
@@ -21588,7 +20743,7 @@ cm_load:
  movbu (a0),d0
 93:
  mov d0,d3
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  cmp d3,d0
  bne 96f
@@ -21597,7 +20752,7 @@ cm_load:
  cmp d1,d0
  beq 97f
 96:
- mov 901,d0
+ mov SID_COLOR_MODE,d0
  mov d3,d1
  mov (rc_in),a0
  mov 0,a1
@@ -21621,7 +20776,7 @@ dm_know:
  movbu (dm_pos),d0
  cmp 4,d0
  bcs 9f
- mov 897,d0
+ mov SID_MODE_FAMILY,d0
  call sget,[],4
  mov dm_fam,a0
  clr d1
@@ -21642,7 +20797,7 @@ dm_know:
 /* cm_val: `call cm_val,[d2,d3,a2,a3],20`, a2 = P -> d0 = the choice now (FV0 + j for a film on the picture mode's
  * COLOR k, else COLOR k's picture mode; 0 when the picture mode is not COLOR 1..4). */
 cm_val:
- mov 111,d0
+ mov SID_PICTURE_MODE,d0
  call sget,[],4
  mov d0,d3
  call fl_k,[],0
@@ -21934,7 +21089,7 @@ cm_gnow:
  mov 5,d0
  ret [],0
 2:
- movbu (0xa32d9d0c),d0
+ movbu (UI_DIAL),d0
  mov d0,d1
  or 0xc0,d1
  movbu d1,(cm_code)
@@ -22872,7 +22027,7 @@ vf_def:
  bcs 3f
  movm (sp),[d2]
 2:
- jmp stock_default
+ jmp cf_deft                      /* Color Filter on COLOR 1-4, then stock_default */
 1:
  movm (sp),[d2]
  mov 1,d0
@@ -22886,10 +22041,10 @@ vf_def:
  mov a1,a2
  mov mdr,d0
  mov d0,a3                        /* MDR back after the getter, as sl_gb keeps it */
- mov 38681,d0                     /* key 0x9719, the stills Noise Filter (-2..+1) */
+ mov KEY_NOISE_FILTER,d0          /* stills Noise Filter (-2..+1) */
  clr d1
  mov 0,a0
- call nf_get,[d2,d3],12           /* the stock getter 0x60063380, as the row's own read (sl_get, label 94) */
+ call getter,[d2,d3],12           /* the stock getter 0x60063380, as the row's own read (sl_get, label 94) */
  extb d0
  mov d0,(a2)
  mov a3,d0
@@ -23294,7 +22449,7 @@ bl_gv:
  mov a2,a1
  mov 4,d1
 4:
- movbu (32 + 50,a1),d0
+ movbu (SLOT_BASE + SLOT_BORDER,a1),d0
  extb d0
  add 5,d0                         /* -5..5 -> 0..10; 5 is Border 0 */
  cmp 11,d0
@@ -23307,7 +22462,7 @@ bl_gv:
  bne 4b
  bra 9f
 5:
- mov 111,d0                       /* the picture mode, through the GUI's own read (ex_live's id) */
+ mov SID_PICTURE_MODE,d0          /* the picture mode, through the GUI's own read (ex_live's id) */
  mov sp,a0
  add 4,a0
  call gui_get,[d2,d3,a2,a3],28    /* keeps d2, d3, a2, a3 */
@@ -23328,7 +22483,7 @@ bl_gv:
  asl 6,d1
  add 32,d1
  add d1,a2                        /* COLOR k's slot */
- movbu (50,a2),d0                 /* the Border -5..-1 / 1..5 (as xb_gs; 2026-11-18: either colour, the same frame) */
+ movbu (SLOT_BORDER,a2),d0        /* the Border -5..-1 / 1..5 (as xb_gs; 2026-11-18: either colour, the same frame) */
  extb d0
  clr d2                           /* d2: BLB for -1..-5 (the sign is lost by the abs below; bl_band reads it back) */
  cmp 0,d0
@@ -23832,7 +22987,7 @@ bl_band:
  bcs 20f                          /* of the whole width: 1024, or 900 (om-emu, 0,0 900 x 600) */
  mov a0,(bb_a0)
  mov a1,(bb_a1)
- mov (0x603713a4),a0
+ mov (GUI_STATE_PTR),a0
  cmp 0,a0
  beq 21f
  movbu (a0),d0
@@ -24199,7 +23354,7 @@ bz_scr:
  beq 1f
  cmp PNL_SCP,d0
  beq 8f
- mov (0x603713a4),a0
+ mov (GUI_STATE_PTR),a0
  cmp 0,a0
  beq 8f                           /* no GUI yet */
  movbu (a0),d0
@@ -24679,7 +23834,7 @@ bz_prof:
  mov 0,a2
  cmp 0,a0
  beq 1f
- movbu (50,a0),d0
+ movbu (SLOT_BORDER,a0),d0
  extb d0
  mov d0,a2
 1:
@@ -25077,6 +24232,12 @@ bb_a0:
 bb_l:
  .space 4
 
+.section .hook_wbt,"ax"
+ call fw_ttl,[],4                 /* #208: stock 0x611d1efd: mov (88,sp),d0; cmp 0,d0; bne 0x611d1f1a; mov (84,sp),d0;
+                                   * cmp 0,d0; bne 0x611d1f1a (the WB menu's WB row: with a '*' or not) */
+ cmp 0,d0
+ bne . + 20                       /* 0x611d1f1a: with a '*' */
+ nop
 .section .hook_bga,"ax"
  call bl_gv,[d2,d3,a2,a3],28      /* stock 0x6123825e: call 0x610fd8ef,[d2,d3,a2,a3],28 (grid builder 0x612380bf) */
 .section .hook_bgb,"ax"
@@ -25112,13 +24273,14 @@ bb_l:
 
  .include "fwver.s"               /* our version on the camera's Firmware Version screen (ext13) */
 
+ .include "livetone.s"             /* #216: our tone tables through the camera's copier (ext1, ext15) */
  .include "newfilms.s"            /* #86: a new film set made again in every mode (ext13) */
 
  .include "playfilm.s"            /* #93: playback labels a photo by the film in its own Exif (ext13) */
- .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide beside Bloom (ext14) */
+ .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide (ext14) */
+ .include "hrfast.s"              /* its pass C, whole segments by table (ext12) */
  .include "colornames.s"          /* COLOR names: a name of the user's own for COLOR 1-4 (ext16) */
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
- .include "frcard.s"              /* Film Rolls on the card: the loader and the stubs (ext4, ext15) */
  .include "isocard.s"             /* Film ISO: CODE.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
  .include "filmsfile.s"           /* FILMS.BIN, the films' card files in one (ext12) */
  .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */
@@ -25133,6 +24295,7 @@ bb_l:
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */
  .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */
+.include "filterrow.s"             /* Color Filter on COLOR 1-4: the camera's row and page (ext12) */
 .include "swaprow.s"              /* Channel Swap: the Channel Swap row (ext16) */
 .include "pmbtn.s"                /* #137: Picture Mode on a button (ext16) */
 .include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */

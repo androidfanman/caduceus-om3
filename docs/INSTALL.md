@@ -25,11 +25,11 @@ Each release comes in two builds, made from the same Caduceus. Both have the sam
 
 | | Firmware build | SD card build |
 |---|---|---|
-| What is flashed | Caduceus itself, written into the camera's firmware | Only a small loader (764 bytes); Caduceus stays on the card |
+| What is flashed | Caduceus itself, written into the camera's firmware | Only a small loader; Caduceus stays on the card |
 | At switch-on | Ready straight away | Ready about a second and a half later (films come in at the first half-press) |
 | Without the card | Works in full, with any card or none | The camera runs as stock |
 | Updating | Flash the new version | Copy the new card files (flash only when the loader changes) |
-| Where | The release marked **Latest** | Its own release page, "vX, SD card release" |
+| Where | The [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) | The same release: the launcher asks which build |
 
 Not sure? Take the **firmware build**: [install the firmware build](#install-the-firmware-build). For the SD card
 build: [install the SD card build](#install-the-sd-card-build).
@@ -41,9 +41,10 @@ The usual build. Follow steps 1 to 5 below, then [how to use it](USING.md).
 ## Step 1. Download Caduceus
 
 1. Open the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) on GitHub.
-2. Under *Assets*, download **`caduceus-om3-v0.41.1-install.zip`** (the name carries the version). It is small, a few
+2. Under *Assets*, download **`caduceus-om3-v0.42.1-install.zip`** (the name carries the version). It is small, a few
    hundred KB: only what you need.
-3. Unzip the file anywhere, for example on your Desktop. You get a folder called `caduceus-om3-install`.
+3. Unzip the file anywhere, for example on your Desktop. You get a folder whose name starts with
+   `caduceus-om3-`.
 
 (Older releases have no install zip. Use the green **Code** button on the
 [project page](https://github.com/androidfanman/caduceus-om3), then **Download ZIP**: you get the whole project in a
@@ -163,11 +164,10 @@ The same Caduceus, but only a small loader goes into the camera. Caduceus itself
 time you switch on. The method is OMKit's ([necrostaz/omkit](https://github.com/necrostaz/omkit)). You need the same
 things as above (an OM-3 on firmware 1.1, a full battery, a card, a computer).
 
-1. **Download.** Open the [releases](https://github.com/androidfanman/caduceus-om3/releases) and pick the newest
-   **"SD card release"** (for example "Caduceus for OM-3 v0.41.1, SD card release"). Under *Assets*, download
-   **`caduceus-om3-v0.41.1-sd-install.zip`** and unzip it.
-2. **Make the files.** Run the launcher for your computer exactly as in [step 2](#step-2-make-the-update-file). It
-   gets OM's official firmware, adds the small loader, and makes Caduceus's card files from it. Wait for **Done**.
+1. **Download.** Open the [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest). Under *Assets*, download
+   **`caduceus-om3-v0.42.1-install.zip`** (the same zip as for the firmware build) and unzip it.
+2. **Make the files.** Run the launcher for your computer as in [step 2](#step-2-make-the-update-file), and choose
+   the **SD card build** when it asks. It gets OM's official firmware, adds the small loader, and makes Caduceus's card files from it. Wait for **Done**.
 3. **Copy to the card.** Copy the two folders `DCOLYMP` and `OM3MOD` from `SD card files` to the top of the card (or
    let the launcher copy them). The card should now look like this:
 
@@ -193,20 +193,26 @@ Good to know:
   back and switch on again for Caduceus.
 - **The shutter button at switch-on:** if you hold it while switching on, Caduceus goes in when you let go.
 - **A log only when asked:** the card code writes `OM3MOD/SDLOAD.TXT` only while `OM3MOD/DEBUG.TXT` is on the card.
-- **Updating:** a new SD card release with the same loader needs no flash: copy its `OM3MOD` files over the old ones.
+- **Updating:** a new version with the same loader needs no flash: copy its `OM3MOD` files over the old ones.
   Its notes say when the loader changed (then do steps 3 to 5 again).
 - **Each card needs the files:** a card without them gives a stock camera. Your films, changes and settings stay in
   the camera either way.
 - **Not in the SD card build:** the white frame pictures of the camera's own Frame Art Effect (an old leftover).
 - **Going back:** [flash the camera's own firmware](#going-back-to-the-cameras-own-firmware), or install the firmware
   build. Or just take the card out.
-- v0.41 had the SD card build only in the whole project download (Code › Download ZIP, the launcher asks which build).
+- Up to v0.41.1 the SD card build had its own release page ("v0.41.1, SD card release").
 
 ## Updating from an earlier version
 
 Do steps 1–5 again with the new version. From v0.29 on, copying both folders (`DCOLYMP` and `OM3MOD`) is always safe: the camera
 ignores a film set it already has and keeps your changes. The notes below say what each older version needed at least:
 
+- **To v0.42.1 (from v0.42):** copy `DCOLYMP` and `OM3MOD/CODE.BIN`; your films can stay. The SD card build needs no
+  flash: copy `CORE.BIN`, `CADUCEUS.BIN`, `SDFULL.BIN` and `CODE.BIN` into `OM3MOD`.
+- **To v0.42 or v0.42.1 (from v0.41 or later):** copy `DCOLYMP` and `OM3MOD/CODE.BIN`; your films can stay. For the SD card build
+  also copy `CORE.BIN`, `CADUCEUS.BIN` and `SDFULL.BIN`, and **flash it once**: v0.42 has a new loader. If Image Aspect
+  was 5:4, XPan or 21:9, it starts once in 16:9: set it again. To get the new Pro 400H and NPS 160, let the
+  launcher replace the films (this replaces your own films on the card).
 - **To v0.41.1 (from v0.41):** copy `DCOLYMP` and `OM3MOD/CODE.BIN` (this version's goes with this firmware); your
   films can stay. The launcher's copy asks before it replaces your films.
 - **To v0.41 (from any earlier version):** copy both folders. With the launcher's copy, press Enter when it asks about
@@ -228,6 +234,8 @@ ignores a film set it already has and keeps your changes. The notes below say wh
 
 ## Going back to an older version
 
+From v0.42: if Image Aspect is 5:4, XPan or 21:9, first set it to 4:3, in each custom mode too.
+
 Download that version's own install zip from its release page (older releases without one: the whole project, Code › Download ZIP), run its launcher, and copy the files as in step 3. Copy `DCOLYMP` and the version's own `GUIDES.BIN`, `LABELS.BIN` and `TONES.BIN`
 to the card, and update the camera as in step 4. Versions before v0.29 read your films from the card again: the card's
 `LOOKS.BIN`, `EDITS.BIN` and `BUNDLES.BIN` as they were when you installed v0.29 (v0.29 keeps its changes in the
@@ -238,9 +246,12 @@ switching on. v0.26.2 and v0.27 load them at switch-on, which could rarely freez
 
 ## Going back to the camera's own firmware
 
-1. Copy `restore/E1479999.BIN` from the `Keep on your computer` folder into the card's `DCOLYMP` folder.
-2. Update the camera exactly as in [step 4](#step-4-update-the-camera).
-3. If you like, delete the `OM3MOD` folder: the camera's own firmware ignores it.
+1. If Image Aspect is 5:4, XPan or 21:9, set it to 4:3. Do the same in each custom mode that uses one.
+2. Copy `restore/E1479999.BIN` from the `Keep on your computer` folder into the card's `DCOLYMP` folder.
+3. Update the camera exactly as in [step 4](#step-4-update-the-camera).
+4. If you like, delete the `OM3MOD` folder: the camera's own firmware ignores it.
+
+If the ratio label is blank afterwards, pick a ratio in Shooting Menu 1 > Image Aspect.
 
 The camera is then exactly as it came from OM, on firmware 1.1.
 
@@ -287,7 +298,7 @@ folder onto the Terminal window, press Return, then type `python3 firmware/patch
 
 **Sending us a debug log.** Download [`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) and put it in the card's `OM3MOD` folder. Switch on,
 use the camera until the problem happens (half-press a few times), then attach the `OM3MOD/CADLOG.TXT` it writes to
-your report. Delete `DEBUG.TXT` afterwards. No `CADLOG.TXT` at all means the camera isn't running v0.27 or later.
+your report, and `OM3MOD/CADPREV.TXT` if it is there. Delete `DEBUG.TXT` afterwards. No `CADLOG.TXT` at all means the camera isn't running v0.27 or later.
 [More about the log](https://github.com/androidfanman/caduceus-om3/tree/main/debug-log).
 
 **Something else.** Copy the card's `OM3MOD` folder to your computer (your films are in it), delete it from the card

@@ -21,6 +21,7 @@
  .set CN_U, 0xa295d500
  .set CN_MAGIC, 0x4e334d4f        /* "OM3N" */
  .set CN_LEN, 80                  /* +0 magic, +4 u16 1, +6 u16 len, +8 CRC-32 of 12.., +12 0, +16 4 x 16 (12 used) */
+ .set CN_C1IDS, 0x61526f14        /* the camera's name ids: ten lists of 12, C1's first */
 
 .section .ext16,"ax"                /* section 4's gap (GX5): .ext15 has no room */
  .balign 2
@@ -307,7 +308,7 @@ cn_open:
  ret [d2,d3,a2,a3],20
 
 cn_ll:                            /* <- .hook_cnl (stock mov 0x61526f14,a3: C1's ids): the list to load */
- mov 0x61526f14,a3
+ mov CN_C1IDS,a3
  movbu (cn_lk),d0
  cmp 0,d0
  beq 1f
@@ -319,7 +320,7 @@ cn_ll:                            /* <- .hook_cnl (stock mov 0x61526f14,a3: C1's
  jmp kb_lback
 
 cn_sl:                            /* <- .hook_cns (stock mov 0x61526f14,a1): the list to save; keeps d1, d2, d3, a0, a2, a3 */
- mov 0x61526f14,a1
+ mov CN_C1IDS,a1
  movbu (cn_ed),d0
  cmp 0,d0
  beq 1f

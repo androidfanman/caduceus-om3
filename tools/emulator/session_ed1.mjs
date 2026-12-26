@@ -2,9 +2,14 @@
 //   OM_EMU_MODEL=E147 node session_ed1.mjs EMU_DIR IMAGE CARD.omsd OUT.json SAVE.omsd 'tokens...' (or @FILE)
 // NV_FILE=PATH keeps the camera's settings between runs (S-NVRAM). Tokens: s1 (half-press click), ok/down/info/... (key click), main+N / sub+N (dials), wait. After each token: STATE,
 // the editor fields of P (marker, axis, dirty, status), slot 0..3 hue/light/flags, and the settings 928..975 + 2197.
-const [EMU, IMAGE, CARD, OUT, SAVE, SCRIPT] = process.argv.slice(2);
+// Or: session_ed1.mjs --serve EMU_DIR IMAGE CARD.omsd: starts the camera once, then runs one script per JSON line on
+// stdin, { tokens, out, save, nv, marks }, each from that same start (warm.mjs puts it back), and answers each with one
+// JSON line { rc, output, rss, ran }. The environment is the start's, and holds for every script. marks: token counts to
+// keep the camera at, for later scripts that begin with the same tokens (ran: the tokens this script itself ran).
+const SERVE = process.argv[2] === '--serve';
+const [EMU, IMAGE, CARD, ...SCRIPT_ARGS] = process.argv.slice(SERVE ? 3 : 2);
 const fs = await import('node:fs');
-const TOKENS = SCRIPT.startsWith('@') ? fs.readFileSync(SCRIPT.slice(1), 'utf8') : SCRIPT;
+const scriptText = (a) => (a.startsWith('@') ? fs.readFileSync(a.slice(1), 'utf8') : a);
 const { createHash } = await import('node:crypto');
 const zlib = await import('node:zlib');
 const { expandImage } = await import(EMU + '/src/fw/expand.mjs');
@@ -15,21 +20,6 @@ const { cardFromImage, cardImage } = await import(EMU + '/src/lab/sdcard.mjs');
 const OSD_RECT = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_RECTANGLE;   // rectf: verb (the #127 hunt)
 const OSD_LINE = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_LINE;        // linef: verb (the #127 hunt)
 const set_bit = (img, b, bit, v) => { if (v) img[b] |= 1 << bit; else img[b] &= ~(1 << bit) & 0xFF; };   // play.mjs keeps its own private since om-emu 88e6502
-// om-emu 88e6502's Kernel._sync_native spreads the whole new part of the interrupt log into one push, which overflows
-// the stack once a long run's log is large. Same result, one entry at a time. Replaced only while om-emu's text is the
-// one this copies: any other om-emu stops here, to be checked by hand.
-const { Kernel } = await import(EMU + '/src/lab/rtos.mjs');
-const SYNC_NATIVE_88E6502 = '_sync_native() { if (this.intc !== null) { const log = this.intc.sync(); '
-  + 'this._delivered.push(...log.slice(this._native_seen)); this._native_seen = log.length; } }';
-if (Kernel.prototype._sync_native.toString().replace(/\s+/g, ' ') !== SYNC_NATIVE_88E6502) {
-  throw new Error("om-emu's Kernel._sync_native changed: check the driver's replacement against it");
-}
-Kernel.prototype._sync_native = function () {
-  if (this.intc === null) return;
-  const log = this.intc.sync();
-  for (let i = this._native_seen; i < log.length; i++) this._delivered.push(log[i]);
-  this._native_seen = log.length;
-};
 const STATE = 0x62b4dd16, POOL = 0xa2852000, HMAX = 0xae81;
 // OM_WORKER_ENTRY=HEX: a task of ours (#85: the debug log's writer, lg_wk) the firmware makes and starts; the lab refuses
 // to start a task entry it does not model, so it joins the application's allowed entries (decoded address), as in
@@ -45,12 +35,24 @@ if (process.env.CFLUSH_ANY) {
     const o = C.prototype._k_cflush;
     C.prototype._k_cflush = function (hle, r) { try { return o.call(this, hle, r); } catch (e) { if (!String(e.message).startsWith('K-CFLUSH')) throw e; hle.finish(r); } };
   }
+  // CPU 0's cache control word 0x98100008 (v41.s CCR2), which om-emu skips at each CPU's entry: no caches here
+  const { Bus } = await import(EMU + '/src/dev/bus.mjs'), w = Bus.prototype.winregWrite;
+  Bus.prototype.winregWrite = function (off, value, size, dbg) { if (off !== 8 || value !== 16 || size !== 4) w.call(this, off, value, size, dbg); };
 }
 let c0 = cardFromImage(new Uint8Array(fs.readFileSync(CARD)));
 const card = { open: () => c0, save: (x) => { c0 = x; } };
 const rom = expandImage(new Uint8Array(fs.readFileSync(IMAGE)));
 // NV_FILE=PATH: the camera's kept settings (om-emu S-NVRAM: the stores' saves run natively and the next run loads them)
-const nvram = process.env.NV_FILE ? (await import(EMU + '/host/nvram.mjs')).fileNvram(process.env.NV_FILE) : null;
+// nvTo(PATH) moves them to another file (--serve: each script has its own).
+const START_CLOCK = Date.UTC(2026, 0, 1, 12) / 1000;
+let nvFile = null, nvTo = null;
+if (process.env.NV_FILE) {
+  const { fileNvram } = await import(EMU + '/host/nvram.mjs');
+  // the camera's clock starts from the host's (hostNow's form): a fixed one, so a run's card and settings repeat
+  nvTo = (path) => { nvFile = { ...fileNvram(path), now: () => START_CLOCK }; };
+  nvTo(process.env.NV_FILE);
+}
+const nvram = nvFile && Object.fromEntries(Object.keys(nvFile).map((k) => [k, typeof nvFile[k] === 'function' ? (...a) => nvFile[k](...a) : nvFile[k]]));
 const env = { rom, resBlock: loadBlock(), createHash, card, ...(nvram ? { nvram } : {}),
   deflate: (b, l) => new Uint8Array(zlib.deflateSync(b, { level: l })), inflate: (b) => new Uint8Array(zlib.inflateSync(b)) };
 let DEV = process.env.DEVICE || 'tft';   // framelines-1: DEVICE=evf runs and shoots the viewfinder (1024 x 768); eye / tft switch it
@@ -90,9 +92,7 @@ if (process.env.LEVER0) {
     return made.call(this, l);
   };
 }
-// MONITOR_NORMAL=1: the monitor out of the selfie position at the start. om-emu 88e6502's camapp 3 starts E147's
-// monitor at position 4, the selfie position (its A-MONPINS-1), where the camera greys out Image Review. Pin 0x2403's
-// bit set in the key images before the camera's start reads them.
+// MONITOR_NORMAL=1: the monitor in its normal position at the start, which is also om-emu's own start.
 const MONITOR_PIN = 0x2403;
 if (process.env.MONITOR_NORMAL) {
   const { PlaySession, uiin_layout } = await import(EMU + '/src/lab/play.mjs');
@@ -127,8 +127,6 @@ const pset = (code, k) => { const { groups } = uiin_layout(rom); const pos = [];
 if (process.env.PSET0) console.error('pset0', pset(PHOTO_VIDEO_SWITCH, parseInt(process.env.PSET0, 10)));
 if (process.env.MODE0) s.switch_input('mode_dial', parseInt(process.env.MODE0, 10));
 s.idle_slice(lab.lab_time() + 1500e6); snap('start');
-const WRANGE = process.env.WRANGE; let wdbg = null; const wlog = [];
-if (WRANGE) { wdbg = Debugger.attach(lab.sim, { lab }); }
 // WSTR=1: each WATCH hit also gets s, the C string at a0 (a file path at fopen).
 function armWatch(L) {
   const { rd, u16, u32 } = readers(L);
@@ -142,6 +140,11 @@ function armWatch(L) {
     if (process.env.WARGS) h.args = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 84, 88, 92, 96, 100, 104, 108].map((k) => k + ':' + u32(((g.sp >>> 0) + k) >>> 0).toString(16)); hits.push(h); if (process.env.WLIVE) console.log('HIT ' + JSON.stringify(h)); } }, { pcs: [...WATCH] });   // WLIVE=1: each hit printed at once (a run that crashes writes no OUT)
 }
 if (WATCH.size && !bootLab) armWatch(lab);
+// One script from the camera's state as it stands. OUT and SAVE as on the command line. exit(1) ends the script.
+// from: the tokens already run. atToken(n) is called with n tokens done.
+function runScript(TOKENS, OUT, SAVE, exit, { from = 0, atToken = () => {} } = {}) {
+const WRANGE = process.env.WRANGE; let wdbg = null; const wlog = [];
+if (WRANGE) { wdbg = Debugger.attach(lab.sim, { lab }); }
 // drain() (the #127 hunt, 2026-12-06): outside_brackets() throws on anything the SESSION left behind (an engine error
 // ring row or a firmware error-log entry from the play session itself), which is what blocked a drawing() bracket in
 // the middle of a live session (2026-12-04's fill: run). Draining is what outside_brackets itself does before it throws.
@@ -211,11 +214,16 @@ const settle = (t) => {
     if (process.env.SETTLE_TRACE) console.error('settle', t, n, sig);
   }
 };
-for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
+for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
+  if (at < from) continue;
+  atToken(at);
   if (process.env.WFROM && t === process.env.WFROM) globalThis.__armed = true;
   curStep = t + "#" + log.length;
   const m = /^(main|sub)([+-]\d+)$/.exec(t);
   if (t === 'scene:on') { s.scene_input({ liveview: true }); continue; }   // om-emu's stand-in sensor picture in live view (default: blank)
+  // ms:N lets N ms pass; kd:KEY / ku:KEY press and release a key with no time passing (an event at a set moment)
+  if (t.startsWith('ms:')) { s.idle_slice(lab.lab_time() + Number(t.slice(3)) * 1e6); continue; }
+  if (t.startsWith('kd:') || t.startsWith('ku:')) { s.key(t.slice(3), t[1] === 'd' ? 'down' : 'up'); s.camapp.pump(); continue; }
   if (t.startsWith('pset:')) { console.error('pset', pset(PHOTO_VIDEO_SWITCH, parseInt(t.slice(5), 10))); continue; }
   if (t.startsWith('mode:')) { s.switch_input('mode_dial', parseInt(t.slice(5), 10)); if (s.camapp) s.camapp.pump(); continue; }
   // #127: the eye at the viewfinder / away from it; the pixel checks then read that display
@@ -235,7 +243,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     dd.traceExec((r) => { if ((r.d0 & 0xffff) === id && lab.sim.read(((r.a0 >>> 0) + off) >>> 0, 1)[0] === val) varbad_n++; }, { pcs: [0x610cd5c4] });
     continue;
   }
-  if (t === 'expect:novarbad') { if (varbad_n) { console.error(`expect:novarbad: ${varbad_n} sends`); process.exit(1); } continue; }
+  if (t === 'expect:novarbad') { if (varbad_n) { console.error(`expect:novarbad: ${varbad_n} sends`); exit(1); } continue; }
   // #167 pcdump:PC:REG:LEN[:D0] prints PCDUMP PC d0 REG=addr hex (LEN bytes at REG) each time the code reaches PC
   // (runtime, hex), only when d0 & 0xffff = D0 (decimal) if given
   if (t.startsWith('pcdump:')) {
@@ -251,8 +259,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   // cdial:N (#99) turns the creative dial to om-emu's position N (E147: 0 MONO, 1 COLOR, 2 the standard picture modes
   // (setting 897 = 898), 3 ART, 4 CRT; src/fw/models.mjs creative_dial)
   if (t.startsWith('cdial:')) { s.switch_input('creative_dial', parseInt(t.slice(6), 10)); if (s.camapp) s.camapp.pump(); continue; }
-  // #184 sw:NAME=V sets one of om-emu's switches to bit V (fw_2403 = 1: the monitor in its normal position, where the
-  // rear screen shows the Super Control Panel instead of live view; om-emu starts at the selfie position, A-MONPINS-1)
+  // sw:NAME=V sets one of om-emu's switches to bit V (fw_2403 = 0: the monitor in its selfie position, 1: normal).
   if (t.startsWith('sw:')) { const [n, v] = t.slice(3).split('='); s.switch_input(n, parseInt(v, 10)); if (s.camapp) s.camapp.pump(); continue; }
   if (m) { s.dial_input(m[1], parseInt(m[2], 10)); s.camapp.pump(); }
   else if (t.startsWith('dump:')) {
@@ -295,7 +302,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     let at = parseInt(base, 16);
     for (const o of offs) at = o.endsWith('*') ? u32((at + parseInt(o, 16)) >>> 0) : (at + parseInt(o, 16)) >>> 0;
     const got = Buffer.from(rd(at >>> 0, hex.length / 2)).toString('hex');
-    if (got !== hex.toLowerCase()) { console.error(`expect:mem ${where}: ${got}, not ${hex}`); process.exit(1); }
+    if (got !== hex.toLowerCase()) { console.error(`expect:mem ${where}: ${got}, not ${hex}`); exit(1); }
   }
   else if (t.startsWith('px:')) {
     // px:X,Y,X,Y,... prints the composed rear-screen pixels at those points as the eye sees them: the raw Y / Cb / Cr
@@ -317,14 +324,14 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     s.scene_frame(); s.a15_apply(DEV); const comp = lab.compose(DEV, true, true);
     const w = comp.header.width, px = comp.raw, bpp = px.length / (w * comp.header.height);
     const at = (X, Y) => Buffer.from(px.slice((Y * w + X) * bpp, (Y * w + X) * bpp + 3)).toString('hex');
-    if ((at(x, y) === at(x2, y2)) !== same) { console.error(`${t}: ${at(x, y)} / ${at(x2, y2)}`); process.exit(1); }
+    if ((at(x, y) === at(x2, y2)) !== same) { console.error(`${t}: ${at(x, y)} / ${at(x2, y2)}`); exit(1); }
   }
   else if (t.startsWith('expect:pxy:')) {
     // expect:pxy:X,Y,LO,HI (#127 band): ends the run with exit 1 unless the rear screen's luma at (X, Y) is in LO..HI.
     const [x, y, lo, hi] = t.slice(11).split(',').map(Number);
     s.scene_frame(); s.a15_apply(DEV); const comp = lab.compose(DEV, true, true);
     const w = comp.header.width, bpp = comp.raw.length / (w * comp.header.height), got = comp.raw[(y * w + x) * bpp];
-    if (got < lo || got > hi) { console.error(`${t}: Y ${got}`); process.exit(1); }
+    if (got < lo || got > hi) { console.error(`${t}: Y ${got}`); exit(1); }
   }
   else if (t.startsWith('mem:')) {
     // mem:ADDR:LEN (the #127 hunt, 2026-12-04; probe only, reads nothing but the camera's own tables): prints LEN bytes
@@ -491,7 +498,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   else if (t.startsWith('expect:gui:')) {
     // expect:gui:NAME ends the run with exit 1 unless the GUI state's name ends with NAME.
     const got = String(lab.state_names.get(lab.state()) ?? lab.state());
-    if (!got.endsWith(t.slice(11))) { console.error(`expect:gui: ${got}, not ${t.slice(11)}`); process.exit(1); }
+    if (!got.endsWith(t.slice(11))) { console.error(`expect:gui: ${got}, not ${t.slice(11)}`); exit(1); }
   }
   else if (t.startsWith('end:gui:')) {
     // end:gui:NAME is expect:gui:NAME and then the run's end, the card saved, with no lab time after it: for a screen
@@ -503,12 +510,12 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   else if (t.startsWith('keep:')) {
     // keep:ENTRY:EXIT:REG ends the run with exit 1 if REG at EXIT differs from REG at the last ENTRY (hex PCs): a
     // callee-saved register the function must give back. expect:kept checks that EXIT was reached at least once.
-    const [entry, exit, reg] = t.slice(5).split(':'), E = parseInt(entry, 16) >>> 0, X = parseInt(exit, 16) >>> 0;
+    const [entry, leave, reg] = t.slice(5).split(':'), E = parseInt(entry, 16) >>> 0, X = parseInt(leave, 16) >>> 0;
     const dk = Debugger.attach(lab.sim, { lab }); let held = null;
     dk.traceExec((r) => {
       const v = dk.regs()[reg] >>> 0;
       if (r.pc === E) held = v;
-      else if (held !== null) { if (v !== held) { console.error(`keep ${reg}: ${v.toString(16)} at ${exit}, not ${held.toString(16)}`); process.exit(1); } kept++; held = null; }
+      else if (held !== null) { if (v !== held) { console.error(`keep ${reg}: ${v.toString(16)} at ${leave}, not ${held.toString(16)}`); exit(1); } kept++; held = null; }
     }, { pcs: [E, X] });
   }
   else if (t.startsWith('atmem:')) {
@@ -525,12 +532,12 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
         let at = A.d.regs()[c.reg] >>> 0;
         for (const o of c.offs) at = o.endsWith('*') ? u32((at + parseInt(o, 16)) >>> 0) : (at + parseInt(o, 16)) >>> 0;
         const got = Buffer.from(rd(at, c.hex.length / 2)).toString('hex');
-        if (got !== c.hex) { console.error(`atmem ${c.pc.toString(16)} ${c.where}: ${got}, not ${c.hex}`); process.exit(1); }
+        if (got !== c.hex) { console.error(`atmem ${c.pc.toString(16)} ${c.where}: ${got}, not ${c.hex}`); exit(1); }
       }
       A.n++;
     }, { pcs: [...new Set(A.checks.map((c) => c.pc))] });
   }
-  else if (t === 'expect:atmem') { const A = globalThis.__am; if (!A || !A.n) { console.error('expect:atmem: no atmem: PC reached'); process.exit(1); } A.n = 0; }
+  else if (t === 'expect:atmem') { const A = globalThis.__am; if (!A || !A.n) { console.error('expect:atmem: no atmem: PC reached'); exit(1); } A.n = 0; }
   else if (t.startsWith('expect:ink:') || t.startsWith('expect:noink:')) {
     // expect:ink:X,Y,X2,Y2 / expect:noink:X,Y,X2,Y2 (fwver): the rear screen drawn as shot: draws it; ends the run with
     // exit 1 unless some pixel of the box from (X, Y) to (X2, Y2) differs from its top-left one / none does.
@@ -540,7 +547,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     const at = (X, Y) => Buffer.from(px.slice((Y * w + X) * bpp, (Y * w + X) * bpp + 3)).toString('hex');
     let found = false;
     for (let Y = y; Y <= y2 && !found; Y++) for (let X = x; X <= x2 && !found; X++) found = at(X, Y) !== at(x, y);
-    if (found !== ink) { console.error(`${t}: ${found ? 'ink' : 'no ink'}`); process.exit(1); }
+    if (found !== ink) { console.error(`${t}: ${found ? 'ink' : 'no ink'}`); exit(1); }
   }
   else if (t.startsWith('wcount:')) {
     // wcount:MGR:IDS:K counts the settings manager's (MGR, hex) calls for COLOR K's 18 settings, their ids from the
@@ -556,7 +563,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     const wc = globalThis.__wc; wc.dw.traceExec(null);
     const after = wc.ids.map(getv), changed = after.filter((v, i) => v !== wc.before[i]).length;
     console.log(`wcount: ${wc.n} writes, ${changed} changed`);
-    if (wc.n !== changed) { console.error(`expect:wcount: ${wc.n} writes, ${changed} values changed`); process.exit(1); }
+    if (wc.n !== changed) { console.error(`expect:wcount: ${wc.n} writes, ${changed} values changed`); exit(1); }
   }
   else if (t.startsWith('mids:')) {
     // mids:PC (hex) notes d0 each time the code reaches PC. expect:mids:ID,... (decimal) ends the run with exit 1
@@ -569,25 +576,31 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     const mi = globalThis.__mids, got = mi.ids.join(',');
     mi.dm.traceExec(null);
     console.log(`mids: ${got}`);
-    if (got !== t.slice(12)) { console.error(`expect:mids: ${got}, not ${t.slice(12)}`); process.exit(1); }
+    if (got !== t.slice(12)) { console.error(`expect:mids: ${got}, not ${t.slice(12)}`); exit(1); }
   }
   else if (t.startsWith('fhash:')) {
-    // fhash:NAME notes the screen's hash (as shot: composes a fresh frame). expect:fsame:A:B / expect:fdiff:A:B end the
+    // fhash:NAME[:X,Y,X2,Y2] notes the hash of the screen, or of that box of it (as shot: composes a fresh
+    // frame). expect:fsame:A:B / expect:fdiff:A:B end the
     // run with exit 1 unless the frames noted as A and B are the same / differ.
     s.scene_frame(); s.a15_apply(DEV);
-    const h = (globalThis.__fh ??= {})[t.slice(6)] = createHash('sha256').update(lab.compose(DEV, true, true).raw).digest('hex');
-    console.log('FHASH', t.slice(6), h);
+    const [name, box] = t.slice(6).split(':'), comp = lab.compose(DEV, true, true), hash = createHash('sha256');
+    if (box) {
+      const [x, y, x2, y2] = box.split(',').map(Number), w = comp.header.width, bpp = comp.raw.length / (w * comp.header.height);
+      for (let Y = y; Y <= y2; Y++) hash.update(comp.raw.subarray((Y * w + x) * bpp, (Y * w + x2 + 1) * bpp));
+    } else hash.update(comp.raw);
+    const h = (globalThis.__fh ??= {})[name] = hash.digest('hex');
+    console.log('FHASH', name, h);
   }
   else if (t.startsWith('expect:fsame:') || t.startsWith('expect:fdiff:')) {
     const [a, b] = t.slice(13).split(':'), fh = globalThis.__fh || {}, same = fh[a] === fh[b];
-    if (!fh[a] || !fh[b] || same !== t.startsWith('expect:fsame:')) { console.error(`${t}: ${fh[a]} ${fh[b]}`); process.exit(1); }
+    if (!fh[a] || !fh[b] || same !== t.startsWith('expect:fsame:')) { console.error(`${t}: ${fh[a]} ${fh[b]}`); exit(1); }
   }
-  else if (t === 'expect:kept') { if (!kept) { console.error('expect:kept: no keep: check ran'); process.exit(1); } }
+  else if (t === 'expect:kept') { if (!kept) { console.error('expect:kept: no keep: check ran'); exit(1); } }
   else if (t.startsWith('expect:p:')) {
     // expect:p:OFF=HEX: as expect:mem at P + OFF (OFF decimal, as pokep:), e.g. expect:p:82=03 = COLOR 1's slot +50
     const [o, hex] = t.slice(9).split('='), at = (POOL + u16(STATE) - 1 + parseInt(o, 10)) >>> 0;
     const got = Buffer.from(rd(at, hex.length / 2)).toString('hex');
-    if (got !== hex.toLowerCase()) { console.error(`expect:p ${o}: ${got}, not ${hex}`); process.exit(1); }
+    if (got !== hex.toLowerCase()) { console.error(`expect:p ${o}: ${got}, not ${hex}`); exit(1); }
   }
   else if (t.startsWith('hit:')) {
     // hit:PC:REG=V,... counts each time the code reaches PC (hex) with each REG = V (decimal). expect:hit fails if
@@ -597,8 +610,8 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     const dh = Debugger.attach(lab.sim, { lab });
     dh.traceExec(() => { const g = dh.regs(); if (want.every(([reg, v]) => (g[reg] >>> 0) === v)) hits_n++; }, { pcs: [P] });
   }
-  else if (t === 'expect:hit') { if (!hits_n) { console.error('expect:hit: no hit: match'); process.exit(1); } }
-  else if (t === 'expect:nohit') { if (hits_n) { console.error(`expect:nohit: ${hits_n} hit: matches`); process.exit(1); } }
+  else if (t === 'expect:hit') { if (!hits_n) { console.error('expect:hit: no hit: match'); exit(1); } }
+  else if (t === 'expect:nohit') { if (hits_n) { console.error(`expect:nohit: ${hits_n} hit: matches`); exit(1); } }
   else if (t.startsWith('last:') || t.startsWith('expect:last:')) {
     // last:PC (separate WB shifts) notes, from here, d0 each time the code reaches PC (hex), by its d1;
     // expect:last:PC:D1=V ends the run with exit 1 unless the last d0 noted with d1 = D1 (decimal) is V (signed
@@ -608,7 +621,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     let c = lasts.get(PC);
     if (!c) { c = new Map(); lasts.set(PC, c); Debugger.attach(lab.sim, { lab }).traceExec((r) => { c.set(r.d1 | 0, r.d0 | 0); lastsN++; }, { pcs: [PC] }); }
     if (ex) { const [d1, want] = rest.split('='), got = c.has(parseInt(d1, 10)) ? String(c.get(parseInt(d1, 10))) : 'none';
-      if (got !== want) { console.error(`expect:last ${pc} ${d1}: ${got}, not ${want}`); process.exit(1); } }
+      if (got !== want) { console.error(`expect:last ${pc} ${d1}: ${got}, not ${want}`); exit(1); } }
     else c.clear();
   }
   else if (t.startsWith('expect:isdef:')) {
@@ -621,11 +634,12 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     const r = saved.slice(); r[9] = stub >>> 0; r[8] = sp >>> 0; r[14] = 0; dd.m.setRegs(r);
     let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 5000000) { dd.m.step(); n++; }
     const got = n >= 5000000 ? 'X' : String(dd.m.getRegs()[0] | 0); dd.m.setRegs(saved);
-    if (got !== want) { console.error(`expect:isdef ${id}: ${got}, not ${want}`); process.exit(1); }
+    if (got !== want) { console.error(`expect:isdef ${id}: ${got}, not ${want}`); exit(1); }
   }
   else if (t.startsWith('count:')) {
     // count:PC:D0 (v0.30.4, #72) counts, from here, how often the code reaches PC (hex) with d0 = D0 (hex; * any d0);
-    // expect:count:PC=N ends the run with exit 1 unless that count is N (decimal). count: again starts it over.
+    // expect:count:PC=N ends the run with exit 1 unless that count is N (decimal); PC=N..M accepts N to M (crop
+    // built-in 7: a count that one more screen update can reach on a build whose code moved). count: again starts it over.
     const [pc, d0] = t.slice(6).split(':'), PC = parseInt(pc, 16) >>> 0;
     let c = counts.get(PC);
     if (!c) { c = { n: 0 }; counts.set(PC, c); }
@@ -653,7 +667,8 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   }
   else if (t.startsWith('expect:count:')) {
     const [pc, want] = t.slice(13).split('='), c = counts.get(parseInt(pc, 16) >>> 0), got = c ? String(c.n) : 'not counted';
-    if (got !== want) { console.error(`expect:count ${pc}: ${got}, not ${want}`); process.exit(1); }
+    const [lo, hi = lo] = want.split('..');
+    if (!c || !(c.n >= Number(lo) && c.n <= Number(hi))) { console.error(`expect:count ${pc}: ${got}, not ${want}`); exit(1); }
   }
   else if (t === 'strpoke') {
     const dd = Debugger.attach(lab.sim, { lab });
@@ -684,6 +699,8 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     dd.m.setRegs(saved); console.log('MALLOC', JSON.stringify(res));
   }
   else if (t === 'ncall') {   // a call's count: PCs, each one's hits before the stop in its result's count
+    // a call's cost {own: [[lo, hi], ...], flush, lock, unlock}: its result's cost has the instructions run in own, the
+    // uncached and bus window loads / stores, the FLUSH calls and the longest LOCK (research/perf/emu_perf.py)
     const spec = JSON.parse(fs.readFileSync(process.env.NCALL, 'utf8')), out = [];
     const dd = Debugger.attach(lab.sim, { lab }); const saved = dd.m.getRegs().slice();
     const st = u16(STATE), P = (POOL + st - 1) >>> 0;
@@ -698,8 +715,38 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
       if (!cs.regs || cs.regs.sp === undefined) r[8] = SP;
       r[9] = ev(cs.pc); dd.m.setRegs(r);
       const stops = (cs.stop || []).map(ev), counts = (cs.count || []).map(ev), hit = counts.map(() => 0); let n = 0;
-      for (let pc; !stops.includes(pc = dd.m.getRegs()[9] >>> 0) && n < (cs.max || 200000); n++) { const i = counts.indexOf(pc); if (i >= 0) hit[i]++; dd.m.step(); }
+      const cost = cs.cost ? { own: 0, stackRef: 0, read: 0, write: 0, readBytes: 0, writeBytes: 0, winRead: 0, winWrite: 0, winBytes: 0, flush: 0, lock: 0, lockMax: 0, stack: 0 } : null;
+      let own = [], lockAt = -1;
+      const prof = cs.cost?.profile ? new Map() : null;   // cost.profile: instructions per pc
+      if (cost) {
+        own = cs.cost.own.map((range) => range.map(ev));
+        const lo = r[8] - 0x1000, hi = r[8] + 0x100;   // the call's own stack: cached on the camera, uncached here
+        dd.m.setWatchpoints([{ id: 0, lo: 0xa0000000, hi: 0xc0000000, kind: 3, stop: false }], { onLog: (w) => {
+          if (w.addr >= lo && w.addr < hi) cost.stackRef++;
+          else if (w.addr >= 0xb8000000) { cost[w.dir === 'r' ? 'winRead' : 'winWrite']++; cost.winBytes += w.size; }
+          else if (w.dir === 'r') { cost.read++; cost.readBytes += w.size; } else { cost.write++; cost.writeBytes += w.size; }
+        } });
+      }
+      if (cs.fast) {   // a whole run to the stop with interrupts off, not step by step: no count or cost (research/perf/sweep.py)
+        dd.m.setRegs(r.map((v, i) => (i === 10 ? v & ~0x800 : v))); dd.m.setBreakpoints(stops);
+        if (dd.m.cont({ budget: cs.max || 200000 }) === 'paused') { dd.m.halt(); n = cs.max || 200000; }
+        dd.m.setBreakpoints([...lab.sim.breakpoints]);
+      } else for (let pc; !stops.includes(pc = dd.m.getRegs()[9] >>> 0) && n < (cs.max || 200000); n++) {
+        const i = counts.indexOf(pc); if (i >= 0) hit[i]++;
+        if (cost) {
+          const depth = r[8] - (dd.m.getRegs()[8] >>> 0); if (depth > cost.stack) { cost.stack = depth; cost.stackPc = pc.toString(16); }
+          if (prof) prof.set(pc, (prof.get(pc) || 0) + 1);
+          for (const [lo, hi] of own) if (pc >= lo && pc < hi) { cost.own++; break; }
+          if (pc === cs.cost.flush) cost.flush++;
+          else if (pc === cs.cost.lock) { cost.lock++; lockAt = n; }
+          else if (pc === cs.cost.unlock && lockAt >= 0) { cost.lockMax = Math.max(cost.lockMax, n - lockAt); lockAt = -1; }
+        }
+        dd.m.step();
+      }
+      if (cost) dd.m.setWatchpoints([]);
       const g = dd.m.getRegs(), o = { name: cs.name, steps: n, regs: {}, mem: [], count: hit };
+      if (cost) o.cost = cost;
+      if (prof) o.profile = [...prof];
       RN.forEach((k, i) => { o.regs[k] = (g[i] >>> 0).toString(16); });
       for (const [a, len] of cs.read || []) { try { o.mem.push(Buffer.from(rd(ev(a), len)).toString('hex')); } catch (e) { o.mem.push('ERR ' + e.message.slice(0, 40)); } }
       for (const [a, hex] of cs.restore || []) dd.write(ev(a), Uint8Array.from(Buffer.from(hex, 'hex')));
@@ -756,7 +803,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   }
   else if (t.startsWith('expect:val:')) {  // expect:val:ID=V ends the run with exit 1 unless setting ID reads V (decimal)
     const [id, v] = t.slice(11).split('=').map(Number), got = getv(id);
-    if (got !== v) { console.error(`expect:val ${id}: ${got}, not ${v}`); process.exit(1); }
+    if (got !== v) { console.error(`expect:val ${id}: ${got}, not ${v}`); exit(1); }
   }
   else if (t.startsWith('expect:cap:')) {
     // expect:cap:FN:KEY=V (#88) ends the run with exit 1 unless FN (hex, e.g. {wb_get}), called as the capture's WB
@@ -770,7 +817,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
     const r = saved.slice(); r[9] = stub >>> 0; r[8] = sp >>> 0; r[14] = 0; dd.m.setRegs(r);
     let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 20000) { dd.m.step(); n++; }
     const got = n >= 20000 ? 'X' : dd.m.getRegs()[0] | 0; dd.m.setRegs(saved);
-    if (got !== want) { console.error(`expect:cap ${key}: ${got}, not ${want}`); process.exit(1); }
+    if (got !== want) { console.error(`expect:cap ${key}: ${got}, not ${want}`); exit(1); }
   }
   else if (t.startsWith('getv:')) {        // getv:ID,... prints GETV {ID: value} for each setting (decimal ids; #88)
     const ids = t.slice(5).split(',').map(Number);
@@ -830,7 +877,7 @@ for (const t of TOKENS.split(/\s+/).filter(Boolean)) {
   else if (t !== 'wait') {           // a key name; an unrecognised token is a probe typo, not a key (2026-12-06: a
   // token list joined character by character pressed p, x, :, digits... for a whole run, so say what the token was
   // instead of letting PlaySession.key's KeyError bury it)
-    try { s.key(t, 'down'); } catch (e) { console.error('TOKEN', JSON.stringify(t), '- not a verb or a key;', e.message.slice(0, 300)); process.exit(1); }
+    try { s.key(t, 'down'); } catch (e) { console.error('TOKEN', JSON.stringify(t), '- not a verb or a key;', e.message.slice(0, 300)); exit(1); }
     s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(t, 'up'); s.camapp.pump(); }
   curStep = t; if (t === 'wait' || !SETTLE) s.idle_slice(lab.lab_time() + POST_NS); else settle(t); snap(t);
   if (wdbg) { if (t === 'down') wdbg.watch(WRANGE.split(',').map((r, i) => { const [lo, n] = r.split(':'); return { id: i, lo: parseInt(lo, 16), len: parseInt(n, 16), kind: process.env.WKIND || 'r', action: 'log' }; })); for (const r of wdbg.watchLog()) wlog.push({ step: t, id: r.id, pc: r.pc.toString(16), addr: (r.addr >>> 0).toString(16) }); }
@@ -844,4 +891,50 @@ if (SAVE && st) fs.writeFileSync(SAVE, cardImage(st.card));
 if (process.env.DUMPMEM && process.env.DUMPOUT) {
   const parts = process.env.DUMPMEM.split(',').filter(Boolean).map((x) => { const [a, n] = x.split(':'); return rd(parseInt(a, 16) >>> 0, parseInt(n, 16)); });
   fs.writeFileSync(process.env.DUMPOUT, Buffer.concat(parts.map((b) => Buffer.from(b))));
+}
+}
+if (!SERVE) {
+  const [OUT, SAVE, SCRIPT] = SCRIPT_ARGS;
+  runScript(scriptText(SCRIPT), OUT, SAVE, (rc) => process.exit(rc));
+} else {
+  const { warmStart } = await import('./warm.mjs');
+  const { inspect } = await import('node:util');
+  const globals = new Set(Object.keys(globalThis));
+  const say = { log: console.log, error: console.error };
+  class ScriptEnd extends Error { constructor(rc) { super(`exit ${rc}`); this.rc = rc; } }
+  let text = log.map((e) => JSON.stringify(e)), nvPath = process.env.NV_FILE;
+  // The camera and this driver after `tokens`: put() goes back there. Only taken where runScript's own state is new.
+  const kept = [];
+  const keep = (tokens) => {
+    const was = { c0, DEV, curStep, log: log.slice(), hits: hits.slice(), text: text.slice(),
+      nv: nvPath && fs.existsSync(nvPath) ? fs.readFileSync(nvPath) : null };
+    const back = warmStart({ machine: lab.sim.m, roots: [pl, s, lab, c0], keep: [rom, env.resBlock], before: kept.at(-1)?.back });
+    return { tokens, back, put: () => {
+      back();
+      if (WATCH.size) armWatch(lab);
+      ({ c0, DEV, curStep } = was); saved_sp_for_desc = undefined; text = was.text.slice();
+      log.splice(0, log.length, ...was.log); hits.length = 0; for (const h of was.hits) hits.push(h);
+      for (const k of Object.keys(globalThis)) if (!globals.has(k)) delete globalThis[k];
+      if (was.nv) fs.writeFileSync(nvPath, was.nv); else if (nvPath) fs.rmSync(nvPath, { force: true });
+    } };
+  };
+  kept.push(keep([]));   // each one's tokens begin with those of the one before
+  const serve = (job) => {
+    const script = scriptText(job.tokens), tokens = script.split(/\s+/).filter(Boolean), marks = new Set(job.marks);
+    while (!kept.at(-1).tokens.every((t, i) => t === tokens[i])) kept.pop();
+    const from = kept.at(-1).tokens.length;
+    if (nvTo) nvTo(nvPath = job.nv);
+    kept.at(-1).put();
+    console.log = console.error = (...a) => text.push(a.map((x) => (typeof x === 'string' ? x : inspect(x))).join(' '));
+    let rc = 0, ended = 0;   // ended: a failed check's code, kept in case om-emu catches the throw out of a trace
+    try {
+      runScript(script, job.out, job.save, (x) => { ended = x; throw new ScriptEnd(x); },
+        { from, atToken: (n) => { if (n > from && marks.has(n)) kept.push(keep(tokens.slice(0, n))); } });
+    } catch (e) { rc = e instanceof ScriptEnd ? e.rc : 1; if (!(e instanceof ScriptEnd)) text.push(e.stack ?? String(e)); }
+    finally { Object.assign(console, say); }
+    return { rc: rc || ended, output: text.join('\n') + '\n', rss: (globalThis.gc?.(), process.memoryUsage().rss), ran: tokens.length - from };
+  };
+  const lines = (await import('node:readline')).createInterface({ input: process.stdin });
+  say.log(JSON.stringify({ ready: true }));
+  for await (const line of lines) say.log(JSON.stringify(serve(JSON.parse(line))));
 }

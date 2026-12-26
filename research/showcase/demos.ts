@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import { renderLook } from '../../webapp/src/preview';
 import { blankLook, type Look } from '../../webapp/src/pack';
+import { bwSwap } from '../../webapp/src/curves';
 const dir = process.argv[process.argv.length - 1];
 fs.mkdirSync(`${dir}/demo`, { recursive: true });
 const load = (n: string) => { const d = JSON.parse(fs.readFileSync(`${dir}/${n}.rgba.json`, 'utf8')); return { width: d.w, height: d.h, data: new Uint8ClampedArray(fs.readFileSync(`${dir}/${n}.rgba`)) }; };
@@ -31,9 +32,12 @@ const DEMOS: [string, string, (l: Look) => void, (l: Look) => void][] = [
   ['wb', 'meadow', (l) => { l.wb = { a_b: -7, g_m: 0 }; }, (l) => { l.wb = { a_b: 7, g_m: 0 }; }],
   ['sharpness', 'meadow-crop', (l) => { l.advice.sharpness = -5; }, (l) => { l.advice.sharpness = 2; }],
   ['shading', 'portrait', none, (l) => { l.vignette = -5; }],
-  ['glow', 'bluehour', none, (l) => { l.effect = { type: 'bloom', strength: 5 }; }],
+  ['glow', 'bluehour', none, (l) => { l.effect = { type: 'bloom', strength: 5 }; }],                 // v0.42: Glow / Clarity -5
+  ['clarity', 'paris', none, (l) => { l.effect = { type: 'clarity', strength: 5 }; }],                // v0.42: +5
   ['grain', 'portrait-crop', none, (l) => { l.film_grain = 3; }],
-  ['swap', 'meadow', none, (l) => { l.swap = 1; }],                                           // v0.41: Channel Swap R-G
+  ['swap', 'meadow', none, (l) => { l.swap = 1; }],                                           // Color Channels R-G (v0.41: Channel Swap)
+  ['bw', 'meadow', (l) => { l.swap = bwSwap(0); }, (l) => { l.swap = bwSwap(3, 3); }],              // v0.42: B&W, Color Filter None / Red +3
+  ['bw-color', 'meadow', none, (l) => { l.swap = bwSwap(3, 3); }],                                    // v0.42: the color photo / B&W with Red +3
 ];
 for (const [id, src, a, b] of DEMOS) { render(src, `${id}-a`, a); render(src, `${id}-b`, b); }
 console.log('demos', DEMOS.length);

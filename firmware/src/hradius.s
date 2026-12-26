@@ -1,51 +1,69 @@
-/* Halation Radius (owner, 2026-11-19): Tight / Medium / Wide beside Bloom (v0.40's pass, the default).
+/* Halation Radius: Tight / Medium / Wide.
  *
- * The block's capture code calls HL_RUN = hl_sel. hl_sel sends Bloom (hr_rad = 0) to v0.40's hl_run as it is, so
- * Bloom stays byte for byte v0.40; any other radius runs hr_run, the same pass on 16 px cells with a peak-preserving
- * spread (research/halation-radius/hr_model.py is its exact model):
+ * The block's capture code calls HL_RUN = hl_sel, which picks the radius for hr_run: 16 px cells with a peak-preserving
+ * spread (research/halation/hr_model.py is its exact model):
  *   A. every 4th row, Y0 of every pair (hr_pa): per 16 x 16 px cell (8 pairs) the excess over HL_T (Ef) and the Y0 >> 2
- *      sum (Qf); the cell's w = min(255, HL_WMUL (255 - 4 Qf / samples)) in place of Qf; Bloom's 64 px excess grid E6
- *      (2 x the sum of 4 x 4 cells) for the bright-frame decision, made as hl_run makes it (its blurs, mix and table)
+ *      sum (Qf); no excess anywhere: done, no glow. A 64 px excess grid E6 (2 x the sum of 4 x 4 cells) for the
+ *      bright-frame decision: a tight and a broad blur, mixed; n = cells with u >= HL_COVU: no glow at n >= HL_COVHI %
+ *      of the cells, full strength up to HL_COVLO %, faded between (sc)
  *   B. v = (32 Ef HR_GAIN + 128) >> 8; across every row, then down every column, forward and back:
  *      v[i] = max(v[i], (v[i -/+ 1] D) >> 8) (hr_dk; D by radius: the glow falls to 10 % at 32 / 64 / 128 px); one
- *      [1 2 1] pass (hl_blur); u by v0.40's table, g = (((u gmax) >> 8) sc) >> 8
- *   C. as hl_run's pass C on 16 px cells: bands of 16 rows (8 at the top), segments of 8 pairs (hr_bd / hr_row), the
- *      ends lerped down by hl_lp with wy x 4 (= /16) and across by hl_sp with the step x 4 (= /8): v0.40's paint
+ *      [1 2 1] pass (hl_blur); u by v0.40's table, g = (((u gmax) >> 8) sc) >> 8. Only for a photo with a g >= 2: the
+ *      cell's w = min(255, HL_WMUL (255 - 4 Qf / samples)) in place of Qf
+ *   C. per row g and w lerped between the two nearest cell rows, then per pair between cell centers:
+ *      Y += ((255 - Y) g HL_KY) >> 16 per pixel; with c = (g w) >> 8: Cb / Cr += (c HL_KCB / HL_KCR) >> 8 (floor,
+ *      clamped). Bands of 16 rows (8 at the top), segments of 8 pairs (hr_bd / hr_row), the
+ *      ends lerped down with wy x 4 (= /16) and across with the step x 4 (= /8): v0.40's paint (editor.s hr_row), a
+ *      whole segment by table (hrfast.s). Nothing is drawn where the photo's Border covers a whole segment or row
  * The grids live in a work area at the end of the GX4-proven reserve (build.py checks it is free; #124: not loaded),
  * through its cached view; FLUSH after zeroing and at the end. One pass at a time owns it (hr_busy, bset on the
- * uncached alias); a second pass at the same moment, or a frame with more than HR_MAXC cells, gets Bloom.
- * hr_run has hl_run's frame (`call ..,[d2,d3,a2,a3],124`) and the same locals, which hr_bd / hr_row read:
+ * uncached alias). A second pass at the same moment sleeps until the first is done. A frame with more than HR_MAXC
+ * cells, and a photo that waited HR_WAIT, get no glow.
+ * hr_run's frame (`call ..,[d2,d3,a2,a3],124`), whose locals hr_bd / hr_row read:
  * (4) rec, (8) gmax, (12) W, (16) H, (20) pitch, (24) bus, (28) pairs, (32) GW, (36) GH, (40) Ef / v / g, (44) the
  * list, (48) K / n_lo, (52) y, (56) token, (60) cached, (64) row address / sc, (68) pass C's rows per lock, (72) cells,
- * (76) rows in this group, (80) Qf / w, (84) B row - A row bytes, (88) n / the row estimate, (92) the band's end / cx,
- * (96) the band's A row bytes / cy, (100) n_hi / the list's length / sampled rows of a cell row, (104) E6's row. */
+ * (76) rows in this group, (80) Qf / w, (84) B row - A row bytes, (88) n / the row estimate, (92) the band's end,
+ * (96) the band's A row bytes / cy, (100) n_hi / the list's length / sampled rows of a cell row, (104) the strength word. */
 
  .section .ext14,"ax"
 
  .set HR_WRK, 0x60fe6000          /* the work area. #124: scratch RAM above section 6's loaded end, after CV_WRK, to
                                    * 0x6103f000 (not loaded; hr_run zeroes what it reads; build.py checks the place) */
- .set HR_MAXC, 78732              /* fine cells: 324 x 243 = the largest frame (5184 x 3888); a bigger frame gets Bloom */
+ .set HR_MAXC, 78732              /* fine cells: 324 x 243 = the largest frame (5184 x 3888); a bigger frame gets no glow */
  .set HR_MAXC6, 8192              /* 64 px cells */
+ .set HR_WAIT, 3000000            /* us a photo waits for the work area, at most (a pass takes under 1 s) */
  .set HR_EF, HR_WRK               /* Ef, then v, then g (u16) */
  .set HR_QF, HR_EF + 2 * HR_MAXC  /* Qf, then w (u16) */
- .set HR_E6, HR_QF + 2 * HR_MAXC  /* Bloom's 64 px excess, then its mix */
+ .set HR_E6, HR_QF + 2 * HR_MAXC  /* the 64 px excess, then its mix */
  .set HR_E6B, HR_E6 + 2 * HR_MAXC6 /* its broad copy */
- .set HR_LIST, HR_E6B + 2 * HR_MAXC6 /* the band's segments, (first pair, pairs) u16 pairs: GW + 1 <= 513 of them */
+ .set HR_LIST, HR_E6B + 2 * HR_MAXC6 /* the band's segments, (first pair, pairs) u16 pairs: GW + 1 <= 513 of them;
+                                   * in pass C hr_row's context (HL_XB) is just before it, over the end of HR_E6B */
  .set HR_END, HR_LIST + 4096
- .set HR_GAIN, 66                 /* Medium's edge glow matched to Bloom's (research tune_one.py) */
+ .if HL_WMUL - 2
+ .error "w is made with an add: HL_WMUL must be 2"
+ .endif
+ .set HR_BW, 0x400                /* the strength word's black and white bit (rz_effx's bit 2, << 8) */
+ .set HR_GAIN, 66                 /* the edge glow's strength (research tune_one.py) */
 
-/* hl_sel: `call hl_sel,[d2,d3,a2,a3],124`, as hl_run (a0 = buffer record), d0 = strength | radius << 8 (the
- * capture passes each COLOR's Halation Radius, rz_eff). Radius 0 there: hr_rad's (0 in a release; the emulator checks
- * and the fixed-radius test builds set it); still 0: Medium (menu-order: Bloom
- * retired; hl_run is hr_run's fallback). */
+/* hl_sel: `call hl_sel,[d2,d3,a2,a3],124`, a0 = buffer record, d0 = strength | radius << 8 (the
+ * capture passes each COLOR's Halation Radius, rz_eff), d1 = the photo's Border (-5..5, anything else: none).
+ * Radius 0 there: hr_rad's (0 in a release; the emulator checks
+ * and the fixed-radius test builds set it); still 0: Medium. */
  .globl hl_sel
 hl_sel:
- mov hl_cb,a1                     /* black and white (strength word bit 10, rz_effx): a grey glow, no Cb / Cr */
- btst 0x400,d0
- beq 2f
- mov hl_c0,a1
+ mov d1,d3                        /* the photo's Border, -5..5: its width 0..5 in bits 12..14 */
+ cmp 0,d3
+ bge 2f
+ not d3
+ inc d3
 2:
- mov a1,(hl_cp)
+ cmp 5,d3
+ bls 3f
+ clr d3
+3:
+ asl 12,d3
+ mov d0,d2
+ and HR_BW,d2                     /* black and white (rz_effx): kept with this photo's strength word */
  mov d0,d1
  lsr 8,d1
  and 3,d1
@@ -55,17 +73,20 @@ hl_sel:
  movbu (hr_rad),d1
  cmp 0,d1
  bne 1f
- mov 2,d1                         /* menu-order: Bloom retired, a film as built gets Medium (hl_run stays hr_run's fallback) */
+ mov 2,d1                         /* menu-order: a film as built gets Medium */
 1:
+ asl 8,d1
+ or d1,d2
+ or d3,d2
+ lsr 8,d1
  jmp hr_run
 
-/* hr_run: as hl_sel's frame, a0 = record, d0 = strength 1..5, d1 = radius 1..3. Nothing global is written before
- * the work area is ours (hr_busy): a second pass at the same moment leaves the first one's hr_lv / hr_d / grid sizes
- * alone and takes Bloom. (104,sp) = strength | radius << 8 until then (98 reads it). */
+/* hr_run: as hl_sel's frame, a0 = record, d0 = strength 1..5, d1 = radius 1..3, d2 = radius << 8 | HR_BW for a gray
+ * glow | the Border's width 0..5 << 12. Nothing global is written before the work area is ours (hr_busy): a second
+ * pass at the same moment leaves the first one's hr_lv / hr_d / grid sizes
+ * alone and waits. (104,sp) = strength | d2 until then. */
 hr_run:
  mov a0,(4,sp)
- mov d1,d2
- asl 8,d2
  or d0,d2
  mov d2,(104,sp)
  cmp 1,d0
@@ -78,7 +99,7 @@ hr_run:
  add d0,a1
  mov (a1),d0
  mov d0,(8,sp)
- movhu (16,a0),d0                 /* format 0x0c02 only (as hl_run) */
+ movhu (16,a0),d0                 /* format 0x0c02 only */
  cmp 0x0c02,d0
  bne 99f
  mov (4,a0),d0
@@ -98,6 +119,11 @@ hr_run:
  mov (12,sp),d0
  cmp d0,d1
  bcs 99f
+ btst 1,d1                        /* memHw even and the buffer 4-byte aligned (word stores in pass C) */
+ bne 99f
+ mov (a0),d0
+ btst 3,d0
+ bne 99f
  add d1,d1
  mov d1,(20,sp)
  movhu (22,a0),d1                 /* H >= 64 */
@@ -117,8 +143,8 @@ hr_run:
  mul d1,d0
  mov d0,(72,sp)
  cmp HR_MAXC,d0
- bhi 98f                          /* too many cells for the work area: Bloom */
- mov (12,sp),d0                   /* Bloom's 64 px grid: GW6 x GH6 within HR_MAXC6 */
+ bhi 98f                          /* too many cells for the work area */
+ mov (12,sp),d0                   /* the 64 px grid: GW6 x GH6 within HR_MAXC6 */
  add 63,d0
  lsr 6,d0
  mov (16,sp),d1
@@ -127,11 +153,35 @@ hr_run:
  mul d1,d0
  cmp HR_MAXC6,d0
  bhi 98f
+ clr d3                           /* 1 once this photo waited */
+ mov (USCLK),d2
+45:
  mov hr_busy + 0x40000000,a0      /* the work area (and hr_run's globals): one pass at a time */
  mov 1,d0
  bset d0,(a0)
- bne 98f
+ beq 46f
+ mov d2,d0                        /* another photo has it: sleep a tick and try again, up to HR_WAIT */
+ mov (USCLK),d1                   /* it counts down */
+ sub d1,d0
+ and 0x7fffffff,d0
+ cmp HR_WAIT,d0
+ bcc 98f
+ mov 1,d3
+ mov 1,d0
+hr_wdl:                           /* the sleep (tests stop here) */
+ call sdl_dly_tsk,[d2,a2,a3],16
+ bra 45b
+46:
+ mov (hr_wn),d0
+ add d3,d0
+ mov d0,(hr_wn)
  mov (104,sp),d0
+ mov hl_cb,a1
+ btst HR_BW,d0
+ beq 1f
+ mov hl_c0,a1                     /* a gray glow: no Cb / Cr */
+1:
+ mov a1,(hl_cp)
  and 0xff,d0
  mov d0,(hr_lv)
  mov (12,sp),d0
@@ -150,10 +200,7 @@ hr_run:
  mov d1,(hr_d6)                   /* GW6 | GH6 << 16 */
  mov (104,sp),d0                  /* D for the radius (1..3; anything else: Medium) */
  lsr 8,d0
- cmp 4,d0
- bcs 1f
- mov 2,d0
-1:
+ and 3,d0                         /* not HR_BW */
  cmp 0,d0
  bne 2f
  mov 2,d0
@@ -163,6 +210,51 @@ hr_run:
  add d0,a0
  mov (a0),d0
  mov d0,(hr_d)
+ clr d2                           /* the Border covers B rows and Bp pairs a side (as bd_run): no glow drawn there */
+ clr d3
+ mov (104,sp),d1
+ lsr 12,d1
+ and 7,d1
+ beq 6f
+ movbu (CR_A1),d0                 /* a crop has its Border elsewhere: all rows drawn */
+ add -1,d0
+ cmp 9,d0
+ bcc 4f
+ asl 3,d0
+ mov cr_bdt,a0
+ add d0,a0
+ movbu (a0),d0
+ cmp 0,d0
+ bne 6f
+4:
+ add -1,d1
+ asl2 d1
+ mov bd_tab,a0
+ add d1,a0
+ mov (a0),d2
+ mov (12,sp),d0                   /* B = (min(W, H) x the level's width) >> 16, at least 1 */
+ mov (16,sp),d1
+ cmp d1,d0
+ bls 5f
+ mov d1,d0
+5:
+ mul d0,d2
+ lsr 16,d2
+ bne 7f
+ mov 1,d2
+7:
+ mov d2,d3                        /* Bp = (B + 1) / 2 */
+ inc d3
+ lsr 1,d3
+6:
+ mov d2,(hr_by)
+ mov d3,(hr_bp)
+ mov (16,sp),d0
+ sub d2,d0
+ mov d0,(hr_ye)
+ mov (28,sp),d0
+ sub d3,d0
+ mov d0,(hr_pe)
  mov HR_EF,d0
  mov d0,(40,sp)
  mov HR_LIST,d0
@@ -243,13 +335,10 @@ hr_run:
  bra 12b
 13:
  mov a0,d0
- clr d1
  cmp 0xb8000000,d0
  bcs 14f
  add -0x40000000,d0               /* the window's cached view */
- mov 1,d1
 14:
- mov d1,(60,sp)
  mov d0,(64,sp)
 15:
  mov (52,sp),d0                   /* this row's Ef and Qf rows */
@@ -276,30 +365,40 @@ hr_run:
  add -1,d0
  mov d0,(76,sp)
  bne 15b
- mov (60,sp),d0
- cmp 0,d0
- beq 17f
- call FLUSH,[d2,d3],16
-17:
- mov (56,sp),d0
+ mov (56,sp),d0                   /* no FLUSH per group: pass A only reads, a remap flushes, and one follows the pass */
  call UNLOCK,[d2],8
  bra 19f
-18:                               /* a row across the window's edge: not counted (as hl_run) */
+18:                               /* a row across the window's edge: not counted */
  mov (56,sp),d0
  call UNLOCK,[d2],8
  mov (52,sp),d0
  add 4,d0
  mov d0,(52,sp)
 19:
- call hl_yld,[d2,d3,a2,a3],20     /* the CPU to the camera while the button is half-pressed (as hl_run) */
+ call hl_yld,[d2,d3,a2,a3],20     /* the CPU to the camera while the button is half-pressed */
  mov (52,sp),d0
  mov (16,sp),d1
  cmp d1,d0
  bcs 10b
+ call FLUSH,[d2,d3],16
  mov 1,d0
  call hl_tk,[d2,d3],12
 
- /* ---- w in place of Qf (B = 4 Qf / samples, a full cell: Qf >> 3), and E6 += each cell's Ef */
+ mov (40,sp),a0                   /* nothing above HL_T in the whole photo: no glow, no map */
+ mov (72,sp),d1
+ clr d2
+16:
+ movhu (a0),d0
+ or d0,d2
+ add 2,a0
+ add -1,d1
+ bne 16b
+ cmp 0,d2
+ bne 17f
+ jmp 90f
+17:
+
+ /* ---- E6 += each cell's Ef */
  mov HR_E6,a0
  mov (hr_c6),d1
  clr d0
@@ -308,85 +407,41 @@ hr_run:
  add 2,a0
  add -1,d1
  bne 20b
- mov (80,sp),a2
  mov (40,sp),a3
- clr d0
- mov d0,(96,sp)                   /* cy */
+ clr d3                           /* cy */
 21:
- mov (96,sp),d0                   /* sampled rows of this cell row: (min(16, H - 16 cy) + 3) >> 2 */
- asl 4,d0
- mov (16,sp),d1
- sub d0,d1
- cmp 16,d1
- bls 22f
- mov 16,d1
-22:
- add 3,d1
- lsr 2,d1
- mov d1,(100,sp)
- mov (96,sp),d0                   /* E6's row */
+ mov d3,d0                        /* E6's row */
  lsr 2,d0
  mov (hr_gw6),d1
  mul d1,d0
  add d0,d0
  add HR_E6,d0
- mov d0,(104,sp)
- clr d0
- mov d0,(92,sp)                   /* cx */
-23:
- mov (92,sp),d0                   /* E6[cy / 4][cx / 4] += Ef */
- lsr 2,d0
- add d0,d0
- mov (104,sp),a0
- add d0,a0
+ mov d0,a2
+ clr d2                           /* cx */
+22:
  movhu (a3),d0
+ cmp 0,d0
+ beq 23f
+ mov d2,d1                        /* E6[cy / 4][cx / 4] += Ef */
+ lsr 2,d1
+ add d1,d1
+ mov a2,a0
+ add d1,a0
  movhu (a0),d1
  add d1,d0
  movhu d0,(a0)
+23:
  add 2,a3
- mov (92,sp),d0                   /* pairs of this cell column: min(8, pairs - 8 cx) */
- asl 3,d0
- mov (28,sp),d1
- sub d0,d1
- cmp 8,d1
- bls 24f
- mov 8,d1
-24:
- mov (100,sp),d0
- mul d0,d1                        /* samples */
- movhu (a2),d0
- cmp 32,d1
- bne 25f
- lsr 3,d0                         /* 4 Qf / 32 */
- bra 26f
-25:
- asl2 d0
- call hl_div,[d2,d3,a2,a3],20     /* B */
-26:
- mov 255,d1
- sub d0,d1
- mov HL_WMUL,d0
- mul d0,d1
- cmp 255,d1
- bls 27f
- mov 255,d1
-27:
- movhu d1,(a2)
- add 2,a2
- mov (92,sp),d0
- inc d0
- mov d0,(92,sp)
- mov (32,sp),d1
- cmp d1,d0
- bcs 23b
- mov (96,sp),d0
- inc d0
- mov d0,(96,sp)
- mov (36,sp),d1
- cmp d1,d0
+ inc d2
+ mov (32,sp),d0
+ cmp d0,d2
+ bcs 22b
+ inc d3
+ mov (36,sp),d0
+ cmp d0,d3
  bcs 21b
 
- /* ---- Bloom's bright-frame decision on E6 (2 x the sums): its blurs, mix, table and count, as hl_run */
+ /* ---- the bright-frame decision on E6 (2 x the sums): its blurs, mix, table and count */
  mov HR_E6,a0
  mov HR_E6B,a1
  mov (hr_c6),d1
@@ -460,7 +515,7 @@ hr_run:
  mov d0,(100,sp)
  mov (88,sp),d2
  cmp d0,d2
- bcc 90f                          /* too much of the frame is bright: no halation (as Bloom) */
+ bcc 90f                          /* too much of the frame is bright: no halation */
  mov 256,d0
  mov (48,sp),d1
  cmp d1,d2
@@ -477,18 +532,6 @@ hr_run:
 
  /* ---- B. the spread: v = (32 Ef HR_GAIN + 128) >> 8, then hr_dk across every row and down every column, then one
   * [1 2 1] pass */
- mov (40,sp),a0
- mov (72,sp),d3
-37:
- movhu (a0),d0
- mov 32 * HR_GAIN,d1
- mul d1,d0
- add 128,d0
- lsr 8,d0
- movhu d0,(a0)
- add 2,a0
- add -1,d3
- bne 37b
  clr d0
  mov d0,(96,sp)
 38:
@@ -499,9 +542,29 @@ hr_run:
  mov (40,sp),d1
  add d1,d0
  mov d0,a0
+ mov d0,a1
+ mov (32,sp),d3
+ clr d2
+37:
+ movhu (a1),d0
+ cmp 0,d0
+ beq 371f
+ mov 32 * HR_GAIN,d1
+ mul d1,d0
+ add 128,d0
+ lsr 8,d0
+ movhu d0,(a1)
+ mov 1,d2
+371:
+ add 2,a1
+ add -1,d3
+ bne 37b
+ cmp 0,d2
+ beq 381f                         /* an empty row spreads nothing */
  mov (32,sp),d0
  mov 2,d1
  call hr_dk,[d2,d3,a2,a3],20
+381:
  mov (96,sp),d0
  inc d0
  mov d0,(96,sp)
@@ -540,6 +603,8 @@ hr_run:
  clr d2
 40:
  movhu (a0),d0
+ cmp 0,d0                         /* v = 0: u = hl_lo[0] = 1, g = gmax >> 8 = 0 */
+ beq 44f
  cmp 1024,d0
  bcc 41f
  lsr 2,d0
@@ -563,21 +628,105 @@ hr_run:
  lsr 8,d0
  movhu d0,(a0)
  or d0,d2
+44:
  add 2,a0
  add -1,d3
  bne 40b
- mov 2,d0                         /* the map done (d2 kept) */
- call hl_tk,[d2,d3],12
  cmp 2,d2
  bcs 90f                          /* no g >= 2 anywhere: nothing changes */
 
+ /* ---- w in place of Qf, only for a photo that gets a glow (B = 4 Qf / samples, a full cell: Qf >> 3) */
+ mov (80,sp),a2
+ clr d0
+ mov d0,(96,sp)                   /* cy */
+24:
+ mov (96,sp),d0                   /* sampled rows of this cell row: (min(16, H - 16 cy) + 3) >> 2 */
+ asl 4,d0
+ mov (16,sp),d1
+ sub d0,d1
+ cmp 16,d1
+ bls 25f
+ mov 16,d1
+25:
+ add 3,d1
+ lsr 2,d1
+ mov d1,(100,sp)
+ clr d2                           /* cx: the full cells first (8 pairs, 4 sampled rows) */
+ cmp 4,d1
+ bne 27f
+ mov (28,sp),d3
+ lsr 3,d3                         /* full cells in a row, >= 4 (W >= 64) */
+26:
+ movhu (a2),d0
+ lsr 3,d0                         /* B = 4 Qf / 32 */
+ mov 255,d1
+ sub d0,d1
+ add d1,d1
+ cmp 255,d1
+ bls 261f
+ mov 255,d1
+261:
+ movhu d1,(a2)
+ add 2,a2
+ inc d2
+ cmp d3,d2
+ bcs 26b
+27:                               /* the last column's part cell, or a short last row */
+ mov (32,sp),d0
+ cmp d0,d2
+ bcc 29f
+ mov d2,d0                        /* pairs of this cell column: min(8, pairs - 8 cx) */
+ asl 3,d0
+ mov (28,sp),d1
+ sub d0,d1
+ cmp 8,d1
+ bls 28f
+ mov 8,d1
+28:
+ mov (100,sp),d0
+ mul d0,d1                        /* samples */
+ movhu (a2),d0
+ asl2 d0
+ call hl_div,[d2,d3,a2,a3],20     /* B */
+ mov 255,d1
+ sub d0,d1
+ add d1,d1
+ cmp 255,d1
+ bls 281f
+ mov 255,d1
+281:
+ movhu d1,(a2)
+ add 2,a2
+ inc d2
+ bra 27b
+29:
+ mov (96,sp),d0
+ inc d0
+ mov d0,(96,sp)
+ mov (36,sp),d1
+ cmp d1,d0
+ bcs 24b
+ mov 2,d0                         /* the map done */
+ call hl_tk,[d2,d3],12
+ mov HR_LIST - 512,a0             /* this photo's color table (512 B) into hr_row's context, before the list */
+ mov (hl_cp),a1
+ mov 128,d1
+47:
+ mov (a1),d0
+ mov d0,(a0)
+ inc4 a0
+ inc4 a1
+ add -1,d1
+ bne 47b
+ call hr_tb,[d2,d3,a2,a3],20
+
  /* ---- C. bands of rows that share their cell rows: the top rows (y < 8: cell row 0 alone), then per cell row r0
   * the rows 8 + 16 r0 .. + 15 (r0 and r0 + 1, wy = (y - 8) & 15), then the last rows (cell row GH - 1 alone) */
- clr d0
+ mov (hr_by),d0
  mov d0,(52,sp)
 50:
  mov (52,sp),d0
- mov (16,sp),d1
+ mov (hr_ye),d1
  cmp d1,d0
  bcc 90f
  clr d1                           /* A: cell row 0 */
@@ -599,7 +748,7 @@ hr_run:
  mov (32,sp),d3
  add d3,d3
 53:
- mov (16,sp),d0
+ mov (hr_ye),d0
  cmp d0,d2
  bls 54f
  mov d0,d2
@@ -669,7 +818,7 @@ hr_run:
  mov d1,(60,sp)
  mov d0,(64,sp)
 62:
- clr d2                           /* wy x 4: ((y - 8) & 15) x 4 in a band of two cell rows, else 0 (hl_lp is /64) */
+ clr d2                           /* wy x 4: ((y - 8) & 15) x 4 in a band of two cell rows, else 0 (hr_row's lerp is /64) */
  mov (84,sp),d0
  cmp 0,d0
  beq 63f
@@ -700,7 +849,7 @@ hr_run:
  mov (56,sp),d0
  call UNLOCK,[d2],8
  bra 67f
-66:                               /* a row across the window's edge: left as it is (as hl_run) */
+66:                               /* a row across the window's edge: left as it is */
  mov (56,sp),d0
  call UNLOCK,[d2],8
  mov (52,sp),d0
@@ -726,35 +875,31 @@ hr_run:
  movbu d0,(a0)
 99:
  ret [d2,d3,a2,a3],124
-98:                               /* Bloom for this photo (the work area is not ours: nothing global written) */
- mov (4,sp),a0
- mov (104,sp),d0
- and 0xff,d0
- jmp hl_run
+98:                               /* no glow for this photo (the work area is not ours: only the count is written) */
+ mov (hr_nn),d0
+ inc d0
+ mov d0,(hr_nn)
+ bra 99b
 
 /* hr_pa: `call hr_pa,[d2,d3,a2,a3],24`, a0 = the row's first pair, d0 = pairs, a2 / a3 = this row's Ef / Qf cells
  * (u16): per cell (8 pairs, fewer in the last column) Ef += sum of max(0, Y0 - HL_T), Qf += sum of Y0 >> 2. A full
- * cell: one run of eight Y0, ORed and compared once (HLA8); hl_x8 only when the OR is above HL_T.
- * Locals (0) call slot (hl_x8), (4) the row's end. */
+ * cell: one run of eight Y0, ORed and compared once (HLA8S); hl_x8s only when the OR is above HL_T. a1 = the row's end. */
 hr_pa:
  asl2 d0
  add a0,d0
- mov d0,(4,sp)
+ mov d0,a1
 1:
- mov (4,sp),d0
- mov a0,d1
- sub d1,d0                        /* bytes left in the row */
+ mov a1,d0
+ sub a0,d0                        /* bytes left in the row */
  beq 9f
  clr d2                           /* Y0 >> 2 sum */
  clr d3                           /* excess sum */
  cmp 32,d0
  bcs 5f
- HLA8 0
+ HLA8S
  add 32,a0
  bra 6f
 5:                                /* the last column's part cell: one pair a turn */
- mov a0,a1
- add d0,a1
 7:
  movbu (a0),d0
  mov d0,d1
@@ -827,7 +972,8 @@ hr_dk:
 9:
  ret [d2,d3,a2,a3],20
 
-/* hr_bd: hl_bd on 16 px cells: segment j = 0..GW covers the pairs [0, 4) (j = 0), [8 j - 4, min(8 j + 4, pairs))
+/* hr_bd: the band's segments that can glow, as (first pair, pairs) u16 pairs in the list (44), their number in (100),
+ * an estimate of a row's instructions in (88): segment j = 0..GW covers the pairs [0, 4) (j = 0), [8 j - 4, min(8 j + 4, pairs))
  * (0 < j < GW), [8 GW - 4, pairs) (j = GW), between the cell columns L = max(j - 1, 0) and R = min(j, GW - 1); listed
  * when g >= 2 at L or R in the band's cell row A (96) or B (A + (84)). `call hr_bd,[d2,d3,a2,a3],28`, a0 = hr_run's
  * frame. Locals (0) call slot, (4) first pair, (8) end. */
@@ -859,6 +1005,12 @@ hr_bd:
  bcc 4f
  mov d2,d1
 4:
+ mov (hr_bp),d2                   /* all of it under the Border */
+ cmp d1,d2
+ bcc 8f
+ mov (hr_pe),d2
+ cmp d2,d0
+ bcc 8f
  mov d0,(4,sp)
  mov d1,(8,sp)
  mov d3,d0                        /* L */
@@ -915,132 +1067,18 @@ hr_bd:
 9:
  ret [d2,d3,a2,a3],28
 
-/* hr_row: hl_row on 16 px cells (`call hr_row,[d2,d3,a2,a3],72`, a0 = the row's first pair, a1 = hr_run's frame, d2 =
- * wy x 4): j = (first pair + 4) >> 3, and hl_sp's step x 4 (its /32 then lerps across 8 pairs). Same locals as
- * hl_row (hl_lp reads (HR_WY) and (HR_DB) of this frame). */
-hr_row:
- mov a1,(4,sp)
- mov a0,(8,sp)
- mov d2,(12,sp)
- mov (84,a1),d0
- mov d0,(16,sp)
- mov (44,a1),d0
- mov d0,(20,sp)
- mov (100,a1),d0
- mov d0,(24,sp)
- mov -2,d0
- mov d0,(28,sp)
-1:
- mov (20,sp),a0
- movhu (a0),d3                    /* first pair */
- movhu (2,a0),d0
- add 4,a0
- mov a0,(20,sp)
- mov d0,(48,sp)
- mov d3,(52,sp)
- add 4,d3
- lsr 3,d3                         /* j */
- mov (4,sp),a1
- mov (28,sp),d0
- inc d0
- cmp d0,d3
- bne 2f
- mov (32,sp),d0                   /* follows the last one: its right end is this left end */
- mov d0,(40,sp)
- mov (36,sp),d0
- mov d0,(44,sp)
- bra 3f
-2:
- mov d3,d0                        /* L = max(j - 1, 0) */
- cmp 0,d0
- beq 21f
- add -1,d0
-21:
- add d0,d0
- mov d0,(32,sp)                   /* (2 L, for the w grid) */
- mov (40,a1),a0
- mov (96,a1),d1
- add d1,a0
- add d0,a0
- call hl_lp,[],0
- mov d0,(40,sp)
- mov (4,sp),a1
- mov (80,a1),a0
- mov (96,a1),d1
- add d1,a0
- mov (32,sp),d1
- add d1,a0
- call hl_lp,[],0
- mov d0,(44,sp)
- mov (4,sp),a1
-3:
- mov (40,sp),d0                   /* R = min(j, GW - 1); R = L (j = 0 or j = GW): b = a */
- mov d0,(32,sp)
- mov (44,sp),d0
- mov d0,(36,sp)
- cmp 0,d3
- beq 4f
- mov (32,a1),d0
- cmp d0,d3
- bcc 4f
- mov d3,d0
- add d0,d0
- mov (40,a1),a0
- mov (96,a1),d1
- add d1,a0
- add d0,a0
- call hl_lp,[],0
- mov d0,(32,sp)
- mov (4,sp),a1
- mov (80,a1),a0
- mov (96,a1),d1
- add d1,a0
- mov d3,d1
- add d1,d1
- add d1,a0
- call hl_lp,[],0
- mov d0,(36,sp)
-4:
- mov d3,(28,sp)
- mov (40,sp),d0                   /* g <= 1 at both ends: nothing changes */
- mov (32,sp),d1
- or d1,d0
- cmp 2,d0
- bcs 8f
- mov (44,sp),d2                   /* acc = (32 a_w + 16) << 16 | (32 a_g + 16), step = 4 ((b_w - a_w) << 16 + b_g - a_g) */
- mov (36,sp),d3
- sub d2,d3
- asl 16,d3
- mov (32,sp),d0
- mov (40,sp),d1
- sub d1,d0
- add d0,d3
- asl2 d3
- asl 5,d2
- add 16,d2
- asl 16,d2
- asl 5,d1
- add 16,d1
- or d1,d2
- mov (52,sp),d0
- asl2 d0
- mov (8,sp),a0
- add d0,a0
- mov (48,sp),d0
- call hl_sp,[d2,d3,a2,a3],28
-8:
- mov (24,sp),d0
- add -1,d0
- mov d0,(24,sp)
- beq 9f
- jmp 1b
-9:
- ret [d2,d3,a2,a3],72
-
  .balign 4
 hr_dtab:                          /* D by radius: round(256 exp(-16 ln 10 / R)), R = 32, 64, 128 px */
  .long 144, 81, 144, 192
 hr_lv:
+ .long 0
+hr_by:                            /* the Border's rows, its pairs, the row and the pair where it starts again */
+ .long 0
+hr_bp:
+ .long 0
+hr_ye:
+ .long 0
+hr_pe:
  .long 0
 hr_d:
  .long 0
@@ -1052,9 +1090,15 @@ hr_c6:
  .long 0
 hr_d6:
  .long 0
+hr_wn:                            /* photos that waited for the work area, photos left without a glow (debug log) */
+ .long 0
+hr_nn:
+ .long 0
  .globl hr_rad
-hr_rad:                           /* 0 Bloom (v0.40's pass), 1 Tight, 2 Medium, 3 Wide */
+hr_rad:                           /* 0 as built (Medium), 1 Tight, 2 Medium, 3 Wide */
  .byte 0
-hr_busy:                          /* bit 0: hr_run has the work area (written through the uncached alias) */
+ .balign 64
+hr_busy:                          /* bit 0: hr_run has the work area. Uncached alias only, alone in its 64-byte line (as
+                                   * hl_hp): the write-back of a cached neighbor would carry an old copy over it */
  .byte 0
- .balign 4
+ .balign 64

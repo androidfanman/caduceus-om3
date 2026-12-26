@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 
-const FW = 44;                                        // firmware v0.42 (src/om3.ts Fw)
+const FW = 45;                                        // firmware v0.42 (src/om3.ts Fw)
 const TEST_FILMS = ['Portra 160', 'Gold 200', 'Velvia 50', 'Portra 400'];      // as compare_export.lrdevplugin/Core.lua
 const floats = (f) => { const b = readFileSync(f); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 const save = (f, x) => writeFileSync(f, Buffer.from(x.buffer));
@@ -21,7 +21,7 @@ const COMMANDS = {
     const { defaultBank, profilesBin } = await load('om3'), { curvesBin } = await load('curvesbin'), { filmsBin } = await load('filmsfile');
     const bank = defaultBank({ looks: [] }, (l) => l), looks = profilesBin(bank, FW);
     if (bank.flat().some((l) => !l)) throw new Error('a standard film is missing');
-    writeFileSync(out, filmsBin([{ name: 'LOOKS.BIN', data: looks }, { name: 'CURVES.BIN', data: curvesBin(looks, bank, true) }]));
+    writeFileSync(out, filmsBin([{ name: 'LOOKS.BIN', data: looks }, { name: 'CURVES.BIN', data: curvesBin(looks, bank, true, true) }]));
     console.log(bank.flat().map((l) => l.name).join(', '));
   },
   async film(load, name, from, to, recipes) {

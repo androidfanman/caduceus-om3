@@ -1,14 +1,30 @@
 SECTIONS {
   .hook_color   0x60518615 : { *(.hook_color) }
-  .hook_crs     0x60061183 : { *(.hook_crs) }   /* crop modes: the settings store write (power-off: M patched in RAM) */
-  .hook_crb     0x6006120e : { *(.hook_crb) }   /* crop modes: the buffer before the write (after a menu) */
   .hook_crg     0x611cb24d : { *(.hook_crg) }   /* crop round 3: the GUI screen spec's ratio byte */
+  .hook_rg1     0x611e429e : { *(.hook_rg1) }   /* #220: the full panel's position guide */
+  .hook_rg2     0x611eabe5 : { *(.hook_rg2) }   /* #220: the same on the second panel layout */
+  .hook_rg3     0x611d5187 : { *(.hook_rg3) }   /* #220: the same on the third panel layout */
+  .hook_rc1     0x6122bc2d : { *(.hook_rc1) }   /* #220: sequential shooting's AF target: the screen opens */
+  .hook_rc2     0x6122c2ba : { *(.hook_rc2) }   /* #220: its update, first read */
+  .hook_rc3     0x6122c348 : { *(.hook_rc3) }   /* #220: its update, second read */
+  .hook_crf     0x61042760 : { *(.hook_crf) }   /* subject frames in the crop modes: the drawing's ratio compare */
+  .hook_csf     0x610427a0 : { *(.hook_csf) }   /* crop built-in 3: subject frames' clip, after the row pick */
+  .hook_cak     0x6129212f : { *(.hook_cak) }   /* crop built-in 5: the AF target's area by key */
+  .hook_caq     0x612926ad : { *(.hook_caq) }   /* crop built-in 5: the AF target step's area key */
+  .hook_cgw     0x60903ff5 : { *(.hook_cgw) }   /* crop modes: the AF module's point window */
+  .hook_cai     0x609b3c2c : { *(.hook_cai) }   /* crop built-in 5, cb7: the AF module's Image Aspect read */
+  .hook_crp     0x60046a19 : { *(.hook_crp) }   /* crop built-in 5, cb8: the boxes' screen row picker */
+  .hook_crx     0x60455cfa : { *(.hook_crx) }   /* crop built-in 6, cb10: the XMP writer's entry (the photo-info block) */
+  .hook_cam     0x61291370 : { *(.hook_cam) }   /* crop built-in 5: the AF target move's area key */
   .hook_crh     0x60dc4bb1 : { *(.hook_crh) }   /* crop round 5: the live histogram's area (Set_Histogram_CalcMode) */
   .hook_crk     0x6111341e : { *(.hook_crk) }   /* crop round 9c: the single frame's info build, after its label code */
+  .hook_crl     0x611509c2 : { *(.hook_crl) }   /* crop built-in review: the playback ratio label's choice */
+  .hook_pbl     0x61152282 : { *(.hook_pbl) }   /* playback: the picture mode label's choice */
   .hook_crq     0x60c7c18a : { *(.hook_crq) }   /* crop round 10: the play component's record-mode lookup (reads only) */
   .hook_crr     0x611133cd : { *(.hook_crr) }   /* crop round 10: SimplePlayCommon's quality lookup */
   .hook_cz1     0x60c15483 : { *(.hook_cz1) }   /* #97: live view zoom, getZoomArea's ratio read (Magnify) */
   .hook_cz2     0x60c13f97 : { *(.hook_cz2) }   /* #97: the same read in adjustZoomFrameLimitPos */
+  .hook_czl     0x60c140a6 : { *(.hook_czl) }   /* crop built-in 2: magnify limits, after the row pick */
   .hook_cz3     0x611f965a : { *(.hook_cz3) }   /* #97: the Image Aspect screen's size record lookup */
   .hook_shutter 0x60415216 : { *(.hook_shutter) }
   .ext1         0x6031e920 : { *(.ext1) }
@@ -46,6 +62,7 @@ SECTIONS {
   .hook_msr2    0x6128f5ba : { *(.hook_msr2) }
   .hook_pmp     0x6119a063 : { *(.hook_pmp) }     /* #137 Picture Mode on a button: the camera application's GUI post -> pm_post */
   .hook_xmp     0x60455d39 : { *(.hook_xmp) }     /* #115 the look in the photo: the JPEG XMP writer after its packet copy -> xm_g */
+  .hook_hvw     0x61050dbf : { *(.hook_hvw) }     /* the wheel drawing's background picture -> hv_wbg (Color Mix draws its own) */
   .hook_hvb     0x61050dcf : { *(.hook_hvb) }     /* hsl-swatches: the wheel drawing after its background -> hv_bg (Balance) */
   .hook_hv      0x61050bbb : { *(.hook_hv) }      /* hsl-swatches: command 13's frame swap -> hv_c13 (the bars' colours) */
   .hook_tone    0x605197d7 : { *(.hook_tone) }
@@ -80,14 +97,15 @@ SECTIONS {
   .hook_rr      0x611356e6 : { *(.hook_rr) }   /* the row refresh (property 275's handler): the holder's scene swap */
   .hook_inf     0x611c29c2 : { *(.hook_inf) }   /* rgb-curves: INFO goes to the row's panel for 5397 / 5398 / MX_IT */
   .hook_rsi     0x611c296f : { *(.hook_rsi) }   /* rgb-curves: the held-OK reset the same */
+  .hook_gs      0x60516c89 : { *(.hook_gs) }    /* #216: the RGB gamma stage's curve copy -> gs_g */
   .hook_mx      0x6051485a : { *(.hook_mx) }    /* colour mix: the matrix function's row-scaling call */
   .hook_bar     0x611d1035 : { *(.hook_bar) }
   .hook_rda     0x611d16b4 : { *(.hook_rda) }
   .hook_rdb     0x611d1725 : { *(.hook_rdb) }
   .hook_si      0x6123043d : { *(.hook_si) }
   .hook_lv2     0x611d33d8 : { *(.hook_lv2) }
-  .hook_rv      0x610cd5c4 : { *(.hook_rv) }
-  .hook_rel     0x60b0cdad : { *(.hook_rel) }
+  .hook_lvt     0x6109ff66 : { *(.hook_lvt) }
+  .hook_wbt     0x611d1efd : { *(.hook_wbt) }   /* #208: the WB menu's WB row, its '*' test -> fw_ttl */
   .hook_bga     0x6123825e : { *(.hook_bga) }   /* border preview: the grid builders' grid read -> bl_gv */
   .hook_bgb     0x611cb433 : { *(.hook_bgb) }
   .hook_bgc     0x611e44d7 : { *(.hook_bgc) }
@@ -118,6 +136,8 @@ SECTIONS {
   .ext16        0x60a8f800 : { *(.ext16) }   /* #104 framing-lines-3: section 4's gap, GX5-proven (camera 2026-11-27); build.py raises s4's end word */
 }
 color_builder = 0x60518381;
+ENG_CP        = 0x604b0d0b;   /* the image processor's copy (tg_dup) */
+ENG_FL        = 0x604b0d41;   /* ... its fill (bd_run) */
 PA_START      = 0x6108dcc7;   /* peaking from the menu, "stays on" (peakhooks.s): the GUI's MF Assist start (d0 kind) */
 PA_END        = 0x6108dda6;   /* ... its end */
 PA_DMODE      = 0x61087e84;   /* ... the display mode read */
@@ -135,6 +155,8 @@ cp_c5         = 0x612040dd;   /* the Custom Mode page's value drawing: C5, and a
 cp_go         = 0x612040e2;
 si_sv0        = 0x60b8781f;   /* screen info: the facade's stock SetValue (vtable +4) */
 si_back       = 0x61230443;   /* screen info: after the hook's replaced mov 0x62ceeb54,a0 */
+hz_backt      = 0x6109ff6f;   /* #206 lv20: after .hook_lvt (mov 200,d1; mov 0x610a0184,a0) */
+HZ_TCB0       = 0x610a0184;   /* #206 lv20: the refresh timer's stock callback, a0 = the machine, `calls` */
 hz_back2      = 0x611d33dd;   /* #167 lv4: after .hook_lv2 (mov 2664,a2; add d3,a2) */
 pm_back       = 0x611bd90f;
 stock_sel     = 0x60b86a01;
@@ -146,12 +168,17 @@ chb_back      = 0x611c25a1;
 chc_back      = 0x611c2705;
 chd_back      = 0x611c2867;
 chf_back      = 0x611c2d03;
+pm_casea      = 0x611c23ca;   /* the Picture Mode row (item 111) in the four row-action switches: step, make the row list again */
+pm_caseb      = 0x611c2525;
+pm_casec      = 0x611c2688;
+pm_cased      = 0x611c27e9;
 lch_back      = 0x611d0b72;
+HS_UPD        = 0x611d15d7;   /* its update routine: [],4; a0 = a1 = the screen */
 HS_CASE       = 0x611d04e5;   /* rgb-curves: the column update's case for H&S (5398) */
 LC_PICK       = 0x611c7785;   /* rgb-curves: the left cell's pick from an option list (lch_back's call) */
 LC_DONE       = 0x611d0b90;
 WH_UPD        = 0x611d1308;   /* its routine (call [d2,d3,a2,a3],56), WH_END after it, WH_STAR the wheel's "changed?" (call [d2,d3,a2,a3],28) */
-WH_END        = 0x611d04ec;
+WH_END        = 0x611d04ec;   /* also where the choice rows' case goes on after cs_choice */
 WH_STAR       = 0x611d184e;
 WH_CASE       = 0x611d04d3;   /* split-tone row: the wheel row's case in the column update switch 0x615510cc */
 STAR_END      = 0x611d1acb;
@@ -161,7 +188,6 @@ INF_NO        = 0x611c29fb;   /* ... not */
 RSI_GO        = 0x611c298e;   /* its held-OK reset to the row's panel */
 RSI_111       = 0x611c29ad;   /* ... item 111's own */
 RSI_NO        = 0x611c2a07;   /* ... nothing */   /* rgb-curves: the row-changed function's end (d2 1 -> 1, else 2) */   /* rgb-curves: lch_back after that call */
-nf_get        = 0x60063380;
 pg_back       = 0x611d07bd;
 pgm_back      = 0x611c3710;
 rsp_back      = 0x611c3cbd;
@@ -169,7 +195,7 @@ sf_stock      = 0x604be2aa;
 wl_back       = 0x604b8d99;         /* ft8: after the work-list key read */
 xmp_back      = 0x60455d3e;         /* #115 the look in the photo: the XMP writer's `ret [d2],8` after its copy */
 su_stock      = 0x604b97db;
-prop_set      = 0x610cd5c4;
+prop_set      = 0x610cd5c4;   /* the data store's write (ds_get reads), marks the item changed: a1 0 as stock (call [d2,a2],16) */
 wb_shift      = 0x611d2941;
 sc_back       = 0x610cdf0b;
 sc_set        = 0x610cdf05;
@@ -201,8 +227,8 @@ rdb_none      = 0x611d175f;
 rdb_11        = 0x611d1757;
 
 color_resume  = 0x6051861a;
-getter        = 0x60063380;
-gui_get       = 0x610fd8ef;   /* border preview: the GUI's setting read (its cache, else the settings interface) */
+getter        = 0x60063380;   /* the settings getter */
+gui_get       = 0x610fd8ef;   /* the GUI's setting read (its cache, else the settings interface): d0 id, a0 out */
 fv_lab        = 0x611c782f;   /* fwver: a line's label into its record (a0 the viewer, d0 the record, a1 the label) */
 fv_back       = 0x6120b69e;   /* fwver: the build's end, ret [d2,d3,a2,a3],84 */
 gl_loop       = 0x611c78cc;   /* border preview: the line lookup's record loop */
@@ -219,13 +245,14 @@ AB_SET        = 0x60063431;   /* #114 abkt.s: the camera's setter (d0 id, d1 ind
 WINMAP        = 0x60071018;
 FLUSH         = 0x60070e69;
 LV_GET        = 0x6007d59f;   /* #167 level.s: the level getter (PER_SLOPE), a0 = record, `call ...,[d2,d3,a2,a3],20` */
+lv_out        = 0x60aeb531;   /* level.s hz_mir: the output display (d0 = 1, d1 = 0), `call ...,[d2,d3,a2,a3],24` -> d0 */
+lv_self       = 0x60ae907a;   /* level.s hz_mir: d0 = 1 with the monitor in the selfie position, `call ...,[],4` */
 RES_SZ        = 0x601d7546;   /* better grain g1: the grain tile's size (resource 0x8001) */
 RES_LD        = 0x604ce6c9;   /* its load into the texture builder's buffer */
 TLD_BACK      = 0x604cf1a9;   /* after that call in the builder 0x604cf0b9 */
 FD_DEC        = 0x6055aa5c;   /* #91: the camera's per-photo choice, a0 = request -> 1 Detail processing, 0 Drive Priority's */
 FL_BACK       = 0x6108c7aa;   /* #31 fl1: changeLeverSwitch after its first store (mov d3,(0x62b7f7d4)) */
 FL_BACK2      = 0x6108c7b0;   /* #31 fl1: after its second store */
-FNL_FAC       = 0x60b8696a;   /* #31 fl2: the settings facade -> a0 (vtable +40 = selectable: d0 id, d1 value -> d0 1 / 0) */
 FNL_MOV       = 0x610b6882;   /* #31 fl2: the lever handler's own movie check (d0 1 = movie) */
 PM_VALF       = 0x610833b3;   /* #137 Picture Mode on a button: the dispatcher's value read (hooked: editor.s ar_get) */
 PM_OKP        = 0x6109faf7;   /* ... live view's OK press handler (-> state 0x5911) */
@@ -298,7 +325,7 @@ stock_init    = 0x6122393a;
 stock_info    = 0x6122661b;
 gpi_setpal = 0x610f717b;          /* wheel-hsl-view h3: GPISetPalette (om-emu ports E147 0x510d615b) */
 refresh       = 0x611b20ea;
-facade        = 0x60b8696a;
+facade        = 0x60b8696a;   /* the settings facade -> a0 (vtable +40 = selectable: d0 id, d1 value -> d0 1 / 0) */
 cm_stock      = 0x60b8764c;   /* k2: the facade's Assign (entry 18), after cm_asg */
 cm_rstock     = 0x60b871f3;   /* k6: the facade's Recall (entry 20), from cm_rcl */
 cm_xstock     = 0x60b86aaf;   /* p2: the facade's Assign > Reset (entry 19), after cm_rst */
@@ -311,6 +338,7 @@ EDK           = 687;
 GLOW          = 688;
 EMAGIC        = 0x45334d4f;
 aget          = 0x603f039d;
+FLT_MTX       = 0x60514687;   /* d0 = a Color Filter id (0x80 | level << 4 | filter) -> a0 its 3 x 3 matrix, or 0 */
 GPTR          = 700;
 GMAGIC        = 0x47334d4f;
 GHDR          = 0x0b0ae031;
@@ -326,6 +354,8 @@ GSTOCK_P      = 0xa49ebe40;
 GSTOCK_S      = 4022;
 stock_isdef   = 0x6129bad6;
 tone_next     = 0x60518fa4;
+GS_COPY       = 0x605169a4;   /* #216: the RGB gamma stage's curve copier */
+GS_BACK       = 0x60516c92;   /* #216: after the stage's call of it */
 MX_BACK       = 0x6051485f;   /* colour mix: after the matrix function's row-scaling call */
 MX_RET        = 0x605196fb;   /* colour mix: the matrix function's return in the development function (split toning's) */
 mx_mul        = 0x60514290;   /* colour mix: the camera's 3 x 3 multiply (a0 out = a1 x d0, s16, 256 = 1.0) */
@@ -354,20 +384,13 @@ lv_x          = 0x6046b8ee;
 lv_skip       = 0x6046b94f;
 wt_back       = 0x605048c7;
 XTAG          = 0x58000000;
-FRTAG         = 0x46000000;         /* Film Rolls on the card: FILMROLL.BIN's tag (build.py writes this firmware's) */
 SEL           = 0x6052cf39;
 TMR_ARM       = 0x612970e8;   /* #75: start a timer (d0 id, d1 ms) */
-sdl_hls_loop     = 0x60af0fff;
-sdl_classifier   = 0x60af10da;
-sdl_resume       = 0x60af1021;
-sdl_next_receive = 0x60af10c6;
-sdl_drive_status = 0x608e7b48;
 sdl_heap_alloc   = 0x60dd92e0;
 sdl_heap_tag     = 0x60de941d;
 sdl_task_create  = 0x6004da3f;
 sdl_task_start   = 0x60030899;
 sdl_dly_tsk      = 0x60031581;
-sdl_queue_send   = 0x6004d171;
 sdl_ext_tsk      = 0x60031808;
 scw_set       = 0x6128abe0;
 stw_set       = 0x6128ab86;
@@ -382,25 +405,32 @@ dl_fn         = 0x610a2407;         /* #37: live view's AF-ON press handler (run
 dl_walk       = 0x610b9fe0;         /* #37: the state block walk's loop start (clr d3) */
 dl_hit        = 0x610ba01a;         /* #37: the walk's end after .hook_dl's 5 bytes, an entry with a handler */
 dl_none       = 0x610ba054;         /* #37: the walk's return (d0 = found) */
-rlv_back      = 0x610cd5cb;         /* Film Rolls: after .hook_rv's 7 bytes */
-pk_gate       = 0x61089d28;         /* Film Rolls D1: the camera application's check before its key-removal predicate */
 gp_build      = 0x610f48c3;         /* Film Rolls: the GUI event message's builder (d0 the event, d1 its parameter, a0, a1) */
-gp_ret        = 0x6119a072;         /* Film Rolls: after the table post's call of gp_build (0x6119a06b, 7 B) */
-gui_disp      = 0x610f5f8d;         /* Film Rolls: the GUI state machine's dispatcher (a0 the machine, d0 the event, d1, a1) */
-gd_ret        = 0x610fd0fc;         /* Film Rolls: after the GUI task's call of it (0x610fd0f7, 5 B) */
-mx_ret        = 0x60ceb806;         /* Film Rolls (test 34 probe): after the burst limit's log format (0x60ceb800, 6 B) */
-pk_ret        = 0x610beb21;         /* Film Rolls D1: after that call (the card file's hook at 0x610beb1a comes back here) */
-rel_ok        = 0x60aeac53;
-/* Film Rolls E1 (the card file's graphics probe; OpenVG 1.1 of the firmware, the C3D renderers on CPU 1). The direct
+/* OpenVG 1.1 of the firmware, the C3D renderers on CPU 1 (found for Film Rolls E1, removed 2026-12-21). The direct
  * entries past each `calls` prologue, with the frames of the firmware's own call sites (research/NOTES.md, E1) */
 cc_swap       = 0x610502fc;         /* the renderers' eglSwapBuffers of their surface (call ..,[],16) */
 cc_w          = 0x62f490cc;         /* the Color Creator surface's width / height (the renderer's vgClear) */
 cc_h          = 0x62f490d0;
+c3d_wheel_bg  = 0x61050dc4;         /* command 13's wheel drawing after its background picture (hv_wbg) */
 c3d_wheel_end = 0x61051122;         /* command 13's wheel drawing: its `add 484,sp; ret` (hv_bg) */
+wh_sprite     = 0x61051804;         /* a wheel picture: [d2,d3,a2],32; d0 2, d1 its number, a0 / a1 the floats x / y, (4,sp) the horizontal scale */
+WH_PATH       = 0x62f49160;         /* the wheel's 13-point path, its dark line paint (both made when the wheel's view opens) */
+WH_LINE       = 0x62f49164;
+WH_IMG0       = 0x62f490d4;         /* the wheel view's 15 pictures and their pixels: freed as the view closes (0x61050591); */
+WH_MEM0       = 0x62f49110;         /* 0 is another view's, cleared as this one opens and not used in it */
+f_i2f         = 0x6004c256;         /* floats in d0 (and d1): [],0; from a whole number, d0 + d1, d0 x d1, to the nearest whole */
+f_add         = 0x6004c188;
+f_mul         = 0x6004c1ad;
+f_round       = 0x61051866;         /* [d2,d3],12 */
+vg_scale      = 0x617b422b;         /* [d2,d3],12, d0 / d1 the floats sx / sy */
+vg_modify     = 0x617b4a5b;         /* vgModifyPathCoords: [d2,d3,a2,a3],28; d0 the path, d1 the first segment, a0 the floats, a1 how many */
+vg_mem        = 0x6104e12a;         /* memory from the graphics engine's heap: [d2],8; d0 bytes, d1 the alignment -> a0, 0 none */
+vg_cimgd      = 0x617b552c;         /* vgCreateImageStandardDataDMP: [d2,d3,a2,a3],36; d0 the format, d1 / a1 width / height (multiples of 16 / 8), a0 the pixels (128-aligned), (4,sp) their bytes, (8,sp) quality 7 */
+vg_dsub       = 0x617b53c4;         /* vgDrawSubImageDMP: [d2,d3,a2,a3],32; d0 the picture, d1 / a0 x / y, a1 width, (4,sp) height */
+vg_setf       = 0x617b4277;         /* [d2,d3],12 */
 vg_seti       = 0x617b4293;         /* [d2,d3],12 */
 vg_trans      = 0x617b4211;         /* vgTranslate past its prologue: [d2,d3],12, d0 / d1 the floats tx / ty */
 cs_choice     = 0x611d0c7f;         /* Picture Mode column update: the choice rows' bar setup ([d2,d3,a2,a3],88; test 12) */
-cs_after      = 0x611d04ec;         /* ... and where their case goes on (0x611d04b6's bra) */
 vg_setfv      = 0x617b42af;         /* [d2,d3,a2],20 */
 vg_ident      = 0x617b41b3;         /* [],4 */
 vg_clear      = 0x617b4923;         /* [d2,d3,a2,a3],28 */
@@ -413,10 +443,9 @@ vg_dpaint     = 0x617b4bd6;         /* [d2],8 */
 vg_setpi      = 0x617b4425;         /* vgSetParameteri (0x617b4420 past its movm, add): [d2,d3,a2],28; d0 object, d1 type, a0 value (0x61051715) */
 vg_setpfv     = 0x617b44c7;         /* vgSetParameterfv (0x617b44c2): [d2,d3,a2,a3],32; d0 object, d1 type, a0 the floats, a1 count (as the stock call at 0x61051724) */
 vg_setpaint   = 0x617b4bf0;         /* [d2,d3],12 */
-vg_setcolor   = 0x617b4c29;         /* [d2,d3],12 */         /* Film Rolls: isCtrlReleaseEnable (stock) */
+vg_setcolor   = 0x617b4c29;         /* [d2,d3],12 */
 ex_back       = 0x60457580;         /* v0.27 EXIF: after the hook's 8 bytes */
 ds_get        = 0x610cd5ac;         /* #54: the camera's data store, read: a0 buffer, d0 item, d1 length (call [],4) */
-ds_put        = 0x610cd5c4;         /* #54: and write, marking the item changed: a1 0 as the camera's (call [d2,a2],16) */
 /* custom crop modes (crop.s): where the stock switch cases continue after setting width and height */
 cr_os_j       = 0x60c14d28;
 cr_ta_j       = 0x60c15156;
@@ -424,10 +453,6 @@ cr_sa_j       = 0x60c0670e;
 cr_sb_j       = 0x60c28c7b;
 cr_sc_j       = 0x60c2ab68;
 cr_pb_j       = 0x60c66889;
-cr_gv0        = 0x610fd8ef;         /* the GUI getter (d0 id, a0 out) */
-cr_ef         = 0x60060eff;         /* the store write's first call (replayed by cr_sin) */
-cr_sin_back   = 0x6006118b;
-cr_sb_back    = 0x60061214;
 cr_pbk1_back  = 0x61113424;         /* crop round 9b: SimplePlayCommon after mov (2844,sp),d2; mov 78,a0 */
 ex_tag        = 0x6042f92e;         /* #93: the shown photo's Exif tag text (d0 group, d1 tag, a0 copy to / 0, a1 its size) -> a0 */
 cr_pq_back    = 0x60c7c18f;         /* crop round 10: the record-mode lookup after its first three */
@@ -436,10 +461,26 @@ cr_lr_j       = 0x60bf2d2b;         /* the live view ratio switch: mov d0,(28,sp
 cr_rc_j       = 0x60c0d35f;         /* ratioToConvertSize: mov d0,(4,a1); retf [],0 */
 cr_oa_j       = 0x60c14b95;         /* getOutputAspect: mov d0,(16,sp) */
 cr_spec_back  = 0x611cb253;         /* crop round 3: after the screen spec's ratio byte */
+cr_rg1_back  = 0x611e42a3;         /* #220: after 0x611e429e's read of Image Aspect */
+cr_rg2_back  = 0x611eabea;         /* #220: after 0x611eabe5's read of Image Aspect */
+cr_rg3_back  = 0x611d518c;         /* #220: after 0x611d5187's read of Image Aspect */
+cr_rc1_back  = 0x6122bc32;         /* #220: after 0x6122bc2d's read of Image Aspect */
+cr_rc2_back  = 0x6122c2bf;         /* #220: after 0x6122c2ba's read of Image Aspect */
+cr_rc3_back  = 0x6122c34d;         /* #220: after 0x6122c348's read of Image Aspect */
+cr_get        = 0x60419315;         /* the settings getter for `call`, no registers (d0 id -> d0) */
+cr_sf_back    = 0x61042767;         /* subject frames: after the ratio compare */
+cr_sfr_back   = 0x610427a5;         /* crop built-in 3: subject frames' clip, after the row pick */
+cr_akr_back   = 0x61292135;         /* crop built-in 5: the AF target's area by key */
+cr_rowp_back  = 0x60046a31;         /* crop built-in 5, cb8: the boxes' screen row picker */
+cr_afw_back   = 0x60903ffa;         /* crop modes: the AF module's point window */
+cr_afi_back   = 0x609b3c34;         /* crop built-in 5, cb7: the AF module's Image Aspect read */
+cr_xsv_back   = 0x60455cff;         /* crop built-in 6, cb10: the XMP writer after its first two instructions */
+cr_akm_back   = 0x61291376;         /* crop built-in 5: the AF target move's area key */
 cr_dhm_back   = 0x60dc4bb7;         /* crop round 5: Set_Histogram_CalcMode after its entry */
 cr_gar        = 0x60c14644;         /* #97: CapThr_ThroughImage::getAspectRatio (Image Aspect as it is; 10 / 1 / 3 in video) */
 cr_za1_back   = 0x60c15488;         /* #97: getZoomArea after its getAspectRatio call */
 cr_za2_back   = 0x60c13f9c;         /* #97: adjustZoomFrameLimitPos after the same call */
+cr_zl_back    = 0x60c140ab;         /* crop built-in 2: adjustZoomFrameLimitPos after its row pick */
 cr_szt        = 0x61577278;         /* #97: the Image Aspect screen's size records (5 x 266 B: 4:3, 16:9, 3:2, 1:1, 3:4) */
 cr_szb        = 0x611f9660;         /* #97: its record loop after `add cr_szt,a1` (movhu (a1),d0: the record's ratio) */
 cr13_back     = 0x61050b59;

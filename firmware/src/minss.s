@@ -25,7 +25,7 @@
  *   Auto, the metered speed stays in its place with that dial's mark over it, so it is lit (owner, 2026-12-07: "so I
  *   know what function I am using"; min-shutter-1 left it unmarked). Not before the first shutter event (start-up
  *   left alone).
- * - The debug log: "Lowest S/S: Auto|<Tv>, dial steps N, turned on K, turned off J, shown M, marked L".
+ * - The debug log: "lowest-ss: value=Auto|<Tv> steps=N turned_on=K turned_off=J shown=M marked=L".
  *
  * ---- ISO upper limit on a dial in A (feature/min-shutter-mark, 2026-12-07; owner: "ISO upper limit on a dial", "A
  * only", shown "like Lowest S/S"). A ninth choice for A's dials, "ISO-A Upper Limit": the camera's own ISO-Auto upper
@@ -488,23 +488,23 @@ ls_adj:
 lu_adj:
  .byte 0                          /* 1 = a step of 112 within LS_SHOW */
 ls_l1:
- .asciz "\r\nLowest S/S: "
+ .asciz "\r\nlowest-ss: value="
 ls_lauto:
  .asciz "Auto"
 ls_l2:
- .asciz ", dial steps "
+ .asciz " steps="
 ls_l3:
- .asciz ", turned on "
+ .asciz " turned_on="
 ls_l4:
- .asciz ", turned off "
+ .asciz " turned_off="
 ls_l5:
- .asciz ", shown "
+ .asciz " shown="
 ls_l6:
- .asciz ", marked "
+ .asciz " marked="
 lu_l1:
- .asciz "\r\nISO upper limit: "
+ .asciz "\r\niso-limit: value="
 lu_l2:
- .asciz ", stopped at the default "
+ .asciz " at_default="
  .balign 2
 ls_t_name:                        /* "ISO-A Lowest S/S" (UTF-16), the camera's own name for the setting */
  .short 73, 83, 79, 45, 65, 32, 76, 111, 119, 101, 115, 116, 32, 83, 47, 83, 0

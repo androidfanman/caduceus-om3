@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCurvesBin, curvesBin, readCurvesBin } from '../src/curvesbin';
-import { mixMatrix, parseSwap, SWAP_BW, SWAP_P, withSwap } from '../src/curves';
+import { mixMatrix, bwSwap, bwWeights, parseSwap, swapBeforeLevels, swapName, SWAP_P, withSwap } from '../src/curves';
 import { crc32 } from '../src/format';
 import { CAMERA_FILMS, filmLook } from '../src/om3films';
 import { emptyBank, profilesBin } from '../src/om3';
@@ -27,15 +27,17 @@ describe('Channel Swap', () => {
     expect(applyCurvesBin(back, readCurvesBin(curvesBin(lb, bank, true))).matched).toBe(3);
     expect([back[0][0]!.swap, back[0][1]!.swap, back[0][2]!.swap]).toEqual([1, 5, undefined]);
   });
-  it('refuses what the camera refuses: a swap above 10, a swap in a v1 file', () => {
+  it('refuses what the camera refuses: a value out of range, a swap in a v1 file', () => {
     const v2 = curvesBin(lb, bank, true);
-    const big = recrc(v2.slice()); big[32 + 19] = 11; recrc(big);
-    expect(() => readCurvesBin(big)).toThrow(/Channel Swap/);
+    for (const v of [15, 0x13, 0x46]) {                    // filter 9; a swap with a level; past level 3
+      const big = v2.slice(); big[32 + 19] = v; recrc(big);
+      expect(() => readCurvesBin(big)).toThrow(/Channel Swap/);
+    }
     const asV1 = v2.slice(); asV1[4] = 1;
     expect(() => readCurvesBin(asV1)).toThrow(/unused bytes/);
   });
-  it('the looks file keeps 1..10 only', () => {
-    expect([0, 1, 5, 10, 11, 2.5, '1'].map(parseSwap)).toEqual([undefined, 1, 5, 10, undefined, undefined, undefined]);
+  it('the looks file keeps values in range only', () => {
+    expect([0, 1, 5, 10, 14, 0x3e, 15, 0x13, 0x46, 2.5, '1'].map(parseSwap)).toEqual([undefined, 1, 5, 10, 14, 0x3e, undefined, undefined, undefined, undefined, undefined]);
   });
   it('preview: output channel i is the camera\'s channel p[i], before the mix; greys stay grey', () => {
     for (let s = 1; s <= 5; s++) {
@@ -48,9 +50,9 @@ describe('Channel Swap', () => {
     const mix = [[0.9, 0.1, 0], [0, 1, 0], [0, 0, 1]];
     expect(withSwap(mix, 1)).toEqual([[0.1, 0.9, 0], [1, 0, 0], [0, 0, 1]]);   // Mix x P: the swap first
   });
-  it('black and white (6..10): every output channel the same grey, from w x Mix; v2 keeps it at byte 19', () => {
-    for (const sw of [6, 7, 8, 9, 10]) {
-      const w = SWAP_BW[sw];
+  it('black and white: every output channel the same grey, from w x Mix; v2 keeps it at byte 19', () => {
+    for (const sw of [6, 7, 8, 9, 10, 14, 0x1c, 0x37]) {
+      const w = bwWeights(sw);
       expect(w.reduce((x, y) => x + y)).toBe(256);
       const m = withSwap(null, sw)!;
       expect(m[0]).toEqual(w.map((x) => x / 256));
@@ -64,5 +66,14 @@ describe('Channel Swap', () => {
     const v2 = curvesBin(profilesBin(bw, 28), bw, true);
     expect([0, 1].map((j) => v2[32 + 20 * j + 19])).toEqual([6, 10]);
     expect([...readCurvesBin(v2).values()].map((e) => e.swap).slice(0, 2)).toEqual([6, 10]);
+  });
+  it('a filter with its level: the value before levels means +2, Off is plain B&W, and older firmware gets a value it reads', () => {
+    expect([bwSwap(0), bwSwap(3), bwSwap(6, 3), bwSwap(8, 1), bwSwap(1, 0)]).toEqual([6, 9, 0x1c, 0x3e, 0x27]);
+    expect([0, 5, 6, 9, 0x1c, 0x27].map(swapName)).toEqual(['Off', 'BRG', 'B&W', 'B&W Red +2', 'B&W Magenta +3', 'B&W Yellow Off']);
+    expect(bwWeights(0x27)).toEqual(bwWeights(6));
+    expect([3, 6, 9, 0x19, 0x1c, 0x27].map(swapBeforeLevels)).toEqual([3, 6, 9, 9, 6, 6]);
+    const bw = bankOf(look((l) => { l.swap = 0x1c; }, 0), look((l) => { l.swap = 0x19; }, 1)), lbw = profilesBin(bw, 28);
+    expect([0, 1].map((j) => curvesBin(lbw, bw, true)[32 + 20 * j + 19])).toEqual([6, 9]);
+    expect([0, 1].map((j) => curvesBin(lbw, bw, true, true)[32 + 20 * j + 19])).toEqual([0x1c, 0x19]);
   });
 });

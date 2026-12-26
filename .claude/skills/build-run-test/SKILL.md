@@ -21,7 +21,7 @@ description: How to build, run and test this repo. Read before any build, run or
 - `build-firmware`: package into `BUILD_DIR` (default `~/om3-work/out-make`), about 240 MB. `build.json` `package_sha256`.
 - `test-emu`: emulator suite on `BUILD_DIR`. Jobs from cores and free memory. Takes many minutes. Exit 1 on any `FAIL`. Run on a clean committed tree to record the pass `tools/test/pr_gate.py` needs.
 - Never run two emulator suites or a toolchain build side by side: CPU and memory contention, OOM risk.
-- `test-unit`: unittest cases for the PR gate and provenance, needs numpy.
+- `test-unit`: unittest cases for the PR gate, provenance, log format, notes and assembly names, needs numpy.
 - `test-webapp`: vitest, offline. Needs `python3` on PATH (`om3.test.ts` runs `card/mkprofiles.py`). 3 tone tests skip: E-P7 tools absent.
 - `build-webapp`: `tsc --noEmit` + `vite build` into `webapp/dist`.
 - `run`: Vite dev server http://localhost:5173.
@@ -42,5 +42,5 @@ description: How to build, run and test this repo. Read before any build, run or
 - `VITE_DEFAULT_CAMERA=om3` in older docs is unused. `npm run build` gives the same output.
 - `npm run gen-library` needs E-P7 checkout inputs. Outputs are committed.
 - `releases/vX` rebuild: `python3 firmware/patch.py --stock $OM3_STOCK --release vX --out DIR`, compare `SHA256SUMS`. A build matches the release byte for byte only with the release author's Pillow (10.2.0, with raqm and FreeType) and fonts (`fonts-dejavu-core` 2.37). Other versions draw pictures differently and addresses shift. Docker `ubuntu:24.04` gives both, see `research/NOTES.md` "Build environment (macOS". `static:release-rebuild` is the check.
-- CI: `.github/workflows/test.yml` runs LookLab `npm test` + `npm run build` on each PR. No firmware CI: needs stock BIN. `releases.yml` publishes `releases/`.
+- CI: `.github/workflows/test.yml` runs LookLab `npm test` + `npm run build` and `tools/test/check_asm_names.py` on each PR. Other tests: local only. Emulator suite needs stock BIN. `releases.yml` publishes `releases/`.
 - Docker: `cd webapp && docker compose up -d --build`, http://localhost:8080, `/healthz`.

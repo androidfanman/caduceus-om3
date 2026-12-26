@@ -34,12 +34,14 @@ uploaded.
    **One at a time**). **Reset look** puts the film back as it came (a film sim, or the saved film sim you added it
    from); **Reset all** sets every setting to 0.
 5. **Export & share › Save to card…** (Chrome or Edge on a computer) writes your films straight onto the card. With
-   **Firmware on the camera: v0.41 or later (one FILMS.BIN)** that is one file, `OM3MOD/FILMS.BIN`: the films, their
-   names, curves and Color Mix, Film Grain, Grain Size, Halation Radius, Channel Swap and each film's ISO. The separate
+   **Firmware on the camera: v0.42 or later (one FILMS.BIN)** that is one file, `OM3MOD/FILMS.BIN`: the films, their
+   names, curves and Color Mix, Film Grain, Grain Size, Halation Radius, Color Channels (Channel Swap before v0.42) and each film's ISO. The separate
    `LOOKS.BIN`, `NAMES.BIN`, `CURVES.BIN` and `FILMISO.BIN` are taken off the card. **Card folder (.zip)** downloads the
    same. For older firmware pick its version: it gets the separate files, and the settings it can't read are left out.
    The camera takes a set of films when it differs from its own (up to v0.41-beta6: only if it never had it). A
-   window then lists the films saved, by number. New visitors start with "v0.41 or later" (from 2026-12-12).
+   window then lists the films saved, by number. New visitors start with "v0.42 or later" (from 2026-12-24).
+   With v0.41 or v0.41.1 on the camera, choose that instead: those versions turn colours by a different amount for each
+   Hue step, and B&W films don't work on them.
 6. On the camera: switch on and half-press the shutter once (that loads your films): they are FILM 1–20 in Picture Mode. A film you changed in the
    LookLab starts as built on the camera; the others keep the changes you made on the camera.
 
@@ -52,7 +54,7 @@ uploaded.
    Shadows / Midtones, Blacks / Whites, the WB shift, split toning and Tone Balance.
 3. It shows your grade and the film side by side on the preview photo, with a **Close / Fair / Rough match** and a
    colour difference (lower is closer).
-4. From a Lightroom preset, Grain, Vignette and Clarity become Film Grain, Shading and Clarity / Glow; settings with no
+4. From a Lightroom preset, Grain, Vignette and Clarity become Film Grain, Shading and Glow / Clarity; settings with no
    camera match (such as Dehaze or Texture) are listed as left out. Most film presets keep their colours in a
    profile's colour table, not in the sliders: LookLab reads that table when the file holds it (a profile's own
    `.xmp`, or a preset with its profile inside). A preset that only names a profile kept in another file says so:

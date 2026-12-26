@@ -43,19 +43,6 @@ si_upd:
  mov d0,mdr
  add 8,sp
  movm (sp),[d2,d3,a2,a3]
- movbu (cr_rch),d0                /* crop83-2: the crop set at start-up kept (crop.s cr_chk), before this hook's gates */
- cmp 0,d0
- beq 0f
- movm [d2,d3,a2,a3],(sp)
- add -8,sp                        /* (0) call slot, (4) MDR */
- mov mdr,d0
- mov d0,(4,sp)
- call cr_chk,[d2,d3,a2,a3],24
- mov (4,sp),d0
- mov d0,mdr
- add 8,sp
- movm (sp),[d2,d3,a2,a3]
-0:
  movhu (STATE),d0
  cmp 0,d0
  beq 9f                           /* before the films load: nothing */
@@ -100,7 +87,7 @@ si_upd:
  mov sp,a0
  add 4,a0
  mov 44,d0
- call si_get44,[d2,d3,a2,a3],28
+ call gui_get,[d2,d3,a2,a3],28
  mov (4,sp),d0
  cmp 1,d0
  beq 8f
@@ -130,8 +117,8 @@ si_upd:
  add 16,sp
  movm (sp),[d2,d3,a2,a3]
 9:
- jmp ls_upd                       /* Lowest S/S on a dial (minss.s), then peaking from the menu: PEAK (peakhooks.s pk_si), then fc_upd: Film Rolls' frames left
-                                   * (frcard.s -> the card file; else the 6 bytes and si_back) */
+ jmp ls_upd                       /* Lowest S/S on a dial (minss.s), then peaking from the menu: PEAK (peakhooks.s pk_si),
+                                   * then the 6 bytes .hook_si replaced and si_back */
 
 /* si_ld: `call si_ld,[d2,d3,a2,a3],20`: the record from M into si_ram, once per power-on (no record or a bad one:
  * zeros = nothing hidden). Reads only. */

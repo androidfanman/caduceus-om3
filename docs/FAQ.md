@@ -53,6 +53,10 @@ Something has changed. After FILM n, something differs from how the film was bui
 from the camera's factory settings. A row with its own `*` is one of the changes. **Hold OK** on the film (or the
 COLOR) to put it back.
 
+On white balance, a film's own WB shift is not a change, so it gets no `*`. Only the WB mode in use gets one, and only
+while you have changed the shift. On the camera's own picture modes (Natural, Vivid, ...) the WB `*` is the camera's:
+see [A WB mode shows a `*` on Natural](#a-wb-mode-shows-a--on-natural).
+
 ### Can I use my own presets or LUTs?
 
 Yes, as a starting point, in LookLab. Choose **Open…** and pick (or drop) a `.cube`
@@ -156,6 +160,13 @@ there, flash again (install step 4). Still no films? Send us a [debug log](https
 Before v0.29: the card's `GUIDES.BIN` must come from the same version as the firmware; copy it again from the
 `SD card files` folder the launcher made. From v0.29 it's built into the firmware: send a [debug log](https://github.com/androidfanman/caduceus-om3/tree/main/debug-log).
 
+### A WB mode shows a `*` on Natural.
+
+The camera has a WB compensation of its own stored for that mode. It may be one you set. It may also be left over from
+v0.40.1 to v0.40.3-beta3, which wrote a film's shift into the camera's setting. Later versions don't write there, and
+don't clear it. To remove it, turn to Natural, open White Balance in the super control panel, pick each WB mode with a
+`*`, and set its WB compensation to 0, 0. You only need to do this once.
+
 ### The camera froze or switched off after a photo.
 
 Take the battery out for a few seconds. Check that you made the latest version
@@ -173,7 +184,9 @@ at the next half-press (a locked or full card can't be written).
 
 Yes, from v0.27. Download [`DEBUG.TXT`](https://github.com/androidfanman/caduceus-om3/releases/latest/download/DEBUG.TXT) (also under *Assets* on the
 [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest)), put it in the card's `OM3MOD` folder, switch the camera on and use it until the problem happens. The
-camera writes `OM3MOD/CADLOG.TXT`: attach it to your report. Then delete `DEBUG.TXT` from the card.
+camera writes `OM3MOD/CADLOG.TXT`. Versions from v0.42 also keep the log from the time before, as
+`OM3MOD/CADPREV.TXT`: after a freeze or a restart, it shows what led up to it. Attach both to your report if they are
+there. Then delete `DEBUG.TXT` from the card.
 
 ### Something else is wrong.
 

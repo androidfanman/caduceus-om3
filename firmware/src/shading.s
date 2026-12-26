@@ -4,7 +4,7 @@
  * (probes s1 / s2, research/NOTES.md), so on our COLOR looks' stills the code block's xb_cap takes the Shading level
  * (the camera's current-mode Shading, getter key 0xf7c9) and clears the capture's own copy (capture +37722, which the
  * request builder copies to the development's +1752): the camera develops the still as with Shading 0, and xb_gs runs
- * this pass on the finished picture (buffer 0x1000, YCbYCr 4:2:2 as hl_run / bd_run take it) after halation and
+ * this pass on the finished picture (buffer 0x1000, YCbYCr 4:2:2 as hr_run / bd_run take it) after halation and
  * grain, before the Border. Live view, video and RAW files are not touched.
  *
  * The vignette (firmware/shading.py is the exact model; research/shading/emu_check.py: bit-exact in om-emu):
@@ -130,7 +130,7 @@ vg_run:
  cmp 5,d0
  bhi 99f
  mov d0,(64,sp)                   /* L */
- movhu (16,a0),d0                 /* format 0x0c02 only (as hl_run) */
+ movhu (16,a0),d0                 /* format 0x0c02 only (as hr_run) */
  cmp 0x0c02,d0
  bne 99f
  mov (4,a0),d0
@@ -481,15 +481,15 @@ vg_nx:                            /* the next change of g past each idx, for thi
 vg_gk:                            /* {g, KC2} per idx for this photo's level */
  .space 8 * VG_N + 8
 vg_l1:
- .asciz "\r\nShading (gentler s1): photos "
+ .asciz "\r\nshading: photos="
 vg_l2:
- .asciz ", taken over "
+ .asciz " taken_over="
 vg_l3:
- .asciz ", capture byte differed "
+ .asciz " byte_differed="
 vg_l4:
- .asciz ", last level "
+ .asciz " last_level="
 vg_l5:
- .asciz ", last time (ms) "
+ .asciz " last_ms="
 vg_mi:
  .asciz "-"
  .balign 4

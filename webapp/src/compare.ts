@@ -3,7 +3,7 @@
 // recipes differ, not just how they look.
 import { SECTORS, type Look } from './pack';
 import { SPLIT_COLOURS, toSteps } from './split';
-import { CHANNELS, SWAP_NAMES } from './curves';
+import { CHANNELS, swapName } from './curves';
 import { grainStrength, sharpLabel } from './om3';
 import { isoName } from './filmiso';
 
@@ -38,7 +38,7 @@ export function settingRows(l: Look): SettingRow[] {
     num(`mix_${c}_sat`, 'Color Mix', `${RGB[c]} Sat`, l.mix?.[2 * j + 1] ?? 0);
     num(`mix_${c}_hue`, 'Color Mix', `${RGB[c]} Hue`, l.mix?.[2 * j] ?? 0);
   });
-  add('swap', 'Channel Swap', 'Channel Swap', SWAP_NAMES[l.swap ?? 0], !l.swap);
+  add('swap', 'Color Channels', 'Color Channels', swapName(l.swap), !l.swap);
   for (const c of CHANNELS) {
     const p = l.rgb?.[c] ?? [0, 0, 0, 0, 0];
     add(`rgb_${c}`, 'RGB Curves', `${RGB[c]} curve`, p.every((x) => !x) ? 'Flat' : p.map(signed).join('  '), p.every((x) => !x));
@@ -62,7 +62,7 @@ export function settingRows(l: Look): SettingRow[] {
   add('lens_correction', 'Camera', 'Vignette Correction', l.lens_correction ? 'On' : 'Off', !l.lens_correction);
   num('shading', 'Camera', 'Shading Effect', l.vignette);
   const e = l.effect;
-  add('glow', 'Camera', 'Glow Effect', !e ? '0' : e.type === 'clarity' ? `Clarity ${e.strength}` : e.type === 'bloom' ? `Glow ${e.strength}` : `${e.type} ${e.strength}`, !e);
+  add('glow', 'Camera', 'Glow / Clarity', !e ? '0' : e.type === 'clarity' ? `Clarity ${e.strength}` : e.type === 'bloom' ? `Glow ${e.strength}` : `${e.type} ${e.strength}`, !e);
   num('halation', 'Camera', 'Halation Effect', l.halation ?? 0);
   if (l.halation) add('halation_radius', 'Camera', 'Halation Radius', ['Bloom', 'Tight', 'Medium', 'Wide'][l.halation_radius ?? 0], !l.halation_radius);
   const g = grainStrength(l);

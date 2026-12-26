@@ -14,6 +14,7 @@ import argparse, ast, bisect, functools, hashlib, json, math, os, pathlib, re, s
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 HOOKS_FILE = REPO / 'tools/test/hooks.json'
+ASPECT_FILE = REPO / 'tools/test/aspect_reads.tsv'
 BUILD_PY = REPO / 'firmware/build.py'
 EDITOR_S = REPO / 'firmware/src/editor.s'
 PATCH_PY = REPO / 'firmware/patch.py'
@@ -582,6 +583,23 @@ def comment_swallow(build, stock):
     return fails
 
 
+SET_TWICE = {'LVB', 'LV_RLEN'}       # build.py wants LVB's last value (levelmenu.s); LV_RLEN is used only beside each .set
+
+
+def set_names(build, stock):
+    """A name `.set` to two values in editor.s and the files it includes. The assembler takes it, each use gets the value
+    above it, but build.py reads the symbol table, which has only the last one, and hands that to the card's code block:
+    2026-12-19, livetone.s's TW_LEN 512 over editor.s's 1648 broke the film reset."""
+    values, files = {}, [EDITOR_S]
+    for f in files:                         # grows: an included file includes others (level.s: levelmenu.s)
+        files += [EDITOR_S.parent / n for n in re.findall(r'^\s*\.include\s+"([^"]+)"', f.read_text(), re.M)
+                  if (EDITOR_S.parent / n).is_file()]
+    for name, v in re.findall(r'^\s*\.set\s+(\w+)\s*,\s*([^/\n]+)', '\n'.join(f.read_text() for f in files), re.M):
+        values.setdefault(name, set()).add(v.strip())
+    return [f'{n} is .set to {len(v)} values: {", ".join(sorted(v))}' for n, v in sorted(values.items())
+            if len(v) > 1 and n not in SET_TWICE]
+
+
 COLOUR_AREAS, AREA_BYTES, AREA_CIRCLE = 0x606ba608, 28, 32768      # the stock colour areas: hue start and length first
 AREA_OF_SLICE = [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11]             # slice (clockwise from Yellow) -> its record
 BAR_HUES = 11 * 11 * 3 * 2                                         # hv_s bytes per slice: Hue, Saturation, R G B (s16)
@@ -658,10 +676,116 @@ def bar_tints(build, stock):
     return fails
 
 
+# ---------------------------------------------------------------- arrow lists (#213)
+
+VALIDATOR = 0x6061912c                    # 1712 records {u16 sid, u16 128, u32 list, u32 0, u16 bytes, u16 2}
+ARROW_SIDS = (50, 51, 52, 53)
+NOT_ON_ARROWS = (682, 3428, 44)           # Keystone Comp., Flicker Scan (an arrow cannot end them), REC (does nothing)
+KEPT_ON = {47: 'Fn', 570: 'Delete'}       # their lists keep all three
+ARROW_KEPT = (3200, 9, 6, 475, 1356, 266)   # Off, WB, ISO, AE BKT, Focus Stacking, Multiple Exposure
+
+
+def arrow_lists(build, stock):
+    m = read_main(build)
+    lists = {}
+    for i in range(1712):
+        sid, _, ptr, _, size, _ = struct.unpack_from('<HHIIHH', m, VALIDATOR - MAIN_BASE + 20 * i)
+        if sid in ARROW_SIDS or sid in KEPT_ON:
+            lists[sid] = struct.unpack_from(f'<{size // 2}H', m, ptr - MAIN_BASE)
+    fails = []
+    for sid in (*ARROW_SIDS, *KEPT_ON):
+        if sid not in lists:
+            fails.append(f'no validator record for sid {sid}')
+    for sid in ARROW_SIDS:
+        for c in lists.get(sid, ()):
+            if c in NOT_ON_ARROWS:
+                fails.append(f'arrow sid {sid} offers {c}, which does not work on an arrow')
+        for c in ARROW_KEPT:
+            if sid in lists and c not in lists[sid]:
+                fails.append(f'arrow sid {sid} lost {c}')
+    for sid, name in KEPT_ON.items():
+        for c in NOT_ON_ARROWS:
+            if sid in lists and c not in lists[sid]:
+                fails.append(f'{name} (sid {sid}) lost {c}')
+    return fails
+
+
+ASPECT_STATES = ('safe', 'handled', 'fix', 'check')
+ASPECT_OPS = ([bytes([0x2c + r]) for r in range(4)] + [bytes([0x24 + r]) for r in range(4)]     # mov imm16,dN / aN
+              + [bytes([0xfa, op + r]) for op in (0xc0, 0xc8, 0xd0, 0xd8) for r in range(4)])         # add / cmp imm16
+ASPECT_OPS32 = [bytes([0xfc, 0xcc + r]) for r in range(4)]                                      # mov imm32,dN
+
+
+def aspect_places(m):
+    """{address: number} of each instruction pattern in m that carries Image Aspect's setting or key."""
+    out = {}
+    for n in (269, 12417):
+        for pat in [op + struct.pack('<H', n) for op in ASPECT_OPS] + [op + struct.pack('<I', n) for op in ASPECT_OPS32]:
+            i = m.find(pat)
+            while i >= 0:
+                out[MAIN_BASE + i] = n
+                i = m.find(pat, i + 1)
+    return out
+
+
+def aspect_reads(build, stock):
+    """#220: every place in the stock firmware that names Image Aspect is in aspect_reads.tsv with a state and a reason."""
+    places, listed, fails = aspect_places(stock_main(stock)), {}, []
+    for k, line in enumerate(ASPECT_FILE.read_text().splitlines(), 1):
+        if line.startswith('#'):
+            continue
+        f = line.split('\t')
+        if len(f) != 4 or f[2] not in ASPECT_STATES or not f[3].strip():
+            fails.append(f'{ASPECT_FILE.name}:{k}: not "address, number, {" / ".join(ASPECT_STATES)}, reason"')
+            continue
+        a = int(f[0], 16)
+        if a in listed:
+            fails.append(f'{ASPECT_FILE.name}:{k}: {hx(a)} is listed twice')
+        listed[a] = int(f[1])
+    fails += [f'{hx(a)} names Image Aspect ({n}) and is not in {ASPECT_FILE.name}: read what it does with 5, 6 and 7, '
+              'then add it' for a, n in sorted(places.items()) if a not in listed]
+    fails += [f'{hx(a)} in {ASPECT_FILE.name} is no place that names {n}' for a, n in sorted(listed.items())
+              if places.get(a) != n]
+    return fails
+
+
+# A push right before a call, read by hand: the register lost is one the caller sets again or restores from its own frame.
+CALL_SLOT_REVIEWED = {
+    ('isoblock.s', 'pb_reloc'),          # a3: pi_hp sets it from d0 right after
+    ('xblock.s', 'xb_reloc'),            # a3: x_load does not use it, gd_load restores it from its own frame
+}
+
+
+def call_slot(build, stock):
+    """`call` and `calls` write the return address at (0,sp). After a `movm [...],(sp)` that is the last register pushed,
+    so our code makes room first (`add -4,sp`). Flags a call with no stack move between the push and it: 2026-12-24,
+    cf_draw gave the camera's picture service a wrong a2 back. Reads the source, so it covers the card's code blocks."""
+    fails = []
+    src = REPO / 'firmware'
+    for f in sorted(p for d in ('src', 'sdcard') for p in (src / d).iterdir() if p.suffix in ('.s', '.inc')):
+        text = re.sub(r'/\*.*?\*/', lambda c: '\n' * c[0].count('\n'), f.read_text(), flags=re.S)
+        label = push = None
+        for i, line in enumerate(text.split('\n'), 1):
+            if (m := re.match(r'([A-Za-z_]\w*):', line)):
+                label = m[1]
+            ins = line.strip()
+            if re.match(r'movm \[\w.*\],\(sp\)', ins):
+                push = i
+            elif re.match(r'(add .*,sp$|mov \w+,sp$|movm \(sp\)|ret|rti)', ins):
+                push = None
+            elif push and re.match(r'calls? ', ins):
+                if (f.name, label) not in CALL_SLOT_REVIEWED:
+                    fails.append(f'{f.relative_to(REPO)}:{i}: {label}: {ins!r} overwrites the last register pushed on '
+                                 f'line {push}: `add -4,sp` first')
+                push = None
+    return fails
+
+
 CHECKS = {'release-rebuild': release_rebuild, 'hook-list': hook_list, 'hook-sections': hook_sections,
           'changed-bytes': changed_bytes, 'loader-end': loader_end, 'start-up-copy': start_up_copy,
-          'section-order': section_order, 'comment-swallow': comment_swallow, 'bar-hues': bar_hues,
-          'bar-saturation': bar_saturation, 'bar-tints': bar_tints}
+          'section-order': section_order, 'comment-swallow': comment_swallow, 'set-names': set_names, 'call-slot': call_slot, 'bar-hues': bar_hues,
+          'bar-saturation': bar_saturation, 'bar-tints': bar_tints,
+          'arrow-lists': arrow_lists, 'aspect-reads': aspect_reads}
 
 
 # ---------------------------------------------------------------- command line

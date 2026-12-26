@@ -5,7 +5,7 @@ stock straight out of the camera, and that load and shoot like a roll of film.
 
 Last updated 2026-12-11 (checked against v0.41). Update the
 status column as work moves, and add findings to the research log at the end (details go in
-[`research/notes/`](../research/notes/INDEX.md)). The general roadmap is [`ROADMAP.md`](../ROADMAP.md).
+[`research/notes/`](../research/notes/)). The general roadmap is [`ROADMAP.md`](../ROADMAP.md).
 
 **Effort:** Low = a few sessions on known hooks · Medium = new firmware work on parts we already understand ·
 Large = a new area of the firmware · Hard = no camera feature to borrow, everything drawn or computed by us.
@@ -21,7 +21,7 @@ Efforts are estimates from what we know of the firmware today.
   bar), split toning on its own row (Shadows, Balance, Highlights), a five-point tone curve with Blacks and Whites,
   Contrast, Sharp, Noise Filter, Vignette Correction, Shading, WB shift and WB mode, Halation (0–5) with Halation
   Radius, Border, Channel Swap (false colour, such as infrared film), and its own ISO (Film ISO, set in LookLab).
-- **Added by the user per film, never in a sim:** Film Grain and Grain Size, the Glow row (+ Glow, − Clarity).
+- **Added by the user per film, never in a sim:** Film Grain and Grain Size, the Glow / Clarity row (− Glow, + Clarity).
 - **Changes kept per film** (`*` = changed, hold OK = back to as built); each custom mode keeps its own copy.
 - **Live view** shows the look, the whole Border included. Photos only: video keeps the camera's normal look.
 - **Film in the photo:** each JPEG taken on a FILM has the film's name and the whole recipe as a short code in its EXIF
@@ -33,7 +33,7 @@ Efforts are estimates from what we know of the firmware today.
 
 ## Next steps
 
-1. **After v0.41** (released 2026-12-11): Film Rolls is being reworked; other plans are in [`ROADMAP.md`](../ROADMAP.md).
+1. **After v0.41** (released 2026-12-11): plans are in [`ROADMAP.md`](../ROADMAP.md). Film Rolls was taken out on 2026-12-21.
 
 ## The film look itself
 
@@ -43,8 +43,9 @@ Efforts are estimates from what we know of the firmware today.
 | Coloured glow (halation) | The red glow around lights of CineStill and other cinema film. | Medium | **Done (v0.28)** | Its own Picture Mode row, 0..5; faster with a smoother fade in v0.30.3; LookLab slider and preview. |
 | Color Mix and RGB curves | Shape colour and tone like a film lab: each colour's strength and hue, and a tone curve per channel. | Medium | **Done (v0.30)** | Two Picture Mode rows; the 20 films regraded with them; in LookLab too. |
 | Film grain: size, colour speckle, by brightness | Film grain depends on the stock: size, colour and where it shows. | Medium | **Done (v0.40)** | Our own colour grain, strength 1–5, and a Grain Size row; round clumps with fewer repeats from v0.40.1; smoother colour grain with less red-green, made faster, from v0.40.2. |
-| False colour (infrared film) | Aerochrome and other infrared films swap colours: green foliage turns red, blue skies purple. | Medium | **Done (v0.41)** | Channel Swap row (Off, R-G, G-B, R-B, GBR, BRG) before the film's Color Mix; per film from LookLab (`CURVES.BIN` v2 byte 19). |
-| Black and white film | Tri-X, HP5 and other black and white stocks, with the coloured filters film photographers use. | Medium | **Camera-tested** (feature/color-processing) | B&W, B&W Yellow, Orange, Red, Green on the Channel Swap row: every channel the same grey from the film's Color Mix; grey Halation and grain; per film from LookLab. |
+| False colour (infrared film) | Aerochrome and other infrared films swap colours: green foliage turns red, blue skies purple. | Medium | **Done (v0.41)** | Color Channels row, Channel Swap before (Off, B&W, R-G, G-B, R-B, GBR, BRG) before the film's Color Mix; per film from LookLab (`CURVES.BIN` v2 byte 19). |
+| Color Filter for black and white | The camera's MONO 1-4 have eight color filters with levels. | Medium | **Camera-tested** ([#233](https://github.com/androidfanman/caduceus-om3/issues/233)) | The camera's own Color Filter row and page on COLOR 1-4 while Color Channels (Channel Swap before) is on B&W, with the camera's own filter matrices. |
+| Black and white film | Tri-X, HP5 and other black and white stocks, with the coloured filters film photographers use. | Medium | **Camera-tested** (feature/color-processing) | B&W on the Color Channels row, with the filters on the Color Filter row: every channel the same gray from the film's Color Mix; gray Halation and grain; per film from LookLab. |
 | Five-point tone curve | Film's toe and shoulder: lifted or deep blacks, soft whites. | Medium | **Done (v0.41)** | Blacks and Whites as the ends of the Highlight & Shadow curve (Sh / Hi, Mid, Blk / Wht pages). |
 | Faster grain with Glow | Grain plus glow cost about 3 s per photo and blocked burst shooting. | Medium | **Done (v0.25)** | Grain from the image processor's texture route: as fast as no grain, with Glow / Clarity and Shading. |
 
@@ -58,7 +59,7 @@ Efforts are estimates from what we know of the firmware today.
 | Frame shape | XPan 65:24, 21:9 and 5:4, like wide-format film cameras. | Large | **Done (v0.40)** | Image Aspect choices saved at that shape; live view, grid, focus target and playback labels fit. Idea from Caduceus for the E-P7. |
 | Film borders | A film edge or an instant-print border. | Medium | **Done (v0.40)** | A Border row per film: −5 (black) to +5 (white), at every aspect ratio; the whole band in live view from v0.41. |
 | A film's own ISO | A roll of film has one speed: ISO 400 film shoots at 400. | Medium | **Done (v0.41)** | Film ISO: each film can carry an ISO (L80 to 102400) set in LookLab; the camera holds it in the photo modes while the film is on. |
-| Shoot a roll (Film Rolls) | 24 / 36 / 72 exposures, no peeking until the rewind. | Large | **Being reworked** | In the v0.41-beta2 to beta4 test versions; left out since beta5. |
+| Shoot a roll (Film Rolls) | 24 / 36 / 72 exposures, no peeking until the rewind. | Large | **Taken out (2026-12-21)** | In the v0.41-beta2 to beta4 test versions; left out since beta5; its code removed from `main` on 2026-12-21 (research note of that day). |
 
 ## Bigger projects
 
@@ -107,7 +108,7 @@ Efforts are estimates from what we know of the firmware today.
 
 ## Research log
 
-Newest first. Full details in [`research/notes/`](../research/notes/INDEX.md).
+Newest first. Full details in [`research/notes/`](../research/notes/).
 
 | Date | Topic | Finding |
 |---|---|---|

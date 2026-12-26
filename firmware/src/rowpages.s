@@ -12,7 +12,7 @@
  * Values (rear dial / front dial): Halation Strength slot +30 (0..5) / Radius rz_eff / rz_wr (1 Tight, 0 = 2 Medium,
  * 3 Wide); Film Grain gs_eff / gs_wr (Strength 0..5 / Size 0..2); Vignette Correction slot +52 (0 On, 1 Off) /
  * Noise Filter, our bar NRB + k (-2 Off .. +1 High; read with sget, written with SetValue from the dial's own event,
- * never inside the rear dial's write); Glow / Clarity slot +49 (-5 Glow .. +5 Clarity, shown the other way) on both
+ * never inside the rear dial's write); Glow / Clarity slot +49 (-5 Glow .. +5 Clarity, shown as it is) on both
  * dials, as the camera's own one-slider pages. */
 .section .ext11,"ax"
 .section .ext16,"ax"                /* the pages' tables and pool (~39 KB): section 4's gap (GX5), .ext11 has no room */
@@ -104,17 +104,17 @@ pg_nset:
  ret [d2,d3,a2,a3],20
 
 /* mo_bv <- jmp from st_bv on the Balance footing of our rows (d3 = the item, a2 = P + 64k + 2): d0 = the value the
- * rear dial steps: Strength (0..5), Vignette Correction (0 Off, 1 On), Glow / Clarity as shown (-5 Clarity .. +5
- * Glow). Keeps a1 (tn_get's out). */
+ * rear dial steps: Strength (0..5), Vignette Correction (0 Off, 1 On), Glow / Clarity (-5 Glow .. +5
+ * Clarity). Keeps a1 (tn_get's out). */
 mo_bv:
  cmp HL_IT,d3
  bne 1f
- movbu (60,a2),d0                 /* slot +30 */
+ movbu (SLOT_BASE - 2 + SLOT_HALATION,a2),d0
  bra 8f
 1:
  cmp VF_IT,d3
  bne 2f
- movbu (82,a2),d0                 /* slot +52: 0 On (the camera's), 1 Off */
+ movbu (SLOT_BASE - 2 + SLOT_VIGFIX,a2),d0 /* slot +52: 0 On (the camera's), 1 Off */
  cmp 0,d0
  beq 11f
  clr d0
@@ -125,15 +125,13 @@ mo_bv:
 2:
  cmp GL_IT,d3
  bne 3f
- movbu (79,a2),d0                 /* slot +49: -5 Glow .. +5 Clarity; shown + Glow */
+ movbu (SLOT_BASE - 2 + SLOT_GLOW,a2),d0 /* slot +49: -5 Glow .. +5 Clarity */
  extb d0
- not d0
- inc d0
  ret [],0
 3:
  mov a1,(mo_a1)
  mov a2,a0
- add 30,a0                        /* COLOR k's slot */
+ add SLOT_BASE - 2,a0             /* COLOR k's slot */
  add -4,sp
  call gs_eff,[d2,d3,a2],16        /* d0 strength, d1 size */
  add 4,sp
@@ -160,7 +158,7 @@ mo_set:
  cmp 1,d1
  bgt 7f
  mov a3,d0
- add 52,d0
+ add SLOT_VIGFIX,d0
  mov d0,(st_boff)
  mov 1,d2
  sub d1,d2
@@ -169,16 +167,14 @@ mo_set:
 3:
  cmp GL_IT,d0
  bne 4f
- cmp -5,d1                        /* Glow / Clarity as shown -> slot +49 = -value */
+ cmp -5,d1                        /* Glow / Clarity -> slot +49 */
  blt 7f
  cmp 5,d1
  bgt 7f
  mov a3,d0
- add 49,d0
+ add SLOT_GLOW,d0
  mov d0,(st_boff)
- clr d2
- sub d1,d2
- movbu d2,(d0,a2)
+ movbu d1,(d0,a2)
  bra 8f
 4:
  cmp 0,d1
@@ -189,7 +185,7 @@ mo_set:
  cmp HL_IT,d0
  bne 2f
  mov a3,d0
- add 30,d0
+ add SLOT_HALATION,d0
  mov d0,(st_boff)
  movbu d1,(d0,a2)
  bra 8f
@@ -205,7 +201,7 @@ mo_set:
  call gs_wr,[d2,d3,a2],16
  add 4,sp
  mov a3,d0
- add 53,d0                        /* the level byte: s_cur's offset in the slot */
+ add SLOT_GRAIN,d0                /* the level byte: s_cur's offset in the slot */
  mov d0,(st_boff)
 8:
  mov 2,d0
@@ -277,10 +273,10 @@ mo_fd:
  beq 4f
  cmp GL_IT,d0
  bne 13f
- movbu (49,a0),d0                 /* Glow / Clarity: slot +49 = - the value shown, so the shown value + dir is */
- extb d0                          /* the slot - dir, -5..+5 */
+ movbu (SLOT_GLOW,a0),d0          /* Glow / Clarity: slot +49 + dir, -5..+5 */
+ extb d0
  mov (mo_dir),d1
- sub d1,d0
+ add d1,d0
  cmp -5,d0
  bge 14f
  mov -5,d0
@@ -289,11 +285,11 @@ mo_fd:
  ble 15f
  mov 5,d0
 15:
- movbu (49,a0),d1                 /* at the end of the range: no write, no save, only the refresh */
+ movbu (SLOT_GLOW,a0),d1          /* at the end of the range: no write, no save, only the refresh */
  extb d1
  cmp d1,d0
  beq 8f
- movbu d0,(49,a0)
+ movbu d0,(SLOT_GLOW,a0)
  bra 7f
 13:
  call rz_eff,[d2,d3,a2],16        /* 0 (Medium, as built), 1 Tight, 2 Medium, 3 Wide */
@@ -455,7 +451,7 @@ pg_rd:
  beq 54f
  clr d1
  movbu d1,(pg_v)
- movbu (30,a0),d0                 /* Halation Strength */
+ movbu (SLOT_HALATION,a0),d0      /* Halation Strength */
  cmp 6,d0
  bcs 3f
  mov 5,d0
@@ -483,7 +479,7 @@ pg_rd:
 52:
  mov 2,d1                         /* Corrections: Vignette (slot +52: 0 On, 1 Off), Noise Filter + 2 (0 Off .. 3 High) */
  movbu d1,(pg_v)
- movbu (52,a0),d1
+ movbu (SLOT_VIGFIX,a0),d1
  mov 1,d2
  cmp 0,d1
  beq 53f
@@ -500,12 +496,11 @@ pg_rd:
  movbu d0,(pg_v + 2)
  bra 6f
 54:
- mov 3,d1                         /* Glow / Clarity: as shown (- slot +49) + 5 */
+ mov 3,d1                         /* Glow / Clarity: slot +49 + 5 */
  movbu d1,(pg_v)
- movbu (49,a0),d0
- extb d0
- mov 5,d1
- sub d0,d1
+ movbu (SLOT_GLOW,a0),d1
+ extb d1
+ add 5,d1
  cmp 11,d1
  bcs 55f
  mov 5,d1

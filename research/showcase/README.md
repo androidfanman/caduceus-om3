@@ -12,6 +12,13 @@ v0.40 (2026-11-18): IMG = a v0.40 build (the Firmware Version page shows its VER
 v0.30.3 build for the five wheel pages (on v0.40 om-emu leaves the wheel's dial label blank). From v0.40 Glow, Halation,
 Split Tone Balance and Film Grain step the same way as Contrast, so `main+1` is plus on every bar row.
 
+v0.42 (2026-12-24): the Picture Mode rows are in a new order, so `make.sh`'s screen walks no longer fit and it stops
+unless `SCREENS=old`. The screens were shot from the release's build with `shoot.sh`, one run a page, then finished with
+`wheels42.ts` and `wheel42.py RAW` (the wheels and the coloured bars, which om-emu leaves blank). The photos come from
+`films.ts` and `demos.ts` as before. Still v0.40 / v0.41 screens: `v041-*.png` and `info-*.png`. In om-emu the Shading
+Effect title showed -5 while its slider and cell stayed at 0 (cause unknown, not checked on a camera), so the page shows
+it at 0. Next: rewrite the walks in `make.sh` for v0.42's order.
+
 | Folder | What | How it's made | Status |
 |---|---|---|---|
 | `img/screens/` | The camera's screens | om-emu runs the firmware (`shoot.sh`, driving `tools/emulator/session_ed1.mjs`) on a blank card with the standard 20 `LOOKS.BIN` and `CURVES.BIN`; v0.29 needs nothing else on the card. v0.30's screens: `IMG=` a v0.30 build | Emulator, the firmware's own drawing |

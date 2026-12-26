@@ -12,16 +12,6 @@
         ]
       },
       {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/research/tools/notes_hook.py\"",
-            "timeout": 30
-          }
-        ]
-      },
-      {
         "matcher": "Bash",
         "hooks": [
           {
@@ -38,6 +28,11 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/research/tools/notes_hook.py\"",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/test/check_asm_names.py\" --hook",
             "timeout": 30
           }
         ]
@@ -72,6 +67,7 @@
       "Bash(python3 tools/test/static_check.py *)",
       "Bash(python3 -m unittest tools/test/*)",
       "Bash(python3 tools/mkpatch.py *)",
+      "Bash(python3 research/tools/notes.py *)",
       "Bash(~/om3-work/venv/bin/python firmware/build.py *)",
       "Bash(~/om3-work/venv/bin/python tools/test/emu_test.py *)",
       "Bash(node tools/emulator/*)",

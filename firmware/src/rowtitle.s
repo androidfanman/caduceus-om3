@@ -35,9 +35,8 @@
  * Elsewhere (every other picture of every screen): a few compares and the stock instructions. */
 /* RT_DT, RT_PD, RT_PE, RT_BACK, RT_FONT, RT_FMODE, RT_FREST: editor.ld */
 .set RT_SCRH, 600                  /* the screen's height (rear and viewfinder) */
-/* The camera's own pictures we draw (its picture table: the word at (RT_PICTAB) + 4 id -> the descriptor; read at run
- * time, never copied; docs/DESIGN.md B16), as on its slider pages (Contrast, om-emu draw log): */
-.set RT_PICTAB, 0x60379740         /* the camera's picture table (pointer) */
+/* The camera's own pictures we draw (its picture table: the word at (PICTURE_TABLE_PTR) + 4 id -> the descriptor;
+ * read at run time, never copied; docs/DESIGN.md B16), as on its slider pages (Contrast, om-emu draw log): */
 .set RT_ID_DIAL, 10321             /* the rear dial's sign, 50 x 36 */
 .set RT_ID_FDIAL, 10320            /* the front dial's */
 .set RT_ID_D0, 12960               /* the value's digits 0..9, 22 x 38 */
@@ -472,7 +471,7 @@ rt_pic:
  * rt_pic with the camera's own descriptor (its width and height from it). A missing table or entry: nothing drawn
  * (rt_edge cleared as rt_pic would). */
 rt_cpic:
- mov (RT_PICTAB),a1
+ mov (PICTURE_TABLE_PTR),a1
  cmp 0,a1
  beq 9f
  asl2 d2

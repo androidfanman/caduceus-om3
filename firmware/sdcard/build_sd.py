@@ -34,10 +34,12 @@ FW = {                               # firmware 1.1 addresses (editor.ld's, came
     'fe_back': 0x60217eb0, 'trig': 0x60415343, 'trig_resume': 0x6041521b,
     'sdl_heap_alloc': 0x60dd92e0, 'sdl_heap_tag': 0x60de941d, 'sdl_task_create': 0x6004da3f,
     'sdl_task_start': 0x60030899, 'sdl_dly_tsk': 0x60031581, 'sdl_ext_tsk': 0x60031808,
+    'gp_build': 0x610f48c3, 'gp_send': 0x610f48ef,   # a GUI event's message (editor.ld), its send (0x6119a080)
     'key_state': 0x601780e5, 'malloc': 0x60024068, 'free': 0x6002409a,
     'OS_FOPEN': 0x608d4d22, 'OS_FREAD': 0x608d4eb7, 'OS_FCLOSE': 0x608d4d2b, 'fwrite': 0x608d4da9,
     'OS_FSEEK': 0x608d4fb1, 'OS_FTELL': 0x608d4f47,
-    'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69}   # editor.ld's (camera-used by v0.41)
+    'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69,   # editor.ld's (camera-used by v0.41)
+    'ar_setv': 0x61085d05}           # editor.ld's: the setter (crop built-in, #204: loader.s sl_crx)
 FB_L1, FB_L2 = 0x10000000, 0x12345670
 MAGIC, ABI, FWID = 0x43334d4f, 0x00200001, 0x01471100
 BODY_MAX = 16384
@@ -139,7 +141,7 @@ def body(t, out, src, stock_main):
             assert not any(code[at + 12 * k + 4:at + 12 * k + 12])
             code[at + 12 * k + 4:at + 12 * k + 12] = stock_main[fa - BASE:fa - BASE + 8]
             k += 1
-        assert k == {'pr_ids': 6, 'k_ids': 14}[ids], k
+        assert k == {'pr_ids': 6, 'k_ids': 16}[ids], k
     blk = bytes(code) + b''.join(struct.pack('<I', e) for e in rel)
     assert len(blk) % 4 == 0 and 4 <= len(blk) <= BODY_MAX, len(blk)
     hdr = struct.pack('<IIIIII8x', MAGIC, ABI, len(blk), wordsum(blk), 0, FWID)
@@ -176,6 +178,28 @@ def main():
         m = bytearray(stock_main)
         sy = loader(a.toolchain, out, m, emu)
         images[emu] = (m, sy)
+    crop_runs, start_runs, start_code = [], [], []
+    if a.v041:   # crop built-in (#204): the crops' plain tables flashed (syms_of stops the build without p.elf)
+        rel = Path(a.v041).read_bytes()
+        if 'cr_sdr' in syms_of(a.toolchain, Path(a.v041).parent / 'p.elf'):
+            import crop
+            crop_runs = crop.sd_tables(stock_main, rel)
+            for emu in (False, True):
+                for x, n in crop_runs:
+                    images[emu][0][x - BASE:x - BASE + n] = rel[x - BASE:x - BASE + n]
+            print(f'crop tables flashed: {len(crop_runs)} runs, {sum(n for _, n in crop_runs)} bytes')
+            # the start-up with XPan / 21:9 saved (2026-12-20): the ids' size rows and the live view's ratio, so the
+            # stock start lays live view out at the crop before the card code is in (crop.py, "The SD card build's
+            # start-up")
+            start_runs, start_code = crop.sd_start_runs(stock_main, rel), crop.sd_start_code(stock_main, rel)
+            for emu in (False, True):
+                mm = images[emu][0]
+                for x, n in start_runs:
+                    mm[x - BASE:x - BASE + n] = rel[x - BASE:x - BASE + n]
+                for x, nb in start_code:
+                    mm[x - BASE:x - BASE + len(nb)] = nb
+            print(f'crop start-up flashed: {len(start_runs)} table runs, {sum(n for _, n in start_runs)} bytes; '
+                  f'{len(start_code)} live view ratio cases, {sum(len(nb) for _, nb in start_code)} bytes')
     m, sy = images[False]
     (out / 'main-emu.bin').write_bytes(bytes(images[True][0]))
     hdr, trl = mc['hdr'], bytearray(mc['trl'])
@@ -198,9 +222,11 @@ def main():
         ver = (Path(a.v041).parent / 'VERSION').read_text().strip() if (Path(a.v041).parent / 'VERSION').is_file() \
             else (HERE.parent / 'VERSION').read_text().strip()
         label = f"{ver} {rbj['package_sha256'][:8]}"
-        card41 = mk41(stock_main, v41, bytes(m), label)
+        rsy = syms_of(a.toolchain, Path(a.v041).parent / 'p.elf')
+        marks = [(rsy['cr_sdl'], 1)] if 'cr_sdl' in rsy else []   # crop built-in (#204): the card code's "from the card"
+        card41 = mk41(stock_main, v41, bytes(m), label, marks)
         (out / 'CADUCEUS.BIN').write_bytes(card41['file'])
-        (out / 'CADUCEUS-emu.BIN').write_bytes(mk41(stock_main, v41, bytes(images[True][0]), label)['file'])   # om-emu only
+        (out / 'CADUCEUS-emu.BIN').write_bytes(mk41(stock_main, v41, bytes(images[True][0]), label, marks)['file'])   # om-emu only
         ids = info['symbols']['k_ids']
         sd = dict(name='Caduceus for OM-3, SD card build', loader_runs=sdc.loader_runs(stock_main, m),
                   loader_main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
@@ -210,6 +236,8 @@ def main():
                   caduceus_label=label, caduceus_sha256=card41['sha256'],
                   release_package_sha256=rbj['package_sha256'], release_main_sha256=rbj['main_sha256'],
                   ok_skip=OKSKIP, caduceus_format=2)
+        if marks:
+            sd['caduceus_marks'] = [[f'{x:#x}', f'{w:#x}'] for x, w in marks]
         assert sdc.fill_core(bytes.fromhex(sd['core_template']), stock_main, sd['core_ids_at'], 14) == core
         assert sdc.loader_main(stock_main, sd['loader_runs']) == m
         (out / 'sd.json').write_text(json.dumps(sd, indent=1) + '\n')
@@ -218,6 +246,9 @@ def main():
                core_sha256=hashlib.sha256(core).hexdigest(), core_bytes=len(core),
                main_bytes_changed=len(changed), main_changed_ranges=ranges(changed),
                body=dict(src=Path(a.body).name, **info),
+               crop_tables=[[f'{x:#x}', n] for x, n in crop_runs],
+               crop_start_tables=[[f'{x:#x}', n] for x, n in start_runs],
+               crop_start_code=[[f'{x:#x}', nb.hex()] for x, nb in start_code],
                loader={k: hex(v) for k, v in sy.items() if k.startswith(('sl', 'ext'))},
                loader_emu={k: hex(v) for k, v in images[True][1].items() if k.startswith('sl_')})
     if card41:
@@ -231,8 +262,8 @@ def main():
 SKIPX = False                        # --skip-crossing-jumps: diagnostic CADUCEUS.BIN without the cache-line-crossing hook jumps
 
 
-def mk41(stock, v41, cam, label):
-    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'), SKIPX, fmt=2)
+def mk41(stock, v41, cam, label, marks=()):
+    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'), SKIPX, fmt=2, marks=marks)
     return dict(file=f, sha256=hashlib.sha256(f).hexdigest(), bytes=len(f), **info)
 
 
