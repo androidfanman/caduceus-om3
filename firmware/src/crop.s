@@ -1367,8 +1367,10 @@ cr_trim:                          /* `call cr_trim,[],0`, a1 -> {x, y, w, h} (u1
  * photo it keeps out of it afterwards, so at any other ratio the border's top / bottom or sides fell outside.
  * 2026-11-18 (owner's camera, Border 5: the border cut off at 16:9, 3:2, 1:1 and 3:4, the camera's own ratios): the
  * same for every ratio, from one table by Image Aspect id (cr_bdt).
- * cr_bdc: `call cr_bdc,[d2,d3,a2,a3],28` from bd_run after its checks, d0 = W, a0 -> bd_run's locals ((8) P pairs,
- * (12) H, (16) pitch, (20) bus) -> d0 = the W to use (a0 kept). A ratio cut from the rows (3:2, 16:9, XPan, 21:9) keeps
+ * cr_bdc: `call cr_bdc,[d2,d3,a2,a3],28` from bd_run after its checks, d0 = W, a1 = the photo's job
+ * (cr_asp), a0 -> bd_run's locals ((8) P pairs,
+ * (12) H, (16) pitch, (20) bus) -> d0 = the W to use, 0 when the photo's aspect is not known (a0 kept), d1 = how far the
+ * border goes past a crop's cut: rows (top / bottom) | pairs (sides) << 16, 0 no crop. A ratio cut from the rows (3:2, 16:9, XPan, 21:9) keeps
  * the full width and Hc = ((W num + add) / (den << q)) << q rows, centred (y0 even); one cut from the sides (1:1, 5:4,
  * 3:4) keeps the full height and Wc = ((H num + add) / (den << q)) << q, centred; a buffer no larger is left as it is.
  * The width B then follows the crop's short side, as the live view frame line (round 2). The stock ratios' rounding
@@ -1378,10 +1380,6 @@ cr_trim:                          /* `call cr_trim,[],0`, a1 -> {x, y, w, h} (u1
  .set CR_MR, 32                    /* 2026-11-18: the border goes this many rows / pairs past a crop's cut sides (as */
  .set CR_MP, 16                   /* far as the buffer goes): the camera cuts its 1600 px preview a few px wider */
  .balign 4
-cr_mr:                            /* -> bd_run: rows past the cut top / bottom, pairs past the cut sides (0: no crop) */
- .long 0
-cr_mp:
- .long 0
 cr_bdt:                           /* by Image Aspect id 1..9: side (1 rows, 2 sides, 0 none), num, den, q; u16 add, 0 */
  .byte 0, 0, 0, 0
  .hword 0, 0                      /* 1 4:3 */
@@ -1401,16 +1399,53 @@ cr_bdt:                           /* by Image Aspect id 1..9: side (1 rows, 2 si
  .hword 0, 0                      /* 8 7:5 (not offered) */
  .byte 2, 3, 4, 4
  .hword 32, 0                     /* 9 3:4: H 3 / 4 to the nearest 16 */
+/* cr_asp: `call cr_asp,[],0`, a1 = a photo's job (xb_gs's a0), or 0 -> d0 = that photo's aspect id 1..9, or 0 and pt_na
+ * + 1 when it is not found: another callback, no record, or an id not in 1..9. Uses d0, a1. A RAW is
+ * cut to the aspect picked in RAW Data Edit, not to Image Aspect, so this reads the photo's own from its capture record:
+ * job +8 the callback's context, context +20 the record. Never use Image Aspect instead: a Border in the wrong place
+ * looks like a good one in most photos. The job comes in a register, not a global: two photos' passes can overlap. */
+ .set CR_CAPA, 37774              /* capture record: u8 aspect id, for a shot and the edits (analysis, camera test pending) */
+cr_asp:
+ cmp 0,a1
+ beq 8f
+ mov (4,a1),d0
+ cmp CR_CB1,d0
+ beq 1f
+ cmp CR_CB2,d0
+ bne 8f
+1:
+ mov (8,a1),a1
+ cmp 0,a1
+ beq 8f
+ mov (20,a1),a1
+ cmp 0,a1
+ beq 8f
+ add CR_CAPA,a1
+ movbu (a1),d0
+ cmp 0,d0
+ beq 8f
+ cmp 9,d0
+ bls 9f
+8:
+ mov (pt_na),d0
+ inc d0
+ mov d0,(pt_na)
+ clr d0
+9:
+ retf [],0
 cr_bdc:
  clr d1
- mov d1,(cr_mr)
- mov d1,(cr_mp)
+ mov d1,(4,sp)                    /* the margins: rows | pairs << 16 */
  mov a0,a3
  mov d0,a2                        /* W */
- movbu (CR_A1),d1
+ call cr_asp,[],0
+ cmp 0,d0
+ bne 1f
+ mov 0,a2                         /* no aspect: W 0, no border */
+ bra 9f
+1:
+ mov d0,d1
  add -1,d1
- cmp 9,d1
- bcc 9f                           /* not 1..9 */
  asl 3,d1
  mov cr_bdt,a0
  add d1,a0                        /* a0 -> the ratio's record */
@@ -1448,7 +1483,7 @@ cr_bdc:
  bls 2f
  mov CR_MR,d3
 2:
- mov d3,(cr_mr)
+ mov d3,(4,sp)
  mov (16,a3),d0
  mul d0,d1
  mov (20,a3),d0
@@ -1467,7 +1502,8 @@ cr_bdc:
  bls 3f
  mov CR_MP,d3
 3:
- mov d3,(cr_mp)
+ asl 16,d3
+ mov d3,(4,sp)
  mov (20,a3),d2
  add d1,d2
  mov d2,(20,a3)
@@ -1475,6 +1511,7 @@ cr_bdc:
  mov d0,(8,a3)                    /* P = Wc / 2 */
 9:
  mov a2,d0
+ mov (4,sp),d1
  mov a3,a0
  ret [d2,d3,a2,a3],28
 

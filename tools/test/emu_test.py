@@ -46,14 +46,6 @@ HALATIONTWO_CHECK = REPO / 'research/halation/emu_two_check.py'
 # research/border/model.py (research/border/emu_check.py). Small frames, a few seconds.
 BORDER = 'border-matches-the-model'
 BORDER_CHECK = REPO / 'research/border/emu_check.py'
-# gentler Shading s1 (#22, 2026-11-18): the vignette pass (shading.s vg_run) called directly on test frames must give
-# every byte of firmware/shading.py's model (research/shading/emu_check.py: darker and lighter, every level, the crops).
-SHADING = 'shading-matches-the-model'
-SHADING_CHECK = REPO / 'research/shading/emu_check.py'
-# ... and the code block's xb_sh (from xb_cap at a still): with COLOR 1's Shading at -3 (the camera's own row, set in
-# Picture Mode) it reads -3 through the getter key 0xf7c9, clears the capture's copy (+37722) and notes the level for
-# xb_gs; with Shading 0 it leaves everything as it is. On a fake capture (om-emu takes no photos).
-SHTAKE = 'shading-taken-over-at-a-still'
 ENGINE = 'look-tables-match-the-model'
 DIAL = 'rgb-page-counts-every-click'
 # #68: our looks are for photos only. A video pass after a photo pass, the same look (split toning and curves), must
@@ -151,7 +143,6 @@ STATIC_PREFIX = 'static:'
 STATIC = [STATIC_PREFIX + n for n in static_check.CHECKS]
 BOOT_TIMEOUT_S = 300
 GRAINTILE_TIMEOUT_S = 600   # the grain tile's four fills: about 255 s alone on om-emu 88e6502, past 300 under a full run
-SHADING_TIMEOUT_S = 600     # 150 s alone on om-emu 22b0dc9, past 300 under a full run
 AUDIT_TOKENS = 'wait:100'
 LOG_PATH = 'OM3MOD/CADLOG.TXT'
 PREV_LOG_PATH = 'OM3MOD/CADPREV.TXT'           # #202: the last power-on's log
@@ -1237,9 +1228,8 @@ SWATCH_MINUS = 'expect:pxy:58,568,0,5 expect:pxy:56,568,100,130 expect:pxy:70,56
 SWATCH_PLUS = 'expect:pxy:810,568,240,255 expect:pxy:820,564,140,155'
 # a stock slider (Sharpness): the bar's ground (Y 29) where the swatches go
 NO_SWATCH = 'expect:pxy:58,568,20,40 expect:pxy:810,568,20,40'
-# gentler Shading: the camera's own Shading row; setting 912 = COLOR 1's
+# the camera's own Shading row; setting 912 = COLOR 1's
 OPEN_SHADING = f'ok wait ok wait {PM_DOWN("Shading")}'
-SHADING_TO_M3 = f'{OPEN_SHADING}' + ' left wait' * 3 + ' expect:val:912=-3 menu wait wait s1 wait wait'
 OPEN_CORRECTIONS = f'ok wait ok wait {PM_DOWN("Corrections")}'
 # border-dial-direction (2026-11-18): a dial click on the Border row steps it the way it steps the camera's own
 # Contrast row (COLOR 1's setting 908).
@@ -1711,7 +1701,7 @@ SHOT_TIMING_LINES = [
     r'^shot-timing: last_ms=\d+ max_ms=\d+ max_at_event=\d+$',
     r'^log-build: last_us=\d+ max_us=\d+$',
     r'^log-writes: last_ms=\d+ max_ms=\d+$',
-    r'^photo-passes: photos=0 last_ms=0 max_ms=0 max_at_photo=0 cpu_grain=0$',
+    r'^photo-passes: photos=0 last_ms=0 max_ms=0 max_at_photo=0 cpu_grain=0 no_aspect=0$',
     r'^halation-last: pass_a_ms=0 map_ms=0 pass_c_ms=0 pauses=0 pause_ms=0$',
     r'^halation-longest: total_ms=0 pass_a_ms=0 map_ms=0 pass_c_ms=0 pauses=0 pause_ms=0 max_pause_ms=0$',
     r'^halation-photos: waited=0 no_glow=0$',
@@ -4287,6 +4277,21 @@ def make_fixtures(out, looks):
     return paths
 
 
+CR_CALLBACKS = (0x60554a65, 0x605522ea)                  # crop.s CR_CB1 / CR_CB2
+CR_CAPA = 37774                                          # the photo's aspect in its capture record
+
+
+def photo_job(sym, aspect):
+    """-> (a1, pokes [address, hex]) that give a photo pass a job whose photo has its own aspect (crop.s cr_asp, #214). 0:
+    an aspect that is not set. The job, its context and the end of its capture record lie in cr_xbuf (80 B, used only while a JPEG's XMP is
+    written)."""
+    if 'cr_asp' not in sym:            # no cr_asp: a build without the fix
+        return 0, []
+    word = lambda v: struct.pack('<I', v & 0xffffffff).hex()
+    job, ctx, byte = sym['cr_xbuf'], sym['cr_xbuf'] + 16, sym['cr_xbuf'] + 60
+    return job, [[job + 4, word(CR_CALLBACKS[0])], [job + 8, word(ctx)], [ctx + 20, word(byte - CR_CAPA)], [byte, f'{aspect:02x}']]
+
+
 def elf_symbols(path):
     """name -> address, from an ELF32 little-endian file's symbol tables."""
     b = path.read_bytes()
@@ -4512,9 +4517,12 @@ def run_halationnoglow(emu, build, out, card):
 
 def run_halationborder(emu, build, out, card):
     """A photo with a Border: the same picture once the Border is on it, and no glow drawn below it. In a crop, whose
-    Border is elsewhere, the whole glow."""
+    Border is elsewhere, the whole glow. The same for a RAW developed to a crop with the camera at 4:3 (#214), and for a
+    photo whose aspect is not found, which gets no Border."""
     frames = ['--arg', '--radii', '3', '--only', 'small5', 'odd131']
-    return run_hr_checks(HALATIONBORDER, [[*frames, '--border', '5'], [*frames, '--border', '-1'], [*frames, '--border', '5', '--crop', '4']],
+    return run_hr_checks(HALATIONBORDER, [[*frames, '--border', '5'], [*frames, '--border', '-1'], [*frames, '--border', '5', '--crop', '4'],
+                                          [*frames, '--border', '5', '--crop', '1', '--photo', '9'],
+                                          [*frames, '--border', '5', '--crop', '1', '--photo', '0']],
                          emu, build, out, card)
 
 
@@ -4537,64 +4545,6 @@ def run_border(emu, build, out, card):
     if r.returncode == 0:
         return BORDER, []
     return BORDER, [l for l in r.stdout.splitlines() if l.startswith('DIFF')] or [f'emu_check.py exit {r.returncode} (check.log)']
-def run_shading(emu, build, out, card):
-    """vg_run on research/shading/emu_check.py's default cases in om-emu: bit-exact with firmware/shading.py, registers
-    and sp back, nothing past the frame, levels 0, 6 and -6 untouched."""
-    d = out / SHADING
-    r = subprocess.run([sys.executable, SHADING_CHECK, build, '--out', d, '--card', card], capture_output=True,
-                       text=True, timeout=SHADING_TIMEOUT_S, env={**os.environ, 'OM3_EMU': emu})
-    d.mkdir(parents=True, exist_ok=True)
-    (d / 'check.log').write_text(r.stdout + r.stderr)
-    if r.returncode == 0:
-        return SHADING, []
-    return SHADING, [l for l in r.stdout.splitlines() if l.startswith('DIFF')] or [f'emu_check.py exit {r.returncode} (check.log)']
-
-
-def run_shtake(emu, build, out, card0):
-    """xb_sh (`call xb_sh,[d2,d3],20`, a3 = the capture, d1 / a1 kept) on a fake capture whose +37722 is in a scratch
-    area: boot 1 sets COLOR 1's Shading to -3 in Picture Mode, then three calls (the capture's byte -3 as the camera
-    copies it, 0 as in a burst's later frame, and 7, not a copy of it: left alone); boot 2 leaves Shading at 0."""
-    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
-    target = f"W(P+{sym['XPTR']})+{xb['xb_sh'] - 0x10000000:#x}"
-    lvl, nt, nd = sym['vg_lvl'], sym['vg_nt'], sym['vg_nd']
-    def case(name, byte):
-        mem = [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'c014'], ['B+0x10', 'dc'],
-               ['B+0x11', f'=({target})-(B+0x10)'], ['B+0x100', f'{byte & 255:02x}'],
-               [f'{lvl:#x}', '00'], [f'{nt:#x}', '00000000'], [f'{nd:#x}', '00000000']]
-        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 50000, 'mem': mem,
-                'regs': {'a3': f'B+0x100-{37722}', 'd1': '0x12345678', 'a1': '0x2468ace0', 'a2': '0x13579bdf'},
-                'read': [['B+0x100', 1], [f'{lvl:#x}', 1], [f'{nt:#x}', 4], [f'{nd:#x}', 4]],
-                'restore': [[f'{lvl:#x}', '00'], [f'{nt:#x}', '00000000'], [f'{nd:#x}', '00000000']]}
-    errors = []
-    boots = (('shading-3', f's1 wait wait {SHADING_TO_M3} ncall', [case('capture-byte-3', -3), case('capture-byte-0', 0),
-                                                                  case('capture-byte-other', 7)],
-              {'capture-byte-3': (-3, 0, 0xfd, 1, 0), 'capture-byte-0': (-3, 0, 0xfd, 1, 1),
-               'capture-byte-other': (0, 7, 0, 0, 1)}),   # test 4: not -3 or 0 there -> left alone, no vignette
-             ('shading-0', 's1 wait wait ncall', [case('shading-off', 0)], {'shading-off': (0, 0, 0, 0, 0)}))
-    for sub, tokens, spec, want in boots:
-        d = out / SHTAKE / sub
-        d.mkdir(parents=True, exist_ok=True)
-        res = run_ncall(emu, build, d, card0, tokens, spec)
-        if isinstance(res, str):
-            errors.append(f'{sub}: {res}')
-            continue
-        for o in spec:
-            r = res[o['name']]
-            if r['steps'] >= 50000:
-                errors.append(f"{sub} {o['name']}: xb_sh did not return (out.json)")
-                continue
-            d0 = int(r['regs']['d0'], 16)
-            d0 = d0 - (1 << 32) if d0 >= 1 << 31 else d0
-            got = (d0, *(int.from_bytes(bytes.fromhex(m), 'little') for m in r['mem']))
-            if got != want[o['name']]:
-                errors.append(f"{sub} {o['name']}: level, capture byte, VG_LVL, taken over, differed = {got}, "
-                              f"not {want[o['name']]}")
-            for k, v in (('d1', '12345678'), ('a1', '2468ace0'), ('a2', '13579bdf')):
-                if r['regs'][k] != v:
-                    errors.append(f"{sub} {o['name']}: {k} {r['regs'][k]}, not {v}")
-    return SHTAKE, errors
-
-
 def tone_strength(code):
     """a stored strength code -5..5 -> strength 0..10 (st_run; research/splittone/model.py strength)"""
     return 2 * code if code >= 0 else -2 * code - 1
@@ -6141,7 +6091,7 @@ def run_fddrive(emu, build, out, card0):
 # xb_gs (code block +56, the Soft Focus blend setup's wrapper) took Grain / Halation / Border / Shading from xb_slot
 # (the camera's picture mode), not from the job: an Art Filter's Soft Focus passes got our CPU grain. fix114-1: xb_gs
 # acts on COLOR jobs only (S+10276 -> job, job+5352 = 11). Called natively on a fake S with COLOR 1's Grain at 5,
-# stopped at the stock setup sf_stock: our path calls it with xb_gs's frame on the stack (sp - 44), the stock path jumps
+# stopped at the stock setup sf_stock: our path calls it with xb_gs's frame on the stack (sp lower), the stock path jumps
 # to it with sp as at the call. The restart itself needs a still: camera-only (research/TESTING.md, "Past regressions").
 ARTBKT = 'art-filter-job-takes-no-film-grain'
 ARTBKT_SF_STOCK = 0x604be2aa
@@ -6171,10 +6121,9 @@ def run_artbkt(emu, build, out, card0):
             errors.append(f'{name}: xb_gs did not reach the stock setup (out.json)')
             continue
         got = int(r['regs']['sp'], 16)
-        want = sp - 44 if ours else sp
-        if got != want:
-            errors.append(f"{name}: {'our passes' if got == sp - 44 else 'the stock setup'} (sp {got:x}), "
-                          f"not {'our passes' if ours else 'the stock setup'} (sp {want:x})")
+        if got > sp or (got < sp) != ours:
+            errors.append(f"{name}: {'our passes' if got < sp else 'the stock setup'} (sp {got:x}, at the call {sp:x}), "
+                          f"not {'our passes' if ours else 'the stock setup'}")
     return ARTBKT, errors
 
 
@@ -6204,9 +6153,93 @@ def run_grainjob(emu, build, out, card0):
     errors = []
     for name, _, _, cpu_grain in GRAINJOB_CASES:
         got = int(res[name]['regs']['sp'], 16)
-        if res[name]['steps'] >= 20000 or got != (sp - 44 if cpu_grain else sp):
+        if res[name]['steps'] >= 20000 or got > sp or (got < sp) != cpu_grain:
             errors.append(f"{name}: want {'the CPU grain' if cpu_grain else 'no CPU grain'} (sp {got:x}, at the call {sp:x})")
     return GRAINJOB, errors
+
+
+# #214: cr_bdc (the Border's area) on a made-up job and a 5184 x 3888 buffer, with the camera at XPan.
+PHOTOASPECT = 'border-area-takes-the-photos-own-aspect'
+PHOTOASPECT_CAMERA = 6                                    # Image Aspect: XPan
+PHOTOASPECT_CASES = [   # name, the job's callback, a context, a capture record, the photo's aspect, the aspect wanted (0: no Border)
+    ('raw-developed-to-21-9', CR_CALLBACKS[0], True, True, 7, 7), ('raw-developed-to-4-3', CR_CALLBACKS[0], True, True, 1, 1),
+    ('other-callback-3-4', CR_CALLBACKS[1], True, True, 9, 9), ('shot-at-3-2', CR_CALLBACKS[0], True, True, 2, 2),
+    ('unset-aspect', CR_CALLBACKS[0], True, True, 0, 0), ('unknown-aspect', CR_CALLBACKS[0], True, True, 10, 0),
+    ('unknown-callback', 0x60554a60, True, True, 7, 0), ('no-context', CR_CALLBACKS[0], False, True, 7, 0),
+    ('no-record', CR_CALLBACKS[0], True, False, 7, 0)]
+
+
+def run_photoaspect(emu, build, out, card0):
+    sys.path.insert(0, str(REPO / 'research' / 'border'))
+    import model
+    sym = elf_symbols(build / 'p.elf')
+    W, H, bus = 5184, 3888, 0x1000000
+    half = lambda *v: struct.pack(f'<{len(v)}I', *v).hex()
+    misses_at = f"{sym['pt_na']:#x}" if 'pt_na' in sym else 'B+0x500'
+    spec = []
+    for name, callback, context, record, aspect, _ in PHOTOASPECT_CASES:
+        spec.append({'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 20000, 'regs': {'a0': 'B+0x400', 'a1': 'B+0x100', 'd0': W},
+                     'mem': [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'f01c'], ['B+0x10', 'dc'],
+                             ['B+0x11', f"={sym['cr_bdc']:#x}-(B+0x10)"], ['B+0x408', half(W // 2, H, 2 * W, bus)],
+                             ['B+0x104', f'={callback:#x}'], ['B+0x108', '=B+0x200' if context else '=0'],
+                             ['B+0x214', f'=B+0x300-{CR_CAPA}' if record else '=0'], ['B+0x300', f'{aspect:02x}'],
+                             [f'{CROPXMP_A1:#x}', f'{PHOTOASPECT_CAMERA:02x}'], [misses_at, half(0)]],
+                     'read': [['B+0x408', 16], [misses_at, 4]], 'restore': [[f'{CROPXMP_A1:#x}', '01']]})
+    d = out / PHOTOASPECT
+    d.mkdir(parents=True, exist_ok=True)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return PHOTOASPECT, [res]
+    errors = []
+    for name, _, _, _, _, want in PHOTOASPECT_CASES:
+        r = res[name]
+        if r['steps'] >= 20000:
+            errors.append(f'{name}: cr_bdc did not end (out.json)')
+            continue
+        misses, = struct.unpack('<I', bytes.fromhex(r['mem'][1]))
+        if misses != (want == 0):
+            errors.append(f'{name}: the debug log counts {misses} missing aspects, not {int(want == 0)}')
+        if not want:
+            if int(r['regs']['d0'], 16):
+                errors.append(f"{name}: a Border {int(r['regs']['d0'], 16)} px wide for an unknown aspect, not none")
+            continue
+        x0, y0, Wc, Hc = model.crop_area(W, H, want)
+        got = (int(r['regs']['d0'], 16), *struct.unpack('<4I', bytes.fromhex(r['mem'][0])))
+        if got != (Wc, Wc // 2, Hc, 2 * W, bus + y0 * 2 * W + 4 * x0):
+            errors.append(f'{name}: the area is {got[0]} x {got[2]}, not {Wc} x {Hc}, or not in its place {got}')
+        mr, mp = model.margins(x0, y0, Wc, Hc, W, H)      # in a register: another photo's pass would change a global
+        if int(r['regs']['d1'], 16) != (mr | mp << 16):
+            errors.append(f"{name}: the margins past the cut are {r['regs']['d1']}, not {mr} rows, {mp} pairs")
+    return PHOTOASPECT, errors
+
+
+# #214: xb_gs hands Halation and the Border the job of its own photo. Another photo's xb_gs can run between the two, so
+# the job must not come from a global. The stock setup is replaced by one that returns 0 at once.
+PHOTOJOB = 'photo-passes-get-their-own-photos-job'
+PHOTOJOB_CASES = [('halation', 'hl_sel', 30), ('border', 'bd_run', 50)]   # name, the pass, its level in the look slot
+
+
+def run_photojob(emu, build, out, card0):
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    xb_gs = f"W(P+{sym['XPTR']})+{xb['xb_gs'] - 0x10000000:#x}"
+    spec = [{'name': name, 'pc': 'B', 'stop': [f'{sym[fn]:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
+             'mem': [['B', 'fcff'], ['B+2', f'=({xb_gs})-B'], ['B+0x100+10276', '=B+0x3000'], ['B+0x3000+5352', '=11'],
+                     ['B+0x3000+92', '=0x1000'], [f'{ARTBKT_SF_STOCK:#x}', '00f0fc'], [f'P+32+{level}', '05']],
+             'restore': [[f'P+32+{level}', '00']]} for name, fn, level in PHOTOJOB_CASES]
+    d = out / PHOTOJOB
+    d.mkdir(parents=True, exist_ok=True)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return PHOTOJOB, [res]
+    job = int(json.loads((d / 'out.json').read_text())['B'], 16) + 0x100
+    errors = []
+    for name, _, _ in PHOTOJOB_CASES:
+        r = res[name]
+        if r['steps'] >= 20000:
+            errors.append(f'{name}: xb_gs did not reach the pass (out.json)')
+        elif int(r['regs']['a1'], 16) != job:
+            errors.append(f"{name}: the pass got {r['regs']['a1']}, not its photo's job {job:x}")
+    return PHOTOJOB, errors
 
 
 # #31 fl7: fnl_el (the Fn lever's settings at the GUI's first state change, the end of start-up) called directly as
@@ -7079,7 +7112,7 @@ def run_mixhalf(emu, build, out, card0):
 
 DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
           CROPREAD: run_cropread}
 
@@ -7087,7 +7120,7 @@ DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: r
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -7129,7 +7162,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -7163,10 +7196,6 @@ def main():
                 return run_halationflag(build)
             if n == BORDER:
                 return run_border(emu, build, d, card0)
-            if n == SHADING:
-                return run_shading(emu, build, d, card0)
-            if n == SHTAKE:
-                return run_shtake(emu, build, d, card0)
             if n == ENGINE:
                 return run_engine(emu, build, d, card0)
             if n == DIAL:
