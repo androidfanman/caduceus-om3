@@ -142,7 +142,6 @@ PA_START      = 0x6108dcc7;   /* peaking from the menu, "stays on" (peakhooks.s)
 PA_END        = 0x6108dda6;   /* ... its end */
 PA_DMODE      = 0x61087e84;   /* ... the display mode read */
 PA_B9         = 0x610b9eb7;   /* ... the GUI loop's first handler */
-si_get44      = 0x610fd8ef;   /* screen info: the shooting-screen updater's settings getter (d0 id, a0 out) */
 scr_new       = 0x6124f4e5;   /* ... Picture Mode's screen: make (d0 kind, d1 item -> a0), end, free, event */
 scr_end       = 0x6124f435;
 scr_free      = 0x60dd92c2;
