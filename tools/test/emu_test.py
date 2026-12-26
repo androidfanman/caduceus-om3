@@ -317,7 +317,10 @@ NR_ROW_STAR = lambda star: f'expect:isdef:{{ed_isdef}}:{NR_ROW_COLOR2:x}={0 if s
 CN_M, C1_NAME = 0x6295d510, 0x62920708
 CUSTOM_MODE = 'menu wait' + ' right' * 7 + ' wait ok wait'
 NAME_COLOR_1 = f'{CUSTOM_MODE}' + ' down' * 5 + ' wait ok wait'
-KB_Q, KB_END = 'down ok wait', 'down down left wait ok wait wait'
+# The keyboard repeats an arrow that is still down when it has drawn the move, and om-emu (22b0dc9) holds a click that long:
+# press and release at once (kd: / ku:), one step a press.
+KB_DOWN, KB_LEFT = 'kd:down ku:down wait', 'kd:left ku:left wait'
+KB_Q, KB_END = f'{KB_DOWN} ok wait', f'{KB_DOWN} {KB_DOWN} {KB_LEFT} ok wait wait'
 MENU_OUT = 'menu wait menu wait menu wait s1 wait wait'
 CN_PICTURE_MODE = 'ok wait ok wait'
 TYPE_COLOR_1 = f's1 wait wait {NAME_COLOR_1} {KB_Q} ok wait {KB_END}'     # "qq"
@@ -3895,7 +3898,7 @@ TESTS = {
     ],
     'color-name-deleted-gives-the-cameras-title': [
         Boot(f'{TYPE_COLOR_1} expect:mem:{CN_M:x}=7171 ok wait' + ' delete wait' * 3 +
-             f' down down down left wait ok wait wait expect:mem:{CN_M:x}=0000 {MENU_OUT} {NO_NAME_SHOWN} poweroff'),
+             f' {KB_DOWN} {KB_DOWN} {KB_DOWN} {KB_LEFT} ok wait wait expect:mem:{CN_M:x}=0000 {MENU_OUT} {NO_NAME_SHOWN} poweroff'),
     ],
     'color-name-gives-way-to-a-film': [
         Boot(f'{TYPE_COLOR_1} expect:mem:{CN_M:x}=7171 {MENU_OUT} {ON_FILM} {NO_NAME_SHOWN} poweroff'),

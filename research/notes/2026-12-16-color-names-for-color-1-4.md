@@ -51,3 +51,7 @@ branch: feature/color-names-main
 - **Emulator:** the fifteen `color-name-*` tests pass; screenshots of the hint, keyboard, title and menu rows look right, also
   with Picture Mode opened from a button. Not checked: the real camera; languages other than English. Build sha256
   34a0eabaf8f7e98254b300ed99194c18d386c3261454b8b8ba7543b54bae6460.
+- **Merged with `main` (v0.42.1, 2026-12-25):** with om-emu 22b0dc9 a `down` / `left` token holds the key long enough for
+  the keyboard to repeat it, so one token could move two keys (the same on the 93057f4 build: the emulator, not the
+  firmware). The keyboard tests press and release at once (`kd:down ku:down`, `KB_DOWN` / `KB_LEFT` in `emu_test.py`).
+  On the merged build the fifteen tests pass; with the INFO fix taken out again, the four tests of it are `caught`.
