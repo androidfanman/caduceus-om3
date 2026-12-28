@@ -361,12 +361,11 @@ def sat_pictures():
 
 
 def name_hints():
-    """COLOR names: Picture Mode's COLOR row, "Name [INFO]" (card/mkguides.py) left of the camera's "Reset [OK Hold]".
-    Five 370 x 50 pictures for the element that draws the touch plate behind Reset (columns 190..369): the plate as it
-    is, pressed, our hint alone, our hint with either plate."""
-    import sys, pathlib
-    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'card'))
-    import mkguides
+    """COLOR names: Picture Mode's COLOR row, "Name [INFO]" left of the camera's "Reset [OK Hold]", as the camera's own
+    hints look (DESIGN.md A9): rgbpics.guide5's word and key, centred in the same thin grey box as Reset's touch plate.
+    Five 370 x 50 pictures for the element that draws that plate (columns 190..369): the plate as it is, pressed, our
+    hint alone, our hint with either plate."""
+    import rgbpics
     def plate(fill):
         a = np.full((50, 180), 57, dtype=np.uint8)
         a[2:48, 2:178] = fill
@@ -375,11 +374,15 @@ def name_hints():
                 for xx in (x, 179 - x):
                     a[yy, xx] = v
         return a
-    gd = np.asarray(mkguides.build('Name'), dtype=np.uint8)
+    gd = rgbpics.guide5('Name')
+    box = plate(52)
+    x = (180 - gd.shape[1]) // 2
+    reg = box[:, x:x + gd.shape[1]]
+    reg[gd != 0] = gd[gd != 0]
     out = []
     for hint, fill in ((0, 52), (0, 58), (1, 0), (1, 52), (1, 58)):
         a = np.zeros((50, 370), dtype=np.uint8)
-        if hint: a[:, 5:180] = gd
+        if hint: a[:, :180] = box
         if fill: a[:, 190:] = plate(fill)
         out.append(a)
     return out
