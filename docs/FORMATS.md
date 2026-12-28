@@ -87,6 +87,12 @@ bytes: COLOR 1–4's slots now (4), EDITS record r's (24), then the same 28 for 
 bit 0 its curves follow its film's built-in, bit 1 its mix does, bit 7 the flags are set; 0 from older firmware, whose
 all-zero parts then follow), byte 7 zero. Not in LOOKS.BIN, EDITS.BIN or the photo code yet.
 
+## The COLOR names record
+
+The names typed for COLOR 1–4 are a record of their own in the same store, at image offset 0x3CE00 (80 bytes): `OM3N` |
+u16 version 1 | u16 length 80 | CRC-32 of bytes 12.. | u32 0 | at 16: 4 × 16 bytes, each a name of up to 12 ASCII
+characters, zero-padded (all zero = none). A record that fails the checks is ignored.
+
 ## The `OM3W` record (v0.40.3-beta2 / beta3 only, no longer used)
 
 Those two test versions kept the camera modes' own WB compensation in a record `OM3W` at image offset 0x3FE80 of the

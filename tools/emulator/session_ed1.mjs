@@ -500,6 +500,13 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
     const got = String(lab.state_names.get(lab.state()) ?? lab.state());
     if (!got.endsWith(t.slice(11))) { console.error(`expect:gui: ${got}, not ${t.slice(11)}`); exit(1); }
   }
+  else if (t.startsWith('end:gui:')) {
+    // end:gui:NAME is expect:gui:NAME and then the run's end, the card saved, with no lab time after it: for a screen
+    // om-emu cannot idle on at (the shutdown's black screen: the RAM log's NAND write that follows is not modelled).
+    const got = String(lab.state_names.get(lab.state()) ?? lab.state());
+    if (!got.endsWith(t.slice(8))) { console.error(`end:gui: ${got}, not ${t.slice(8)}`); process.exit(1); }
+    log.push({ step: t }); break;
+  }
   else if (t.startsWith('keep:')) {
     // keep:ENTRY:EXIT:REG ends the run with exit 1 if REG at EXIT differs from REG at the last ENTRY (hex PCs): a
     // callee-saved register the function must give back. expect:kept checks that EXIT was reached at least once.
