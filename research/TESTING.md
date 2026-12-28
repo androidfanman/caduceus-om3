@@ -206,6 +206,7 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `static:bar-hues` | The H / S / L bar shows each colour of the wheel at the hue where the camera's slider acts most, within 3 degrees (`hv_s` at Hue 0, Saturation 0 against the stock colour areas at 0x606ba608) |
 | `static:bar-saturation` | The H / S / L bar's colours at Saturation +5 and -5 are as strong as the stock firmware's amounts make them, within 0.03 (`hv_s` against 0x606ba608 and 0x606d413c) |
 | `static:bar-tints` | The Split toning bar shows each tint at the hue the firmware's curve bend gives a grey, within 3 degrees (`hv_tint` against `st_k`) |
+| `static:unused-code` | #260: every routine and data block of ours in the firmware, `GUIDES.BIN` and `CODE.BIN` is reached from a hook, a patched stock word or a block's header, or is in `REVIEWED` in `tools/test/unused_code.py` with a reason. It does not see code that is called but does nothing |
 
 Results, emulator only:
 

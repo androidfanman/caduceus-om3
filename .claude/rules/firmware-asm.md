@@ -16,6 +16,8 @@ paths:
 - Meaning unknown: name an address by what is known, never a guess. Leave other numbers.
 - Data in an address range: `/* not an address */` on its line.
 - Local stack slot `(4,sp)`: number allowed.
+- Data: read by its own label, never by distance from another. A block read as one has one label at its start:
+  `static:unused-code` reports a label inside it as unused, and removing that data breaks the read.
 - New routine: header with purpose, inputs, outputs, clobbers.
 
 Rename or move only: build before and after. `package_sha256`, `main_sha256` and card file hashes must match.

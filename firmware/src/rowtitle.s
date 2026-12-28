@@ -69,8 +69,6 @@ rt_clip:                          /* the gc's clip, while the band is drawn */
  .long 0, 0
 rt_box:
  .short 0, 0, 0, 0
-rt_ctop:                          /* the clip's top, while rt_text / rt_pic draw */
- .long 0
 rt_font:                          /* the gc's font before rt_text's */
  .long 0
 rt_cxy:                           /* the clip's x1, y1 (one word), while rt_text / rt_pic draw */

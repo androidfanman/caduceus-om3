@@ -2652,7 +2652,7 @@ pm_listf:                         /* pm_list with the camera's Color Filter row 
 .set LV_SLOT, 2800                /* one picture there (build.py checks the largest) */
 .set LV_BLK, 128 + 4 * LV_SLOT
 .set SAT_SG, 8 + ((SLS + 3) & ~3)  /* the block: (0) SLS, (4) SGS, (8) the Saturation label, then the guide, the Hue */
-.set SAT_HL, SAT_SG + ((SGS + 3) & ~3)  /* label, the Luminance label, each 4-aligned (as fl_slab.. in films.inc) */
+.set SAT_HL, SAT_SG + ((SGS + 3) & ~3)  /* label, the Luminance label, each 4-aligned (all one block, fl_slab in films.inc) */
 .set SAT_LL, SAT_HL + ((HLS + 3) & ~3)
 .set SAT_LEN, SAT_LL + ((LLS + 3) & ~3)
 .set EOPEN, 689                   /* P+EOPEN: 1 from the wheel's init to its first INFO (film test 10) */
@@ -2959,15 +2959,7 @@ ch_id:
  CHC nr_c, NRB, chc_back
  CHC nr_d, NRB, chd_back
  CHC nr_f, NRB, chf_back
- CHC vf_a, VFB, cha_back
- CHC vf_b, VFB, chb_back
- CHC vf_c, VFB, chc_back
- CHC vf_d, VFB, chd_back
- CHC vf_f, VFB, chf_back
- CHC gl_f, GLB, f2c_obj           /* v0.25 Glow / Clarity slider: as item 7's case (0x611c2ce8: the bar object with this id) */
- CHC hl_f, HLB, f2c_obj           /* v0.28 Halation slider */
- CHC fr_f, FRB, f2c_obj           /* borders: the Border slider (was the Frame choice row) */
- CHC gs_f, GSB, f2c_obj           /* g2: the Film Grain strength slider */
+ CHC fr_f, FRB, f2c_obj           /* borders: the Border slider, as item 7's case (0x611c2ce8: the bar object with this id) */
  CHC wg_a, WGB, cha_back          /* v0.25 WB grid row: as the Frame row, one option */
  CHC wg_b, WGB, chb_back
  CHC wg_c, WGB, chc_back
@@ -12526,12 +12518,7 @@ pt_na:                            /* Border and Halation passes that did not fin
  *   - hl_tk: the times of pass A (reading the frame), the map (blur, curve) and pass C (drawing) for the log.
  * The picture is the same byte for byte (only when the pass runs changes). research/NOTES.md, "glow-shots-2". */
  .set HL_YUS, 300000              /* r1: the photo's sleeps stop once they add up to 0.3 s (us, hl_yus) */
- .balign 8
-rz_pay2:                          /* r4: the Halation Radius cells that rz_pay (.ext14) has no room for (build.py) */
- .space 4352
-rz_pend2:
- .balign 2
-.section .ext11,"ax"               /* r5: hl_yld .. hl_c2 moved here from .ext13 (room for rz_pay2) */
+.section .ext11,"ax"               /* r5: hl_yld .. hl_c2 moved here from .ext13 */
  .balign 4
 /* hl_yld: `call hl_yld,[d2,d3,a2,a3],20`, no lock held (capture job's task): the sleep above; counts hl_yn, hl_yus. */
 hl_yld:
@@ -13594,11 +13581,6 @@ lg_new:
  .macro LGC i                     /* append lg_cv[\i] in decimal, "-" when not read yet */
  mov (lg_cv + 4 * \i),d0
  call lg_dv,[d2,d3],12
- .endm
- .macro LGCB i                    /* append " [" lg_cv[\i] "]" */
- LGS lg_lb
- LGC \i
- LGS lg_rb
  .endm
 
 /* lg_sum: `call lg_sum,[d2,d3,a2,a3],24`: the title, the log line (the build, the counters), the warnings. */
@@ -15876,8 +15858,6 @@ lg_end:
  .asciz "\r\n[END]"
 lg_tr:
  .asciz " truncated=yes"
-lg_film:
- .asciz " FILM "
 lg_film0:
  .asciz "FILM "
 lg_yes:
@@ -16150,8 +16130,6 @@ lg_sl:
  .asciz "/"
 lg_sl2:
  .asciz " / "
-lg_lb:
- .asciz " ["
 lg_lb0:
  .asciz "["
 lg_rb:
@@ -16530,7 +16508,6 @@ dm_ok:                            /* `call dm_ok,[],0` -> d1 1 when P is valid a
  .set DV0, 3800                   /* dr1 / dr2 values (read as Normal now) */
  .set DV1, 3900                   /* dr3: DV1 + 0 Normal, 1 CRT, 2 ART, 3 COLOR, 4 MONO */
  .set PV0, 4000
- .set LV0, 4100
  .set ST_DC0, 0x7f48              /* "CRT", "ART", "COLOR", "MONO" (dr3) */
  .set ST_DH, 0x7f4c               /* the options' help text */
  .set ST_DF0, 0x7f50              /* "FILM 1".."FILM 20" (cells and the row's value; the title has the film's name) */
@@ -16547,9 +16524,6 @@ dm_plist:                         /* their values: PV0 (none), PV0 + 1..4 (COLOR
  .short PV0 + 11, PV0 + 12, PV0 + 13, PV0 + 14, PV0 + 15, PV0 + 16, PV0 + 17, PV0 + 18, PV0 + 19, PV0 + 20
  .short PV0 + 21, PV0 + 22, PV0 + 23, PV0 + 24, PV0 + 25, PV0 + 26, PV0 + 27, PV0 + 28, PV0 + 29, PV0 + 30
 dm_pend:
-dm_llist:
- .short LV0, LV0 + 1, LV0 + 2, LV0 + 3
-dm_llend:
  .balign 4
 /* dm_boot (dr3..dr6: the power-on mapping) removed in dr7: with the dial moved while off, every version of it hung
  * the camera at power-on (dr3 / dr5 / dr6 on the camera). A half-press or a dial turn applies the mapping. */
@@ -18300,8 +18274,6 @@ dg_rp:
  .long dg_r0
 dg_pg:
  .long 0
-dg_ns:
- .long 0
 dg_y:
  .long 0
 dg_bs:
@@ -18390,7 +18362,7 @@ dg_sbe:
  * hradius.s has the pass (hr_run); here are its numbers, its tables, and the parts it calls.
  *   C: a pair with g <= 1 is left as it is (Y: 255 KY < 2^16; chroma: c = (w) >> 8 = 0), so only the pairs from the first
  *      to the last g >= 2 are drawn (g is monotonic along a segment), g and w in one accumulator, the chroma change by
- *      table (hl_cb / hl_cr: one clamp each, Cb only falls, Cr only rises), g KY once per pair and Y left out while
+ *      table (hl_cb: Cb, then Cr 256 B on; one clamp each, Cb only falls, Cr only rises), g KY once per pair and Y left out while
  *      g < GY (HLPS).
  *   Several rows per lock (and per FLUSH): as many as an estimate of the work keeps under HL_LOCKN instructions with
  *   interrupts masked. A group across the window's edge is retried one row at a time; the one row across it is left as
@@ -18405,7 +18377,7 @@ dg_sbe:
  .set HL_C_SEG, 120
  .set HL_C_ROW, 100
  .set HL_XB, 64 + 512             /* speed-1: hr_row's context (just before the band's list): 64 B of values,
-                                     then this photo's copy of hl_cb / hl_cr */
+                                     then this photo's copy of hl_cb (Cb, Cr) */
 
  .macro HLA8S                      /* eight pairs at a0: d2 += Y0 >> 2; hl_x8s only when their OR is above HL_T */
  clr d1
@@ -18440,7 +18412,7 @@ hl_x8s:
  * ends (HLPL; the right end carried to the next segment when it follows), then the pairs from the first with g >= 2 when
  * an end has g >= 2. A whole segment with both ends g >= 2 goes to hrfast.s (hr_fs).
  * The camera's task stacks are uncached (a stack access ~50 ns on the camera), so the row's values live in a context
- * (HL_XB bytes before the list, through the cached alias): 64 bytes of values, then this photo's copy of hl_cb / hl_cr,
+ * (HL_XB bytes before the list, through the cached alias): 64 bytes of values, then this photo's copy of hl_cb (Cb, Cr),
  * so a1 is the table and the context at once (the values at negative offsets, HX_*). */
  .set HX_ROW, 0 - 64                   /* the row's first pair */
  .set HX_WY, 4 - 64
@@ -18492,7 +18464,7 @@ hl_x8s:
  bcc 95f                          /* g >= GY: all four bytes change (speed-1: one word store, below) */
  movbu d3,(\o+1,a0)               /* g < GY: ((255 - Y) g HL_KY) >> 16 = 0, Cb and Cr only */
  add 256,d1
- movbu (d1,a1),d2                 /* Cr += (c HL_KCR) >> 8 (>= 0): hl_cr[c], clamped at 255 */
+ movbu (d1,a1),d2                 /* Cr += (c HL_KCR) >> 8 (>= 0): hl_cb[256 + c], clamped at 255 */
  movbu (\o+3,a0),d3
  add d2,d3
  cmp 255,d3
@@ -18666,7 +18638,7 @@ hr_row:
  bne 11b
  bra 9f
 12:
- asl2 d0                          /* a1 = this photo's hl_cb / hl_cr (and the context) */
+ asl2 d0                          /* a1 = this photo's hl_cb (and the context) */
  mov a0,d1
  add d0,d1
  mov d1,(HX_TE,a1)
@@ -20916,8 +20888,6 @@ cm_init:
 cm_pend:
  .byte 0
 cm_code:
- .byte 0
-cm_pm:
  .byte 0
 cm_gpm:
  .byte 0

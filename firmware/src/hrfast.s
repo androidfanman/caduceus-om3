@@ -11,7 +11,7 @@
  .if HR_TC + 1024 - (HR_LIST - HL_XB) > 0
  .error "the tables reach hr_row's context"
  .endif
- .set HR_CTX, HR_LIST - 512       /* hr_row's context: the photo's hl_cb / hl_cr copy, values before it */
+ .set HR_CTX, HR_LIST - 512       /* hr_row's context: the photo's hl_cb copy, values before it */
  .set HR_DCR, (255 * HL_KCR) >> 8 /* the most Cr can gain and Cb can lose */
  .set HR_DCB, (255 - 255 * HL_KCB) >> 8
 

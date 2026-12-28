@@ -1990,8 +1990,6 @@ cv_pt10:
  .balign 4
 cv_gsp:
  .long 0                          /* sp at the guide picture's lookup */
-cv_gid:
- .long 0                          /* the picture id, kept over cv_gbk */
 cv_gobj:
  .long 0                          /* the guide picture's object cv_gpd found last */
 cv_pn:
@@ -2137,7 +2135,7 @@ cv_lnum:
 
 .section .ext12,"ax"
 /* cv_draw: `call cv_draw,[d2,d3,a2,a3],128`: COLOR cv_k's three curves as a 300 x 300 OSD type-11 picture (the curve
- * layer's palette: white 14, black 2, grey 20, cv_col) at
+ * layer's palette: white 14, black 2, grey 20) at
  * CV_WRK + CW_ST, cv_desc's size and payload. Each column's span of the selected curve (lo / hi: this and the last
  * column's rows, 3 px) and each row's range of such columns (CW_XR), then row by row: the diagonal, the selected curve (white), its 5 points
  * (the selected one white, bigger: radius CV_RS, else CV_R), runs packed five 12-bit tokens a 64-bit word. Locals: (4) k, (8) c, (12) p,
@@ -2787,12 +2785,6 @@ cv_tok:
  mov d1,(cv_wn)
  ret [d2,d3],12
 
- .balign 4
-cv_col:                           /* per colour: dim, bright. The curve layer has 32 colours, none red or blue (its
-                                   * palette 0x614a5fe0): red = orange 6 / 4, green 8 / 9; test 2 (owner: "the line
-                                   * isn't blue"): blue = 30 / 29, unused fillers made blue by build.py (31 fills
-                                   * whole screens; 27..30 changed nothing on 29 screens in om-emu) */
- .byte 6, 4, 8, 9, 30, 29
  .balign 4
 cv_px:                            /* the 5 points' columns and inputs (test 4: the grid's quarter lines) */
  .long 0, 75, 150, 224, 299

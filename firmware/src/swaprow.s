@@ -471,7 +471,7 @@ lg_swl:
  .ascii " Off\000 +1\000 +2\000 +3\000"
  .balign 4
 
-/* hl_c0: black and white films' halation color table: all zero in place of hl_cb / hl_cr (hr_run), so the
+/* hl_c0: black and white films' halation color table: all zero in place of hl_cb (hr_run), so the
  * glow adds no Cb / Cr, only its brightness. */
  .balign 4
 hl_c0:

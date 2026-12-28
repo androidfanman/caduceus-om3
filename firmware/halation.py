@@ -59,5 +59,5 @@ def inc():
     rows += [' .byte ' + ', '.join(str(b) for b in lo[i:i + 32]) for i in range(0, 256, 32)]
     rows += ['hl_hi:'] + [' .byte ' + ', '.join(str(b) for b in hi[i:i + 32]) for i in range(0, 256, 32)]
     rows += ['hl_cb:'] + [' .byte ' + ', '.join(str(b) for b in cb[i:i + 32]) for i in range(0, 256, 32)]
-    rows += ['hl_cr:'] + [' .byte ' + ', '.join(str(b) for b in cr[i:i + 32]) for i in range(0, 256, 32)]
+    rows += [' .byte ' + ', '.join(str(b) for b in cr[i:i + 32]) for i in range(0, 256, 32)]   # Cr: hl_cb + 256
     return '\n'.join(rows) + '\n'
