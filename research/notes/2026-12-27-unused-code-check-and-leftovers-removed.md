@@ -25,8 +25,10 @@ stock-index: none
 
 - **To get one back:** the last commit on `main` with them is `21311e1b4d23e0bd95c02999803a35c79d92d7ee`.
 - **Left in, listed in `REVIEWED`:** `ar_list` and `ar_lab` (630 B) are used only while building: `build.py` copies the
-  arrows' menu on into `ds_buf`. They could move into `build.py`. `fl_sgd`, `fl_hlab`, `fl_llab`, `hl_cr` and
-  `xb_tcgain` are used, by their distance from the label before them.
+  arrows' menu on into `ds_buf`. They could move into `build.py` (a later change).
+- **One label for a block read as one:** `fl_sgd`, `fl_hlab`, `fl_llab` (now part of `fl_slab`), `hl_cr` (`hl_cb`) and
+  `xb_tcgain` (`xb_tgain`) were read by their distance from the label before them, which the check cannot see. Those
+  labels are gone, the data and the build's bytes are the same.
 - **Caught by the suite:** the first build of this removed `xb_tcgain`, the grain's Cb / Cr gains, which `xb_c1e` reads as
   `(10,a0)` from `xb_tgain`. `grain-mix-keeps-the-highlights` failed. The other removed data was then checked for reads
   past the label before it: none. The check's message now names that label.

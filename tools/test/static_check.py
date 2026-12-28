@@ -29,13 +29,11 @@ MAIN_BASE = 0x60021020
 MAIN_SHA = '5e8d376e9111a44ac0352f26030d7c1b17026d42c45f3600cfa02a0e8c5b7d59'
 PACKAGE_PATH = 'DCOLYMP/E1479999.BIN'  
 HOOK_PREFIX = '.hook_'
-EXT_PREFIX = '.ext'
+EXT_PREFIX = unused_code.EXT
 LOADER_END_WORD = 0x60045e9c           
 EXT_SPACE_LIMIT = 0x6103f000              # camera-proven end of the extended space
 BUILTIN_START = 0x60f79800                # Keep in sync with EXT12[1] in build.py (#124: was 0x60f99800)
 CHUNK = 256
-SHT_PROGBITS, SHF_ALLOC = 1, 2
-SHT_SYMTAB = 2
 RELEASE_TIMEOUT_S = 300
 MAX_LISTED = 12
 REVIEW_HOOK = ('review it against the start-up rule in AGENTS.md (no work of ours while the camera starts), '
@@ -54,36 +52,27 @@ def hx(n):
 
 # ---------------------------------------------------------------- inputs
 
-def elf_sections(path):
+@functools.lru_cache(maxsize=4)
+def read_elf(path, changed):
+    return unused_code.Obj(path)
+
+
+def elf(path):
     if not path.is_file():
         raise Skip(f'{path} is missing')
-    d = path.read_bytes()
-    shoff, = struct.unpack_from('<I', d, 0x20)
-    entsize, num, strndx = struct.unpack_from('<HHH', d, 0x2e)
-    secs = [struct.unpack_from('<10I', d, shoff + i * entsize) for i in range(num)]
-    names = secs[strndx][4]
-    out = {}
-    for name, typ, flags, addr, off, size, *_ in secs:
-        if typ == SHT_PROGBITS and flags & SHF_ALLOC:
-            n = d[names + name:d.index(b'\0', names + name)].decode()
-            out[n] = (addr, size, off)
-    return out, d
+    return read_elf(path, path.stat().st_mtime_ns)
+
+
+def elf_sections(path):
+    """({name: (address, size, offset)} of the loaded sections, the file's bytes)"""
+    return elf(path).loaded, elf(path).data
 
 
 def symbol(path, name):
     """A symbol's address, from the ELF's symbol table."""
-    d = path.read_bytes()
-    shoff, = struct.unpack_from('<I', d, 0x20)
-    entsize, num = struct.unpack_from('<HH', d, 0x2e)
-    secs = [struct.unpack_from('<10I', d, shoff + i * entsize) for i in range(num)]
-    for _, typ, _, _, off, size, link, *_ in secs:
-        if typ != SHT_SYMTAB:
-            continue
-        for p in range(off, off + size, 16):
-            n, value = struct.unpack_from('<II', d, p)
-            q = secs[link][4] + n
-            if d[q:d.index(b'\0', q)].decode() == name:
-                return value
+    for n, value, *_ in elf(path).syms:
+        if n == name:
+            return value
     raise Skip(f'{path} has no symbol {name}')
 
 

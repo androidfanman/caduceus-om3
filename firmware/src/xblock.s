@@ -1103,7 +1103,7 @@ xb_c1e:
  mov xb_tgain-2,a0
  add d0,a0
  movhu (a0),d1                    /* the texture's Y gain (+148 low half) */
- movhu (10,a0),d0                 /* g1: its Cb / Cr gains (+148 high half, +152; the second input's three gains,
+ movhu (10,a0),d0                 /* g1: its Cb / Cr gains, five entries on (+148 high half, +152; the second input's three gains,
                                      as +96 / +100 are the photo's: combiner cases 0x60504bad / 0x60504c8c) */
  mov d0,(152,a2)
  asl 16,d0
@@ -1127,7 +1127,7 @@ xb_c1e:
 xb_tgain:                         /* g2: Y gain by the Film Grain strength 1..5 (g1, camera: 1024 about today's Med = 3;
                                      today's Low / High about 0.6 / 1.5 of it, so films' Low / Med / High -> 2 / 3 / 5) */
  .hword 400, 650, 1024, 1280, 1536
-xb_tcgain:                        /* Cb / Cr gain: 0.4375 of Y's, as g1 (our tile's chroma sigma 16 -> 7 at 3) */
+                                  /* then five more, the Cb / Cr gain: 0.4375 of Y's, as g1 (our tile's chroma sigma 16 -> 7 at 3) */
  .hword 175, 284, 448, 560, 672
 
 /* xb_wl (ft8): `calls` from s_wl in the work-list builder 0x604b8cf7, a0 = job, before it picks the list by the

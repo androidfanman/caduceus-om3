@@ -7,12 +7,13 @@ A node is a named symbol in an .ext* section of p.elf, in the code block (xb.o, 
 - a reached node: a relocation, an address build.py wrote into it, or its code running on into the next label.
 
 It does not see code that is called but does nothing, nor code after a `ret` with no label of its own. It reports data
-that is read only by its distance from the label before it: look for that before you remove anything, then list it in
-REVIEWED. `xb_tcgain` was removed for this reason once, and only the emulator suite caught it.
+that is read only by its distance from the label before it: look for that before you remove anything, then read the data
+by its own label, or drop that label when the two are one block. The grain's Cb / Cr gains were removed for this reason
+once, and only the emulator suite caught it.
 """
 import bisect, collections, re, struct
 
-R_32, SHT_RELA, SHT_SYMTAB, STT_SECTION, STT_FILE = 1, 4, 2, 3, 4
+R_32, SHT_PROGBITS, SHT_RELA, SHT_SYMTAB, SHF_ALLOC, STT_SECTION, STT_FILE = 1, 1, 4, 2, 2, 3, 4
 SHN_LORESERVE = 0xff00
 CACHED = 0x40000000                       # address distance between RAM's cached and uncached views
 BLOCKS = (('xb', 'xb10000000.elf'), ('pb', 'pb10000000.elf'))      # object, and its link with the firmware's symbols
@@ -20,12 +21,8 @@ EXT = '.ext'
 
 # Reached in a way the check cannot see, or kept on purpose: node -> reason.
 _COPIED = 'the arrow menu made from it is copied into ds_buf while building (build.py arrow keys, then dial_swap_menu)'
-_WHEEL = 'read as one block from fl_slab, by offset (editor.s SAT_SG, SAT_HL, SAT_LL)'
 REVIEWED = {
     'ar_list': _COPIED, 'ar_lab': _COPIED,
-    'fl_sgd': _WHEEL, 'fl_hlab': _WHEEL, 'fl_llab': _WHEEL,
-    'hl_cr': 'read as one table with hl_cb, 256 B before it (hradius.s)',
-    'xb:xb_tcgain': 'read at xb_tgain + 10 (xblock.s xb_c1e)',
 }
 
 STOP = re.compile(r'(ret|retf|rets|jmp|bra|rti)\b')
@@ -34,7 +31,8 @@ NOT_A_STATEMENT = re.compile(r'\.(balign|if|else|elseif|endif|set|globl|include)
 
 
 class Obj:
-    """An ELF file's sections (type, address, offset, size, link, info, name) and symbols (name, value, section, type)."""
+    """An ELF file's sections (type, address, offset, size, link, info, name), symbols (name, value, section, type) and
+    loaded sections with contents (name -> address, size, offset)."""
     def __init__(self, path):
         d = self.data = path.read_bytes()
         shoff, = struct.unpack_from('<I', d, 0x20)
@@ -42,6 +40,7 @@ class Obj:
         raw = [struct.unpack_from('<10I', d, shoff + i * entsize) for i in range(num)]
         self.secs = [(t, a, o, n, link, info, self._str(raw[strndx][4] + name))
                      for name, t, _, a, o, n, link, info, *_ in raw]
+        self.loaded = {s[6]: (s[1], s[3], s[2]) for s, r in zip(self.secs, raw) if s[0] == SHT_PROGBITS and r[2] & SHF_ALLOC}
         self.syms = []
         for t, _, o, n, link, _, _ in self.secs:
             if t == SHT_SYMTAB:
@@ -218,7 +217,7 @@ def scan(build, main, main_base, site_positions, stock, sources):
             was, now = elf.data[o:o + n], main[a - main_base:a - main_base + n]
             for q in range(n - 3):
                 if now[q:q + 4] != was[q:q + 4] and (hit := ours_at(struct.unpack_from('<I', now, q)[0])):
-                    edges[ours.at(a + q)] |= hit
+                    (edges[n] if (n := ours.at(a + q)) else roots).update(hit)
     for a in written_addresses(main, stock, main_base, site_positions):
         roots |= ours_at(a)
 
@@ -274,6 +273,6 @@ def problems(graph, reviewed=REVIEWED):
 
     where = lambda n: 'GUIDES.BIN +' if n.startswith('xb:') else 'CODE.BIN +' if n.startswith('pb:') else ''
     return ([f'{n} ({where(n)}{graph.held[n][0]:#x}, {graph.held[n][1]} B): nothing names it. Check that no code reads '
-             f'past the end of {before(n)} into it, then remove it, or add it to REVIEWED in tools/test/unused_code.py '
-             'with the reason' for n in sorted(dead, key=lambda n: graph.held[n])] +
+             f'past the end of {before(n)} into it: if one does, read it by its own label. If not, remove it, or add it to '
+             'REVIEWED in tools/test/unused_code.py with the reason' for n in sorted(dead, key=lambda n: (graph.held[n], n))] +
             [f'{n}: in REVIEWED (tools/test/unused_code.py), but it is reached or gone. Remove its entry' for n in stale])
