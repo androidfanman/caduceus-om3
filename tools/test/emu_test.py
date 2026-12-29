@@ -1839,6 +1839,18 @@ PM_LVKEY = 'menu left left left left left ok ok down down ok wait down right rig
 PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
             'wait down right right ok wait menu wait menu wait')
 PM_LINE = lambda p, o, f: rf'^picture-mode-button: presses={p} opened={o} panel_turned={f} checked=\d+$'
+# #281: 10-bit video. The menu opens on the page it was left on: V_CODEC_10 from the shooting menu's first page,
+# V_CODEC_10_B from the Button Function page (Custom Menu 1), V_CODEC_8 from the codec's own. V_DELETE / V_DELETE_C open
+# the movie Delete button's list (cursor on Off) from the first page / the codec's page, P_DELETE_C the photo one.
+V_CODEC_ROW = 'wait down down wait ok wait right wait ok wait wait s1 wait wait expect:val:2131=1'
+V_CODEC_10 = f'menu wait {" ".join(["left"] * 21)} {V_CODEC_ROW}'
+V_CODEC_10_B = f'menu wait {" ".join(["left"] * 9)} {V_CODEC_ROW}'
+V_CODEC_8 = 'menu wait wait ok wait left wait ok wait wait s1 wait wait expect:val:2131=0'
+V_DELETE_ROW = 'wait ok wait down wait ok wait up wait up wait ok wait'
+V_DELETE = f'menu wait {" ".join(["left"] * 12)} {V_DELETE_ROW}'
+V_DELETE_C = f'menu wait {" ".join(["right"] * 9)} {V_DELETE_ROW}'
+P_DELETE_C = f'menu wait {" ".join(["right"] * 9)} wait ok wait ok wait {" ".join(["down"] * 10)} wait ok wait'
+V_PICK_LEFT = 'left wait ok wait wait s1 wait wait'         # the choice left of Off: Picture Mode, or Dial Swap without it
 # #182 Night Mode on a button (night.s): the Delete row -> Night Mode (left of Dial Swap: three left from Off)
 NI_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left left ok wait menu wait menu wait'
 NI_LINE = lambda on, n: rf'^night-mode: on={on} presses={n}$'
@@ -2140,6 +2152,35 @@ TESTS = {
     ],
     'picture-mode-button-not-assigned': [           # behaviour left alone: no button set to it, OK opens the panel
         Boot(f's1 wait wait delete wait {SHOOTING} ok wait {PANEL} s1 wait wait poweroff', expect=[PM_LINE(0, 0, 0)]),
+    ],
+    # #281: with a 10-bit codec (H.265) the movie buttons' lists leave Picture Mode out and its press does nothing. The
+    # Delete button; the other buttons' lists: button-lists-in-10-bit-video. om-emu cannot set the switch to S&Q
+    'picture-mode-button-not-offered-in-10-bit-video': [
+        Boot(f's1 wait wait {V_CODEC_10} {V_DELETE_C} {V_PICK_LEFT} expect:val:1276=3990 poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO),
+    ],
+    'picture-mode-button-offered-in-8-bit-video': [         # behaviour left alone
+        Boot(f's1 wait wait {V_DELETE} {V_PICK_LEFT} expect:val:1276=3991 delete wait {PICTURE_MODE} s1 wait wait '
+             'poweroff', photo_switch=PHOTO_SWITCH_VIDEO, expect=[PM_LINE(1, 1, 1)]),
+    ],
+    'picture-mode-button-for-photos-with-a-10-bit-codec': [   # behaviour left alone: the photo list and press
+        Boot(f's1 wait wait {V_CODEC_10} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+        Boot(f's1 wait wait expect:val:2131=1 {P_DELETE_C} {V_PICK_LEFT} expect:val:570=3991 delete wait {PICTURE_MODE} '
+             's1 wait wait poweroff', expect=[PM_LINE(1, 1, 1)]),
+    ],
+    'picture-mode-button-does-nothing-in-10-bit-video': [   # and OK still opens the panel after it
+        Boot(f's1 wait wait {V_DELETE} {V_PICK_LEFT} {V_CODEC_10_B} delete wait wait {SHOOTING} ok wait {PANEL} '
+             's1 wait wait poweroff', photo_switch=PHOTO_SWITCH_VIDEO, expect=[PM_LINE(0, 0, 0)]),
+    ],
+    'picture-mode-button-keeps-its-setting-through-10-bit-video': [   # the press in 10-bit, off and on, back to 8-bit
+        Boot(f's1 wait wait {V_DELETE} {V_PICK_LEFT} {V_CODEC_10_B} delete wait wait expect:val:1276=3991 poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO),
+        Boot(f's1 wait wait expect:val:1276=3991 {V_CODEC_8} expect:val:1276=3991 delete wait {PICTURE_MODE} s1 wait wait '
+             'poweroff', photo_switch=PHOTO_SWITCH_VIDEO, expect=[PM_LINE(1, 1, 1)]),
+    ],
+    'picture-mode-button-list-left-with-menu-in-10-bit-video': [   # its list opened there and left: the setting stays
+        Boot(f's1 wait wait {V_DELETE} {V_PICK_LEFT} {V_CODEC_10_B} {V_DELETE_C} menu wait menu wait menu wait s1 wait '
+             'wait expect:val:1276=3991 poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
     ],
     'dial-swap-not-assigned-leaves-the-dials': [    # behaviour left alone: Delete not set to it, dials as stock
         Boot(f's1 wait wait delete wait hit:6108355a:a2={FRONT_POS1} main+1 wait expect:hit s1 wait wait poweroff',
@@ -7286,7 +7327,45 @@ def run_mixhalf(emu, build, out, card0):
     return MIXHALF, errors
 
 
-DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+# #281: what the menu is told about every Button Function list, through the settings facade's own words (count +28, code
+# by place +32), in 8-bit and 10-bit video. The whole list is the setting's own validator record.
+BTNLISTS = 'button-lists-in-10-bit-video'
+STILLS_BUTTONS = (47, 48, 1292, 49, 1964, 50, 52, 53, 51, 56, 570)
+MOVIE_BUTTONS = (1272, 1273, 1278, 1274, 1965, 1291, 1276)
+FACADE, FACADE_COUNT, FACADE_CODE, VALIDATORS, N_VALIDATORS = 0x62b503c0, 0x60e57490, 0x60e57494, 0x6061912c, 1712
+MAIN_BASE, NO_CODE = 0x60021020, 0xffffffff
+
+
+def run_btnlists(emu, build, out, card0):
+    m = (build / 'main.bin').read_bytes()
+    recs = [struct.unpack_from('<HHIIHH', m, VALIDATORS - MAIN_BASE + 20 * i) for i in range(N_VALIDATORS)]
+    codes = {r[0]: list(struct.unpack_from(f'<{r[4] // 2}H', m, r[2] - MAIN_BASE)) for r in recs
+             if r[0] in STILLS_BUTTONS + MOVIE_BUTTONS}
+    call = lambda name, word, sid, i: {'name': name, 'pc': f'W({word:#x})', 'stop': ['B'], 'max': 200000, 'mem': [['SP', '=B']],
+                                       'regs': {'d0': str(sid), 'd1': str(i), 'a0': str(FACADE), 'a1': '0', 'mdr': 'B'}}
+    spec = []
+    for sid, cs in codes.items():
+        spec.append(call(f'{sid}:n', FACADE_COUNT, sid, 0))
+        spec += [call(f'{sid}:{i}', FACADE_CODE, sid, i) for i in range(len(cs) + 1)]    # one past the end: no code
+    errors = []
+    for bits, walk in (('8-bit', ''), ('10-bit', V_CODEC_10)):
+        d = out / BTNLISTS / bits
+        d.mkdir(parents=True, exist_ok=True)
+        res = run_ncall(emu, build, d, card0, f'pset:{PHOTO_SWITCH_VIDEO} s1 wait wait {walk} ncall', spec)
+        if isinstance(res, str):
+            return BTNLISTS, [f'{bits}: {res}']
+        val = lambda n: int(res[n]['regs']['d0'], 16)
+        for sid, cs in codes.items():
+            want = [c for c in cs if not (bits == '10-bit' and sid in MOVIE_BUTTONS and c == 3991)]
+            if 3991 not in cs or 3990 not in cs or 3992 not in cs:
+                errors.append(f'{sid}: its own list lacks one of our choices')
+            got = [val(f'{sid}:{i}') for i in range(len(cs) + 1)]
+            if val(f'{sid}:n') != len(want) or got != want + [NO_CODE] * (len(cs) + 1 - len(want)):
+                errors.append(f'{bits} {sid}: count {val(f"{sid}:n")}, codes {got}, want {want} ({bits}/out.json)')
+    return BTNLISTS, errors
+
+
+DIRECT = {BTNLISTS: run_btnlists, MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
           ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,

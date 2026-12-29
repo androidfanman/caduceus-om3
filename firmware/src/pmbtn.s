@@ -28,6 +28,9 @@
  *   checks) see a button with nothing to run.
  * - The menu: build.py dial_swap_menu puts PM_CODE between Dial Swap and Off in every Button Function list, with our name
  *   and help line (pm_str) and the row's value picture (pm_ic).
+ * - 10-bit video (#281, Video Codec H.265): the camera has only OM-Log400 and HLG there, no COLOR mode or film. The
+ *   movie buttons' lists leave PM_CODE out (pm_wcnt / pm_wvbi: one choice fewer, the ones after it moved up), and
+ *   pm_look leaves a press in movie live view alone. The button's setting is not written: it works again in 8-bit.
  * - The debug log: "picture-mode-button: presses=N opened=M panel_turned=K checked=C". */
  .set PM_CODE, 3991               /* our function code (no stock table holds it; Dial Swap is 3990) */
  .set PM_ST0, 0x7d04              /* our strings: the name, the help line (after minss.s 0x7d02 / 0x7d03) */
@@ -43,6 +46,7 @@
                                    * (research/notes/2026-11-09-arrow-keys-and-button-function.md). The dispatcher's
                                    * key table has them (▲ 50, ▼ 51, ◀ 52, ▶ 53), so pm_is asks it as for the others.
                                    * (pm4 took 0x1000000..0a for the arrows: 0x1000002 is the half-press.) */
+ .set PM_MIX, 33                  /* PM_CODE's place in every movie button's list (build.py dial_swap_menu checks it) */
  .set PM_PAD, 158                 /* pm4: the arrow-pad mode setting (2 = Direct Function; dialkeys.s ar_get) */
                                   /* PM_VALF, PM_OKP, PM_OKR, pm_gc: editor.ld */
 
@@ -112,6 +116,15 @@ pm_look:
  inc d2
  mov d2,(pm_ni)
  call pm_is,[d2,d3,a2,a3],24
+ cmp 0,d0
+ beq 11f
+ mov (56,sp),a0                   /* the machine: (40,sp) before our 16 B */
+ mov (188,a0),d2
+ cmp PM_MV,d2
+ bne 11f
+ call pm_10b,[],4                 /* #281: in movie live view only with an 8-bit codec */
+ xor 1,d0
+11:
  mov d0,d2
  mov (12,sp),a1
  mov (8,sp),d1
@@ -209,6 +222,78 @@ pm_is:
  clr d0
 9:
  ret [d2,d3,a2,a3],24
+
+/* pm_10b: `call pm_10b,[],4` -> d0 1 when the Video Codec is H.265 (10-bit), else 0. Uses d1, a0, a1, MDR. */
+pm_10b:
+ mov SID_VIDEO_CODEC,d0
+ call ar_getv,[d2,a2],24
+ cmp 1,d0
+ beq 1f
+ clr d0
+1:
+ ret [],4
+
+/* #281: the menu makes a button's list of choices from two answers of the settings facade: how many (its word +28) and
+ * the code at each place (+32). pm_wcnt <- pk_wcnt (d0 the setting, a0 the facade -> d0 the count) and pm_wvbi <-
+ * pk_wvbi (d0, d1 the place, a0, a1 out or 0 -> d0 the code), peakmenu.s: for a movie button's setting with a 10-bit
+ * codec, one fewer, and the codes from PM_CODE's place on are the next ones. Anything else goes on unchanged to sl_cnt
+ * / sl_vbi. Entered by `jmp` with the caller's registers and return address. */
+ .macro PMMOV to                  /* d0 a movie button's setting -> \to (uses the flags only) */
+ cmp DL_MSID,d0
+ beq \to
+ cmp SID_BTN_MOVIE_FN,d0
+ beq \to
+ cmp SID_BTN_MOVIE_REC,d0
+ beq \to
+ cmp SID_BTN_MOVIE_LV,d0
+ beq \to
+ cmp SID_BTN_MOVIE_CP,d0
+ beq \to
+ cmp SID_BTN_MOVIE_AFON,d0
+ beq \to
+ cmp SID_BTN_MOVIE_LFN,d0
+ beq \to
+ .endm
+pm_wcnt:
+ PMMOV 1f
+ jmp sl_cnt
+1:
+ movm [d2,d3,a2,a3],(sp)
+ add -4,sp                        /* the calls' return address slot */
+ mov d0,d2
+ mov a0,a2
+ call pm_10b,[],4
+ mov d0,d3
+ mov d2,d0
+ mov a2,a0
+ mov sl_cnt,a1
+ calls (a1)
+ sub d3,d0
+ add 4,sp
+ movm (sp),[d2,d3,a2,a3]
+ rets
+pm_wvbi:
+ cmp PM_MIX,d1
+ bcs 2f                           /* before PM_CODE: the same place either way */
+ PMMOV 1f
+2:
+ jmp sl_vbi
+1:
+ movm [d2,d3,a2,a3],(sp)
+ add -4,sp
+ mov d0,d2
+ mov d1,d3
+ mov a0,a2
+ mov a1,a3
+ call pm_10b,[],4
+ add d0,d3
+ mov d2,d0
+ mov d3,d1
+ mov a2,a0
+ mov a3,a1
+ add 4,sp
+ movm (sp),[d2,d3,a2,a3]
+ jmp sl_vbi
 
 /* pm_post <- .hook_pmp in the camera application's table post: d0 the GUI event, d1 its parameter (a0 / a1 / a2 are
  * set next). After our button's release (pm_req): the panel's request 0x9715 / 0 asks for Picture Mode. Then the five

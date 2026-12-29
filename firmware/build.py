@@ -1374,6 +1374,7 @@ def dial_swap_menu(m, o, sy):
             codes = list(struct.unpack_from(f'<{r[4] // 2}H', m, o(r[2])))
             assert OFF in codes and not {NI, CODE, PM} & set(codes), (sid, codes[-3:])
             codes[codes.index(OFF):codes.index(OFF)] = [NI, CODE, PM]
+            assert sid in STILLS or codes.index(PM) == sy['PM_MIX'], (sid, codes.index(PM))   # #281: pmbtn.s pm_wvbi skips this place in 10-bit
             done[r[2]] = (put(struct.pack(f'<{len(codes)}H', *codes), 2), 2 * len(codes))
         struct.pack_into('<HHIIHH', m, o(a), sid, 128, done[r[2]][0], 0, done[r[2]][1], 2)
     # the pickers' lists: every variant on the stills (55) or movie (35) lists
