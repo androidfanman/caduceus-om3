@@ -155,6 +155,7 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `color-name-delete-without-the-keyboard-is-the-cameras` | COLOR names: with no keyboard up, Delete in Picture Mode still goes to the camera's handler |
 | `color-name-info-end-held-resets-nothing` | COLOR names: OK held on that keyboard's End does not reset the COLOR profile |
 | `color-name-info-only-without-a-film` | COLOR names: INFO on another row, or with a film on the COLOR, opens no keyboard; no "Name [INFO]" hint with a film |
+| `color-name-hint-has-the-cameras-key` | COLOR names: the "Name [INFO]" hint has the camera's 60 px key and no box |
 | `noise-filter-row-follows-the-camera-setting` | A COLOR profile without a film, its Noise Filter on Camera: the Noise Filter row has no '*' with the camera's own Noise Filter on Standard or on Off, and gets one when Standard is chosen while the camera is on Off (v0.30 test 13) |
 | `curves-file-kept-in-camera` | v0.30 `CURVES.BIN`: taken at the first half-press, a film picked shows its values, kept over a boot with no file, the same file again changes nothing |
 | `curves-file-new-values-follow-edits-stay` | A new `CURVES.BIN` reaches a film you never changed; a curve changed on the RGB page stays when another file comes |
