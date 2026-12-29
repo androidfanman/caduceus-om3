@@ -63,7 +63,7 @@ sections = [
 title = "Framing and leveling"
 sections = [
   { title = "XPan, 21:9 and 5:4", id = "crops", file = "crops.md", modes = "photo" },
-  { title = "Cross and Ticks grids", id = "grids", file = "grids.md", modes = "photo" },
+  { title = "Cross and Ticks grids", id = "grids", file = "grids.md", modes = "both" },
   { title = "The level gauge", id = "level", file = "level.md", modes = "photo" },
   { title = "Choosing what the shooting screen shows", id = "info", file = "info.md", modes = "photo" },
 ]

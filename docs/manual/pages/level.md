@@ -16,4 +16,4 @@
 
 ?? If your scene is mostly green or white, pick other colors, such as Magenta and Yellow.
 !! The two colors and Level Line Shows apply only to the Caduceus line.
-!! When you hold the camera upright (portrait), you see the camera's own gauge.
+?? The line also works with the camera held upright, and in the viewfinder.

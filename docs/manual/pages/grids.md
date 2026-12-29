@@ -14,5 +14,6 @@ cap: The scene on the right is the emulator's own test picture.
 
 - The color of the lines is the camera's own **Display Color** setting on the same page.
 - In XPan, 21:9 and 5:4 the lines sit inside the shape.
+- The grid also shows while you film, like the camera's own grids.
 
 !! With a film's border on, Ticks shows only its small cross in the center.
