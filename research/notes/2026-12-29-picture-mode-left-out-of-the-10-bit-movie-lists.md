@@ -6,7 +6,7 @@ branch: fix/picture-mode-button-10bit
 issues: [281]
 ---
 
-## #281 Picture Mode left out of the movie button lists in 10-bit video (emulator only, camera test pending)
+## #281 Picture Mode left out of the movie button lists in 10-bit video (first design; the final one is at the end)
 With Video Codec H.265 (10-bit) the camera has only OM-Log400 and HLG: no COLOR mode and no film to pick. The movie
 Button Function lists still offered our Picture Mode (code 3991), and the owner saw a press do nothing on the camera.
 
@@ -73,3 +73,10 @@ Picture Mode. MENU leaves the setting alone; OK there sets C1.
 - **Night Mode or Dial Swap already on when the switch goes to video (analysis, not run):** each is one flag, 0 at every power-on,
   and nothing clears it at the switch. It stays on in video, as before this change. It goes off with a video button set to the
   same choice, back in photo mode with the photo button, or at the next power-on (Dial Swap at a lever flip too).
+
+## Camera result of the final design: camera-tested 2026-12-29 on 0.42-vf1 (main + the fixes for #281 and #283), SD card version
+- **Owner:** "that all looks good", after a list of steps that included the video buttons' lists in H.264 and H.265 (Picture
+  Mode gone, Dial Swap and Night Mode there) and the photo list (Picture Mode there). They did not name single steps.
+- **The log supports:** 0.42-vf1 ran, one start, no restart, no warning, and the menu was open in photo and in video. Delete's
+  movie setting still holds 3991, and no Picture Mode button press was counted (`presses=0`).
+- **The log cannot show:** which lists were opened, the codec, or whether Delete was pressed in video. S&Q was not in the steps.
