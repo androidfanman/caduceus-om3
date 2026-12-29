@@ -34,7 +34,7 @@ there is camera-only: om-emu cannot show that freeze.**
 **Power lost:** the camera saves its settings and our records together, at its own moments. Three cuts in om-emu (in
 the open list, after a pick there, back at the shooting screen) all start again with the film and its changes.
 
-**Checked (emulator, not on a camera yet):** 12 new tests, all caught on main. C1 with a film of its own, the Creative
+**Checked (emulator):** 12 new tests, all caught on main. C1 with a film of its own, the Creative
 Dial, Color Mix, a film with its own WB, S&Q, five visits over two power-ons, Picture Mode opened right after switch-on.
 
 **Size:** 976 bytes: 832 in `.ext12`, 144 in `.ext11` (544 left there). No new hook.
@@ -49,3 +49,18 @@ Dial, Color Mix, a film with its own WB, S&Q, five visits over two power-ons, Pi
 
 **Seen on the way, on main too and not changed here:** Assign in the *movie* Custom Mode menu also gives the *photo*
 custom mode of that number the films in use, because both menus call the same facade entry (`cm_asg`).
+
+**Camera, 2026-12-29, on 0.42-vf1 (main + the fixes for #281 and #283), SD card version.** The owner's words: "that all
+looks good". They did not name single steps. The header stays `emulator` because of what the log shows:
+- 0.42-vf1 ran, with one start and no restart in the loader's log. The last log entry is at 99 s, after 36 half-press and
+  release events and one switch from photo to video, with no warning. No photo was taken.
+- FILM 1 was on COLOR 1 the whole time and was loaded from the camera's memory. Up to the last entry nothing had marked or
+  put back a film (`films-put-back: count=0`, `waiting=no`). In om-emu, opening Picture Mode in video or one dial step on
+  the panel gives `COLOR 1` and `waiting=yes` in this log. So the log shows **no Picture Mode opened and no COLOR picked in
+  video**, and no film brought back.
+- **Still open on the camera:** whether live view stays free of the #53 freeze when Picture Mode opens in video, the film's
+  return, and its return after a restart.
+
+**The log's `wb-star` line in video:** `fl_film` answers "no film" there, so the line gives the film's shift as 0 and
+`changed=yes` for a film with a shift of its own (seen on the camera: set G-M -1, film G-M 0). Only the log line is wrong:
+the film's record is not touched, and in photo mode the line is right again (om-emu, a film with A-B -5).
