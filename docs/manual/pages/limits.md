@@ -26,7 +26,7 @@
 |Live ND, Live GND, Multiple Exposure, Keystone Comp., Fisheye Compensation or ISO BKT|No Shading, as on stock|
 |ART BKT|COLOR 1-4 and the films are not offered|
 |B&W in Color Channels|The color wheel has no effect. Halation and grain are gray|
-|Film Grain|The camera works as with Low ISO Processing on [Detail Priority]|
+|Film Grain|Bursts put image quality before speed, even with the camera's Low ISO Processing on [Drive Priority]. A long burst may slow down sooner|
 |Halation|Saving takes a little longer, and the glow fades out in bright scenes|
 |A film with its own ISO|You cannot change the ISO while that film is in use. ISO-A Lowest S/S and ISO-A Upper Limit have no effect|
 |Dial Swap|A move of the Fn lever ends the swap|
