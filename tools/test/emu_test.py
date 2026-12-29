@@ -1968,6 +1968,22 @@ VF_LIST = (f'{VF_IN} expect:noink:{VF_MORE} {VF_IS_COLOR} ' + 'right wait expect
 VF_C1 = f'mode:{MODE_DIAL_C1} wait wait wait {VF_HP} expect:p:712=01000000'
 VF_P = f'mode:{MODE_DIAL_P} wait wait wait {VF_HP} expect:p:713=01 expect:val:942=1 expect:val:909=1'
 
+# #285: Assign, Reset and Recall on the movie tab's Custom Mode > C1, after BOOT1_ASSIGN_C1. The counts are on the
+# camera's own routines, so a walk that misses the menu fails. The menu opens on the page used last: VC_MENU after
+# BOOT1_ASSIGN_C1, VC_MENU_PHOTO from the movie tab's Custom Mode to the photo one, VC_MENU_BACK the other way.
+VC_MENU = 'menu wait ' + 'left wait ' * 21 + 'ok wait ok wait'
+VC_MENU_PHOTO = 'menu wait ' + 'left wait ' * 18 + 'ok wait ok wait'
+VC_MENU_BACK = 'menu wait ' + 'right wait ' * 18 + 'ok wait ok wait'
+VC_RAN = lambda sym, keys: f'count:{{{sym}}}:* {keys} expect:count:{{{sym}}}=1 menu wait menu wait menu wait'
+VC_SET = VC_RAN('cm_stock', 'down wait ok wait ok wait')
+VC_RESET = VC_RAN('cm_xstock', 'down wait ok wait down wait ok wait')
+VC_RECALL = VC_RAN('cm_rstock', 'ok wait up wait ok wait wait')
+VC_C1_KEPT = [r'^group: name=C1 save=Reset films="1 own own own" picture="FILM 1" own_copy="kept"',
+              r'^fn-lever-mode: name=C1 drive=0/255 subject=0/255 pos=1$']
+VC_C1_EMPTY = [r'^group: name=C1 save=Reset films="not assigned" picture="-" own_copy="to build"',
+               r'^fn-lever-mode: name=C1 drive=255/255 subject=255/255 pos=255$']
+VC_LOOK_AT_C1 = Boot(f'{VF_HP} mode:{MODE_DIAL_C1} wait wait wait {VF_HP} poweroff', expect=[C1_FILM_LINE, *VC_C1_KEPT])
+
 
 TESTS = {
     'boot-smoke': [        # the card files are checked after the first log: the second click's has the answer
@@ -4357,6 +4373,26 @@ TESTS = {
         Boot(f'{VF_HP} {VF_TO_VIDEO} {VF_PICK} mode:{MODE_DIAL_C1} wait wait wait {VF_HP} {VF_PICK} {VF_TO_PHOTO} '
              f'expect:p:712=01000000 {VF_P} poweroff', expect=[P_FILM_LINE, NO_FILM_CHANGES]),
         Boot(f'{VF_HP} {VF_C1} {VF_P} poweroff', expect=[P_FILM_LINE, NO_FILM_CHANGES])],
+    # #285: the video Custom Mode menu's C1 is not the photo C1: its Assign > Set leaves the photo C1 its films and lever
+    # set (before: emptied).
+    'video-custom-mode-assign-keeps-the-photo-films': [
+        Boot(BOOT1_ASSIGN_C1), VF_VIDEO(f'{VC_MENU} {VC_SET} {VF_HP} poweroff'), VC_LOOK_AT_C1],
+    'slow-quick-custom-mode-assign-keeps-the-photo-films': [
+        Boot(BOOT1_ASSIGN_C1), Boot(f'{VF_HP} {VC_MENU} {VC_SET} {VF_HP} poweroff', photo_switch=0), VC_LOOK_AT_C1],
+    'video-custom-mode-reset-keeps-the-photo-films': [
+        Boot(BOOT1_ASSIGN_C1), VF_VIDEO(f'{VC_MENU} {VC_RESET} {VF_HP} poweroff'), VC_LOOK_AT_C1],
+    # Recall there, then photo without a restart: P keeps FILM 6 (before: the photo C1's FILM 1). The video C1 is assigned
+    # with FILM 6 in use, as the camera's own Recall sets the COLORs photo and video share; then the photo C1 again.
+    'video-custom-mode-recall-keeps-the-photo-film': [
+        Boot(BOOT1_ASSIGN_C1), VF_VIDEO(f'{VC_MENU} {VC_SET} {VF_HP} poweroff'),
+        Boot(f'{VF_HP} {_PICK("left wait " * 5)}{VF_HP} {VC_MENU_PHOTO} {VC_SET} {VF_HP} {_PICK(_R(5))}{VF_HP} poweroff',
+             expect=[P_FILM_LINE, r'^group: name=C1 save=Reset films="1 6 own own" picture="FILM 1" own_copy="kept"']),
+        Boot(f'{VF_HP} {VF_TO_VIDEO} {VC_MENU_BACK} {VC_RECALL} {VF_TO_PHOTO} poweroff',
+             expect=[P_FILM_LINE, NO_FILM_CHANGES])],
+    # The photo menu's Assign > Reset still empties the photo C1.
+    'photo-custom-mode-reset-empties-its-films': [
+        Boot(BOOT1_ASSIGN_C1),
+        Boot(f'{VF_HP} menu wait {_R(7)}ok wait ok wait {VC_RESET} {VF_HP} poweroff', expect=VC_C1_EMPTY)],
     # The Creative Dial position keeps the film picked on it in photo mode, not the COLOR picked in video.
     'creative-dial-film-kept-after-a-color-in-video': [
         VF_PHOTO_BOOT,

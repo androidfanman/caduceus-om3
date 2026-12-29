@@ -114,7 +114,8 @@ lv_rec:
 
 /* ---- Custom modes keep their own films (v0.30-dev k2, #41, owner 2026-11-14: "film saved with Assign"). Assign
  * (Shooting menu 1 > Custom Mode > Cn > Assign > Set) calls the facade's entry 18 (vtable word 0x60e574bc, stock
- * 0x60b8764c) with d0 = n - 1 (C1..C5 = 0..4), d1 = 0 (om-emu, menu 0x611a93be); cm_asg notes the films in use then
+ * 0x60b8764c) with d0 = n - 1 (C1..C5 = 0..4), d1 = 0 (om-emu, menu 0x611a93be; the movie tab's Custom Mode menu
+ * passes the same d0 and d1 = 1, #285: cm_rec leaves that one alone); cm_asg notes the films in use then
  * (P+LIDX, one look per COLOR) for that custom mode. At each mode-dial change (rc_go, after the camera's own swap) the
  * mode's code (the settings object's byte +24, behind the manager's handle: P 1, A 2, C1..C5 53..57) picks the group;
  * on a group change P / A / S / M / B's films are kept when leaving them, and the new group's come back: a custom mode
@@ -139,7 +140,8 @@ lv_rec:
  .set CM_S, 20
  .set CM_SPM, 40
 
-cm_asg:                           /* facade entry 18 (Assign), entered by `calls`: d0 slot, d1 0 Set, a0 the facade */
+cm_asg:                           /* facade entry 18 (Assign), entered by `calls`: d0 slot, d1 0 photo Set, 1 video / S&Q Set,
+                                   * a0 the facade */
  movm [d2,d3,a2,a3],(sp)
  add -16,sp                       /* (0) call slot, (4) d0, (8) d1, (12) a0 */
  mov d0,(4,sp)
@@ -173,7 +175,7 @@ cm_rst:                           /* per-mode p2: facade entry 19 (Assign > Rese
  movm (sp),[d2,d3,a2,a3]
  jmp cm_xstock
 
-cm_rec:                           /* `call cm_rec,[d2,d3,a2,a3],20`: d0 = slot 0..4, d1 = 0 (Set) or other (clear).
+cm_rec:                           /* `call cm_rec,[d2,d3,a2,a3],20`: d0 = slot 0..4, d1 = 0 (photo Set) or other (clear).
                                    * Photos only: the movie and S&Q Custom Mode menus call the same facade entries with
                                    * the same 0..4 for custom modes of their own, which have no films of ours */
  mov d0,d2
