@@ -1,6 +1,6 @@
 // What a look does to colours and greys on the OM-3, from measurements, for the preset exports (presetexport.ts,
 // lrprofile.ts, rapidraw.ts) and the OM-3 preview (preview.ts). The numbers are in data/measured_colour.json (camera
-// photos and Lightroom exports of colour charts; the file's note says what makes it).
+// photos and Lightroom exports of color charts and a RAW; the file's note says what makes it).
 //
 // The camera's rule: each of the 12 colours has an area on the Cb / Cr angle circle. Its effect is 0 at the ends of the
 // area, full at its peak, straight lines between. Overlapping colours add up.
@@ -260,6 +260,25 @@ export function lightroomHsl(look: Look): { hsl: LrHsl; before: number; after: n
   }
   const part = (i: number) => value.slice(i * BANDS, (i + 1) * BANDS);
   return { hsl: { hue: part(0), sat: part(1), lum: part(2) }, before, after: rms() };
+}
+
+// ---------------------------------------------------------------- Lightroom's six Calibration sliders
+const PRIMARIES = ['Red', 'Green', 'Blue'] as const, IDENTITY = [0, 1, 2].map((r) => [0, 1, 2].map((c) => +(r === c)));
+/** All Hue or all Saturation sliders as one 3 x 3 (each row adds up to 1): Hue moves a primary's light towards the next
+ *  primary, Saturation takes it from the other two. The same form as Color Mix (curves.ts mixMatrix). */
+function primaryShift(values: number[], next: number, prev: number): number[][] {
+  const m = IDENTITY.map((r) => [...r]);
+  values.forEach((v, j) => { m[(j + 1) % 3][j] += next * v; m[(j + 2) % 3][j] += prev * v; });
+  return m.map((r, i) => { const off = r.reduce((t, x) => t + x, 0) - 1; return r.map((x, c) => (c === i ? x - off : x)); });
+}
+/** What Lightroom's Calibration sliders (RedHue .. BlueSaturation, -100..100) do to one color of a finished picture on the
+ *  given profile, or null when all are 0. Measured (research/sl-steps/calibration.py): a 3 x 3 in the scene's light. */
+export function lightroomCalibration(value: (slider: string) => number, profile: 'natural' | 'standard'): ((c: Rgb) => Rgb) | null {
+  const [hue, sat] = ['Hue', 'Saturation'].map((k) => PRIMARIES.map((p) => clamp(value(p + k), -100, 100) / 100));
+  if (![...hue, ...sat].some(Boolean)) return null;
+  const at = LR.calibration, scene = at.scene[profile];
+  const m = mul(inverse(scene), mul(mul(primaryShift(sat, -at.sat, -at.sat), primaryShift(hue, at.hue, -at.hue)), scene));
+  return (c) => develop(c, m);
 }
 
 /** What Lightroom's 8 x 3 HSL sliders do to one colour (measured on the chart's 12 colours; straight lines between its hues and

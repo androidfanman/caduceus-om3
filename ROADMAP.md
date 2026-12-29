@@ -75,6 +75,7 @@ Feature parity with Caduceus for the E-P7: [docs/PARITY.md](docs/PARITY.md).
 |---|---|---|
 | **Fn lever stores more settings** ([#31](https://github.com/androidfanman/caduceus-om3/issues/31)) | Each Fn lever position keeps its own subject detection and drive mode, in the photo modes (video and S&Q are left alone). | Released in v0.41 (2026-12-11) |
 | **Peaking from the menu** | Two rows on the camera's MF Assist page for the peaking a button switches on: keep it on while half-pressed, or show it only while half-pressed; and bring it back by itself after the menu, the panel or a lens change. A PEAK sign in the top row while it is on. | Released in v0.41 (2026-12-11) |
+| **Night Mode** ([#182](https://github.com/androidfanman/caduceus-om3/issues/182)) | A Button Function that turns all text and menus red and dims the rear screen and the viewfinder; the live picture keeps its colors. | Camera-tested (2026-12-28), for the next release |
 | **Dial Swap** | A Button Function that swaps the dials' jobs as the Fn lever does in mode1 (position 2's Dial Function and back); the lever ends a swap. | Released in v0.41 (2026-12-11) |
 | **Minimum shutter speed on a dial in A** | ISO-A Lowest S/S as a Dial Function choice for A: a dial sets the slowest speed Auto ISO lets A use (Off, 60" .. 1/8000), shown while you turn. | Released in v0.41 (2026-12-11) |
 | **ISO upper limit on a dial in A** | ISO-A Upper Limit as a Dial Function choice for A: a dial sets the highest ISO Auto ISO may use (200 .. 102400), shown while you turn. | Released in v0.41 (2026-12-11) |

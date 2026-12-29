@@ -114,6 +114,8 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
  beq 1f
  cmp PM_CODE,d2                   /* #137 Picture Mode on a button (pmbtn.s): runs from the state machine */
  beq 2f                           /* (pm_look), so here action 0, nothing else */
+ cmp NI_CODE,d2                   /* #182 Night Mode (night.s) */
+ beq 3f
  mov d3,d0                        /* not ours: the stock instructions */
  call DS_FULL,[d2,d3],8
  jmp DS_VB                        /* 0x61083059: cmp 1,d0 */
@@ -125,10 +127,17 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
 2:
  clr d2
  jmp DS_VE                        /* 0x6108306b: mov d2,d0; ret [d2,d3],16 */
+3:
+ mov (16,sp),d0
+ call ni_press,[d2,d3,a2,a3],24
+ clr d2
+ jmp DS_VE
 
-/* ds_press: `call ds_press,[d2,d3,a2,a3],24`, d0 = the dispatcher's caller. A press from the key handler (one per
- * 250 ms) switches Dial Swap. */
-ds_press:
+/* ds_key: `call ds_key,[d2,d3],12`, d0 = the dispatcher's caller, a1 = the function's own last-press word (USCLK).
+ * -> d0 1 = a press (phase 0 of the event in ds_ev) from the key handler, 250 ms or more after the last one; 2 = a
+ * press event from another caller, which only asks; 0 = a release, a hold or a repeat. Writes (a1) when the key handler
+ * sent the press. Uses d1, a0. Shared by Dial Swap and Night Mode (night.s ni_press). */
+ds_key:
  mov d0,d3
  mov (ds_ev),d1
  mov DS_KTAB,a0
@@ -144,20 +153,37 @@ ds_press:
 3:
  mov (8,a0),d0
  cmp 0,d0
- bne 9f                           /* a release or a hold: nothing */
+ bne 9f                           /* a release or a hold */
  cmp DS_KCALL,d3
  beq 4f
+ mov 2,d0
+ ret [d2,d3],12
+4:
+ mov (USCLK),d0                   /* counts down */
+ mov (a1),d1
+ mov d0,(a1)
+ sub d0,d1
+ cmp DS_DEB,d1
+ bcs 9f
+ mov 1,d0
+ ret [d2,d3],12
+9:
+ clr d0
+ ret [d2,d3],12
+
+/* ds_press: `call ds_press,[d2,d3,a2,a3],24`, d0 = the dispatcher's caller. A press (ds_key) switches Dial Swap. */
+ds_press:
+ mov ds_bt,a1
+ call ds_key,[d2,d3],12
+ cmp 1,d0
+ beq 4f
+ cmp 2,d0
+ bne 9f
  mov (ds_no),d0                   /* not the key handler: a question, not a press */
  inc d0
  mov d0,(ds_no)
  bra 9f
 4:
- mov (USCLK),d0                   /* counts down */
- mov (ds_bt),d1
- mov d0,(ds_bt)
- sub d0,d1
- cmp DS_DEB,d1
- bcs 9f
  movbu (ds_on),d0
  xor 1,d0
  movbu d0,(ds_on)
@@ -469,6 +495,6 @@ ds_icd:                            /* the picture's descriptor (build.py: 6H 3I 
  .short 14, 0, 0, 8, 0, 0
  .long 0, 0, 0
  .balign 8
-ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies (#137: also Picture Mode's) */
- .space 16384
+ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies (#137, #182: also Picture Mode's and Night Mode's) */
+ .space 20480
 ds_bend:
