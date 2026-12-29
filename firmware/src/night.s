@@ -31,8 +31,6 @@
  .set NI_GMIN, 128
  .set NI_GOFF, 32                 /* the OSD gain of the viewfinder's dark mode (0x601f4c1d): left alone */
  .set NI_GMODE, 0xa32da67d        /* the byte the stock OSD gain setter reads first (.hook_nig) */
- .set NI_LSET, 33401              /* the settings the camera itself restores the brightness from, -7..7: rear screen */
- .set NI_ESET, 55289              /* viewfinder */
 
 .section .hook_nil,"ax"
  jmp ni_lcd                        /* stock 0x601f3ca9: mov d0,d2; mov 6,d0; mov 2,d1 (5 bytes) */
@@ -121,33 +119,13 @@ ni_on:                            /* 1 = night colors and dim screens */
  .balign 4
 
 .section .ext16,"ax"
-/* ni_press: `call ni_press,[d2,d3,a2,a3],24`, d0 = the dispatcher's caller (ds_val). As ds_press: only a press from the
- * key handler, one per 250 ms. */
+/* ni_press: `call ni_press,[d2,d3,a2,a3],24`, d0 = the dispatcher's caller (ds_val). A press (dialswap.s ds_key)
+ * switches Night Mode. */
 ni_press:
- mov d0,d3
- mov (ds_ev),d1
- mov DS_KTAB,a0
- mov DS_KN,d2
-2:
- mov (a0),d0
- cmp d1,d0
- beq 3f
- add 20,a0
- add -1,d2
- bne 2b
- bra 9f
-3:
- mov (8,a0),d0
- cmp 0,d0
- bne 9f                           /* a release or a hold: nothing */
- cmp DS_KCALL,d3
- bne 9f                           /* not the key handler: a question, not a press */
- mov (USCLK),d0                   /* counts down */
- mov (ni_bt),d1
- mov d0,(ni_bt)
- sub d0,d1
- cmp DS_DEB,d1
- bcs 9f
+ mov ni_bt,a1
+ call ds_key,[d2,d3],12
+ cmp 1,d0
+ bne 9f
  movbu (ni_on),d0
  xor 1,d0
  movbu d0,(ni_on)
@@ -166,17 +144,17 @@ ni_press:
  * above lower it while Night Mode is on) */
  call NI_AEFORCE,[],0             /* automatic viewfinder brightness: set again at its next step */
  call NI_DEV,[],0                 /* d0 bit 0: rear screen on, bit 1: viewfinder on */
- mov NI_LSET,d1
+ mov KEY_REAR_BRIGHTNESS,d1       /* the settings the camera itself restores the brightness from */
  btst 1,d0
  bne 5f
  btst 2,d0
  beq 9f
- mov NI_ESET,d1
+ mov KEY_EVF_BRIGHTNESS,d1
 5:
  mov d1,d0
  mov 0,a0
  clr d1
- call getter,[d2,d3],12          
+ call getter,[d2,d3],12
  add 7,d0
  cmp 14,d0
  bhi 9f                           /* not -7..7 */

@@ -23,3 +23,6 @@ issues: [182]
 - **Space:** section 1's tail is now 1740 of 1760 B.
 - **Camera (0.42-nm1, 2026-12-28):** the owner's result: "it worked really well", no complaint about the dimness. They did
   not say whether EVF Auto Luminance was on.
+- **The two "off" values (2026-12-29, from the review of PR 267):** `night-mode-keeps-the-backlight-off` and
+  `night-mode-keeps-the-viewfinder-dark` give the hooks 254.0 and 32 with Night Mode on, and check that the stock code gets
+  them back unchanged. The press test (`ds_key` in `dialswap.s`) is now shared with Dial Swap.

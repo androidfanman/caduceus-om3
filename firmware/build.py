@@ -1372,7 +1372,7 @@ def dial_swap_menu(m, o, sy):
         assert r[0] == sid and r[1] == 128 and r[3] == 0 and r[5] == 2, (sid, r)
         if r[2] not in done:
             codes = list(struct.unpack_from(f'<{r[4] // 2}H', m, o(r[2])))
-            assert OFF in codes and CODE not in codes and PM not in codes, (sid, codes[-3:])
+            assert OFF in codes and not {NI, CODE, PM} & set(codes), (sid, codes[-3:])
             codes[codes.index(OFF):codes.index(OFF)] = [NI, CODE, PM]
             done[r[2]] = (put(struct.pack(f'<{len(codes)}H', *codes), 2), 2 * len(codes))
         struct.pack_into('<HHIIHH', m, o(a), sid, 128, done[r[2]][0], 0, done[r[2]][1], 2)
@@ -1380,14 +1380,13 @@ def dial_swap_menu(m, o, sy):
     def plus(lst, n, kinds):
         ents = [bytes(m[o(lst) + 12 * k:o(lst) + 12 * k + 12]) for k in range(n)]
         cs = [struct.unpack_from('<I', e)[0] for e in ents]
-        assert CODE not in cs and PM not in cs and OFF in cs, hex(lst)
+        assert OFF in cs and not {NI, CODE, PM} & set(cs), hex(lst)
         obj = struct.unpack_from('<I', ents[cs.index(OFF)], 8)[0]
         at_ = cs.index(OFF)
-        ents[at_:at_] = [struct.pack('<3I', c, k, obj) for c, k in zip((CODE, PM, NI), kinds)]
-        ents[at_:at_ + 3] = [ents[at_ + 2], ents[at_], ents[at_ + 1]]     # Night Mode, Dial Swap, Picture Mode
+        ents[at_:at_] = [struct.pack('<3I', c, k, obj) for c, k in zip((NI, CODE, PM), kinds)]
         return put(b''.join(ents)), n + 3
-    TIT, LAB, HLP = [s_ << 16 | 4 for s_ in (ST0, PST0, NST0)], [i_ << 16 | 0xc for i_ in (IC, PIC, NIC)], \
-        [(s_ + 1) << 16 | 4 for s_ in (ST0, PST0, NST0)]
+    TIT, LAB, HLP = [s_ << 16 | 4 for s_ in (NST0, ST0, PST0)], [i_ << 16 | 0xc for i_ in (NIC, IC, PIC)], \
+        [(s_ + 1) << 16 | 4 for s_ in (NST0, ST0, PST0)]
     newp, nv = {}, 0
     for i in range(32):
         V = 0x61571ba0 + 24 * i

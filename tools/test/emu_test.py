@@ -96,6 +96,12 @@ CROPQ_GUI = {   # (the record mode asked, w, h, the note's code, w, h): the reco
     (57, 5184, 1920, 1, 5184, 1920): 1, (57, 5184, 1920, 2, 5184, 1920): 2, (57, 5184, 2224, 1, 5184, 1920): 57,
     (57, 5184, 1920, 0, 5184, 1920): 57, (1, 5184, 2920, 5, 5184, 2920): 1}
 CROPQ_PICTURE = {(5, 1): 16, (1, 1): 1, (5, 57): 0}   # 0x6110130d (file type, record mode): the quality picture code
+# #182 Night Mode on, by direct calls from its hook sites: what the stock code gets back. The two "off" values pass
+# unchanged (a screen that is off or in the viewfinder's dark mode stays so); a usual one is lowered, so it was on.
+NIGHTOFF, NIGHTDARK = 'night-mode-keeps-the-backlight-off', 'night-mode-keeps-the-viewfinder-dark'
+NIGHT_GUARDS = {   # test: (hook site, where ni_lcd / ni_gain go back to, the register there, {given in d0: got})
+    NIGHTOFF: (0x601f3ca9, 0x601f3cae, 'd2', {0x437e0000: 0x437e0000, 0x422a0000: 0x40200000}),   # 254.0; 42.5 -> 2.5 %
+    NIGHTDARK: (0x601f3639, 0x601f363f, 'd0', {32: 32, 101: 128})}                                 # OSD gain
 GRAIN_GAINS = {1: (400, 175), 3: (1024, 448), 5: (1536, 672)}   # strength -> texture Y gain, Cb / Cr gain (xblock.s)
 # fix/section-gates (2026-11-17): live view's picture set-up runs three section-2 sites that lead into section 6, also at
 # power-on, while the camera may still be marking section 6 ready (research/NOTES.md "Section order audit"). Each site,
@@ -2096,9 +2102,14 @@ TESTS = {
         Boot(f's1 wait wait {NI_DELETE} s1 wait wait poke:a32da640=01000000 pokeb:a32da674=20 delete wait '
              'expect:mem:a32da674=77 s1 wait wait poweroff', env=(('DEVICE', 'evf'),), expect=[NI_LINE('yes', 1)]),
     ],
-    'night-mode-off-leaves-colors-and-brightness': [   # behavior left alone: Delete not set to it
-        Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_DIM} delete wait menu wait menu wait expect:nohit s1 wait wait poweroff',
-             expect=[NI_LINE('no', 0)]),
+    'night-mode-off-leaves-colors-and-brightness': [   # behavior left alone: Delete not set to it. An eye at the
+        # viewfinder and away again sends the palettes and the rear screen's brightness: the stock white, 42.5 percent
+        Boot(f's1 wait wait hit:{NI_WORD}:d0=235,d1=128,d2=128 delete wait eye wait wait tft wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
+        Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_USUAL} delete wait eye wait wait tft wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
+        Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_DIM} delete wait eye wait wait tft wait wait expect:nohit '
+             's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
     ],
     # #137 Picture Mode on a button (pmbtn.s): the press and release do OK's, and the panel OK opens comes up on
     # Picture Mode (ID_ST_DIRECT_PICTUREMODE_ART) instead.
@@ -5069,6 +5080,28 @@ def run_croppl(emu, build, out, card0):
     return CROPPL, errors
 
 
+def night_guard(name):
+    """The test NIGHT_GUARDS[name]: ni_on set, then the hook site with each value."""
+    def run(emu, build, out, card0):
+        d = out / name
+        d.mkdir(parents=True, exist_ok=True)
+        site, back, reg, cases = NIGHT_GUARDS[name]
+        ni_on = f"{elf_symbols(build / 'p.elf').get('ni_on', 0):#x}"
+        spec = [{'name': f'{v:#x}', 'pc': site, 'stop': [back], 'max': 200, 'mem': [[ni_on, '01']],
+                 'restore': [[ni_on, '00']], 'regs': {'d0': v}} for v in cases]
+        res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+        if isinstance(res, str):
+            return name, [res]
+        errors = []
+        for v, want in cases.items():
+            r = res[f'{v:#x}']
+            got = r['regs'][reg] if r['steps'] < 200 else 'no return'
+            if got != f'{want:x}':
+                errors.append(f'{site:#x} with {v:#x}: {got}, not {want:x}')
+        return name, errors
+    return run
+
+
 def run_cropq(emu, build, out, card0):
     """0x60c7c18a for CROPQ_NOTE (result and note), cr_pqg for CROPQ_GUI, 0x6110130d for CROPQ_PICTURE."""
     d = out / CROPQ
@@ -7257,7 +7290,7 @@ DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: r
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
           ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
-          CROPREAD: run_cropread}
+          CROPREAD: run_cropread, **{n: night_guard(n) for n in NIGHT_GUARDS}}
 
 
 def main():
