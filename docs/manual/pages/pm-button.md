@@ -5,7 +5,7 @@
 
 1. {{scr:btn-delete:Button Function with the Delete button set to Picture Mode}}In Button Function, go to the button that you want. {{trash}} is a good choice, because it is free while you shoot.
 2. {{scr:btn-pm:The end of the list of functions with Picture Mode selected}}Go to the end of the list, choose **Picture Mode** and press **OK**.
-3. Go back to shooting and press the button. Picture Mode opens on your film.
+3. Go back to shooting and press the button. With the Creative Dial on **COLOR**, Picture Mode opens on your film.
 
 ?? Press the button, turn the rear dial {{rear}} to another film and half-press. That is the fastest way to change films.
 !! The button works from the shooting screen. In menus and in playback it keeps its usual job.

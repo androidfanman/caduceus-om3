@@ -22,7 +22,7 @@ Two settings for cleaning up a photo{{i:Corrections;Vignette;Noise Filter}}, or 
 ~ 2 Noise Filter: turn the front dial {{front}}
 ~ 3 Corrections in the list
 
-= Vignette | [Off], [On] | [On] | On follows the camera's own **Shading Comp.** setting. Off leaves this film's corners dark, even when Shading Comp. is on.
+= Vignette | [Off], [On] | [On] on COLOR 1-4, [Off] on the 20 films | On follows the camera's own **Shading Comp.** setting. Off leaves this film's corners dark, even when Shading Comp. is on.
 = Noise Filter | [Off], [Low], [Std], [High] | as the camera's own setting | How much the camera smooths out noise at high ISO. Off keeps the most detail, and goes well with Film Grain.
 
-!! {{i:Shading Comp.}}To correct dark corners, **Shading Comp.** must be on as well: {{menu:Shooting Menu 1|1. Basic Settings/Image Quality|Shading Comp.}}
+!! {{i:Shading Comp.}}To correct dark corners on a film, set Vignette to [On] and turn on **Shading Comp.** as well: {{menu:Shooting Menu 1|1. Basic Settings/Image Quality|Shading Comp.}}

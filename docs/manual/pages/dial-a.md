@@ -25,5 +25,6 @@ The highest ISO that the camera may choose. Lower it for clean photos, and raise
 - When you turn the dial, your limit shows in its place for about 2 seconds. Then the value that the camera chose comes back.
 
 ?? Put Lowest S/S on one dial of lever position 2 and ISO Limit on the other. Dial Swap then brings both up with one press. {{see:swap}}
-!! Both work only in A mode and only with **ISO Auto**. With a fixed ISO, or a film with its own ISO, they have no effect.
+!! The dials set these only in A mode, and they work only with **ISO Auto**. With a fixed ISO, or a film with its own ISO, they have no effect.
+!! The values are the camera's own menu settings, so they stay in force outside A mode too: the lowest speed in P mode, and the ISO limit wherever ISO is Auto. You find both in {{menu:Shooting Menu 1|3. ISO/Noise Reduction}}.
 !! At the ISO limit in low light, the shutter does get slower than your lowest speed.

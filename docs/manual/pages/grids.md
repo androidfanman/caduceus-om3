@@ -14,6 +14,7 @@ cap: The scene on the right is the emulator's own test picture.
 
 - The color of the lines is the camera's own **Display Color** setting on the same page.
 - In XPan, 21:9 and 5:4 the lines sit inside the shape.
-- The grid also shows while you film, like the camera's own grids.
+- The grid also shows while you film, as long as **Exclusive for** {{movie}} is [Off] in the Grid Settings for movies. The movie page has no Cross or Ticks of its own.
+- {{i:Viewfinder, grids}}The viewfinder has Grid Settings of its own, on the same menu page. Cross and Ticks are in that list too. They count when **Exclusive for** the viewfinder is [On] and the viewfinder uses Style 1 or 2.
 
 !! With a film's border on, Ticks shows only its small cross in the center.

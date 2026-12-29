@@ -23,12 +23,12 @@ Installing takes about 15 minutes. You make an update file on your computer, cop
 
 |You want...|Choose|
 |---|
-|The simple choice, which works with any card or none|**Flashed version**|
+|The choice for everyday use, which works with any card or none|**Flashed version**|
 |Caduceus ready as soon as you switch on|**Flashed version**|
-|A camera that is stock again when you take the card out|**SD card version**|
-|Later updates by copying files, mostly without flashing|**SD card version**|
+|A camera that runs as stock when you take the card out|**SD card version (beta)**|
+|Later updates by copying files, mostly without flashing|**SD card version (beta)**|
 
-?? Not sure? Take the flashed version.
+!! **The SD card version is a beta.** It can sometimes restart just after you switch the camera on. Not sure? Take the flashed version.
 !! The SD card version is also flashed once. A small loader goes into the camera, and Caduceus itself stays on the card.
 
 For the details, see {{p:versions:SD card and flashed versions compared}}.

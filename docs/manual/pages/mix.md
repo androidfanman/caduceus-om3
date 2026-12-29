@@ -17,5 +17,6 @@
 {{pics:mix-a=Original|mix-b=Red: Sat +3, Hue +4}}
 cap: Preview made with LookLab.
 
-?? Many of the 20 films use Color Mix, so you may see values here before you change anything.
+?? All 20 films use Color Mix, so you may see values here before you change anything.
+?? With Color Channels on B&W, Color Mix makes single colors lighter or darker in the grays. {{see:color-channels}}
 !! Color Mix is for photos only.

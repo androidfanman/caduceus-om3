@@ -3,7 +3,7 @@
 
 ## qs-install | 1. Put Caduceus on the camera
 
-You need an OM-3 on **firmware 1.1**, a **fully charged battery**, an SD card and a computer. This is the flashed version. For the other one, see {{p:install-sd:Installing the SD card version}}.
+You need an OM-3 on **firmware 1.1**, a **fully charged battery**, an SD card and a computer. This is the flashed version. The SD card version is a beta. For that one, see {{p:install-sd:Installing the SD card version (beta)}}.
 
 1. Save your camera settings with **OM Workspace** first. {{see:need}}
 2. Open **github.com/androidfanman/caduceus-om3/releases/latest** and download the file whose name ends in **-install.zip**. Unzip it.
@@ -12,6 +12,7 @@ You need an OM-3 on **firmware 1.1**, a **fully charged battery**, an SD card an
 5. The light is **steady** for up to about five minutes. When it starts to **blink**, the update is finished. Switch the camera off.
 6. On your computer, delete **E1479999.BIN** from the card's **DCOLYMP** folder. Put the card back in, switch the camera on and half-press the shutter button once.
 
+!! Already have films of your own in the camera? Read {{p:up-own:Keeping films of your own}} before step 3.
 !! While the light is steady, do not switch the camera off, open the battery door or take the card out.
 !! You install Caduceus at your own risk. {{see:what}} You can go back at any time. {{see:stock}}
 
@@ -29,7 +30,7 @@ Not sure where to start? Try one of these. For all of them, see {{p:film-list:Th
 ## qs-know | 3. Good to know
 
 - **Live view shows the colors,** but not Film Grain and Halation. Look at the photo in playback.
-- **The films are for photos.** Movies do not get the film looks.
+- **The films are for photos.** Movies do not get the full film look, but some basic settings, such as contrast, can still show.
 - **RAW files are not changed.** The look goes into the JPEG.
 - **You cannot ruin a film.** Holding **OK** on it always brings it back.
 

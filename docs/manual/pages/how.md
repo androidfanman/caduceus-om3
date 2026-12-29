@@ -40,7 +40,7 @@ This manual names the tabs like this:
 
 ## how-versions | The two versions
 
-{{i:Version marks}}Caduceus comes as a **flashed version** and as an **SD card version**. Both have the same features. The line under a section title names the versions it
+{{i:Version marks}}Caduceus comes as a **flashed version** and as an **SD card version**, which is a **beta**. Both have the same features. The line under a section title names the versions it
 applies to. Where the two differ, a note says so. {{see:versions}}
 
 ## how-words | Words used here
@@ -56,4 +56,4 @@ applies to. Where the two differ, a note says so. {{see:versions}}
 ## how-screens | About the pictures
 
 Screens come from the firmware running in an emulator, a program that imitates the camera. Sample photos were put behind them, and the color wheels were drawn in.
-A picture marked **Illustration** was drawn for this manual. Sample photos of a look are previews made on a computer. Your camera may differ slightly.
+A picture marked **Illustration** was drawn for this manual. Sample photos of a look are previews made on a computer.

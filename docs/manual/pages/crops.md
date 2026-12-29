@@ -28,6 +28,6 @@ cap: Illustration. The bright part is what the JPEG keeps.
 ## cr-limits | Limits
 
 !! **Set Image Aspect to a stock shape, such as 4:3, before you go back to stock firmware.** Do this in every custom mode that uses XPan, 21:9 or 5:4. {{see:stock}}
-!! <span class="ver">SD card version</span> Do the same before you remove **SDFULL.BIN** from the card.
+!! <span class="ver">SD card version (beta)</span> Do the same before you use the camera without the card, or remove **SDFULL.BIN** from the card.
 !! For photos only.
 !! {{i:Phone app, live view}}Live view in the phone app stays in the 4:3 shape.

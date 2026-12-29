@@ -8,7 +8,7 @@ A photo that was taken without a film shows its COLOR or Picture Mode, as on sto
 
 ## pb-inside | Inside the photo
 
-{{i:Recipe in a photo;EXIF;XMP}}Each JPEG that you take with a film also carries the whole recipe: the film's name, all its settings, and the changes you made. You do not see it in the photo, but you can use it on your computer.
+{{i:Recipe in a photo;EXIF;XMP}}Each JPEG that you take with a film also carries the whole recipe: the film's name, all its settings, and the changes you made. A photo taken on COLOR 1-4 without a film carries its settings in the same way. You do not see it in the photo, but you can use it on your computer.
 
 1. Open LookLab and choose **Open...**
 2. Pick the JPEG. LookLab adds the film from that photo to your films.

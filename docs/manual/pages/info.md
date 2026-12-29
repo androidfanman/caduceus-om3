@@ -1,5 +1,5 @@
 <!-- Sources: screeninfo.s, screeninfo.inc; screens info-list, menu-info; docs/USING.md. -->
-{{i:Information 1, 2 and 3;Camera Info Settings;Shooting screen, clearing;INFO button}}Is the rear screen too crowded? You can choose which items each Information display shows. The **INFO** button switches between the displays, so you can have a full one and a clean one.
+{{i:Information 1, 2 and 3;Info Settings;Shooting screen, clearing;INFO button}}Is the rear screen too crowded? You can choose which items each Information display shows. The **INFO** button switches between the displays, so you can have a full one and a clean one.
 
 @ Menu: {{menu:Custom Menu|4. Information|Info Settings}} (photo) {{arrow}} **Information 1**, **2** or **3** {{arrow}} {{right}}
 
@@ -9,8 +9,7 @@
 
 {{pics:info-before=Everything on|info-after=Most items off}}
 
-{{i:Remaining Files;Remaining Movie Time}}
-|Items that you can turn on or off|(default: all on)|
+|{{i:Remaining Files;Remaining Movie Time}}Items that you can turn on or off|(default: all on)|
 |---|
 |Shooting Mode|AF Mode|
 |Shutter Speed|Subject Detection|

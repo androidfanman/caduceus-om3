@@ -28,4 +28,4 @@
 
 !! Both settings work with the **button's** peaking only. The row **Peaking** on the same page is the camera's own. It starts peaking when you turn the focus ring. Leave it [Off] if you want the button to decide.
 !! With a lens that has no electronic contacts, peaking comes back at the first half-press after you switch the camera on.
-!! For photo modes only.
+!! For photo modes only. **Peaking stays on** does not work in B mode.

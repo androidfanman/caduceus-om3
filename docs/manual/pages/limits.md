@@ -21,7 +21,8 @@
 
 |When you use|Then|
 |---|
-|High Res Shot|No Halation and no border. Shading cannot be set|
+|High Res Shot|No Halation, no border and no Shading|
+|Live ND, Live GND, Multiple Exposure, Keystone Comp., Fisheye Compensation or ISO BKT|No Shading, as on stock|
 |ART BKT|COLOR 1-4 and the films are not offered|
 |B&W in Color Channels|The color wheel has no effect. Halation and grain are gray|
 |Film Grain|The camera works as with Low ISO Processing on [Detail Priority]|
@@ -36,5 +37,5 @@
 
 - Only the OM-3, and only firmware 1.1. If you install a newer official firmware, Caduceus is gone until it supports that firmware.
 - All modes share the same 20 films. {{see:custom}}
-- <span class="ver">SD card version</span> Without its files on the card, the camera runs as stock.
+- <span class="ver">SD card version (beta)</span> It can sometimes restart just after you switch the camera on. Without its files on the card, the camera runs as stock.
 - Set Image Aspect to a stock shape before you go back to stock. {{see:stock}}

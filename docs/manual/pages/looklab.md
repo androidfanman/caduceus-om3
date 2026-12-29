@@ -20,7 +20,7 @@
 
 ## ll-more | More that LookLab can do
 
-{{i:LUT;Lightroom preset;Sharing films;Backup of your films;Capture One style}}
+{{i:LUT;Lightroom preset;Sharing films;Backup of your films}}
 |To|Do this|
 |---|
 |Turn a LUT or a Lightroom preset into a film|**Open...**, then pick the file. The result comes close, but it is not exact|

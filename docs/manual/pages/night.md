@@ -4,6 +4,7 @@
 @ Menu: {{menu:Custom Menu|1. Operations|Button Settings|Button Function}} (photo) {{arrow}} a button {{arrow}} **Night Mode**
 
 1. {{scr:btn-night:The end of the list of functions with Night Mode selected}}In Button Function, give a button the function **Night Mode**. It is near the end of the list.
+  - For movies, set it on the separate Button Function page for movies. The arrow pad does not offer it there.
 2. Go back to shooting and press the button. Press it again to get the colors and your own brightness back.
 
 {{pics:pm-night=The shooting screen|night-scp=The super control panel|night-menu=The menu}}

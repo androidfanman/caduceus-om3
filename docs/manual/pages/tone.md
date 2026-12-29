@@ -6,6 +6,7 @@
 
 ## to-curve | Tone Curve
 
+{{i:Highlights and Shadows}}
 {{shot:pm-curve:1,772,74,82,72,r|2,538,74,84,72,l|3,746,252,44,44,r|4,156,522,192,62,l}}
 ~ 1 Point 1-5: turn the front dial {{front}}
 ~ 2 Level: turn the rear dial {{rear}}
@@ -27,7 +28,7 @@
 {{pics:curve-a=Original|curve-b=Shadows +7, Highlights -7}}
 {{pics:rgb-a=Original|rgb-b=Blue: Shadows +5, Highlights -4}}
 
-!! {{i:Highlight & Shadow}}Hold **OK** to reset. This resets all four curves together, not only the one you see.
+!! Hold **OK** to reset. This resets all four curves together, not only the one you see.
 !! The Red, Green and Blue curves are for photos only.
 
 ## to-contrast | Contrast

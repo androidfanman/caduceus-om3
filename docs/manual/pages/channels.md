@@ -13,7 +13,7 @@
 
 ## cc-bw | Black and white
 
-{{i:MONO, difference from B&W}}[B&W] makes a black and white version of the film. You can still use its curves, Contrast, Film Grain and Halation, which is gray here. Split toning tints the grays.
+[B&W] makes a black and white version of the film. You can still use its curves, Contrast, Film Grain and Halation, which is gray here. Split toning tints the grays.
 
 With B&W on, a new row appears under Color Channels: **Color Filter**. In the column on the left, its name is "Color Level".
 
@@ -40,7 +40,8 @@ With B&W on, a new row appears under Color Channels: **Color Filter**. In the co
 cap: Preview made with LookLab.
 
 ?? For landscapes, try Red. For people, try Yellow or Yellow-Green.
-!! The Creative Dial's MONO position is separate. It is the camera's own black and white, with its own settings, and Caduceus does not change it.
+?? Color Mix still works with B&W. There it acts as a color filter of your own on the grays. {{see:mix}}
+!! {{i:MONO, difference from B&W}}The Creative Dial's MONO position is separate. It is the camera's own black and white, with its own settings, and Caduceus does not change it.
 
 ## cc-false | False color
 

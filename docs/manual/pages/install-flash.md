@@ -20,7 +20,7 @@
 2. When it asks which build you want, choose **1, Firmware build**. This is the flashed version.
 3. Wait until it says **Done**.
   - The first time, it may download a small helper program.
-  - If it says **Stopped**, nothing was written. {{see:trouble}}
+  - If it says **Stopped**, no update file was made. {{see:trouble}}
 
 {{i:Restore file}}You now have two new folders:
 
@@ -31,8 +31,8 @@
 
 ## if-copy | Copy the files to the card
 
-{{i:DCOLYMP folder;OM3MOD folder;Card files}}The launcher offers to copy the files for you. Put the card in your computer, type **y** and press Enter. If the card already holds films of your own, the launcher asks
-before it replaces them.
+{{i:DCOLYMP folder;OM3MOD folder;Card files}}The launcher offers to copy the files for you. Put the card in your computer, type **y** and press Enter. If you have films of your own, on the card or in the camera, read
+{{p:up-own:Keeping films of your own}} first.
 
 To copy by hand, put the two folders **DCOLYMP** and **OM3MOD** at the top of the card, next to **DCIM** and not inside it:
 
@@ -51,9 +51,11 @@ Eject the card properly before you take it out.
 !! While the light is steady, do not switch the camera off, open the battery door or take the card out.
 !! If the light blinks straight away, without a steady phase, the camera did not accept the file and nothing changed. Copy the **DCOLYMP** folder again and check the battery.
 
-## if-finish | Finish
+## ! if-finish | Finish
 
 1. Put the card back in your computer and delete **E1479999.BIN** from the **DCOLYMP** folder. This keeps the camera from updating again by accident.
 2. Put the card in the camera, switch it on and **half-press the shutter button once**. The camera takes in the films. After that, any card works.
 
-?? To check the version, open the Setup Menu {{arrow}} **6. Reset/Clock/Language/Others** {{arrow}} **Firmware Version**. A line that says "Caduceus" shows it.
+!! If a card has a **FILMS.BIN** with other films, the camera takes those films instead. Use the same **FILMS.BIN** on all your cards.
+
+?? To check the version, open the Setup Menu {{arrow}} **6. Reset/Clock/Language/Others** {{arrow}} **Firmware Version**. A line that says "Caduceus" shows it. Take off a flash or other accessory first, because the line needs room on the page.

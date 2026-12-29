@@ -3,7 +3,7 @@ Picture Mode has two kinds of looks that you can change with Caduceus:
 
 |Look|What it is|
 |---|
-|**COLOR 1-4**|The camera's own Color Profiles. They start neutral, so they are good for building a look from nothing|
+|**COLOR 1-4**|The camera's own Color Profiles. COLOR 1 starts neutral, so it is good for building a look from nothing. COLOR 2-4 start from looks of the camera's own|
 |**FILM 1-20**|Twenty ready-made looks. Good for picking and shooting, or as a starting point|
 
 @ Super control panel: {{looks}}
@@ -13,6 +13,8 @@ Picture Mode has two kinds of looks that you can change with Caduceus:
 ~ 1 COLOR 1-4
 ~ 2 FILM 1-20 follow
 ~ 3 The film's name
+
+!! COLOR 1-4 and the films show only with the Creative Dial on **COLOR**, or on a position that you set to COLOR.
 
 {{i:FILM 1-20;COLOR 1-4;Films}}
 - The films are the same in every mode and in both versions of Caduceus. {{p:film-list:The 20 films}} shows them all.

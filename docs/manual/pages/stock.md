@@ -13,8 +13,9 @@
   Caduceus function, for example, would stay that way, and the stock firmware does not know that function.
 !! Do not load settings that you saved while Caduceus was installed. They can bring its values back.
 
-## st-sd | A quick way with the SD card version
+## st-sd | A quick way with the SD card version (beta)
 
 Take the card out, or use one without the **OM3MOD** folder, and switch the camera on. It then runs as stock until you put the card back. The loader stays in the camera but does nothing.
 
-!! Set Image Aspect to a stock shape before you remove **SDFULL.BIN** from the card.
+!! First set Image Aspect to a stock shape in every custom mode, and set buttons and dials with Caduceus functions back to stock ones. They stay as they are when the card is out. Do the same before you remove **SDFULL.BIN** from the card.
+!! If you forget the shape, the loader sets the Image Aspect in use to 4:3 when you switch on in a photo mode. It does not change the ones stored in custom modes.

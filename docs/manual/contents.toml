@@ -23,7 +23,7 @@ title = "Installing"
 sections = [
   { title = "What you need, and which version to choose", id = "need", file = "need.md" },
   { title = "Installing the flashed version", id = "install-flash", file = "install-flash.md" },
-  { title = "Installing the SD card version", id = "install-sd", file = "install-sd.md" },
+  { title = "Installing the SD card version (beta)", id = "install-sd", file = "install-sd.md" },
   { title = "Updating", id = "update", file = "update.md" },
   { title = "Going back to stock", id = "stock", file = "stock.md" },
 ]

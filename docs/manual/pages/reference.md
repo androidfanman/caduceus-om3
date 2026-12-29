@@ -3,7 +3,7 @@
 
 ## re-pm | Picture Mode
 
-{{menu:Shooting Menu 1|2. Picture Mode/WB|Picture Mode}} {{arrow}} COLOR 1-4 or a film. A film can start from its own values.
+{{menu:Shooting Menu 1|2. Picture Mode/WB|Picture Mode}} {{arrow}} COLOR 1-4 or a film. A film, and COLOR 2-4, can start from their own values.
 
 |Row|Values|Default|More|
 |---|
@@ -22,7 +22,7 @@
 |WB Compensation|A-B and G-M, 7 steps each way|[0]|{{pg:wbcomp}}|
 |Contrast|[-2] to [+2]|[0]|{{pg:to-contrast}}|
 |Sharpness|[-5] (off) to [+2]|[0]|{{pg:sh-sharp}}|
-|Corrections: Vignette|[Off], [On]|[On]|{{pg:sh-corr}}|
+|Corrections: Vignette|[Off], [On]|[On]; films: [Off]|{{pg:sh-corr}}|
 |Corrections: Noise Filter|[Off], [Low], [Std], [High]|Camera setting|{{pg:sh-corr}}|
 |Shading Effect|[-5] to [+5]|[0]|{{pg:gl-shading}}|
 |Glow / Clarity|[-5] (Glow) to [+5] (Clarity)|[0]|{{pg:gl-glow}}|
@@ -53,10 +53,11 @@
 |1. Operations {{arrow}} Button Settings {{arrow}} Button Function {{arrow}} {{up}} {{left}} {{right}} {{down}}|Most functions of the other buttons|As on stock|{{pg:bu-arrows}}|
 |Button Function {{arrow}} {{trash}}|The functions of the Fn button|[Off]|{{pg:bu-delete}}|
 |Button Function {{arrow}} CRT, ART, COLOR, MONO|[Normal], [CRT], [ART], [COLOR], [MONO]|[Normal]|{{pg:dial-films}}|
-|Button Function {{arrow}} every button|Added: [Night Mode], [Dial Swap], [Picture Mode]|not set|{{pg:night}}<br>{{pg:swap}}<br>{{pg:pm-button}}|
+|Button Function (photo and movie) {{arrow}} every button, except the arrow pad in movies|Added: [Night Mode], [Dial Swap], [Picture Mode]|not set|{{pg:night}}<br>{{pg:swap}}<br>{{pg:pm-button}}|
 |1. Operations {{arrow}} Dial Settings {{arrow}} Dial Function {{arrow}} A|Added: [ISO-A Upper Limit], [ISO-A Lowest S/S]|not set|{{pg:dial-a}}|
 |4. Information {{arrow}} Info Settings {{arrow}} Information 1, 2, 3|Added: 18 items to tick|all on|{{pg:info}}|
 |5. Grid/Other Displays {{arrow}} Grid Settings {{arrow}} Displayed Grid|Added: [Cross], [Ticks]|[Off]|{{pg:grids}}|
+|Grid Settings for the viewfinder {{arrow}} Displayed Grid|Added: [Cross], [Ticks]|[Off]|{{pg:grids}}|
 |Grid Settings {{arrow}} Level Gauge|[Standard], [Caduceus]|[Standard]|{{pg:level}}|
 |Grid Settings {{arrow}} Level Color (Tilted)|[White], [Red], [Yellow], [Orange], [Green], [Light Blue], [Blue], [Magenta]|[White]|{{pg:level}}|
 |Grid Settings {{arrow}} Level Color (Level)|The same eight colors|[Green]|{{pg:level}}|
@@ -66,13 +67,14 @@
 
 |Option|What it shows|More|
 |---|
-|6. Reset/Clock/Language/Others {{arrow}} Firmware Version|{{i:Firmware Version page}}A second line with the version of Caduceus|{{pg:if-finish}}|
+|6. Reset/Clock/Language/Others {{arrow}} Firmware Version|{{i:Firmware Version page}}A line with the version of Caduceus, if there is room for it|{{pg:if-finish}}|
 
 ## re-other | Without a menu entry
 
 |Feature|More|
 |---|
 |The Fn lever keeps Drive and Subject Detection|{{pg:lever}}|
+|White frame for the Frame Art Effect (flashed version)|{{pg:versions}}|
 |Focus stacking with more lenses|{{pg:stacking}}|
 |A film's own white balance mode|{{pg:fw-wb}}|
 |Film ISO (set in LookLab)|{{pg:fw-iso}}|

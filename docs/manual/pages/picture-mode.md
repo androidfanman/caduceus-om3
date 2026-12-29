@@ -12,6 +12,8 @@
 ~ 5 Hold **OK** to reset this row
 ~ 6 More rows. Five rows show at a time
 
+!! {{i:Creative Dial, on COLOR}}Turn the Creative Dial to **COLOR** first. Otherwise Picture Mode does not show the films.
+
 ## pm-move | Moving around
 
 |Do this|To|
@@ -43,5 +45,5 @@
 |Halation, Film Grain|{{see:grain-halation}}|
 |Border|{{see:border}}|
 
-!! The rows from Caduceus belong to COLOR 1-4 and the films. The camera's other Picture Modes keep their own settings.
-?? {{i:Picture Mode, closing time}}Picture Mode stays open for 30 seconds after your last press, so there is no need to hurry.
+!! These rows belong to COLOR 1-4 and the films. Other Picture Modes keep their own settings.
+?? {{i:Picture Mode, closing time}}Picture Mode stays open for 30 seconds after your last press.

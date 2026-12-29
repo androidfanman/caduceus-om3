@@ -32,7 +32,9 @@
 |[Dial Swap]|Gives the two dials their second set of jobs. {{see:swap}}|
 |[Night Mode]|Turns the menus red and dims the screens. {{see:night}}|
 
-All three are at the end of every button's list, just before [Off].
+All three are at the end of each button's list, just before [Off].
+
+!! {{i:Movies, button functions}}Movies have a page of their own: {{menu:Custom Menu|1. Operations|Button Settings|Button Function}} (movie). Set the buttons for movies there. Its arrow pad does not offer these three functions.
 
 ## bu-dial | The Creative Dial
 

@@ -35,4 +35,4 @@ cap: Previews made with LookLab.
 cap: Preview made with LookLab.
 
 !! To remove dark corners that come from the lens, use Vignette on the Corrections row. {{see:sharp}}
-!! Shading is not available with High Res Shot.
+!! Shading is not available with High Res Shot, Live ND, Live GND, Multiple Exposure, Keystone Comp., Fisheye Compensation and ISO bracketing (ISO BKT). 
