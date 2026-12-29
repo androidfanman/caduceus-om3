@@ -18,7 +18,7 @@ You do not have to use all of it. Caduceus starts with most of its options off, 
 
 - **It is not made or supported by OM Digital Solutions.** Please do not send them questions about Caduceus.
 - **It is not for other cameras.** It works only on the OM-3, and only on firmware 1.1.
-- **It is not for movies.** The films and effects are for photos. Movies do not get the full film look, but some basic settings of a film, such as contrast, can still show.
+- **It is not for movies.** The films and effects are for photos. Movies do not list the films. See {{p:fi-movies:Movies and S&Q}}.
 - **It does not touch your photos.** Your RAW files stay as the camera makes them.
 
 ## ! what-risk | The risk, in plain words

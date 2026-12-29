@@ -34,7 +34,7 @@
 
 All three are at the end of each button's list, just before [Off].
 
-!! {{i:Movies, button functions}}Movies have a page of their own: {{menu:Custom Menu|1. Operations|Button Settings|Button Function}} (movie). Set the buttons for movies there. Its arrow pad does not offer these three functions.
+!! {{i:Movies, button functions}}Movies have a page of their own: {{menu:Custom Menu|1. Operations|Button Settings|Button Function}} (movie). Set the buttons for movies there. It offers Dial Swap and Night Mode, but not Picture Mode, and its arrow pad offers none of the three.
 
 ## bu-dial | The Creative Dial
 

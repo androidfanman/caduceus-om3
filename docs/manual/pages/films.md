@@ -1,4 +1,4 @@
-<!-- Sources: README "The 20 film sims", docs/USING.md, docs/FAQ.md, filmlist.s. -->
+<!-- Sources: README "The 20 film sims", docs/USING.md, docs/FAQ.md, filmlist.s. Movies: research/notes/2026-12-29-films-kept-out-of-video.md (#284, camera-tested). -->
 Picture Mode has two kinds of looks that you can change with Caduceus:
 
 |Look|What it is|
@@ -17,7 +17,7 @@ Picture Mode has two kinds of looks that you can change with Caduceus:
 !! COLOR 1-4 and the films show only with the Creative Dial on **COLOR**, or on a position that you set to COLOR.
 
 {{i:FILM 1-20;COLOR 1-4;Films}}
-- The films are the same in every mode and in both versions of Caduceus. {{p:film-list:The 20 films}} shows them all.
+- The films are the same in every photo mode and in both versions of Caduceus. {{p:film-list:The 20 films}} shows them all.
 - None of the films has grain, a border or glow, so you can add your own. Only CineStill 800T has Halation.
 - The film names say what inspired each look. They are not products of the film makers.
 
@@ -25,6 +25,19 @@ Picture Mode has two kinds of looks that you can change with Caduceus:
 
 {{i:Changes, how they are kept}}Every film and every COLOR keeps its own changes. If you switch to another film and come back, or switch the camera off, your changes are still there.
 Your films, your changes and the film you were using are all kept in the camera, not on the card.
+
+## fi-movies | Movies and S&Q
+
+{{i:Movies, Picture Mode;Same as photo;H.265;OM-Log400}}The films are for photos, so movies do not list them. The camera has a Picture Mode setting of its own for movies: **MENU** {{arrow}} the {{movie}} menu {{arrow}} **2. Picture Mode/WB** {{arrow}} **Picture Mode**.
+
+|Your choice there|What Picture Mode lists in movies|
+|---|
+|Same as photo ({{photo}} symbol, H.264 only)|COLOR 1-4, each with its own settings|
+|Any other|The camera's own movie looks, as on stock. With H.264: Cine1, Cine2, Flat and OM-Log400. With H.265: OM-Log400 and HLG|
+
+- Your film comes back, with your changes, when you half-press the shutter button in a photo mode.
+
+!! With Same as photo and a film in use for photos, a movie can still show the film's basic settings, such as contrast. To avoid that, open Picture Mode once in the movie mode.
 
 ## fi-own | Films of your own
 

@@ -30,7 +30,7 @@ Not sure where to start? Try one of these. For all of them, see {{p:film-list:Th
 ## qs-know | 3. Good to know
 
 - **Live view shows the colors,** but not Film Grain and Halation. Look at the photo in playback.
-- **The films are for photos.** Movies do not get the full film look, but some basic settings, such as contrast, can still show.
+- **The films are for photos.** In movies, Picture Mode does not list them.
 - **RAW files are not changed.** The look goes into the JPEG.
 - **You cannot ruin a film.** Holding **OK** on it always brings it back.
 

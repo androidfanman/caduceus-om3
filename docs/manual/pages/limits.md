@@ -6,8 +6,7 @@
 {{i:Movies;S&Q}}
 |What|Limit|
 |---|
-|Movies and S&Q|No films, grain, Halation, border or other effects. Some basic settings of a film, such as contrast, can still show|
-|10-bit movies (Video Codec H.265)|Picture Mode on a button does not open. The camera offers only OM-Log400 and HLG|
+|Movies and S&Q|No films, grain, Halation, border or other effects. See {{p:fi-movies:Movies and S&Q}}.|
 |S&Q with the Creative Dial on COLOR, ART, CRT or MONO|S&Q movies cannot be recorded, as on stock. Normal movies can|
 |RAW files|The look is not baked in. It goes into the JPEG|
 |CRT, ART, MONO and the other Picture Modes|Keep the camera's own settings. The Picture Mode rows of Caduceus are for COLOR 1-4 and the films|
