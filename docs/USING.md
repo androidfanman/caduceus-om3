@@ -34,6 +34,9 @@ From v0.40-alpha Picture Mode stays open 30 s when you leave it alone (8 s befor
 **Quicker:** on the super control panel, select the Picture Mode cell and turn a dial. It steps through COLOR 1–4, then
 FILM 1–20.
 
+**In video and S&Q** Picture Mode shows COLOR 1–4 only, each with its own settings. Your film is back, with your changes,
+at the first half-press in photo mode.
+
 ## Naming COLOR 1–4
 
 *Not in v0.42.1: this comes with the next release.*
