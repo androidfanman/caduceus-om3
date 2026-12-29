@@ -1,6 +1,6 @@
 ---
 area: video
-through: 2026-12-20
+through: 2026-12-29
 ---
 
 # Video and Stills & Quick (S&Q)
@@ -19,6 +19,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - Mode code 10 means video and S&Q in om-emu. On the camera B reads code 0 and the switch gives photo, so B keeps its looks (analysis, [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - Blacks / Whites, the one tone setting video has, reaches live view in video at once, not at the camera's next rebuild (emulator, [#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 - Clarity has the same gate as Glow: not in video or S&Q (emulator, [#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
+- In 10-bit video (Video Codec H.265, setting 2131 = 1) there are only OM-Log400 and HLG, so the movie buttons do not offer Picture Mode and a button set to it does nothing (emulator, [#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)).
 
 ## Code and addresses
 | What | Where | Status | Entry |

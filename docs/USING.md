@@ -284,6 +284,9 @@ shooting screen move with it at once, as when you flip the lever.
 - With Fn Lever Function mode1 the button swaps whatever the lever chose; with mode2 or Off the button alone switches.
 - Every power-on starts unswapped. Nothing to put on the card.
 
+In 10-bit video (Video Codec H.265) the camera has no picture modes to choose from, so the video buttons' lists leave
+out **Picture Mode** there. A button you set to it before does nothing in 10-bit and works again in 8-bit (H.264).
+
 ## Night Mode: red menus and dim screens on a button
 
 **Night Mode** is a choice in every Button Function list (Custom Menu › Button Settings › Button Function), just before
