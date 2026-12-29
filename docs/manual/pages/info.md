@@ -7,7 +7,7 @@
 2. {{scr:info-list:The list of items with ticks}}Go down past the camera's own four rows. Press **OK** to tick or untick an item.
 3. Go back to shooting and press **INFO** to see that display.
 
-{{pics:info-before=Everything on|info-after=Most items off}}
+{{pics:info-before=All items on|info-after=Most items off}}
 
 |{{i:Remaining Files;Remaining Movie Time}}Items that you can turn on or off|(default: all on)|
 |---|
