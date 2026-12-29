@@ -112,6 +112,10 @@ SECTIONS {
   .hook_bgd     0x611eae1e : { *(.hook_bgd) }
   .hook_blk     0x611c7922 : { *(.hook_blk) }   /* border preview: the line lookup's loop end -> bl_tail */
   .hook_band    0x610f66d3 : { *(.hook_band) }  /* #127: the grid helper's RECT call, before it -> bl_band */
+  .hook_nig     0x601f3639 : { *(.hook_nig) }   /* #182 Night Mode: the viewfinder's OSD gain -> ni_gain */
+  .hook_nil     0x601f3ca9 : { *(.hook_nil) }   /* #182 Night Mode: the rear screen's backlight step -> ni_lcd */
+  .hook_nie     0x601f45fb : { *(.hook_nie) }   /* #182 Night Mode: the viewfinder's register writer -> ni_evf */
+  .hook_nip     0x6020f248 : { *(.hook_nip) }   /* #182 Night Mode: the palette word's maker -> ni_pal */
   .hook_evl     0x601f368f : { *(.hook_evl) }   /* #127: the OSD level setter's OSD1 call -> bz_osd1 */
   .hook_evm     0x6020dcaa : { *(.hook_evm) }   /* #127: the other level write's OSD1 call -> bz_osd2 */
   .hook_rt      0x610dabe4 : { *(.hook_rt) }    /* #159: the picture object's draw, its end -> rt_draw (row page titles in the camera's font) */
@@ -487,5 +491,13 @@ cr_szb        = 0x611f9660;         /* #97: its record loop after `add cr_szt,a1
 cr13_back     = 0x61050b59;
 bl_rect     = 0x610f74e6;         /* border preview #127: GPI_DRAW_OSD_RECTANGLE's port (research/border/README.md) */
 bz_lvl      = 0x60211d01;         /* #127: the OSD level setter's one-plane write (a0 level, d1 plane, d0 channel) */
+NI_GAINR = 0x601f363f;            /* #182 night.s: where the brightness hooks go back to */
+NI_LCDR = 0x601f3cae;
+NI_EVFR = 0x601f4600;
+NI_AEFORCE = 0x601f34f2;          /* stock: forget the automatic viewfinder level, so the next step sets it */
+NI_DEV = 0x601f1d26;              /* stock: d0 = the screens that are on (1 rear screen, 2 viewfinder) */
+NI_SEND = 0x6004f3bd;             /* stock: send command d1 with data a0 to task queue d0 and wait, [d2,d3,a2,a3],72 */
+NI_DISPQ = 0x60043286;            /* the display task's queue id (halfword) */
+NI_PALR = 0x6020f24d;             /* #182 night.s: the palette word's maker after its first two instructions */
 bz_lvret    = 0x601f3698;         /* #127: the level setter after its OSD1 call */
 bz_lvret2   = 0x6020dcb2;         /* #127: the other level write (0x6020dc80) after its OSD1 call */

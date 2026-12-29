@@ -284,6 +284,17 @@ shooting screen move with it at once, as when you flip the lever.
 - With Fn Lever Function mode1 the button swaps whatever the lever chose; with mode2 or Off the button alone switches.
 - Every power-on starts unswapped. Nothing to put on the card.
 
+## Night Mode: red menus and dim screens on a button
+
+**Night Mode** is a choice in every Button Function list (Custom Menu › Button Settings › Button Function), just before
+**Dial Swap**. A press turns all text, icons and menus red and dims both the rear screen and the viewfinder, so the
+camera spares your eyes in the dark; another press gives back the colors and your own brightness.
+
+- The live picture and your photos in playback keep their colors and only look dimmer. Your photos don't change.
+- The screens go to the camera's own lowest brightness, -7. Your brightness settings are not touched.
+- Everything drawn over the picture turns red, so the histogram and our color pages lose their colors while it is on.
+- Every power-on starts with it off. Nothing to put on the card.
+
 ## A minimum shutter speed on a dial in A (from v0.41)
 
 In A mode a dial can set the camera's own **ISO-A Lowest S/S** (Shooting Menu 1 › 3. ISO/Noise Reduction: the slowest

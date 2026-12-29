@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-24
+through: 2026-12-28
 ---
 
 # Stock routines and assets we can reuse
@@ -93,6 +93,8 @@ Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9;
 - Live view and focus: the display set-up's areas 0x602ed11e / 0x602ed152 / 0x602ed186 (rows at 0x602ed132 / 166 / 19a), the AF point grids 0x60a3cd1e / 0x60a3cd4a (rows at 0x60a3cd32 / 0x60a3cd5e; a 0 x 0 row logs 0x0f804001 at 0x60903f0f), the window made from them 0xa33ca38e (0x60903e88; columns / rows by 0x60913aad; emulator, [focus points](../2026-12-22-crop-built-in-focus-points-and-area.md)), the AF target limits x 0x6035f79c / y 0x6035f7c8, the target screens' area table 0x615ee5c0 (lookups 0x6129212b, 0x61291330, 0x612926b2; a fourth, 0x61290b62, compares on an 11-column grid and stays on the stock table), getAspectRatio 0x60c14644 (Magnify), the viewfinder Style 1 / 2 box table 0x60378140 (read at 0x6117d036), the frame-line styles 0x60377760.
 - AF result to the display (read only, not called): On1 / On2's boxes from 0x60907645 (the in-focus points, area numbers row x 39 + column) through 0x60046885 (d0 kind, a0 boxes of 8 B, d1 count; count at 0xa320e766). Analysis ([focus points](../2026-12-22-crop-built-in-focus-points-and-area.md)).
 - Labels and menus: the GUI value read 0x610fd8ef (16 call sites, `cr_gvl`), the picture lookup 0x610f5611 (`cr_ic`), the playback labels' choice setter 0x6128abe0 (`cr_lbs`, read at 0x611509bc; `pb_lbs`), the SCP strip 0x61560388 and its list 0x615491c0, the panel cell list 0x615582b4, RAW Data Edit / JPEG Edit validators 0x6061c50c / 0x6061c520 and picture lists 0x616462e8 / 0x61647330.
+- Screens and their brightness (Night Mode, `night.s`): send a command to a task and wait 0x6004f3bd (d0 the task's queue id, d1 the command, a0 its data, `[d2,d3,a2,a3],72`; the display task's id is the halfword 0x60043286, its command 7 sets the brightness index 0..14 of the screen that is on, as 0x601f34bf sends it); the screens that are on 0x601f1d26 (d0 bit 0 the rear screen, bit 1 the viewfinder; leaf, uses only d0); "no automatic viewfinder level yet" 0x601f34f2 (leaf, uses only d0; the next automatic step sets the level again). The command's step is 0x601f2d2c; its tables 0x602d4b44 (rear screen, index and percent) and 0x602d5638 (viewfinder, index, panel level, OSD level). Brightness settings, -7..7: `KEY_REAR_BRIGHTNESS`, `KEY_EVF_BRIGHTNESS` (getter 0x60063380). Emulator ([the screens' brightness](../2026-12-28-night-mode-the-screen-brightness.md)).
+- The palettes of the menus and screen text (Night Mode): one word per entry made at 0x6020f248, called only by the three layers' uploads 0x6020b05e / 0x6020b164 / 0x6020b266 and a factory shell color test 0x601fe3d6; "send again" flags 0x62b77cb1 (2 sets x 3 layers x {colors, see-through}), read by the screen update at 0x60b1f0e0. Emulator ([the palette words](../2026-12-28-night-mode-the-palette-words.md)).
 - Frames and places by ratio: focus stacking's frame style 0x61238902 and its rectangle lookup 0x6117df23 (table 0x603781d4, 10 x {u16 style, i16 x0, y0, x1, y1}, count at 0x6117df60), Magnify's place after AF 0x60c0dfa0 (jump table 0x60e905e4, cases 0x60c0e22a / 0x60c0e283; its read at 0x60c0e18e, call 0x60c0e191; hands over to 0x60c16495). Emulator ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
 - Subject detection hands its frames over with its ratio (mdet_laf_dl_get_subject_detect_frame 0x6087256d; knows 1, 2, 3, 4, 9, 10 only).
 - Tried and dropped: holding the SD card build's start at the start-up task's live view call 0x60215b60 until the card code is in (`feature/sd-load-wait`): it reorders the camera's own start-up.
@@ -101,13 +103,17 @@ Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9;
 
 ## Patch sites
 
-Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 117 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
+Each row is a place in stock code where we overwrite a few bytes to jump into ours (`tools/test/hooks.json`, 121 sites). A patch site is not a stock routine we call: it is where our code takes over a stock one. `research/tools/check_stock_hooks.py` fails when `hooks.json` has a site this table lacks. Add a row with the hook. The text is taken from the comments in `firmware/src/`, not read from the stock code. The "our use" of the sites marked * is thin: it comes from the target function's name and nearby comment.
 
 | Address | Hook | Stock code there | Our use | Source |
 |---|---|---|---|---|
 | 0x60046a19 | hook_crp | The boxes' screen row picker: cmp 10,d0; beq 0x60046a2f; bra 0x60046a31 (d0 the ratio). | cr_rowp gives XPan / 21:9 16:9's row, 5:4 keeps 4:3's, so the green AF box sits on the target. | crop.s |
+| 0x601f3639 | hook_nig | The viewfinder's OSD level setter: movbu (0xa32da67d),d1 (d0 the level, paired with the panel level). | ni_gain gives level 128, that of brightness -7, while Night Mode is on. | night.s |
 | 0x601f368f | hook_evl | The OSD level setter 0x601f3639 makes its OSD1 call: clr d1, mov a2,a0, call 0x60211d01. | bz_osd1 sets OSD1 to full level 128 so the black band is not see-through. | editor.s |
+| 0x601f3ca9 | hook_nil | The rear screen's backlight step: mov d0,d2, mov 6,d0, mov 2,d1 (d0 the percent as a float, 254.0 off). | ni_lcd lowers the percent to 2.5, that of brightness -7, while Night Mode is on. | night.s |
+| 0x601f45fb | hook_nie | The viewfinder's register writer: mov a1,(20,sp), mov (48,sp),a2, mov d1,d2 (d0 the register, a0 the bytes). | ni_evf lowers the panel level to 7, that of brightness -7, while Night Mode is on. | night.s |
 | 0x6020dcaa | hook_evm | The camera's other OSD level write 0x6020dc80 makes its OSD1 call: clr d1, mov a2,a0, mov d3,d0, call 0x60211d01. | bz_osd2 sets OSD1 to full level 128, as bz_osd1 does. | editor.s |
+| 0x6020f248 | hook_nip | The palette word's maker: movbu (12,sp),d3, mov a1,d2 (d0 Y, d1 Cb, a1 Cr, (12,sp) see-through, a0 where it goes). | ni_pal makes the entry red at its own brightness while Night Mode is on. | night.s |
 | 0x603c8038 | hook_nr1 | Calls the stills Noise Filter getter (0x9719): call getter, 12 byte frame. | s_nr lets the code block answer the value, else stock getter. | editor.s |
 | 0x603e767f | hook_sh | Calls the Sharpness getter (0x8119, capture +37648). | s_nr lets the code block answer the value, else stock getter. | editor.s |
 | 0x603e7891 | hook_nr2 | Calls the noise filter getter at capture +37674. | s_nr lets the code block answer the value, else stock getter. | editor.s |

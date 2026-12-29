@@ -96,6 +96,12 @@ CROPQ_GUI = {   # (the record mode asked, w, h, the note's code, w, h): the reco
     (57, 5184, 1920, 1, 5184, 1920): 1, (57, 5184, 1920, 2, 5184, 1920): 2, (57, 5184, 2224, 1, 5184, 1920): 57,
     (57, 5184, 1920, 0, 5184, 1920): 57, (1, 5184, 2920, 5, 5184, 2920): 1}
 CROPQ_PICTURE = {(5, 1): 16, (1, 1): 1, (5, 57): 0}   # 0x6110130d (file type, record mode): the quality picture code
+# #182 Night Mode on, by direct calls from its hook sites: what the stock code gets back. The two "off" values pass
+# unchanged (a screen that is off or in the viewfinder's dark mode stays so); a usual one is lowered, so it was on.
+NIGHTOFF, NIGHTDARK = 'night-mode-keeps-the-backlight-off', 'night-mode-keeps-the-viewfinder-dark'
+NIGHT_GUARDS = {   # test: (hook site, where ni_lcd / ni_gain go back to, the register there, {given in d0: got})
+    NIGHTOFF: (0x601f3ca9, 0x601f3cae, 'd2', {0x437e0000: 0x437e0000, 0x422a0000: 0x40200000}),   # 254.0; 42.5 -> 2.5 %
+    NIGHTDARK: (0x601f3639, 0x601f363f, 'd0', {32: 32, 101: 128})}                                 # OSD gain
 GRAIN_GAINS = {1: (400, 175), 3: (1024, 448), 5: (1536, 672)}   # strength -> texture Y gain, Cb / Cr gain (xblock.s)
 # fix/section-gates (2026-11-17): live view's picture set-up runs three section-2 sites that lead into section 6, also at
 # power-on, while the camera may still be marking section 6 ready (research/NOTES.md "Section order audit"). Each site,
@@ -1515,13 +1521,13 @@ def CROP_SAVED(v):                               # crop built-in 1: the camera's
     return ((0x2c2, f'{v:02x}'), (0x32458, f'{v:02x}'))   # copies in store M), as for its own ratios
 
 
-# #97: Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Magnify (two rows up from Off
-# in its picker, first column; Off is in the last of the 4 since #250), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
-DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up left left left ok wait menu wait menu wait'
-# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 7 rows up and one left). Held, Delete posts
+# #97: Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Magnify (three rows up from Off
+# in its picker; both in the first of its 4 columns since #182), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
+DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up up ok wait menu wait menu wait'
+# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 7 rows up and two left). Held, Delete posts
 # its long press (om-emu: while Keystone is open); the camera's long-press handler for a Keystone state (0x610a4327, AF-ON's
 # long press there) runs the function's long-press step by the pressed button's setting: for Keystone, KEYSTONE_LONG.
-DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' left ok wait menu wait menu wait'
+DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' left left ok wait menu wait menu wait'
 KEYSTONE_LONG = '61083d86'
 # #213: the arrow pad on Direct Function, then the up row's picker (it opens on Exp. Comp.); and the |o| button = CP
 ARROW_ROWS = 'menu left left left left left ok ok wait' + ' down' * 5 + ' ok wait left wait ok wait'
@@ -1817,22 +1823,29 @@ FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   
 # power-off does not finish in that mode (S-SHUTDOWN, also on a build without this feature), so those runs end with a
 # half-press click, whose release writes the debug log, and no power-off.
 # Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Peaking (from Off: three rows up,
-# one left), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
+# two left), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
 PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
-                     ' ok wait up up up left ok wait menu wait menu wait')
+                     ' ok wait up up up left left ok wait menu wait menu wait')
 PK_STOP = '60cedf72'
-# Dial Swap: the same Delete row -> Dial Swap (#250: Dial Swap, Picture Mode, Off in its picker, so two left from Off), back to shooting.
+# Dial Swap: the same Delete row -> Dial Swap (#250, #182: Night Mode, Dial Swap, Picture Mode, Off in its picker, so two left from Off), back to shooting.
 DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left ok wait menu wait menu wait'
 # #137 Picture Mode on a button (pmbtn.s): the Delete row -> Picture Mode (just before Off: one left); the |o|
-# button (om-emu 'lvkey', stills sid 1292, the third row) the same, from its own function, one row above
-# Off and two to the left. |o| goes through the shared assignable-button event.
+# button (om-emu 'lvkey', stills sid 1292, the third row) the same, from its own function, down one row
+# and two to the right. |o| goes through the shared assignable-button event.
 PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left ok wait menu wait menu wait'
-PM_LVKEY = 'menu left left left left left ok ok down down ok wait down right ok wait menu wait menu wait'
+PM_LVKEY = 'menu left left left left left ok ok down down ok wait down right right ok wait menu wait menu wait'
 # The arrow pad (its row, the sixth) on Direct Function, then |o| (row 3, three up) set to Picture Mode: the owner's
 # set-up (pm3: Up on Dial Swap needs it)
 PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
-            'wait down right ok wait menu wait menu wait')
+            'wait down right right ok wait menu wait menu wait')
 PM_LINE = lambda p, o, f: rf'^picture-mode-button: presses={p} opened={o} panel_turned={f} checked=\d+$'
+# #182 Night Mode on a button (night.s): the Delete row -> Night Mode (left of Dial Swap: three left from Off)
+NI_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left left ok wait menu wait menu wait'
+NI_LINE = lambda on, n: rf'^night-mode: on={on} presses={n}$'
+NI_WORD = '6020f24d'              # the palette word's maker, after our hook: d0 Y, d1 Cb, d2 Cr
+NI_LCD = '601f3cb4'               # the rear screen's backlight step: d2 = the percent, a float
+NI_DIM, NI_USUAL = 0x40200000, 0x422a0000     # 2.5 (brightness -7), 42.5 (brightness +-0)
+NI_EVF, NI_GAIN = 'a32da6cb', 'a32da67c'      # the viewfinder's panel level and its OSD gain, as last sent
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 # Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box
 # set to ISO-A Lowest S/S (up four times from the stock Exposure Comp.: F-number, Off, ISO-A Upper Limit, ours), back
@@ -2062,6 +2075,41 @@ TESTS = {
     'dial-swap-ended-by-the-lever': [               # the lever's flip (fnlever.s) ends it; gate opened as fn-lever's
         LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait {DS_DELETE} s1 wait wait delete wait lever:1 wait s1 wait wait '
              'poweroff', expect=[r'^dial-swap: on=no presses=1 lever_ended=1 ']),
+    ],
+    # #182 Night Mode on a button (night.s). White (Y 235) comes out red: Y 70, Cb 89, Cr 245.
+    'night-mode-press-turns-the-screen-red': [
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait hit:{NI_WORD}:d0=70,d1=89,d2=245 delete wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('yes', 1), r'^dial-swap: on=no presses=0 ']),
+    ],
+    'night-mode-press-dims-the-rear-screen': [
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait hit:{NI_LCD}:d2={NI_DIM} delete wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('yes', 1)]),
+    ],
+    'night-mode-second-press-brings-the-colors-back': [
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait delete wait wait hit:{NI_WORD}:d0=235,d1=128,d2=128 delete wait '
+             'wait expect:hit s1 wait wait poweroff', expect=[NI_LINE('no', 2)]),
+    ],
+    'night-mode-second-press-brings-the-brightness-back': [
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait delete wait wait hit:{NI_LCD}:d2={NI_USUAL} delete wait wait '
+             'expect:hit s1 wait wait poweroff', expect=[NI_LINE('no', 2)]),
+    ],
+    'night-mode-dims-the-viewfinder-and-back': [   # EVF Auto Luminance off (the display's own copy of it)
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait poke:a32da640=00000000 delete wait wait expect:mem:{NI_EVF}=07 '
+             f'expect:mem:{NI_GAIN}=80 delete wait wait expect:mem:{NI_EVF}=1c expect:mem:{NI_GAIN}=65 s1 wait wait '
+             'poweroff', env=(('DEVICE', 'evf'),), expect=[NI_LINE('no', 2)]),
+    ],
+    'night-mode-automatic-viewfinder-is-set-again': [   # EVF Auto Luminance on: the camera's "no level yet" mark (119)
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait poke:a32da640=01000000 pokeb:a32da674=20 delete wait '
+             'expect:mem:a32da674=77 s1 wait wait poweroff', env=(('DEVICE', 'evf'),), expect=[NI_LINE('yes', 1)]),
+    ],
+    'night-mode-off-leaves-colors-and-brightness': [   # behavior left alone: Delete not set to it. An eye at the
+        # viewfinder and away again sends the palettes and the rear screen's brightness: the stock white, 42.5 percent
+        Boot(f's1 wait wait hit:{NI_WORD}:d0=235,d1=128,d2=128 delete wait eye wait wait tft wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
+        Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_USUAL} delete wait eye wait wait tft wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
+        Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_DIM} delete wait eye wait wait tft wait wait expect:nohit '
+             's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
     ],
     # #137 Picture Mode on a button (pmbtn.s): the press and release do OK's, and the panel OK opens comes up on
     # Picture Mode (ID_ST_DIRECT_PICTUREMODE_ART) instead.
@@ -5032,6 +5080,28 @@ def run_croppl(emu, build, out, card0):
     return CROPPL, errors
 
 
+def night_guard(name):
+    """The test NIGHT_GUARDS[name]: ni_on set, then the hook site with each value."""
+    def run(emu, build, out, card0):
+        d = out / name
+        d.mkdir(parents=True, exist_ok=True)
+        site, back, reg, cases = NIGHT_GUARDS[name]
+        ni_on = f"{elf_symbols(build / 'p.elf').get('ni_on', 0):#x}"
+        spec = [{'name': f'{v:#x}', 'pc': site, 'stop': [back], 'max': 200, 'mem': [[ni_on, '01']],
+                 'restore': [[ni_on, '00']], 'regs': {'d0': v}} for v in cases]
+        res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+        if isinstance(res, str):
+            return name, [res]
+        errors = []
+        for v, want in cases.items():
+            r = res[f'{v:#x}']
+            got = r['regs'][reg] if r['steps'] < 200 else 'no return'
+            if got != f'{want:x}':
+                errors.append(f'{site:#x} with {v:#x}: {got}, not {want:x}')
+        return name, errors
+    return run
+
+
 def run_cropq(emu, build, out, card0):
     """0x60c7c18a for CROPQ_NOTE (result and note), cr_pqg for CROPQ_GUI, 0x6110130d for CROPQ_PICTURE."""
     d = out / CROPQ
@@ -7220,7 +7290,7 @@ DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: r
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
           ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
-          CROPREAD: run_cropread}
+          CROPREAD: run_cropread, **{n: night_guard(n) for n in NIGHT_GUARDS}}
 
 
 def main():
