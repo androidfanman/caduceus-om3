@@ -23,7 +23,6 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - Blacks / Whites, the one tone setting video has, reaches live view in video at once, not at the camera's next rebuild (emulator, [#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 - Clarity has the same gate as Glow: not in video or S&Q (emulator, [#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 - 10-bit video (Video Codec H.265, setting 2131 = 1) has only OM-Log400 and HLG. The video buttons do not offer Picture Mode in either codec (camera-tested, [#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)).
-- In 8-bit video with the movie Picture Mode setting on Same as photo, the control panel's Picture Mode still lists FILM 1-20 after COLOR 1-4, where the unmodified firmware has COLOR 1-4 only (emulator, [#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)). #283 changes that. With any other choice both list the camera's video presets.
 
 ## Code and addresses
 | What | Where | Status | Entry |
