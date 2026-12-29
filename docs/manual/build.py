@@ -1,7 +1,7 @@
 """Builds the Caduceus manual (PDF) from contents.toml, pages/ (format: markup.py), style.css and the pictures.
 
 usage: python3 docs/manual/build.py OUT.pdf        (needs: pip install weasyprint)
-Pictures: python3 docs/manual/pictures.py makes them again when a screen changes.
+Pictures: python3 docs/manual/pictures.py makes them again when a screen changes.  The cover's camera: cover_camera.py.
 Afterwards: python3 docs/manual/check.py OUT.pdf tests every link and page number."""
 import html
 import math
