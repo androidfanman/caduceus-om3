@@ -107,6 +107,57 @@ def guide5(word):
     return g
 
 
+def _shape(ch, w, h, dx=0.0, dy=0.0, S=16):
+    """glyph ch as a w x h coverage array (0..1), its strokes dx / dy px heavier than the font's"""
+    from PIL import ImageDraw
+    from scipy import ndimage
+    im = Image.new('L', (60 * S, 60 * S), 0)
+    ImageDraw.Draw(im).text((5 * S, 2 * S), ch, font=mkguides.font(mkguides.FONTS, 24 * S), fill=255)
+    a = np.array(im) > 128
+    ys, xs = np.nonzero(a)
+    a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    px, py = round(dx * S), round(dy * S)
+    a = np.array(Image.fromarray((a * 255).astype(np.uint8)).resize((w * S - px, h * S - py), Image.LANCZOS)) > 128
+    a = np.pad(a, ((py // 2, py - py // 2), (px // 2, px - px // 2)))
+    a = ndimage.binary_dilation(a, structure=np.ones((py + 1, px + 1)))
+    return a.reshape(h, S, w, S).mean(axis=(1, 3))
+
+
+# The COLOR row's "Name [INFO]" stands beside the camera's "Reset [OK Hold]" (owner: "these should match"). Drawn here to
+# sizes measured on Reset and on the camera's INFO key, not copied: capitals 32 rows, small letters 23, both on row 40;
+# strokes 3 px and a soft one; 4 px from word to key. (letter, width, height, gap after, dx, dy)
+NAME_WORD = (('N', 18, 32, 4, 0.4, 0.0), ('a', 13, 23, 4, 0.7, 0.3), ('m', 22, 23, 3, 0.6, 0.2), ('e', 14, 23, 0, 0.7, 0.3))
+# The key: white 60 x 36 from row 7, its corners cut; the letters' (x, width, dx, dy) in it, rows 12..37.
+NAME_KEY = (('I', 4, 3, 0.0, 0.0), ('N', 9, 15, 0.6, 0.0), ('F', 26, 12, 0.0, 0.0), ('O', 39, 17, 0.6, 0.4))
+
+
+def name_hint():
+    """-> the 50-row palette array of "Name [INFO]": white with a 1 px dark line and a faint one round it"""
+    from scipy import ndimage
+    cov = np.zeros((50, 3 + sum(w + g for _, w, _, g, _, _ in NAME_WORD) + 4 + 60 + 3))
+    x = 3
+    for ch, w, h, gap, dx, dy in NAME_WORD:
+        cov[41 - h:41, x:x + w] = _shape(ch, w, h, dx, dy)
+        x += w + gap
+    x += 4                                        # the key's first white column
+    img = np.zeros(cov.shape, dtype=np.uint8)
+    img[cov > 0.2] = 11
+    img[cov > 0.55] = WHITE
+    img[7:43, x:x + 60] = WHITE
+    e = ndimage.distance_transform_edt(img == 0)
+    img[(e > 0) & (e < 1.5)] = EDGE
+    img[(e >= 1.5) & (e < 2.5)] = 9
+    for yy in (7, 42):
+        img[yy, [x, x + 59]] = 12
+    for ch, lx, w, dx, dy in NAME_KEY:
+        c = _shape(ch, w, 26, dx, dy)
+        reg = img[12:38, x + lx:x + lx + w]
+        reg[c > 0.2] = 11
+        reg[c > 0.4] = 12
+        reg[c > 0.6] = EDGE
+    return img
+
+
 TITLE_H, GUIDE_H = 70, 50      # menu-order: the curve pages' guide with "Curves" over it (rgbcurves.inc CV_GD*)
 TITLE_BASE = 35                # the title's baseline in its TITLE_H rows (screen y 493)
 

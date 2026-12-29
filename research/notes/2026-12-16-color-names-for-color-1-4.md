@@ -29,7 +29,8 @@ branch: feature/color-names-main
   swallowed (they would close Picture Mode / reset the profile).
 - **The hint:** property 12 (screen +4754, 2 B) drives the "Reset [OK Hold]" scene: records 0x6146e304 (the plate) and
   0x6146e35c (the text). The plate's is 370 px wide now with five pictures of ours (`mkicons.name_hints`); `cn_pu` adds 3
-  to its byte for "Name [INFO]". "Name [INFO]" alone has no box; DESIGN.md A9 gives hints a thin grey box.
+  to its byte for "Name [INFO]". No box round "Name [INFO]"
+  (owner, 0.42-nh1): see [the hint's look](2026-12-28-name-info-hint-and-the-reset-box.md).
 - **The INFO keyboard sits on Picture Mode's state (found on the camera in the first build, 2026-12-17):** typing and
   showing a name worked; Delete did nothing, and the power switch and a half-press did not leave. Fixed, emulator only:
   - A state's keys come from its event table (Picture Mode's descriptor 0x615d17b4: 123 events x 24 sub-states, handler
