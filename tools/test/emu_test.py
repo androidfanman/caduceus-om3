@@ -1943,6 +1943,32 @@ def film_iso_waits_for_the_first_look(hits):
 PK_SET = lambda r1, r2: Boot(f'wait wait s1 wait wait {PK_ROWS(r1, r2)} s1 wait wait poweroff',
                             expect=[PK_ROWS_ARE(r1 % 3, r2 % 2)])
 
+# #283: films are for photos: video and S&Q list COLOR 1-4 only, each with its own settings, and the photo film comes back.
+# FILM 6 lies on COLOR 2, here with two changes of the owner's: its first colour's Saturation at 2 (setting 940) and Film
+# Grain 1 (slot +53, P + 149). As built FILM 6 has Saturation 0, setting 942 at 1 and Contrast (909) 1; COLOR 2's own are
+# 1, 0 and 0. P + 713 is the film on COLOR 2 (0 none). The photo list has the arrow of more pictures at its left end.
+VF_IN, VF_OUT, VF_HP = 'ok wait ok wait wait', 'menu wait s1 wait wait', 's1 wait wait'
+VF_EDIT = ('down wait down wait info wait main+2 wait up wait up wait up wait up wait main+1 wait')
+VF_FILM_6 = f'{VF_HP} ok wait ok wait {_R(9)}{VF_EDIT} menu wait wait {VF_HP}'
+VF_IS_FILM = 'expect:p:713=01 expect:val:940=2 expect:val:942=1 expect:val:909=1 expect:p:149=01'
+VF_IS_COLOR = 'expect:p:713=00 expect:val:940=1 expect:val:942=0 expect:val:909=0 expect:p:149=00'
+VF_MORE = '0,515,40,590'
+VF_PICK = f'{VF_IN} right wait ok wait wait {VF_OUT}'          # COLOR 3, from COLOR 2
+VF_TO_VIDEO, VF_TO_PHOTO = f'pset:1 wait wait {VF_HP}', f'pset:2 wait wait {VF_HP}'
+VF_PHOTO_BOOT = Boot(f'{VF_FILM_6} {VF_IS_FILM} poweroff')
+VF_BACK = Boot(f'{VF_HP} {VF_IS_FILM} poweroff', expect=[P_FILM_LINE])
+VF_VIDEO = lambda tokens, **kw: Boot(f'{VF_HP} {tokens}', photo_switch=PHOTO_SWITCH_VIDEO, **kw)
+VF_NO_FILM_NAME = [r'^picture: name="COLOR \d"']
+VF_WRITERS = ('fl_sw', 'rc_put', 'pf_put1', 'ss_put', 'cm_wr')      # our film and settings writers
+VF_COUNT = ' '.join(f'count:{{{n}}}:*' for n in VF_WRITERS)
+VF_COUNT_0 = ' '.join(f'expect:count:{{{n}}}=0' for n in VF_WRITERS)
+VF_LIST = (f'{VF_IN} expect:noink:{VF_MORE} {VF_IS_COLOR} ' + 'right wait expect:p:712=05000000 ' * 2 +
+           f'expect:noink:{VF_MORE} {VF_OUT} poweroff')
+# The settings of a second film, FILM 1 on COLOR 1 (C1's, BOOT1_ASSIGN_C1), as built and with nothing on COLOR 2
+VF_C1 = f'mode:{MODE_DIAL_C1} wait wait wait {VF_HP} expect:p:712=01000000'
+VF_P = f'mode:{MODE_DIAL_P} wait wait wait {VF_HP} expect:p:713=01 expect:val:942=1 expect:val:909=1'
+
+
 TESTS = {
     'boot-smoke': [        # the card files are checked after the first log: the second click's has the answer
         Boot('s1 wait wait s1 wait wait poweroff', expect=[
@@ -4276,6 +4302,76 @@ TESTS = {
         Boot(MIX_BACK_NO_STAR[1]),
         Boot(MIX_BACK_NO_STAR[2], expect=[r'^picture: name="COLOR 1, FILM 2\b']),
     ],
+    # #283: video and S&Q list COLOR 1-4 only; opening the list gives the COLOR shown its own settings. The photo list
+    # still goes on with the films.
+    'video-picture-mode-lists-color-1-to-4': [
+        VF_PHOTO_BOOT, VF_VIDEO(VF_LIST, expect=VF_NO_FILM_NAME), VF_BACK,
+        Boot(f'{VF_HP} {VF_IN} expect:ink:{VF_MORE} {VF_IS_FILM} {VF_OUT} poweroff', expect=[P_FILM_LINE])],
+    'slow-quick-picture-mode-lists-color-1-to-4': [
+        VF_PHOTO_BOOT, Boot(f'{VF_HP} {VF_LIST}', photo_switch=0, expect=VF_NO_FILM_NAME), VF_BACK],
+    # ... and the control panel's dial steps COLOR 2, 3, 4, 1, 2 (before: FILM 7 and on).
+    'video-panel-dial-steps-color-1-to-4': [
+        VF_PHOTO_BOOT,
+        VF_VIDEO('ok wait main+1 wait expect:p:712=05000000 main+1 wait main+1 wait expect:p:712=00000000 main+1 wait '
+                 f'{VF_IS_COLOR} {VF_HP} poweroff', expect=[r'^picture: name="COLOR 2" ']),
+        VF_BACK],
+    # A COLOR picked in video, then photo: the film is back with its own changes, without a restart and after one.
+    'photo-film-back-after-a-color-in-video': [
+        Boot(f'{VF_FILM_6} {VF_IS_FILM} {VF_TO_VIDEO} {VF_IS_FILM} {VF_PICK} {VF_IS_COLOR} {VF_TO_PHOTO} {VF_IS_FILM} '
+             'poweroff', expect=[P_FILM_LINE]),
+        VF_BACK],
+    'photo-film-back-after-a-color-in-video-and-a-restart': [
+        VF_PHOTO_BOOT, VF_VIDEO(f'{VF_PICK} {VF_IS_COLOR} poweroff', expect=[r'^picture: name="COLOR 3" ']),
+        Boot(f'{VF_HP} {VF_IS_FILM} {VF_IN} right wait left wait ok wait {VF_OUT} {VF_IS_FILM} poweroff',
+             expect=[P_FILM_LINE]),
+        VF_BACK],
+    # Picture Mode opened in video over and over, left by MENU, OK and a half-press, over two power-ons: the film is kept
+    # once, a COLOR's settings never go into it.
+    'photo-film-kept-when-video-opens-picture-mode-again': [
+        VF_PHOTO_BOOT,
+        VF_VIDEO(f'{VF_IN} {VF_OUT} {VF_IN} {VF_HP} {VF_IN} ok wait {VF_OUT} {VF_IS_COLOR} poweroff'),
+        Boot(f'ok ok wait menu {VF_HP} {VF_IS_COLOR} {VF_IN} {VF_HP} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+        VF_BACK],
+    # The battery pulled in video (no power-off: only what the camera had saved by then stays): in the open list, after a
+    # pick there, and back at the shooting screen.
+    'photo-film-kept-when-power-is-lost-in-video': [
+        VF_PHOTO_BOOT,
+        VF_VIDEO(f'{VF_IN} {VF_IS_COLOR}'), VF_BACK,
+        VF_VIDEO(f'{VF_IN} right wait ok wait'), VF_BACK,
+        VF_VIDEO(f'{VF_PICK} {VF_HP} {VF_IS_COLOR}'), VF_VIDEO(f'{VF_PICK} {VF_HP}'), VF_BACK],
+    # COLOR 2's own Color Mix set in video stays COLOR 2's, for the next video, and not the film's.
+    'video-color-mix-stays-out-of-the-photo-film': [
+        VF_PHOTO_BOOT,
+        VF_VIDEO(f'{VF_IN} {PM_DOWN("Color Mix")} sub+3 wait expect:mem:{{cv_ram}}+3c=fd {VF_OUT} poweroff'),
+        Boot(f'{VF_HP} {VF_IS_FILM} expect:mem:{{cv_ram}}+3c=00 poweroff', expect=[P_FILM_LINE]),
+        VF_VIDEO(f'{VF_IN} {VF_OUT} {VF_IS_COLOR} expect:mem:{{cv_ram}}+3c=fd poweroff')],
+    # #53: no film or settings work of ours at the switch to video or at the half-presses there, before and after a pick.
+    'video-switch-and-half-press-write-no-film': [
+        Boot(f'{VF_FILM_6} {VF_COUNT} pset:1 wait wait wait {VF_COUNT_0} {VF_HP} {VF_HP} {VF_COUNT_0} {VF_PICK} {VF_TO_PHOTO} '
+             f'{VF_COUNT} pset:1 wait wait wait {VF_COUNT_0} {VF_HP} {VF_COUNT_0} {VF_PICK} poweroff'),
+        Boot(f'{VF_COUNT} wait wait wait {VF_HP} {VF_HP} {VF_COUNT_0} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+        VF_BACK],
+    # C1 (FILM 1) and P (FILM 6): a COLOR picked in video on each, and both have their films in photo mode.
+    'custom-mode-films-back-after-a-color-in-video': [
+        Boot(BOOT1_ASSIGN_C1),
+        Boot(f'{VF_HP} {VF_TO_VIDEO} {VF_PICK} mode:{MODE_DIAL_C1} wait wait wait {VF_HP} {VF_PICK} {VF_TO_PHOTO} '
+             f'expect:p:712=01000000 {VF_P} poweroff', expect=[P_FILM_LINE, NO_FILM_CHANGES]),
+        Boot(f'{VF_HP} {VF_C1} {VF_P} poweroff', expect=[P_FILM_LINE, NO_FILM_CHANGES])],
+    # The Creative Dial position keeps the film picked on it in photo mode, not the COLOR picked in video.
+    'creative-dial-film-kept-after-a-color-in-video': [
+        VF_PHOTO_BOOT,
+        Boot(f'{VF_HP} {TO_STANDARD} {TO_COLOR} {VF_IN} left wait right wait ok wait {VF_OUT} {VF_TO_VIDEO} {VF_PICK} '
+             f'{TO_STANDARD} {TO_COLOR} {VF_HP} {VF_TO_PHOTO} {TO_STANDARD} {TO_COLOR} {VF_HP} {VF_IS_FILM} poweroff',
+             expect=[P_FILM_LINE]),
+        VF_BACK],
+    # A film with its own WB (CWB 3200K) has it again too, and no '*'.
+    'photo-film-white-balance-back-after-a-color-in-video': [
+        Boot(f's1 wait wait {PICK_FILM_1} expect:val:107=3200 {VF_TO_VIDEO} {VF_PICK} {VF_TO_PHOTO} expect:p:712=01 '
+             'expect:val:107=3200 expect:val:1632=3200 poweroff', card={'LOOKS.BIN': 'LOOKS_WB'},
+             expect=[WB_LINE('CWB 3200K'), NO_FILM_CHANGES]),
+        VF_VIDEO(f'{VF_PICK} poweroff'),
+        Boot(f'{VF_HP} expect:p:712=01 expect:val:107=3200 expect:val:1632=3200 poweroff',
+             expect=[WB_LINE('CWB 3200K'), NO_FILM_CHANGES])],
     'video-boot-after-photo-boot': [
         Boot('s1 wait wait poweroff'),
         Boot(VIDEO_BOOT, expect=VIDEO_BOOT_LINES, photo_switch=PHOTO_SWITCH_VIDEO),

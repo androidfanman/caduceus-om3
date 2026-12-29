@@ -144,6 +144,10 @@ fl_get:
  add -FLB,d2
  cmp NF,d2
  bcc 8f
+ movbu (UI_PSW),d1                /* #283: no film in the list, the names or the dial steps in video / S&Q */
+ clr d0
+ cmp 2,d1
+ bne 7f
  mov d2,d0
  mov a3,a0
  call fl_has,[],0
@@ -153,6 +157,9 @@ fl_get:
  cmp 0x611b32ae,d1                /* only the list builder (film test 4: 0x611d1869 is the "COLOR k changed?" check */
  bne 8f                           /* behind the Reset guide and the held-OK reset: it must see COLOR k) */
 fl_g2:
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 8f                           /* #283 */
  mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode (keeps d2, d3, a2, a3) */
  call fl_k,[],0
@@ -207,6 +214,9 @@ fl_sel:
  mov (LPTR,a2),a0
  cmp 0,a0
  beq 8f
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 8f                           /* #283: not in video */
  add -FV0,d1
  cmp NF,d1
  bcc 8f
@@ -235,6 +245,14 @@ fl_set:
  mov a0,(8,sp)
  mov a1,(12,sp)
  mov d1,(24,sp)
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ beq 10f
+ cmp FV0,d1                       /* #283: video / S&Q: COLOR 1-4 only, with their own settings (videofilm.s) */
+ bge 5f
+ call vf_set,[d2,d3,a2,a3],32
+ bra 6f
+10:
  cmp FV0,d1
  bge 1f
  mov d1,d0                        /* COLOR k itself: no look */

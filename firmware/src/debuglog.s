@@ -3298,7 +3298,11 @@ lg_chg:
  movbu (LIDX,a0),d0
  extb d0
  cmp d1,d0
+ bne 5f
+ movbu (UI_PSW),d0                /* #283: in video a COLOR may hold its own settings: the film's saved changes */
+ cmp 2,d0
  beq 3f
+5:
  mov a3,d0
  call lg_fc,[d2,d3],12
  ret [d2,d3,a2,a3],24

@@ -834,8 +834,12 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
  beq 9f                           /* no manager handle seen yet */
  call ss_photo,[],0
  cmp 0,d0
- beq 9f                           /* video / S&Q: no film work. Films are photo only, and the camera's settings written
+ bne 04f
+ movbu (vf_fl),d0                 /* #283: a film to put back: look again at the next GUI event */
+ movbu d0,(rc_pend)
+ bra 9f                           /* video / S&Q: no film work. Films are photo only, and the camera's settings written
                                    * while video live view starts freeze its image (#53); the next photo look does it */
+04:
  movbu (cm_init),d0
  cmp 0,d0
  beq 03f                          /* the first look: the dial stands for the code still 0 after a power-on */
@@ -864,11 +868,13 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
  beq 01f
  call cm_wr,[d2,d3,a2,a3],20      /* k2: a held-back record write */
 01:
+ call vf_back,[],0                /* #283: after a pick in video: the group entered again */
  call ss_pre,[d2,d3,a2,a3],24     /* p1: per-mode settings, before the films switch */
  call cm_go,[d2,d3,a2,a3],24      /* k2: the custom mode's films (film saved with Assign), a2 = P */
  call pi_fix,[d2,d3,a2,a3],24     /* Film ISO: the active film's own ISO after a mode change (isocard.s) */
  call nf_post,[d2,d3,a2,a3],28    /* p1: ss_post, the set's own rows; ss_mask = the COLORs still put back; #86: and
                                      the COLORs on films a new set changed (newfilms.s) */
+ call vf_mk,[],0                  /* #283: and the COLORs whose film video took off */
  clr d2
  movbu d2,(rc_wbm)
 1:
@@ -898,6 +904,13 @@ rc_go:                            /* `call rc_go,[d2,d3,a2,a3],24` from sx_set's
  inc d2
  cmp 4,d2
  bcs 1b
+ call vf_mk,[],0                  /* #283: the marked films are back */
+ cmp 0,d0
+ beq 05f
+ clr d0
+ movbu d0,(cm_ram + CM_VF)
+ call cm_wr,[d2,d3,a2,a3],20
+05:
  movbu (rc_wbm),d0                /* #174: a custom mode's own WB (saved with it, before Caduceus say) came with the
                                    * camera's recall too; the film on screen gets its own back (fw_apply), as at a film
                                    * pick. Before: the film ran with the mode's WB, showed a '*', and the next pick

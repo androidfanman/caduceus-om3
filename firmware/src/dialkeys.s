@@ -116,6 +116,9 @@ fnl_sxb:
  mov (a3),d1
  jmp sl_set0
 43:
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 44f                          /* #283: video: the COLOR the camera was on, no choice of ours */
  cmp 0,d1
  beq 44f                          /* COLOR, nothing remembered yet: as it is */
  cmp d2,d3                        /* k5 (#41): its choice comes back only when the Creative Dial really moved: 897 is */
@@ -202,6 +205,9 @@ dm_turn:                          /* frame 24: (4) the mode */
  * when the dial's position (dm_pos, known after the first dial event or the power-on mapping) is on COLOR, its own
  * choice = this value (COLOR k -> k + 1, film j -> 11 + j), written to its dm_psid setting if it changed. */
 dm_rec:                           /* frame 36: (4) a0, (8) a1 of the SetValue, (12) tid, (16) d1 */
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 9f                           /* #283: a pick in video is not the photo dial position's choice */
  mov a0,(4,sp)
  mov a1,(8,sp)
  movbu (el_hold),d0               /* after the early load, before the first shutter event: a menu pick (GUI task) only, */

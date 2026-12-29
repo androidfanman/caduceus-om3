@@ -5245,6 +5245,17 @@ gx_map:
  exthu d1
  cmp 0,d1
  beq 9f
+ cmp 0x0418,d1
+ bne 04f
+ mov mdr,d2                       /* #283: Picture Mode opens: in video the COLOR's own settings (videofilm.s) */
+ mov a1,d3
+ mov d0,(rc_d0)
+ add -4,sp
+ call vf_open,[d2,d3,a2,a3],20
+ add 4,sp
+ mov d2,mdr
+ mov d3,a1
+ mov (rc_d0),d0
 04:
  mov (8,sp),a0
  movhu (a0),d1
@@ -5276,6 +5287,7 @@ gx_map:
  mov mdr,d2                       /* save the edits (pm_save); d2, d3 free here as for rc_go */
  mov d0,d3
  add -4,sp
+ call vf_close,[d2,d3,a2,a3],20   /* #283 */
  call pm_save,[d2,d3,a2,a3],24
  add 4,sp
  mov d2,mdr
@@ -5646,6 +5658,10 @@ fl_sw:
 2:
  cmp 5,d0
  bgt 5f
+ call vf_gd,[d2,d3,a2,a3],20      /* #283: COLOR k's own settings are on it, not this film's: not saved into it */
+ cmp 0,d0
+ bne 5f
+ mov (16,sp),d0
  mov d2,d1
  asl2 d1
  add d2,d1
@@ -5697,6 +5713,8 @@ fl_sw:
  mov 1,d0
  movbu d0,(TW_LEN,a3)             /* EDITS.BIN to save */
  movbu d0,(DIRTY,a2)
+ mov (16,sp),d0
+ call vf_kp,[d2,d3,a2,a3],20      /* #283: in video: the photo film kept for the next photo look */
 5:                                /* 2. what loads */
  mov (12,sp),d3
  mov (TORG,a2),a3
@@ -5759,6 +5777,9 @@ tw_path:
 /* fl_film: `call fl_film,[],0`, a2 = P, d2 = COLOR k -> d0 = film j 0..19 when COLOR k holds look n 1..5 (whether it
  * is there: fl_has), else -1. Uses d0, d1, a1. */
 fl_film:
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 9f                           /* #283: no film in video / S&Q */
  mov (LPTR,a2),d0
  cmp 0,d0
  beq 9f
@@ -7664,6 +7685,7 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
 
  .include "livetone.s"             /* #216: our tone tables through the camera's copier (ext1, ext15) */
  .include "newfilms.s"            /* #86: a new film set made again in every mode (ext13) */
+ .include "videofilm.s"           /* #283: films kept out of video, the photo film kept (ext12) */
 
  .include "playfilm.s"            /* #93: playback labels a photo by the film in its own Exif (ext13) */
  .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide (ext14) */

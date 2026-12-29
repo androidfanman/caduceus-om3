@@ -47,8 +47,11 @@ No. Caduceus works on COLOR 1–4 and your films, FILM 1–20. The Monochrome pr
 
 No, and it isn't planned: Caduceus for OM-3 is for photos (2026-11-25, see the
 [roadmap](https://androidfanman.github.io/caduceus-om3/pages/roadmap/)). Video keeps the camera's normal look. From
-v0.30.4-alpha split toning, Tone Balance, RGB curves, Glow and the Art Effects stay out of video and S&Q; a film's basic
-picture settings can still show. If Caduceus ever breaks video (a crash or a freeze), that's a bug: please report it.
+v0.30.4-alpha split toning, Tone Balance, RGB curves, Glow and the Art Effects stay out of video and S&Q. Films
+aren't listed there either. Video has its own Picture Mode setting: with **Same as photo** the list is COLOR 1–4, with their
+own settings, and your film comes back in photo mode. With any other choice it lists the camera's own video presets, as on
+the original firmware. With Same as photo and a film on, a clip can still show the film's basic picture settings until you
+open Picture Mode in video. If Caduceus ever breaks video (a crash or a freeze), that's a bug: please report it.
 
 ### What does the `*` mean?
 
