@@ -1,0 +1,104 @@
+# The manual's chapters and sections, in order. `file` is the page source in pages/ ; a section without one is not
+# written yet and shows grey in the contents.
+title = "Caduceus for OM-3"
+firmware = "for the next release after v0.42.1"
+status = "Style sample"
+
+[[chapter]]
+title = "Before you begin"
+sections = [
+  { title = "What Caduceus is, and what it is not" },
+  { title = "How to use this manual" },
+  { title = "Ten things to try first" },
+]
+[[chapter]]
+title = "Installing"
+sections = [
+  { title = "What you need, and which version to choose" },
+  { title = "Installing the flashed version" },
+  { title = "Installing the SD card version" },
+  { title = "Updating" },
+  { title = "Going back to stock" },
+]
+[[chapter]]
+title = "SD card and flashed versions compared"
+sections = []
+[[chapter]]
+title = "First steps"
+sections = [
+  { title = "Pick a film and take a photo" },
+  { title = "Find your way around Picture Mode", id = "picture-mode" },
+  { title = "Change a film, and undo it", id = "undo" },
+]
+[[chapter]]
+title = "Choosing and keeping your looks"
+sections = [
+  { title = "COLOR 1-4 and FILM 1-20" },
+  { title = "Naming COLOR 1-4" },
+  { title = "A film for each Creative Dial position" },
+  { title = "Films in custom modes C1-C5" },
+  { title = "A film's own white balance and ISO" },
+]
+[[chapter]]
+title = "Shaping light and color"
+sections = [
+  { title = "Tone Curve and Contrast" },
+  { title = "The color wheel" },
+  { title = "Split toning" },
+  { title = "Color Mix" },
+  { title = "WB Compensation" },
+  { title = "Black and white, Color Filter and false color", id = "color-channels" },
+]
+[[chapter]]
+title = "Adding a film character"
+sections = [
+  { title = "Film Grain and Halation", id = "grain-halation", file = "grain-halation.html" },
+  { title = "Glow / Clarity and Shading" },
+  { title = "Sharpness and Corrections" },
+  { title = "Border" },
+]
+[[chapter]]
+title = "Framing and leveling"
+sections = [
+  { title = "XPan, 21:9 and 5:4" },
+  { title = "Cross and Ticks grids" },
+  { title = "The level gauge" },
+  { title = "Choosing what the shooting screen shows" },
+]
+[[chapter]]
+title = "Focusing"
+sections = [
+  { title = "Peaking at half-press, and peaking that stays on" },
+  { title = "Focus stacking with more lenses" },
+]
+[[chapter]]
+title = "Making the controls your own"
+sections = [
+  { title = "Arrow buttons, Delete and the other buttons" },
+  { title = "Picture Mode on a button" },
+  { title = "Dial Swap" },
+  { title = "The Fn lever keeps Drive and Subject Detection" },
+  { title = "Lowest shutter speed and ISO limit on a dial" },
+]
+[[chapter]]
+title = "After the shot, and on your computer"
+sections = [
+  { title = "The film in playback and inside the photo" },
+  { title = "RAW Data Edit and JPEG Edit" },
+  { title = "LookLab in short", id = "looklab" },
+]
+[[chapter]]
+title = "Menu reference"
+sections = []
+[[chapter]]
+title = "The 20 films"
+sections = []
+[[chapter]]
+title = "Limits and conflicts"
+sections = []
+[[chapter]]
+title = "Troubleshooting"
+sections = []
+[[chapter]]
+title = "Index"
+sections = []
