@@ -30,7 +30,7 @@ otherwise asks OM's update server for it (the download is checked byte for byte 
 
 usage: patch.py [--stock OLY_E_147_1100_0000_0000.BIN | --download] [--release v0.17] [--sd] [--out DIR]
 """
-import argparse, hashlib, json, shutil, struct, sys, time
+import argparse, hashlib, json, shutil, struct, sys, time, zlib
 from pathlib import Path
 from array import array
 
@@ -51,7 +51,10 @@ CARD_README = '''Caduceus for OM-3: put the update on the camera
 The camera's original firmware is in the folder "Keep on your computer", next to this one. Use it to go back to stock.
 Full guide: https://androidfanman.github.io/caduceus-om3/pages/install/
 '''
-CARD_README_SD = '''Caduceus for OM-3, SD card build: put it on the camera
+CARD_README_SD = '''Caduceus for OM-3, SD card build (beta): put it on the camera
+
+This build is a beta: it can sometimes restart just after you switch the camera on. For everyday use, take the
+firmware build.
 
 1. Copy the two folders DCOLYMP and OM3MOD to the top of the SD card, next to DCIM.
 2. Put the card in the camera (battery fully charged, camera off).
@@ -294,7 +297,7 @@ RECENT_RELEASES = 5
 CARD_FOLDERS = ('DCOLYMP', 'OM3MOD')
 LOOKS_FILE = Path('OM3MOD') / 'LOOKS.BIN'
 FILMS_FILE = Path('OM3MOD') / 'FILMS.BIN'          # v0.41: the films' card files in one (card/mkfilms.py)
-OWN_PARTS = ('LOOKS.BIN', 'NAMES.BIN', 'FILMISO.BIN')   # the user's own films, their names and ISOs
+OWN_PARTS = ('LOOKS.BIN', 'NAMES.BIN', 'FILMISO.BIN', 'CURVES.BIN')   # the user's own films, their names, ISOs and curves
 OLD_CODE = Path('OM3MOD') / 'ISOLOCK.BIN'           # Film ISO's card code up to v0.41-beta9; CODE.BIN from v0.41
 
 
@@ -336,6 +339,26 @@ def card_films(card):
         if n not in own and f.is_file():
             own[n] = f.read_bytes()
     return own
+
+
+def curves_entries(data):
+    """A CURVES.BIN's entries by their check, the CRC-32 of the film each was made for (docs/FORMATS.md); {} when the
+    camera would not take the file."""
+    if (data is None or len(data) != 432 or data[:4] != b'OM3K' or struct.unpack_from('<HHIH', data, 4)[:2] not in ((1, 432), (2, 432))
+            or struct.unpack_from('<IH', data, 8) != (zlib.crc32(data[12:]), 20)):
+        return {}
+    return {struct.unpack_from('<I', data, i)[0]: data[i:i + 20] for i in range(32, 432, 20)}
+
+
+def kept_curves(looks, own, new):
+    """The CURVES.BIN for the card's own films (looks): each film's own entry, else this version's for that same film
+    (a card from before CURVES.BIN), else none. own and new: the two files, or None."""
+    if len(looks) != 1632 or looks[:4] != b'OM3P' or not (curves_entries(own) or curves_entries(new)):
+        return own or new
+    mine, theirs = curves_entries(own), curves_entries(new)
+    checks = [zlib.crc32(looks[i:i + 64]) for i in range(32, 32 + 20 * 64, 64)]
+    body = struct.pack('<H18x', 20) + b''.join(mine.get(c) or theirs.get(c) or bytes(20) for c in checks)
+    return b'OM3K' + struct.pack('<HHI', 2, 432, zlib.crc32(body)) + body
 
 
 def card_candidates():
@@ -432,9 +455,11 @@ def offer_card(out, card_arg):
         if 'LOOKS.BIN' in own:
             if not sys.stdin.isatty() or ask('The card already has your films. Replace them with this version\'s films? [y/N]: ').lower() not in ('y', 'yes'):
                 rel = films_parts((out / FILMS_FILE).read_bytes()) or {}
-                films = films_bin({**own, **{k: v for k, v in rel.items() if k not in OWN_PARTS}})
+                curves = kept_curves(own['LOOKS.BIN'], own.pop('CURVES.BIN', None), rel.get('CURVES.BIN'))
+                films = films_bin({**own, **({'CURVES.BIN': curves} if curves else {}),
+                                   **{k: v for k, v in rel.items() if k not in OWN_PARTS}})
                 skip = (FILMS_FILE,)
-                print('  Kept the card\'s own films (in FILMS.BIN, with this version\'s curves).')
+                print('  Kept the card\'s own films with their curves, Color Mix and grain (in FILMS.BIN).')
     elif (out / LOOKS_FILE).is_file() and (card / LOOKS_FILE).is_file():
         if not sys.stdin.isatty():
             skip = (LOOKS_FILE,)
@@ -500,11 +525,11 @@ def main():
     if sd and not a.sd and sys.stdin.isatty():
         print('Which build?')
         print('  1) Firmware build: everything in the camera, starts at once  (the usual one)')
-        print('  2) SD card build: only a small loader in the camera, Caduceus from the card; starts about 1.5 s after')
-        print('     switch-on, and without the card the camera runs as stock')
+        print('  2) SD card build (beta): only a small loader in the camera, Caduceus from the card; starts about 1.5 s after')
+        print('     switch-on, and without the card the camera runs as stock. It can sometimes restart just after switch-on')
         a.sd = ask('Press Enter for 1, or type 2: ') == '2'
     sd = sd if a.sd else None
-    print(f'{patch["name"]} ({patch["version"]})' + (', SD card build' if sd else ''))
+    print(f'{patch["name"]} ({patch["version"]})' + (', SD card build (beta)' if sd else ''))
     try:
         if a.stock:
             raw = Path(a.stock).read_bytes()
@@ -549,7 +574,7 @@ def main():
         (out / 'OM3MOD' / 'SDFULL.BIN').write_bytes(sdc_full_text())
     (out / 'README.txt').write_text(CARD_README_SD if sd else CARD_README)
     (keep / 'README.txt').write_text(KEEP_README)
-    (keep / 'VERSION.txt').write_text(f'{patch["name"]} {patch["version"]}' + (' (SD card build)' if sd else '') + '\n')
+    (keep / 'VERSION.txt').write_text(f'{patch["name"]} {patch["version"]}' + (' (SD card build, beta)' if sd else '') + '\n')
     print(f'Done ({patch["version"]}): {out}')
     print('  Copy the folders DCOLYMP and OM3MOD to the top of the SD card, next to DCIM.')
     print('  Then hold OK while turning the camera on. There is nothing else to download.')
