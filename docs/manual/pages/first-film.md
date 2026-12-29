@@ -2,7 +2,6 @@
 Films are the heart of Caduceus. Each one is a ready-made look that is named after the film that inspired it.
 
 1. {{scr:pm-film1:Picture Mode with FILM 1, Portra 400}}Turn the Creative Dial, on the front of the camera, to **COLOR**.
-  - The movie mode does not work with the dial on COLOR. To record, turn it to its standard position first.
 2. {{scr:screen-control-panel:The super control panel}}Press **OK** to show the super control panel. Use {{up}}{{down}}{{left}}{{right}} to select the Picture Mode cell, and press **OK**.
 3. Press {{right}} or turn the rear dial {{rear}} past COLOR 4. **FILM 1-20** follow. Stop at the one you want.
   - Live view shows the look at once.

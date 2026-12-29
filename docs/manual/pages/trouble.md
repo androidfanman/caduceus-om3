@@ -20,7 +20,7 @@
 |My changes are gone|The camera saves them when you go back to shooting and when you switch it off. Do not take the battery out before that. In a custom mode, set **Save Settings** to [Hold]. {{see:custom}}|
 |My own films were replaced|The card holds a **FILMS.BIN** with other films. Load your films from your LookLab backup, and save them to the card again|
 |I cannot see grain or Halation|Live view does not show them. Take a photo and enlarge it in playback|
-|I cannot record a movie|Turn the Creative Dial to its standard position|
+|I cannot record in S&Q mode|Turn the Creative Dial to its standard position|
 |The ISO does not change|Your film may have an ISO of its own. Choose another film. {{see:film-wb}}|
 |A <b>&#42;</b> shows on a white balance mode in Natural or another stock Picture Mode|The camera has its own shift for that mode. Open White Balance on the super control panel and set the shift to 0|
 

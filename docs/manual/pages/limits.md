@@ -7,7 +7,7 @@
 |What|Limit|
 |---|
 |Movies and S&Q|No films, grain, Halation, border or other effects. Some basic settings of a film, such as contrast, can still show|
-|Creative Dial on COLOR, ART, CRT or MONO|Movies cannot be recorded, as on stock|
+|S&Q with the Creative Dial on COLOR, ART, CRT or MONO|S&Q movies cannot be recorded, as on stock. Normal movies can|
 |RAW files|The look is not baked in. It goes into the JPEG|
 |CRT, ART, MONO and the other Picture Modes|Keep the camera's own settings. The Picture Mode rows of Caduceus are for COLOR 1-4 and the films|
 

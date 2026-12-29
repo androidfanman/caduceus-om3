@@ -13,4 +13,4 @@ with a turn of the dial.
 = CRT, ART, COLOR, MONO | [Normal], [CRT], [ART], [COLOR], [MONO] | [Normal] | Normal keeps the position's usual job. With any other choice, the position works as that one.
 
 ?? With all four set to COLOR, you have four films on the dial. For example, one for people, one for landscapes, one for the night and one in black and white.
-!! The camera cannot record movies while the dial is on one of these four positions, as on stock. Turn it to the standard position to record.
+!! In S&Q mode, the camera cannot record while the dial is on one of these four positions, as on stock. Turn it to the standard position first. Normal movies are not affected.
