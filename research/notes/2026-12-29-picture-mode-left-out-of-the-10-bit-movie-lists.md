@@ -1,6 +1,6 @@
 ---
 date: 2026-12-29
-status: emulator
+status: camera-tested
 areas: [buttons-dials, menus, video]
 branch: fix/picture-mode-button-10bit
 issues: [281]
@@ -45,3 +45,31 @@ Picture Mode. MENU leaves the setting alone; OK there sets C1.
   `picture-mode-button-list-left-with-menu-in-10-bit-video`.
 - **Not covered:** a real camera, and S&Q (the emulator does not start with the switch there). The buttons other than
   Delete were checked by asking their lists directly, not by walking the menu.
+
+## Camera result (0.42-pm10, SD card build, 2026-12-29) and the change of plan: no Picture Mode on any video button
+- **Owner:** "ok that half worked. it removed it from 10 bit and removed the options from 8 bit." And: video should act as the
+  default firmware, in 8-bit and 10-bit. So the codec filter above (`pm_wcnt`, `pm_wvbi`, `pm_10b`) is gone again. Everything
+  below is emulator only.
+- **8-bit on the camera:** why the option was missing is not known. The card's log of that start has no codec setting. It has a
+  video button (Delete, 1276) on 3991, two presses taken, and Picture Mode opened twice in video, so 2131 did not read 1 at
+  those presses. In om-emu the 8-bit list kept the choice. The new design does not read the codec.
+- **Now:** `build.py` puts Picture Mode in the photo lists only. Dial Swap and Night Mode stay in the video lists (owner,
+  2026-12-29).
+- **A video button set to Picture Mode before:** `mv_get` (`pmbtn.s`, first in `pk_wget`, the facade's GetValue) reads it as Off,
+  as `ar_rd` does for the arrows. So the row says Off, the list opens on Off, and a press does nothing. The stored value is not
+  written: it stays over a power-off until another choice is made. The cursor no longer lands on C1. `pm_look` acts in photo live
+  view (0x5100) only.
+- **Gotcha:** `cv_get` ends with `rets`, so it needs `calls`. With `call ..,[],4` the emulator crashed at the start.
+- **Tests:** `picture-mode-button-not-offered-in-8-bit-video`, `-in-10-bit-video`, `video-buttons-offer-no-picture-mode` (all
+  seven video lists and eleven photo lists, both codecs, and what a stored choice reads as) and
+  `video-button-set-to-picture-mode-before-reads-off` are `caught` on main 9f21d8fd. On the codec filter's build all but the
+  10-bit one are. `dial-swap-on-a-video-button`, `night-mode-on-a-video-button` and
+  `picture-mode-button-for-photos-with-a-10-bit-codec` guard what stays (the first two walk the new, shorter list; the same
+  presses on main gave the same log lines).
+- **Our films can still be reached in 8-bit video (not changed):** the control panel's Picture Mode lists COLOR 1-4 and FILM 1-20
+  with our rows. The unmodified firmware lists COLOR 1-4 with the camera's rows there (om-emu, both seen). A film's basic
+  settings reach the video through the COLOR block ([#68](2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)). The
+  camera's log names FILM 1 in video too.
+- **Night Mode or Dial Swap already on when the switch goes to video (analysis, not run):** each is one flag, 0 at every power-on,
+  and nothing clears it at the switch. It stays on in video, as before this change. It goes off with a video button set to the
+  same choice, back in photo mode with the photo button, or at the next power-on (Dial Swap at a lever flip too).
