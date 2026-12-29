@@ -227,7 +227,7 @@ ignores a film set it already has and keeps your changes. The notes below say wh
 - **To v0.41.1 (from v0.41):** copy `DCOLYMP` and `OM3MOD/CODE.BIN` (this version's goes with this firmware); your
   films can stay. The launcher's copy asks before it replaces your films.
 - **To v0.41 (from any earlier version):** copy both folders. With the launcher's copy, press Enter when it asks about
-  your own films to keep them: it puts them, with their names and ISOs, into the new `FILMS.BIN`. Copying by hand,
+  your own films to keep them: it puts them, with their names, ISOs, curves, Color Mix and grain, into the new `FILMS.BIN`. Copying by hand,
   copy `DCOLYMP` and `OM3MOD/CODE.BIN` only to keep your films, or Save to card from LookLab afterwards (*v0.41 or
   later*). The old `LOOKS.BIN`, `CURVES.BIN`, `NAMES.BIN`, `FILMISO.BIN` and `ISOLOCK.BIN` can go.
 - **To v0.30 (from v0.29 or later):** copy `DCOLYMP`, and for the 20 films regraded with Color Mix and RGB curves put

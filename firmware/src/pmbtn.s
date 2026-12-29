@@ -10,7 +10,8 @@
  * - The press (research/notes/2026-12-12-picture-mode-on-a-button.md). Every assignable button's press reaches the
  *   camera application's state machine as one event, 0x1000032 (its release 0x1000033), with the button's own event
  *   at the machine's +4 (Delete is looked up as itself, 0x1000026 / 0x1000027, editor.s #37; +4 is 0 then). In
- *   stills / movie live view (states 0x5100 / 0x5300) that press runs 0x610a2407 (Delete: our dl_lv), which asks the
+ *   stills / movie live view (states 0x5100 / 0x5300; pm_look acts in 0x5100 only) that press
+ *   runs 0x610a2407 (Delete: our dl_lv), which asks the
  *   button dispatcher for the function and runs it. pm_look, at the state block walk's end (.hook_dl, before editor.s
  *   dl_look), sees such a press of a button set to PM_CODE and runs OK's press handler 0x6109faf7 instead: the camera
  *   goes to OK's "pressed" state 0x5911. The button's release in that state runs OK's release handler 0x6109fbec (the
@@ -26,8 +27,9 @@
  *   handler refuses (the camera is busy), the camera stays where it was and the release is left as it is.
  * - The dispatcher answers PM_CODE itself with action 0 (dialswap.s ds_val), so its other callers (the key handler's
  *   checks) see a button with nothing to run.
- * - The menu: build.py dial_swap_menu puts PM_CODE between Dial Swap and Off in every Button Function list, with our name
- *   and help line (pm_str) and the row's value picture (pm_ic).
+ * - The menu: build.py dial_swap_menu puts PM_CODE between Dial Swap and Off in every photo Button Function list, with our
+ *   name and help line (pm_str) and the row's value picture (pm_ic). Not in the video buttons' lists.
+ * - Video (#281) is left as the camera came: a video button set to PM_CODE by an earlier version reads as Off (mv_get).
  * - The debug log: "picture-mode-button: presses=N opened=M panel_turned=K checked=C". */
  .set PM_CODE, 3991               /* our function code (no stock table holds it; Dial Swap is 3990) */
  .set PM_ST0, 0x7d04              /* our strings: the name, the help line (after minss.s 0x7d02 / 0x7d03) */
@@ -35,7 +37,6 @@
  .set PM_KEY, 0x1000032           /* an assignable button's press as the state machine looks it up (+1 the release) */
  .set PM_DEL, 0x1000026           /* Delete's press (dialkeys.s DL_PRESS; +1 the release) */
  .set PM_LV, 0x5100               /* stills live view */
- .set PM_MV, 0x5300               /* movie live view */
  .set PM_OKST, 0x5911             /* the state OK's press handler leaves the camera in until the release */
  .set PM_EV, 0x9715               /* the GUI's "open screen" event: 0 the control panel, 4 Picture Mode */
  .set PM_UP, 0x100000a            /* pm5: the arrows' presses (key table 0x612f3100 keys 4..7, phase 0; +1 the
@@ -93,10 +94,7 @@ pm_look:
  mov (40,sp),a0
  mov (188,a0),d2
  cmp PM_LV,d2
- beq 3f
- cmp PM_MV,d2
- bne 9f
-3:
+ bne 9f                           /* photos only (#281): a video button never reads as PM_CODE (mv_get) */
  add -16,sp                       /* (0) call slot, (4) d0, (8) d1, (12) a1 */
  mov d0,(4,sp)
  mov d1,(8,sp)
@@ -209,6 +207,40 @@ pm_is:
  clr d0
 9:
  ret [d2,d3,a2,a3],24
+
+/* mv_get <- pk_wget (peakmenu.s, the facade's GetValue: d0 the setting, a0 the facade, a1 where the value goes, not 0 ->
+ * d0 0): #281, video as the camera came. A video button (MV_B0.., AF-ON) with PM_CODE stored from before reads as Off,
+ * so its row, its list and its press are the camera's own. The stored value stays. Else on to cv_get. Entered by `jmp`. */
+ .set MV_B0, 1272                 /* the video buttons' functions: Fn 1272, REC, CP, Delete 1276, |o| 1278, L-Fn 1291. */
+ .set MV_BN, 20                   /* The others in between (the arrows, the Creative Dial's memory) never hold PM_CODE */
+ .set MV_AFON, 1965
+mv_get:
+ cmp MV_AFON,d0
+ beq 1f
+ mov d0,d1
+ add -MV_B0,d1
+ cmp MV_BN,d1
+ bcs 1f
+ jmp cv_get
+mv_own:
+1:
+ add -12,sp                       /* (0) call slot, (4) a1, (8) mdr */
+ mov a1,(4,sp)
+ mov mdr,d1
+ mov d1,(8,sp)
+ calls cv_get                     /* it ends with `rets` */
+ mov (8,sp),d1
+ mov d1,mdr
+ mov (4,sp),a1
+ add 12,sp
+mv_val:                            /* (a1) = the stored value (emu_test enters here) */
+ mov (a1),d1
+ cmp PM_CODE,d1
+ bne 2f
+ mov 3200,d1
+ mov d1,(a1)
+2:
+ rets
 
 /* pm_post <- .hook_pmp in the camera application's table post: d0 the GUI event, d1 its parameter (a0 / a1 / a2 are
  * set next). After our button's release (pm_req): the panel's request 0x9715 / 0 asks for Picture Mode. Then the five

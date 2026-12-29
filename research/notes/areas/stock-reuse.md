@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-28
+through: 2026-12-29
 ---
 
 # Stock routines and assets we can reuse
@@ -44,6 +44,9 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 ## Settings storage
 - Settings getter 0x60063380 (`getter`): d0 id, d1 0, a0 0, `[d2,d3],12`, returns the value. Camera-tested. Not safe during the capture (v0.24 reboot) (same entry).
 - Setters 0x603f1b24 and the facade setter 0x61085d05. The facade is camera-tested ([Fn lever](../2026-12-04-31-fn-lever-keeps-drive-and-subject.md)).
+- Plain settings getter 0x61085dbb (`ar_getv`): d0 id, `call ..,[d2,a2],24`, returns the value in d0. The button dispatcher uses it. Emulator for Video Codec ([#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)).
+- Settings facade: 0x60b8696a returns the object. Its words for a menu's list of choices: +28 how many (d0 id, a0 the object; stock 0x60b86e09), +12 the value now, +32 the code at a place (d0 id, d1 the place, a1 out or 0; stock 0x60b87031), +40 whether it can be picked (stock 0x60b86a01; a refused one stays in the list, only marked). The list's builder is 0x611b2cf9, called at 0x611b2fb3 for a button's list. Emulator (same entry).
+- Video Codec is setting 2131: 0 H.264 (8-bit), 1 H.265 (10-bit). Emulator (same entry).
 - Validator table 0x6061912c: 1712 records of 20 B. Analysis ([arrow keys](../2026-11-09-arrow-keys-and-button-function.md)).
 - WB fine-tune ids, table 0x615d1944 (`WB_TUNE_IDS`): 13 x u32 {WB mode, stills A-B id, movie A-B id}. Camera-tested ([film WB](../2026-11-12-film-wb-a-film-sets-the-camera-s-wb.md)).
 
@@ -59,7 +62,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Gamma curve copier 0x605169a4: `call ..,[d2,d3,a2,a3],32`, a0 the output block (tables go to +1252, 640 bytes apart), a1 / d0 / d1 the R / G / B curve objects (256 entries at +144). Called from the RGB gamma stage 0x60516ad9, which skips it when the curves are the last pass's. Emulator ([live tone](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 - GPISetPalette 0x610f717b: d0 the first entry, d1 how many, a0 a layer object ((72) gives the layer number), a1 the ARGB words, `calls`. The curve pages' 256 entries are at 0x614a5fe0 (`CURVE_PALETTE`), their record at 0x614a63e0. Palette 62 (Picture Mode's left column and guide) is at 0x614a67f0; `cf_blue` sends its entry 53 ([see-through colors](../2026-12-23-left-column-colors-see-through.md)). Emulator ([menu before the hooks](../2026-12-19-half-press-restart-from-the-color-mix-page.md)).
 - GUI message builder 0x610f48c3: `call ..,[d2,d3,a2,a3],44`, d0 the event, d1 its parameter, a0 = a1 = 0, (4,sp) where the 7 words go. Sender 0x610f48ef: `call ..,[d2,d3,a2,a3],24`, d0 0, the 7 words at (4,sp). Emulator (same entry).
-- GUI state dispatcher 0x610f5f88: the next state in d0 at 0x610f6016 (0x0403 the control panel, 0x0418 Picture Mode). It frees and makes the screens. Emulator (same entry).
+- GUI state dispatcher 0x610f5f88: the next state in d0 at 0x610f6016 (0x0403 the control panel, 0x0418 Picture Mode). It frees and makes the screens. Emulator (same entry). `gx_map` also sees Picture Mode open there in video ([#283](../2026-12-29-films-kept-out-of-video.md)).
 - Panel asked for last, u16 0x6037a360: cleared at 0x611d04ec, Picture Mode's update shows its panel (500) anew through ShowPanelEx 0x61296e8e (d0 the panel, d1 1; we do not call it). The screen's constructor 0x611c76db sets the number to the panel on the screen. Emulator (same entry).
 - Data cache write back and empty 0x60070e69: `call ..,[d2,d3],16`, no arguments, this CPU only. It leaves the instruction cache alone, and no stock routine empties that after start-up. Emulator (same entry).
 - The level gauge's selfie rule, at 0x60b9cd86 in getSlope: the side tilt changes its sign when 0x60aeb531 (`call ..,[d2,d3,a2,a3],24`, d0 1, d1 0) returns 1, 0x60ae907a (`call ..,[],4`, no arguments: the monitor is in the selfie position) is not 0, and setting 678 read with 0x603f039d is 1. `hz_mir` makes the same three calls. Emulator ([label and level line](../2026-12-24-playback-label-and-selfie-level-line.md)).

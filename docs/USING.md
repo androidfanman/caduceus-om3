@@ -34,6 +34,11 @@ From v0.40-alpha Picture Mode stays open 30 s when you leave it alone (8 s befor
 **Quicker:** on the super control panel, select the Picture Mode cell and turn a dial. It steps through COLOR 1–4, then
 FILM 1–20.
 
+**In video and S&Q** no films are listed. Video has its own **Picture Mode** setting, on the video menu's Picture Mode/WB
+page. With **Same as photo** (the photo camera icon), Picture Mode shows COLOR 1–4, each with its own settings, and your
+film is back, with your changes, at the first half-press in photo mode. With any other choice it lists the camera's own
+video presets (Cine1, Cine2, Flat, OM-Log400, HLG), as on the original firmware. H.265 has only OM-Log400 and HLG.
+
 ## Naming COLOR 1–4
 
 *Not in v0.42.1: this comes with the next release.*
@@ -283,6 +288,9 @@ shooting screen move with it at once, as when you flip the lever.
 - The lever wins: flipping the Fn lever ends a swap, so after a flip the dials always do what the lever says.
 - With Fn Lever Function mode1 the button swaps whatever the lever chose; with mode2 or Off the button alone switches.
 - Every power-on starts unswapped. Nothing to put on the card.
+
+**Picture Mode** is for the photo buttons only: Caduceus is for photos, so the video buttons' lists don't offer it. A video
+button you set to it before reads as Off and does nothing.
 
 ## Night Mode: red menus and dim screens on a button
 

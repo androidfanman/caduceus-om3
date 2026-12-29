@@ -710,7 +710,10 @@ cm_hp:                            /* k4..k6: `call cm_hp,[d2,d3,a2,a3],24` from 
                                    * films in, HLS_EVENT task): the group now keeps its films and choice when it keeps its
                                    * changes (P / A / S / M / B; a custom mode set to Hold, k6), so they are right when
                                    * the camera next leaves it, also over a power-off. Not before the first look, not
-                                   * while rc_go runs, only when the last look was this group. */
+                                   * while rc_go runs, only when the last look was this group. Photos only (#283). */
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 9f
  movbu (cm_init),d0
  cmp 0,d0
  beq 9f

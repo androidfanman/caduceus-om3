@@ -47,11 +47,13 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 | Exact models of the curves and the mix | `research/rgbcurves/model.py`, `research/colourmix/model.py` | emulator | [RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
 
 ## Rules and dead ends
+- Photo and video share COLOR 1-4's settings. In video a COLOR can hold its own settings while the P group's film belongs on it: `CM_VF` marks it, and nothing may save that COLOR into the film ([#283](../2026-12-29-films-kept-out-of-video.md)).
 - `call` writes the return address at (0,sp). A function that calls another needs a frame of at least 4 for it. This slip broke the strips, the save and the first CURVES.BIN build ([WB grid](../2026-11-08-wb-grid-again-and-a-blacks-whites-grid.md), [v1](../2026-11-15-v0-30-test-9-curves-bin-each-film-s-built-in.md)).
 - Pack and checksum the curves record before LOCK, and only copy inside it. Packing inside held interrupts off for 212,851 instructions ([RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
 - No curve step of 96: the camera froze on that build, cause not proven ([RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
 - Do not swap a film's WB shift into the camera's fine-tunes. The reads and writes at a dial turn or a film pick restarted the camera ([fix99-5](../2026-11-21-fix99-5-camera-tested.md), [separate shifts](../2026-11-21-separate-wb-shifts-for-films-and-the-camera.md)).
 - Our own header on the Mix page and a Blacks / Whites grid were built and turned down ([RGB curves and mix](../2026-11-15-per-film-r-g-b-tone-curves-build.md), [grid](../2026-11-08-wb-grid-again-and-a-blacks-whites-grid.md)). The later black and white grid worked, then the five-point curve replaced it ([grid again](../2026-11-12-blacks-whites-grid-again.md), [five points](../2026-11-22-five-point-curve-blacks-whites-as-the.md)).
+- `gd_set` ends with its own `ret [d2,a2],8`. Without it, an early exit ran the next function's `ret` and crashed (emulator only, [frame](../2026-12-29-color-wheel-guide-return-frame.md)).
 - The guide plane shows palette entries 0..127 only. Do not read the VSC registers over USB: the camera dropped off ([palette](../2026-12-14-guide-palette-128-and-up-not-shown.md)).
 - A page redraw needs only the cursor (2197 + k) or the panel mode (2191) written with its own value. Writing the sector or H&S id costs a third more ([wheel](../2026-11-17-the-color-wheel-s-dial-click-cost-and-a.md), [Mix](../2026-11-18-the-mix-page-s-dial-click-cost-and-a-cheaper.md)).
 - The wheel editor keeps its own copies of the cursor. A cursor write alone does not move the dials ([dials after INFO](../2026-12-14-split-tone-dials-after-info-and-the-color-swatch.md)).
