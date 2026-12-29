@@ -32,13 +32,6 @@
  .set SID_MODE_DIAL_DONE, 1440    /* written last in every mode-dial change */
  .set SID_WB_MODE_STILLS, 1578
  .set SID_WB_MODE_MOVIE, 1579
- .set SID_BTN_MOVIE_FN, 1272      /* the movie buttons' functions (Delete's is DL_MSID, dialkeys.s) */
- .set SID_BTN_MOVIE_REC, 1273
- .set SID_BTN_MOVIE_CP, 1274
- .set SID_BTN_MOVIE_LV, 1278      /* the monitor button, |o| */
- .set SID_BTN_MOVIE_LFN, 1291
- .set SID_BTN_MOVIE_AFON, 1965
  .set SID_ISO, 1701
  .set SID_SUBJECT_DETECTION, 1712
- .set SID_VIDEO_CODEC, 2131       /* 0 H.264 (8-bit), 1 H.265 (10-bit) */
  .set SID_DRIVE, 3265

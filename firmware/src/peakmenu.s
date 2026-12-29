@@ -309,6 +309,7 @@ pk_wget:
  cmp 0,a1
  beq 1f                           /* no out pointer: as before */
  PKCHK pk_get
+ jmp mv_get                       /* #281: a video button never reads as Picture Mode (pmbtn.s), then cv_get */
 1:
  jmp cv_get
 pk_wsv:
@@ -316,10 +317,10 @@ pk_wsv:
  jmp ls_sv                        /* Lowest S/S on a dial (minss.s), then si_sv as before */
 pk_wcnt:
  PKCHK pk_cnt
- jmp pm_wcnt                      /* #281: Picture Mode left out of the movie buttons' lists in 10-bit (pmbtn.s), then sl_cnt */
+ jmp sl_cnt
 pk_wvbi:
  PKCHK pk_vbi
- jmp pm_wvbi                      /* #281: as pk_wcnt's, then sl_vbi */
+ jmp sl_vbi
 pk_wsel:
  PKCHK pk_sel
  jmp sl_sel
