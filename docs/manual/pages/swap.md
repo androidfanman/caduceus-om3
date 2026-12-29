@@ -1,4 +1,4 @@
-<!-- Sources: dialswap.s; screen btn-swap. -->
+<!-- Sources: dialswap.s; screen btn-swap. Movies: camera-tested by the owner 2026-12-29. -->
 {{i:Dial Swap;Dial Function}}The camera can hold two sets of jobs for the front and rear dials, one for each position of the Fn lever. Dial Swap switches between the two sets with a button, so the lever is free for something else.
 
 @ Menu: {{menu:Custom Menu|1. Operations|Button Settings|Button Function}} (photo) {{arrow}} a button {{arrow}} **Dial Swap**
@@ -14,5 +14,6 @@ The symbols beside the values on the shooting screen move at once, so you can se
 |Usual|Exposure compensation|Aperture|
 |After Dial Swap|ISO|White balance|
 
+!! Dial Swap works in movies too. Set the button on the Button Function page for movies.
 !! Moving the Fn lever ends a swap. After that, the dials do what the lever says.
 !! The camera always starts without a swap.
