@@ -7,7 +7,7 @@ Caduceus exists because people shared what they found, wrote code, tested it on 
 |**cakelesscoder**|The first Caduceus, for the PEN E-P7. This project, its editor on the camera and LookLab grew from it|
 |**crombach**|A big part of the newer versions: the Picture Mode pages, the Color Mix wheel, the Color Filter, faster photos and many fixes. Also for reviewing this manual|
 |**iancw**|Names for COLOR 1-4, and the whole look saved inside each photo|
-|**fernandezk26**|Halation Radius, films that load when the camera starts, and finding hard bugs|
+|**fernandezk26**|Halation Radius, the first work on loading films at start-up, and finding hard bugs|
 |**feffef**|Subject frames in the new photo shapes, and careful testing|
 |**Bensonson**|Focus stacking with more lenses|
 |**ryanbughuang**|The first work on the arrow buttons|
