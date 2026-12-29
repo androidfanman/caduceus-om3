@@ -362,8 +362,9 @@ def sat_pictures():
 
 def name_hints():
     """COLOR names: Picture Mode's COLOR row, "Name [INFO]" left of the camera's "Reset [OK Hold]", drawn to the camera's
-    own hints (rgbpics.guide5), with no box: on the camera Reset shows none there (owner, 0.42-nh1). Five 370 x 50 pictures for the element that draws that plate (columns 190..369): the plate as it is, pressed, our
-    hint alone, our hint with either plate."""
+    own hints (rgbpics.guide5), with no box: on the camera Reset shows none there (owner, 0.42-nh1).
+    Five 370 x 50 pictures for the element that draws Reset's touch plate (columns 190..369): the plate as it is, the
+    plate pressed, our hint alone, our hint with either plate."""
     import rgbpics
     def plate(fill):
         a = np.full((50, 180), 57, dtype=np.uint8)
