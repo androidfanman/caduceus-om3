@@ -50,7 +50,7 @@ Picture Mode. MENU leaves the setting alone; OK there sets C1.
 - **Owner:** "ok that half worked. it removed it from 10 bit and removed the options from 8 bit." And: video should act as the
   default firmware, in 8-bit and 10-bit. So the codec filter above (`pm_wcnt`, `pm_wvbi`, `pm_10b`) is gone again. Everything
   below is emulator only.
-- **8-bit on the camera:** why the option was missing is not known. The card's log of that start has no codec setting. It has a
+- **8-bit on the camera:** why the options were missing is not proven; a likely reason is at the end. The card's log of that start has no codec setting. It has a
   video button (Delete, 1276) on 3991, two presses taken, and Picture Mode opened twice in video, so 2131 did not read 1 at
   those presses. In om-emu the 8-bit list kept the choice. The new design does not read the codec.
 - **Now:** `build.py` puts Picture Mode in the photo lists only. Dial Swap and Night Mode stay in the video lists (owner,
@@ -66,8 +66,9 @@ Picture Mode. MENU leaves the setting alone; OK there sets C1.
   10-bit one are. `dial-swap-on-a-video-button`, `night-mode-on-a-video-button` and
   `picture-mode-button-for-photos-with-a-10-bit-codec` guard what stays (the first two walk the new, shorter list; the same
   presses on main gave the same log lines).
-- **Our films can still be reached in 8-bit video (not changed):** the control panel's Picture Mode lists COLOR 1-4 and FILM 1-20
-  with our rows. The unmodified firmware lists COLOR 1-4 with the camera's rows there (om-emu, both seen). A film's basic
+- **Our films can still be reached in 8-bit video (not changed):** with the movie Picture Mode setting on Same as photo, the
+  control panel's Picture Mode lists COLOR 1-4 and FILM 1-20 with our rows. With any other choice it lists the camera's video
+  presets. The unmodified firmware lists COLOR 1-4 with the camera's rows there (om-emu, both seen). A film's basic
   settings reach the video through the COLOR block ([#68](2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)). The
   camera's log names FILM 1 in video too.
 - **Night Mode or Dial Swap already on when the switch goes to video (analysis, not run):** each is one flag, 0 at every power-on,
@@ -80,3 +81,12 @@ Picture Mode. MENU leaves the setting alone; OK there sets C1.
 - **The log supports:** 0.42-vf1 ran, one start, no restart, no warning, and the menu was open in photo and in video. Delete's
   movie setting still holds 3991, and no Picture Mode button press was counted (`presses=0`).
 - **The log cannot show:** which lists were opened, the codec, or whether Delete was pressed in video. S&Q was not in the steps.
+
+## Likely reason for the missing 8-bit options on 0.42-pm10 (om-emu, 2026-12-29; not proven)
+Video has a Picture Mode setting of its own (video menu, page "2. Picture Mode/WB"): Same as photo, or a video preset (Cine1,
+Cine2, Flat, OM-Log400, HLG). The owner's camera is on a preset: "video mode doesnt have a color 1-4 it has its own presets".
+- **0.42-pm10 in H.264 with Cine1 set:** the button's list still offers Picture Mode, and a press opens Picture Mode with an
+  **empty list** (`picture-mode-button: presses=1 opened=1`). With Same as photo the same press lists COLOR 1-4 and FILM 1-20.
+- This fits "removed the options from 8 bit" and the camera log's two presses that opened Picture Mode. The log has no line for
+  the movie Picture Mode setting, so it cannot prove it.
+- The final design takes Picture Mode off the video buttons, so a press can no longer open that page.

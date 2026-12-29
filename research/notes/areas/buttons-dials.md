@@ -40,7 +40,7 @@ What the camera's buttons, arrows, dials and Fn lever do with our changes. The c
 
 ## Rules and dead ends
 - A choice the facade says cannot be picked (+40) stays in the list, only marked. To hide one, leave it out of the validator list, or change the count and the codes ([#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)).
-- Hiding Picture Mode by the video codec (0.42-pm10) was dropped: on the camera the option was missing in 8-bit too, cause unknown, and video is to stay stock ([#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)).
+- Hiding Picture Mode by the video codec (0.42-pm10) was dropped: on the camera the options were missing in 8-bit too, and video is to stay stock. Likely reason, not proven: with a video preset set (not Same as photo) the button opened Picture Mode with an empty list ([#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)).
 - No stock action opens Picture Mode from a button. Ours runs OK's own two handlers and changes the panel's request ([#137](../2026-12-12-picture-mode-on-a-button.md)).
 - Do not hook the post call 0x6119a06b itself: Film Rolls' card file uses it ([#137](../2026-12-12-picture-mode-on-a-button.md)).
 - Copying the state blocks to add a key costs too much space (57 KB for Delete). Send the key to AF-ON's entries at the walk's end ([Delete step 3](../2026-11-13-delete-button-remap-37-step-3-the-press-in.md)); the arrows' copied blocks are gone too ([arrow holds](../2026-12-18-arrow-functions-that-need-a-hold.md)).
