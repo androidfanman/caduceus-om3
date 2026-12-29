@@ -1,8 +1,10 @@
 """Builds the Caduceus manual (PDF) from contents.toml, pages/ (format: markup.py), style.css and the pictures.
 
-usage: python3 docs/manual/build.py OUT.pdf        (needs: pip install weasyprint)
+usage: python3 docs/manual/build.py OUT.pdf [QUICK.pdf]        (needs: pip install weasyprint)
+QUICK.pdf is the quick start guide on its own: the manual's own quick start pages with a cover. What it points to in the
+manual gets the manual's page number, so the two are always built together.
 Pictures: python3 docs/manual/pictures.py makes them again when a screen changes.
-Afterwards: python3 docs/manual/check.py OUT.pdf tests every link and page number."""
+Afterwards: python3 docs/manual/check.py OUT.pdf tests every link and page number (QUICK.pdf the same way)."""
 import html
 import math
 import pathlib
@@ -167,10 +169,14 @@ def h2s(page):
     return [f'<a class="h" href="#{i}">{t}</a>' for i, t in re.findall(r'<h2 id="([^"]+)"[^>]*>(.*?)</h2>', page)]
 
 
+def quick():
+    return (f'<h1 class="chapter" id="{QUICK["id"]}" data-label="{QUICK["title"]}">{QUICK["title"]}</h1>'
+            f'<div class="run">{QUICK["title"]}</div>{read(QUICK["file"])}')
+
+
 def body():
-    page = read(QUICK['file'])
-    quick = f'<h1 class="chapter" id="{QUICK["id"]}" data-label="{QUICK["title"]}">{QUICK["title"]}</h1><div class="run">{QUICK["title"]}</div>{page}'
-    out, toc = [], [f'<a class="c" href="#{QUICK["id"]}">{QUICK["title"]}</a>', *h2s(page)]
+    first = quick()
+    out, toc = [], [f'<a class="c" href="#{QUICK["id"]}">{QUICK["title"]}</a>', *h2s(first)]
     for n, c in enumerate(C['chapter'], 1):
         label = f'{n}. {c["title"]}'
         toc.append(f'<a class="c" href="#{c.get("id", f"ch{n}")}">{label}</a>')
@@ -190,19 +196,48 @@ def body():
                        f'<div class="run">{html.escape(s["title"])}</div>{strip(s)}{page}')
     contents = (f'<h1 class="bar toc-title" id="contents">Table of Contents</h1><div class="run">Table of Contents</div>'
                 f'<div class="toc">{"".join(toc)}</div>')
-    return quick + contents + ''.join(out)
+    return first + contents + ''.join(out)
 
 
-def main(out):
-    cover = (HERE / 'pages/cover.html').read_text().replace('{firmware}', C['firmware']).replace('{date}', C['date'])
-    doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{C["title"]}: User Manual</title>'
+SAVE = {'optimize_images': True, 'jpeg_quality': 88, 'dpi': 300}
+
+
+def render(name, cover, home, page):
+    cover = (HERE / 'pages' / cover).read_text().replace('{firmware}', C['firmware']).replace('{date}', C['date'])
+    logo = re.search(r'<svg class="mark".*?</svg>', (HERE / 'pages/cover.html').read_text(), re.S)[0]
+    cover = cover.replace('{logo}', logo)
+    doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{C["title"]}: {name}</title>'
            f'<meta name="author" content="Caduceus project (unofficial)"><link rel="stylesheet" href="style.css"></head><body>'
-           f'{cover}<div class="home"><a href="#contents">\u25c2 Contents</a></div>{body()}</body></html>')
+           f'{cover}<div class="home">{home}</div>{page}</body></html>')
     lost = set(re.findall(r'href="#([^"]+)"', doc)) - set(re.findall(r' id="([^"]+)"', doc))
     if lost:                                                 # a link to nothing is not in the PDF, so check.py can't see it
         raise SystemExit(f'links to nowhere: {sorted(lost)}')
-    HTML(string=doc, base_url=str(HERE) + '/').write_pdf(out, optimize_images=True, jpeg_quality=88, dpi=300)
+    return HTML(string=doc, base_url=str(HERE) + '/').render(**SAVE)
+
+
+def alone(page, manual):
+    """The quick start pages for a PDF of their own: a link into the rest of the manual becomes its page number there."""
+    at = {a: n for n, p in enumerate(manual.pages, 1) for a in p.anchors}
+    here = set(re.findall(r' id="([^"]+)"', page))
+
+    def one(m):
+        cls, to, text = m.groups()
+        if to in here:
+            return m[0]
+        where = f'(manual\u00a0P.\u2060{at[to]})'
+        return f'{text} {where}' if cls == 'p' else where
+    page = re.sub(r'<a class="(pg?)" href="#([^"]+)">(.*?)</a>', one, page)
+    old = 'The rest of the manual is for looking things up.'
+    assert old in page
+    return page.replace(old, 'The full manual, a separate PDF, explains every option. \u201cManual P.20\u201d means page 20 there.')
+
+
+def main(out, small=None):
+    manual = render('User Manual', 'cover.html', '<a href="#contents">\u25c2 Contents</a>', body())
+    manual.write_pdf(out, **SAVE)
+    if small:
+        render('Quick Start Guide', 'cover-quick.html', '<a href="#quick">\u25c2 Start</a>', alone(quick(), manual)).write_pdf(small, **SAVE)
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(*sys.argv[1:3])

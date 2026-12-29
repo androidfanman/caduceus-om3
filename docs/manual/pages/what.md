@@ -1,6 +1,8 @@
-<!-- Sources: README.md, docs/INSTALL.md, docs/FAQ.md (main, 2026-12-29). -->
+<!-- Sources: README.md, docs/INSTALL.md, docs/FAQ.md (main, 2026-12-29); the name: README of cakelesscoder/caduceus-ep7. -->
 {{i:Caduceus, what it is;Unofficial firmware}}Caduceus (say "ka-DOO-see-us", or just Cad) is firmware for the OM SYSTEM OM-3, made by photographers in their spare time. It adds
 to the camera you know. The menus, buttons and image quality you are used to are still there.
+
+{{i:Name, Caduceus;Hermes}}**Why the name?** A caduceus is the staff of Hermes, who carried messages between gods and mortals and guided travelers in Greek myth. cakelesscoder chose it for the first Caduceus, made for the Olympus PEN E-P7, and this project kept the name. {{see:thanks}}
 
 ## what-adds | What it adds
 

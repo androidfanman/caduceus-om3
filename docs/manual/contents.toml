@@ -116,3 +116,7 @@ file = "trouble.md"
 title = "Index"
 id = "index"
 file = "index.md"
+[[chapter]]
+title = "Thank you"
+id = "thanks"
+file = "thanks.md"

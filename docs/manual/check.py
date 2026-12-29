@@ -1,5 +1,5 @@
 """Checks the finished PDF: every link goes somewhere, every printed page number is the page the link goes to, every page
-after the cover has a way back to the contents, and the bookmarks point at pages.
+after the cover has a way back to the contents (the quick start guide: to its first page), and the bookmarks point at pages.
 
 usage: python3 docs/manual/check.py OUT.pdf        (needs: pip install pymupdf)"""
 import re
@@ -9,7 +9,8 @@ import pymupdf as fitz
 doc = fitz.open(sys.argv[1])
 names = doc.resolve_names()
 bad, n, numbered, web, plain = [], 0, 0, set(), []
-home = names['contents']['page']
+small = 'contents' not in names                              # the quick start guide on its own: back to its first page
+home = names['quick' if small else 'contents']['page']
 for p in doc:
     back = False
     for link in p.get_links():
@@ -24,7 +25,7 @@ for p in doc:
             bad.append(f'page {p.number + 1}: a link to nowhere: {link}')
             continue
         text = p.get_textbox(link['from'])
-        back |= to == home and 'Contents' in text
+        back |= to == home and ('Start' if small else 'Contents') in text
         m = re.search(r'\(P\.\W*(\d+)\)|^\s*P\.\W*(\d+)\s*$|\.\s+(\d+)\s*$|^\s*(\d+)\s*$', text)
         if not m and not back:
             plain.append((p.number + 1, text.strip()[-50:]))
