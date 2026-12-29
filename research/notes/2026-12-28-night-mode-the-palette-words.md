@@ -1,6 +1,6 @@
 ---
 date: 2026-12-28
-status: emulator
+status: camera-tested
 areas: [menus, buttons-dials]
 branch: claude/project-thread-ah1cas
 issues: [182]
@@ -24,4 +24,5 @@ issues: [182]
 - **Emulator:** shooting screen, Super Control Panel, main menu and playback's empty card page are red on black after one
   press and in their own colors after the second (tests `night-mode-*`).
 - **Known effect:** colors that carry a meaning (the histogram, a Border drawn in the bars, the color wheel) are red too.
-- **Left:** the owner's camera test.
+- **Camera (0.42-nm1, 2026-12-28):** the owner's result: "it worked really well". The debug log shows four presses in one
+  start and Night Mode off at the end.

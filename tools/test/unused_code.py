@@ -217,7 +217,7 @@ def scan(build, main, main_base, site_positions, stock, sources):
             was, now = elf.data[o:o + n], main[a - main_base:a - main_base + n]
             for q in range(n - 3):
                 if now[q:q + 4] != was[q:q + 4] and (hit := ours_at(struct.unpack_from('<I', now, q)[0])):
-                    (edges[n] if (n := ours.at(a + q)) else roots).update(hit)
+                    (edges[node] if (node := ours.at(a + q)) else roots).update(hit)
     for a in written_addresses(main, stock, main_base, site_positions):
         roots |= ours_at(a)
 

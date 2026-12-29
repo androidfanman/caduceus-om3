@@ -1,6 +1,6 @@
 ---
 date: 2026-12-28
-status: emulator
+status: camera-tested
 areas: [menus, buttons-dials]
 branch: claude/project-thread-ah1cas
 issues: [182]
@@ -21,5 +21,5 @@ issues: [182]
 - **Emulator:** rear screen 42.5 to 2.5 percent and back; viewfinder 28 / 101 to 7 / 128 and back with Auto Luminance off.
   With it on, only the "set again" mark is checked: the emulator does not run the automatic step.
 - **Space:** section 1's tail is now 1740 of 1760 B.
-- **Left:** the owner's camera test: is -7 dim enough or too dim, automatic viewfinder brightness, a change of screen with
-  Night Mode on.
+- **Camera (0.42-nm1, 2026-12-28):** the owner's result: "it worked really well", no complaint about the dimness. They did
+  not say whether EVF Auto Luminance was on.
