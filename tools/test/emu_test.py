@@ -10,7 +10,7 @@ stock firmware (--stock, else $OM3_STOCK, else $OM3_WORK/stock). --repeat N runs
 --without BUILD_DIR (needs --only) runs those tests on a build without the fix and exits 1 if any passes.
 Exit 0 when every test passes, 1 otherwise.
 """
-import argparse, base64, datetime, functools, importlib.util, json, math, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
+import argparse, base64, concurrent.futures, datetime, functools, importlib.util, json, math, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -1843,6 +1843,16 @@ PM_LVKEY = 'menu left left left left left ok ok down down ok wait down right rig
 PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
             'wait down right right ok wait menu wait menu wait')
 PM_LINE = lambda p, o, f: rf'^picture-mode-button: presses={p} opened={o} panel_turned={f} checked=\d+$'
+# #281: the video codec and the video buttons. The menu opens on the page it was left on: V_CODEC_10 from the shooting
+# menu's first page, V_DELETE / V_DELETE_C open the video Delete button's list (cursor on Off) from the first page / the
+# codec's page, P_DELETE_C the photo one.
+V_CODEC_ROW = 'wait down down wait ok wait right wait ok wait wait s1 wait wait expect:val:2131=1'
+V_CODEC_10 = f'menu wait {" ".join(["left"] * 21)} {V_CODEC_ROW}'
+V_DELETE_ROW = 'wait ok wait down wait ok wait up wait up wait ok wait'
+V_DELETE = f'menu wait {" ".join(["left"] * 12)} {V_DELETE_ROW}'
+V_DELETE_C = f'menu wait {" ".join(["right"] * 9)} {V_DELETE_ROW}'
+P_DELETE_C = f'menu wait {" ".join(["right"] * 9)} wait ok wait ok wait {" ".join(["down"] * 10)} wait ok wait'
+V_PICK_LEFT = 'left wait ok wait wait s1 wait wait'         # the choice left of Off
 # #182 Night Mode on a button (night.s): the Delete row -> Night Mode (left of Dial Swap: three left from Off)
 NI_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left left ok wait menu wait menu wait'
 NI_LINE = lambda on, n: rf'^night-mode: on={on} presses={n}$'
@@ -2170,6 +2180,28 @@ TESTS = {
     ],
     'picture-mode-button-not-assigned': [           # behaviour left alone: no button set to it, OK opens the panel
         Boot(f's1 wait wait delete wait {SHOOTING} ok wait {PANEL} s1 wait wait poweroff', expect=[PM_LINE(0, 0, 0)]),
+    ],
+    # #281: no Picture Mode on a video button. The other buttons' lists: VBTNS; one set by an earlier version: VBTNOLD
+    'picture-mode-button-not-offered-in-8-bit-video': [
+        Boot(f's1 wait wait expect:val:2131=0 {V_DELETE} {V_PICK_LEFT} expect:val:1276=3990 poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO),
+    ],
+    'picture-mode-button-not-offered-in-10-bit-video': [
+        Boot(f's1 wait wait {V_CODEC_10} {V_DELETE_C} {V_PICK_LEFT} expect:val:1276=3990 poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO),
+    ],
+    'dial-swap-on-a-video-button': [                # behaviour left alone (owner, 2026-12-29): both stay in the video lists
+        Boot(f's1 wait wait {V_DELETE} {V_PICK_LEFT} expect:val:1276=3990 delete wait wait s1 wait wait poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO, expect=[r'^dial-swap: on=yes presses=1 ']),
+    ],
+    'night-mode-on-a-video-button': [
+        Boot(f's1 wait wait {V_DELETE} left wait {V_PICK_LEFT} expect:val:1276=3992 delete wait wait s1 wait wait poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO, expect=[NI_LINE('yes', 1)]),
+    ],
+    'picture-mode-button-for-photos-with-a-10-bit-codec': [   # behaviour left alone: the photo list and press
+        Boot(f's1 wait wait {V_CODEC_10} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+        Boot(f's1 wait wait expect:val:2131=1 {P_DELETE_C} {V_PICK_LEFT} expect:val:570=3991 delete wait {PICTURE_MODE} '
+             's1 wait wait poweroff', expect=[PM_LINE(1, 1, 1)]),
     ],
     'dial-swap-not-assigned-leaves-the-dials': [    # behaviour left alone: Delete not set to it, dials as stock
         Boot(f's1 wait wait delete wait hit:6108355a:a2={FRONT_POS1} main+1 wait expect:hit s1 wait wait poweroff',
@@ -7389,7 +7421,92 @@ def run_mixhalf(emu, build, out, card0):
     return MIXHALF, errors
 
 
-DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+# #281: what the menu is told about every Button Function list, through the settings facade's own words (count +28, code
+# by place +32), in 8-bit and 10-bit video, and what a stored choice of ours reads as (+12).
+VBTNS = 'video-buttons-offer-no-picture-mode'
+STILLS_BUTTONS = (47, 48, 1292, 49, 1964, 50, 52, 53, 51, 56, 570)
+MOVIE_BUTTONS = (1272, 1273, 1278, 1274, 1965, 1291, 1276)
+OURS, NOT_IN_VIDEO = (3992, 3990, 3991), (3991,)            # Night Mode, Dial Swap, Picture Mode
+FACADE, FACADE_VALUE, FACADE_COUNT, FACADE_CODE = 0x62b503c0, 0x60e57480, 0x60e57490, 0x60e57494
+VALIDATORS, N_VALIDATORS, MAIN_BASE, NO_CODE = 0x6061912c, 1712, 0x60021020, 0xffffffff
+
+
+def run_vbtns(emu, build, out, card0):
+    m = (build / 'main.bin').read_bytes()
+    recs = [struct.unpack_from('<HHIIHH', m, VALIDATORS - MAIN_BASE + 20 * i) for i in range(N_VALIDATORS)]
+    codes = {r[0]: list(struct.unpack_from(f'<{r[4] // 2}H', m, r[2] - MAIN_BASE)) for r in recs
+             if r[0] in STILLS_BUTTONS + MOVIE_BUTTONS}
+    errors = [f'{sid}: its list has {[c for c in OURS if c in cs]} of ours, want {want}' for sid, cs in codes.items()
+              if [c for c in OURS if c in cs] != (want := [c for c in OURS if sid in STILLS_BUTTONS or c not in NOT_IN_VIDEO])]
+    sym = elf_symbols(build / 'p.elf')
+    if 'mv_own' not in sym:
+        return VBTNS, errors + ['not in this build: mv_own']
+    call = lambda name, word, sid, i: {'name': name, 'pc': f'W({word:#x})', 'stop': ['B'], 'max': 200000, 'mem': [['SP', '=B']],
+                                       'regs': {'d0': str(sid), 'd1': str(i), 'a0': str(FACADE), 'a1': '0', 'mdr': 'B'}}
+    ends = {sym['mv_own']: True, sym['cv_get']: False}
+    spec = [{'name': f'read-{sid}', 'pc': f'W({FACADE_VALUE:#x})', 'stop': [f'{a:#x}' for a in ends], 'max': 20000,
+             'regs': {'d0': sid, 'a0': str(FACADE), 'a1': 'B+0x100'}} for sid in codes]
+    stored = (*OURS, 3200, 26, 0)
+    spec += [{'name': f'map-{v}', 'pc': f"{sym['mv_val']:#x}", 'stop': ['B'], 'max': 200, 'mem': [['B+0x100', struct.pack('<I', v).hex()]],
+              'regs': {'d0': '0', 'a1': 'B+0x100', 'mdr': 'B'}, 'read': [['B+0x100', 4]]} for v in stored]
+    for sid, cs in codes.items():
+        spec.append(call(f'{sid}:n', FACADE_COUNT, sid, 0))
+        spec += [call(f'{sid}:{i}', FACADE_CODE, sid, i) for i in range(len(cs) + 1)]    # one past the end: no code
+    for bits, walk in (('8-bit', ''), ('10-bit', V_CODEC_10)):
+        d = out / VBTNS / bits
+        d.mkdir(parents=True, exist_ok=True)
+        res = run_ncall(emu, build, d, card0, f'pset:{PHOTO_SWITCH_VIDEO} s1 wait wait {walk} ncall', spec)
+        if isinstance(res, str):
+            return VBTNS, errors + [f'{bits}: {res}']
+        val = lambda n: int(res[n]['regs']['d0'], 16)
+        for sid, cs in codes.items():
+            got = [val(f'{sid}:{i}') for i in range(len(cs) + 1)]
+            if val(f'{sid}:n') != len(cs) or got != cs + [NO_CODE]:
+                errors.append(f'{bits} {sid}: count {val(f"{sid}:n")}, codes {got}, want {cs} ({bits}/out.json)')
+            if ends.get(int(res[f'read-{sid}']['regs']['pc'], 16)) is not (sid in MOVIE_BUTTONS):
+                errors.append(f'{bits} {sid}: its value read goes the wrong way')
+        for v in stored:
+            got = struct.unpack('<I', bytes.fromhex(res[f'map-{v}']['mem'][0]))[0]
+            if got != (want := 3200 if v in NOT_IN_VIDEO else v):
+                errors.append(f'{bits}: a stored {v} reads {got}, want {want}')
+    return VBTNS, errors
+
+
+# #281: a video button an earlier version set to Picture Mode. The first start puts that code in Dial Swap's place in Delete's
+# list (memory only), so the menu itself stores it; the second start, as after an update, has the build's own list.
+VBTNOLD = 'video-button-set-to-picture-mode-before-reads-off'
+
+
+def run_vbtnold(emu, build, out, card0):
+    m, cases = (build / 'main.bin').read_bytes(), [('8-bit', '', V_DELETE), ('10-bit', V_CODEC_10, V_DELETE_C)]
+    lst, size = next((r[2], r[4]) for i in range(N_VALIDATORS)
+                     if (r := struct.unpack_from('<HHIIHH', m, VALIDATORS - MAIN_BASE + 20 * i))[0] == 1276)
+    at = lst + 2 * struct.unpack_from(f'<{size // 2}H', m, lst - MAIN_BASE).index(3990)
+
+    def run(case):
+        bits, walk, opens = case
+        d, syms, errors, card = out / VBTNOLD / bits, {}, [], card0
+        d.mkdir(parents=True, exist_ok=True)
+        for i, tokens in enumerate((
+                f's1 wait wait {walk} poke:{at:x}={struct.pack("<H", 3991).hex()} {opens} {V_PICK_LEFT} expect:val:1276=3991 poweroff',
+                # the press does nothing and OK opens the panel; its list is opened and left with MENU: the setting stays
+                f's1 wait wait expect:val:1276=3991 delete wait wait {SHOOTING} ok wait {PANEL} s1 wait wait menu wait '
+                f'{V_DELETE_ROW} menu wait menu wait menu wait s1 wait wait expect:val:1276=3991 poweroff',
+                # over the power-off too; then OK where its list opens: on Off
+                f's1 wait wait expect:val:1276=3991 menu wait {V_DELETE_ROW} ok wait wait s1 wait wait expect:val:1276=3200 '
+                'poweroff'), 1):
+            card, lines, errs, fatal = run_boot(emu, build, d, i, Boot(tokens, photo_switch=PHOTO_SWITCH_VIDEO), card, syms)
+            errors += [f'{bits}: {e}' for e in errs + ([fatal] if fatal else [])]
+            if fatal:
+                break
+            if i == 2 and not any(re.search(PM_LINE(0, 0, 0), x) for x in lines or []):
+                errors.append(f'{bits}: the press was taken as Picture Mode (cadlog2.txt)')
+        return errors
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        return VBTNOLD, sum(pool.map(run, cases), [])
+
+
+DIRECT = {VBTNS: run_vbtns, VBTNOLD: run_vbtnold, MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
           ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,

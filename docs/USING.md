@@ -289,6 +289,9 @@ shooting screen move with it at once, as when you flip the lever.
 - With Fn Lever Function mode1 the button swaps whatever the lever chose; with mode2 or Off the button alone switches.
 - Every power-on starts unswapped. Nothing to put on the card.
 
+**Picture Mode** is for the photo buttons only: Caduceus is for photos, so the video buttons' lists don't offer it. A video
+button you set to it before reads as Off and does nothing.
+
 ## Night Mode: red menus and dim screens on a button
 
 **Night Mode** is a choice in every Button Function list (Custom Menu › Button Settings › Button Function), just before
