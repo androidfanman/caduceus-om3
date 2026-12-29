@@ -1,4 +1,9 @@
-# Caduceus for OM-3 v0.41.1, SD card release
+# Caduceus for OM-3 v0.41.1, SD card release (beta)
+
+> **The SD card build is a beta (since 2026-12-29).** Some SD card test builds restart the camera right after
+> switch-on, and the cause is not known yet ([#277](https://github.com/androidfanman/caduceus-om3/issues/277)).
+> This release may do it too. For everyday use, take the firmware build of the
+> [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest).
 
 **The same Caduceus v0.41.1, with only a small loader flashed.** Everything else lives on the SD card and is read at
 each switch-on. Camera-tested (2026-12-12). For the usual flashed build, see the v0.41.1 release.

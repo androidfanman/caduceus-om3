@@ -26,13 +26,17 @@ You need:
 
 Each release comes in two builds, made from the same Caduceus. Both have the same films and features.
 
-| | Firmware build | SD card build |
+| | Firmware build | SD card build (beta) |
 |---|---|---|
 | What is flashed | Caduceus itself, written into the camera's firmware | Only a small loader; Caduceus stays on the card |
 | At switch-on | Ready straight away | Ready about a second and a half later (films come in at the first half-press) |
 | Without the card | Works in full, with any card or none | The camera runs as stock |
 | Updating | Flash the new version | Copy the new card files (flash only when the loader changes) |
 | Where | The [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) | The same release: the launcher asks which build |
+
+**The SD card build is a beta.** Some SD card test builds restart the camera right after switch-on, and the cause is not
+known yet ([#277](https://github.com/androidfanman/caduceus-om3/issues/277)). For everyday use, take the firmware
+build.
 
 Not sure? Take the **firmware build**: [install the firmware build](#install-the-firmware-build). For the SD card
 build: [install the SD card build](#install-the-sd-card-build).
@@ -162,6 +166,10 @@ properly, check the battery is fully charged and try once more. If you know how,
 Next: [how to use it](USING.md).
 
 ## Install the SD card build
+
+**This build is a beta.** The camera may restart by itself right after switch-on ([#277](https://github.com/androidfanman/caduceus-om3/issues/277)).
+Leaving the shutter button alone for about 2 seconds after switching on should avoid most of these restarts. If it
+happens to you, please [send a debug log](https://github.com/androidfanman/caduceus-om3/tree/main/debug-log), with `OM3MOD/SDLOAD.TXT` too.
 
 The same Caduceus, but only a small loader goes into the camera. Caduceus itself stays on the card and is read each
 time you switch on. The method is OMKit's ([necrostaz/omkit](https://github.com/necrostaz/omkit)). You need the same
