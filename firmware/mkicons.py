@@ -361,9 +361,8 @@ def sat_pictures():
 
 
 def name_hints():
-    """COLOR names: Picture Mode's COLOR row, "Name [INFO]" left of the camera's "Reset [OK Hold]", as the camera's own
-    hints look (DESIGN.md A9): rgbpics.guide5's word and key, centred in the same thin grey box as Reset's touch plate.
-    Five 370 x 50 pictures for the element that draws that plate (columns 190..369): the plate as it is, pressed, our
+    """COLOR names: Picture Mode's COLOR row, "Name [INFO]" left of the camera's "Reset [OK Hold]", drawn to the camera's
+    own hints (rgbpics.guide5), with no box: on the camera Reset shows none there (owner, 0.42-nh1). Five 370 x 50 pictures for the element that draws that plate (columns 190..369): the plate as it is, pressed, our
     hint alone, our hint with either plate."""
     import rgbpics
     def plate(fill):
@@ -375,14 +374,11 @@ def name_hints():
                     a[yy, xx] = v
         return a
     gd = rgbpics.guide5('Name')
-    box = plate(52)
     x = (180 - gd.shape[1]) // 2
-    reg = box[:, x:x + gd.shape[1]]
-    reg[gd != 0] = gd[gd != 0]
     out = []
     for hint, fill in ((0, 52), (0, 58), (1, 0), (1, 52), (1, 58)):
         a = np.zeros((50, 370), dtype=np.uint8)
-        if hint: a[:, :180] = box
+        if hint: a[:, x:x + gd.shape[1]] = gd
         if fill: a[:, 190:] = plate(fill)
         out.append(a)
     return out

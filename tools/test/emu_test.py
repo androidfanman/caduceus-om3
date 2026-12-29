@@ -3944,12 +3944,11 @@ TESTS = {
         Boot(f's1 wait wait {ON_FILM} count:{{cn_swap}}:* count:{{cn_hint}}:* {CN_PICTURE_MODE} info wait '
              f'expect:count:{{cn_swap}}=0 expect:count:{{cn_hint}}=0 {PICTURE_MODE} poweroff'),
     ],
-    # The "Name [INFO]" hint looks as the camera's hints: a thin grey box, frame and fill as "Reset [OK Hold]"'s beside it
-    # once the COLOR is changed, and the white key 60 px wide (x 616..675, rgbpics.guide5's).
-    'color-name-hint-has-the-cameras-box': [
-        Boot(f'{PM_OPEN} expect:pxdiff:603,390,603,386 expect:pxdiff:615,415,616,415 expect:pxsame:616,398,675,398 '
-             f'expect:pxdiff:675,415,676,415 {PM_DOWN("Color Mix")} main+1 wait {PM_MOVE("Color Mix", "Picture Mode")} '
-             f'{PM_CHANGED} expect:pxsame:603,390,793,390 expect:pxsame:517,394,707,394 poweroff'),
+    # The "Name [INFO]" hint is drawn to the camera's own hints: its white key 60 px wide (x 616..675, rgbpics.guide5's),
+    # and no box around it, as "Reset [OK Hold]" shows none there on the camera (owner, 0.42-nh1).
+    'color-name-hint-has-the-cameras-key': [
+        Boot(f'{PM_OPEN} expect:pxdiff:615,415,616,415 expect:pxsame:616,398,675,398 expect:pxdiff:675,415,676,415 '
+             f'expect:noink:513,388,692,391 poweroff'),
     ],
     'noise-filter-row-follows-the-camera-setting': [
         Boot(NOISE_FILTER_OFF_ROW),
