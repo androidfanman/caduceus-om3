@@ -41,8 +41,8 @@ h3 { font-size: 10pt; font-weight: 700; margin: 4mm 0 1.6mm; padding-left: 2.2mm
 
 /* contents */
 .toc { font-size: 7.8pt; }
-.toc a, .toc span.soon { display: block; color: inherit; margin: 0 0 .72mm; }
-.toc .c { font-weight: 700; margin-top: 1.7mm; } .toc .s { padding-left: 4mm; } .toc .h { padding-left: 8mm; }
+.toc a, .toc span.soon { display: block; color: inherit; margin: 0 0 .6mm; }
+.toc .c { font-weight: 700; margin-top: 1.5mm; } .toc .s { padding-left: 4mm; } .toc .h { padding-left: 8mm; }
 .toc a::after { content: leader(". ") " " target-counter(attr(href), page); }
 .toc span.soon { color: #8f8f8f; }
 .toc span.soon::after { content: leader(". ") " \2013"; }

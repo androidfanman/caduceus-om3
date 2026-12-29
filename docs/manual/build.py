@@ -196,7 +196,7 @@ def body():
                        f'<div class="run">{html.escape(s["title"])}</div>{strip(s)}{page}')
     contents = (f'<h1 class="bar toc-title" id="contents">Table of Contents</h1><div class="run">Table of Contents</div>'
                 f'<div class="toc">{"".join(toc)}</div>')
-    return first + contents + ''.join(out)
+    return contents + first + ''.join(out)
 
 
 SAVE = {'optimize_images': True, 'jpeg_quality': 88, 'dpi': 300}

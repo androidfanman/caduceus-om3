@@ -12,6 +12,9 @@ Caduceus exists because people shared what they found, wrote code, tested it on 
 |**Bensonson**|Focus stacking with more lenses|
 |**ryanbughuang**|The first work on the arrow buttons|
 |**buburun**|Keeping a film's own white balance|
+|**necrostaz**|OMKit for the OM-5 Mark II, whose method the SD card version uses to load Caduceus|
 |**flatpanda**|om-emu, the emulator that tests every version and draws the screens in this manual|
 
-Thank you also to everyone who reported a problem, suggested an idea, tested an early version or helped someone else on GitHub, Discord and the forums. And thank you for reading this far. Now go and take some photos.
+**To the whole Cad community on Discord: thank you.** Your questions, ideas, photos and patience make Caduceus better, and more fun to work on.
+
+Thank you also to everyone who reported a problem, suggested an idea, tested an early version or helped someone else, on GitHub and on the forums. And thank you for reading this far. Now go and take some photos.

@@ -5,7 +5,7 @@ title = "Caduceus for OM-3"
 firmware = "for the next release after v0.42.1"
 date = "December 2026"
 
-# The short guide between the cover and the contents.
+# The short guide after the contents. build.py also makes it as a PDF of its own.
 [quick]
 title = "Quick start"
 id = "quick"
