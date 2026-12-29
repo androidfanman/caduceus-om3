@@ -12,7 +12,8 @@ issues: [182]
 - **Where the colors are made:** what the camera draws over the picture is made of palette entries. The display driver
   turns each entry into the screen's word {see-through, Cr, Cb, Y} at 0x6020f248 (`call ..,[d2,d3],8`: d0 Y, d1 Cb,
   a1 Cr, (12,sp) see-through 0..31, a0 where the word goes; ends with `retf`). `find_callers.py` gives four callers: the
-  three layers' uploads 0x6020b05e, 0x6020b164, 0x6020b266, and the AF and face frames' 0x601fe3d6. Both screens use it.
+  three layers' uploads 0x6020b05e, 0x6020b164, 0x6020b266, and 0x601fe3d6 in a factory shell color test (it prints
+  "r:%d g:%d b:%d trans:%d"; corrected 2026-12-29, first noted as the AF and face frames'). Both screens use it.
 - **The change:** `.hook_nip` there. With Night Mode on, the word is red at the entry's own brightness (Y 77 / 256,
   Cb 128 - 43 Y / 256, Cr 128 + Y / 2), so light on dark stays light on dark. See-through is untouched. White
   (235, 128, 128) becomes (70, 89, 245). The camera's palettes are not changed. `mulu` clobbers MDR, the stock routine's

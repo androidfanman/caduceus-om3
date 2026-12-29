@@ -4,7 +4,7 @@
  *
  * - The colors (research/notes/2026-12-28-night-mode-the-palette-words.md). Everything the camera draws over the picture is made of
  *   palette entries. The display driver turns each entry into the screen's own word {see-through, Cr, Cb, Y} in one
- *   small routine (0x6020f248; its only callers are the three layers' palette uploads and the AF / face frames'), for
+ *   small routine (0x6020f248; its only callers are the three layers' palette uploads and a factory shell color test), for
  *   the rear screen and the viewfinder alike. .hook_nip there -> ni_pal: with Night Mode on, the word is red at the
  *   entry's own brightness, so light on dark stays light on dark. The GUI's own palettes are never changed.
  * - The dimming (research/notes/2026-12-28-night-mode-the-screen-brightness.md): with Night Mode on, both screens run at the
