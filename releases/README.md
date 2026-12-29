@@ -3,13 +3,16 @@
 Each folder is one version: the patch (`patch.json`, only the bytes Caduceus for OM-3 adds to OM's firmware), the
 card files it needs, the expected checksums, and short notes. No OM firmware is stored here.
 
+**The SD card build is a beta in every release that has one** (v0.41.1-sd, v0.42-beta, v0.42, v0.42.1), since 2026-12-29: some
+SD card test builds restart the camera right after switch-on, cause not known yet ([#277](https://github.com/androidfanman/caduceus-om3/issues/277)).
+
 | Version | What's new | Status |
 |---|---|---|
-| [v0.42.1](v0.42.1/NOTES.md) | v0.42 plus two small changes: the Shading Effect slider moves again (#252), and Dial Swap and Picture Mode come before Off in the button lists (#250); both builds in one release | Firmware build camera-tested, SD card build emulator only |
-| [v0.42](v0.42/NOTES.md) | v0.42-beta plus crop modes built in (#204), a green level line (#206), Color Channels with the camera's Color Filter, a new Color Mix wheel, faster photos with Halation and Film Grain (#217), Clarity in live view, two films regraded and fixes; both builds (flashed and SD card) in one release | Camera-tested |
-| [v0.42-beta](v0.42-beta/NOTES.md) | Test version: v0.41.1 plus Picture Mode's new row pages in the camera's look, Picture Mode on a button, black and white films, even hue steps, the whole look in each photo's XMP, a Level Gauge choice (Standard or a horizon line) and fixes (#173, #174, #184); both builds (flashed and SD card) in one release | Test version (pre-release), camera-tested |
+| [v0.42.1](v0.42.1/NOTES.md) | v0.42 plus two small changes: the Shading Effect slider moves again (#252), and Dial Swap and Picture Mode come before Off in the button lists (#250); both builds in one release | Firmware build camera-tested, SD card build (beta) emulator only |
+| [v0.42](v0.42/NOTES.md) | v0.42-beta plus crop modes built in (#204), a green level line (#206), Color Channels with the camera's Color Filter, a new Color Mix wheel, faster photos with Halation and Film Grain (#217), Clarity in live view, two films regraded and fixes; both builds (flashed and SD card) in one release | Camera-tested; SD card build: beta |
+| [v0.42-beta](v0.42-beta/NOTES.md) | Test version: v0.41.1 plus Picture Mode's new row pages in the camera's look, Picture Mode on a button, black and white films, even hue steps, the whole look in each photo's XMP, a Level Gauge choice (Standard or a horizon line) and fixes (#173, #174, #184); both builds (flashed and SD card) in one release | Test version (pre-release), camera-tested; SD card build: beta |
 | [v0.41.1](v0.41.1/NOTES.md) | v0.41 plus the Fn lever's Drive and Subject Detection kept for each custom mode (#144) | Camera-tested |
-| [v0.41.1-sd](v0.41.1-sd/NOTES.md) | The same v0.41.1 as the **SD card release**: only a small loader is flashed, Caduceus is read from the card at each switch-on | Camera-tested |
+| [v0.41.1-sd](v0.41.1-sd/NOTES.md) | The same v0.41.1 as the **SD card release**: only a small loader is flashed, Caduceus is read from the card at each switch-on | Beta (camera-tested) |
 | [v0.41](v0.41/NOTES.md) | v0.40.3 plus everything from the v0.41 test versions, the whole Border band in live view (#127), Channel Swap, and one films file (`FILMS.BIN`, with `CODE.BIN`) | Camera-tested (as v0.41-rc1) |
 | [v0.41-beta9](v0.41-beta9/NOTES.md) | Test version: v0.41-beta8 plus Dial Swap (a Button Function that swaps the dials' jobs as the Fn lever does) and a minimum shutter speed and an ISO upper limit in A on a dial (ISO-A Lowest S/S and Upper Limit as Dial Function choices; updated as b9.1) | Test version (pre-release), camera-tested |
 | [v0.41-beta8](v0.41-beta8/NOTES.md) | Test version: v0.41-beta7 plus peaking from the menu (two MF Assist rows and a PEAK sign), the Fn lever keeping Drive and Subject Detection for each position (#31), and Film ISO (`ISOLOCK.BIN`; each film's ISO from LookLab) | Test version (pre-release), camera-tested |

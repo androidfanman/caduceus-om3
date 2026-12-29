@@ -4,14 +4,18 @@ What changed in each version of Caduceus for OM-3, newest first. To install or u
 [install guide](docs/INSTALL.md). When you update, always copy the new `GUIDES.BIN` with the firmware, and keep your
 `LOOKS.BIN`, `EDITS.BIN` and `BUNDLES.BIN` (from v0.29 only the firmware: the rest is built in or kept in the camera).
 
+**The SD card build is a beta** in every version that has one (v0.41.1, v0.42-beta, v0.42, v0.42.1), since 2026-12-29: some
+SD card test builds restart the camera right after switch-on, cause not known yet ([#277](https://github.com/androidfanman/caduceus-om3/issues/277)). For
+everyday use, take the firmware build.
+
 ## At a glance
 
 | Version | Released | What's new |
 |---|---|---|
 | [v0.42.1](#v0421) | 2026-12-24 | The Shading Effect slider moves again (#252); Dial Swap and Picture Mode before Off in the button lists, with clearer labels (#250) |
 | [v0.42](#v042) | 2026-12-24 | Everything from v0.42-beta, plus crop modes built in (5:4, XPan, 21:9); Color Channels with the camera's Color Filter for black and white films; a Color Mix wheel; a level line that turns green side to side; faster photos with Halation and Film Grain; Clarity in live view; many fixes; one release with both builds |
-| [v0.42-beta](#v042-beta-test-version) | 2026-12-16 (test version) | Picture Mode's new row pages in the camera's own look (by crombach); Picture Mode on a button; black and white films on Channel Swap; even hue steps (#172); the whole look in each photo's XMP (by iancw); a Level Gauge choice: Standard or a Caduceus horizon line; fixes for #184 and custom modes saved on stock firmware; one release with both builds (flashed and SD card) |
-| [v0.41.1](#v0411) | 2026-12-12 | The Fn lever's Drive and Subject Detection kept for each custom mode (#144); also as a new **SD card release** (only a small loader flashed, Caduceus read from the card) |
+| [v0.42-beta](#v042-beta-test-version) | 2026-12-16 (test version) | Picture Mode's new row pages in the camera's own look (by crombach); Picture Mode on a button; black and white films on Channel Swap; even hue steps (#172); the whole look in each photo's XMP (by iancw); a Level Gauge choice: Standard or a Caduceus horizon line; fixes for #184 and custom modes saved on stock firmware; one release with both builds (flashed and SD card, beta) |
+| [v0.41.1](#v0411) | 2026-12-12 | The Fn lever's Drive and Subject Detection kept for each custom mode (#144); also as a new **SD card release** (beta; only a small loader flashed, Caduceus read from the card) |
 | [v0.41](#v041) | 2026-12-11 | Everything from the v0.41 test versions: new Picture Mode pages, photo code om3.2, Film ISO, peaking from the menu, the Fn lever keeping Drive and Subject Detection (#31), Dial Swap, ISO-A Lowest S/S and Upper Limit on a dial, the whole Border band in live view (#127), plus Channel Swap and one films file (FILMS.BIN, CODE.BIN); fixes for #105, #114, #116, #117, #124, #125 |
 | [v0.41-beta9](#v041-beta9-test-version) | 2026-12-07 (test version; updated as b9.1) | Dial Swap: a button that swaps the dials' jobs as the Fn lever does; a minimum shutter speed and an ISO upper limit in A on a dial (the camera's ISO-A Lowest S/S and Upper Limit) |
 | [v0.41-beta8](#v041-beta8-test-version) | 2026-12-06 (test version) | Peaking from the menu (two MF Assist rows and a PEAK sign); the Fn lever keeps Drive and Subject Detection for each position (#31); Film ISO (a film's own ISO, set in LookLab) |
@@ -71,7 +75,7 @@ same number is used here (test 17 = v0.17).
 
 ## v0.42.1
 
-2026-12-24. A small update to v0.42, both builds in one release. The SD card build's loader is the same as v0.42's: no
+2026-12-24. A small update to v0.42, both builds in one release. The SD card build's (beta) loader is the same as v0.42's: no
 flash needed. [Notes](releases/v0.42.1/NOTES.md).
 
 - **Fix:** on COLOR 1-4 the Shading Effect slider and the number in the left column stood still while the dial changed
@@ -81,7 +85,7 @@ flash needed. [Notes](releases/v0.42.1/NOTES.md).
 ## v0.42
 
 2026-12-24. Everything merged since v0.41.1: v0.42-beta (below) plus the changes here. One release holds the flashed
-build and the SD card build; the SD card build has a new loader, so flash it once. [Notes](releases/v0.42/NOTES.md).
+build and the SD card build (beta); the SD card build has a new loader, so flash it once. [Notes](releases/v0.42/NOTES.md).
 
 New since v0.42-beta:
 - **Crop modes built in** (#204, #210): 5:4, XPan and 21:9 are saved as ratios of their own, so they stay set over
@@ -132,13 +136,13 @@ camera-tested 2026-12-16 as both builds (flashed and SD card), each part also on
 - **Different from v0.41.1:** the Picture Mode rows' order and look; Hue steps even for every colour (the films that
   come with it look as before; Hue in your own looks turns by the new amount); the H/S/L row opens on Hue; in a custom
   mode saved on stock firmware a film uses its own WB, not the mode's.
-- **One release, both builds:** the release holds the flashed build and the SD card build (the launcher asks which).
+- **One release, both builds:** the release holds the flashed build and the SD card build (beta; the launcher asks which).
 - The Firmware Version screen shows "0.42-beta".
 
 ## v0.41.1
 
 Released 2026-12-12, in two versions made from the same code: the usual **flashed release**, and the new **SD card
-release** (only a 764-byte loader is flashed into the official firmware; Caduceus itself is read from the card at each
+release** (beta; only a 764-byte loader is flashed into the official firmware; Caduceus itself is read from the card at each
 switch-on, about a second and a half later; without the card the camera runs as stock; the method is OMKit's).
 The SD card release was re-issued the same day: its first files could restart the camera when the shutter button was
 half-pressed right at switch-on.

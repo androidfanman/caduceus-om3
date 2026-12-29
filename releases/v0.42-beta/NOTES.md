@@ -1,5 +1,10 @@
 # Caduceus for OM-3 v0.42-beta (test version)
 
+> **The SD card build is a beta (since 2026-12-29).** Some SD card test builds restart the camera right after
+> switch-on, and the cause is not known yet ([#277](https://github.com/androidfanman/caduceus-om3/issues/277)).
+> This version's SD card build may do it too. For everyday use, take the firmware build of the
+> [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest).
+
 **Picture Mode's new pages in the camera's own look, Picture Mode on a button, black and white films, even hue steps,
 and the whole look in each photo.** A test version (a GitHub pre-release): v0.41.1 stays the current version.
 Everything merged since v0.41.1, camera-tested on an OM-3 (2026-12-16) as both builds, flashed and SD card.
@@ -56,7 +61,7 @@ Everything merged since v0.41.1, camera-tested on an OM-3 (2026-12-16) as both b
 - The H/S/L row opens on Hue, not Saturation.
 - In a custom mode saved on stock firmware, a film uses its own WB, not the one saved in the mode.
 
-**One release, both builds.** This release holds the usual flashed build and the SD card build (only a small loader is
+**One release, both builds.** This release holds the usual flashed build and the SD card build (beta; only a small loader is
 flashed; Caduceus is read from the card at each switch-on, about a second and a half later). The launcher asks which
 you want.
 
