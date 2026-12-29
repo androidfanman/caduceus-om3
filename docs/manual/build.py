@@ -1,7 +1,8 @@
-"""Builds the Caduceus manual (PDF) from contents.toml, pages/, style.css and pictures/.
+"""Builds the Caduceus manual (PDF) from contents.toml, pages/ (format: markup.py), style.css and the pictures.
 
 usage: python3 docs/manual/build.py OUT.pdf        (needs: pip install weasyprint)
-Pictures: python3 docs/manual/pictures.py makes them again when a screen changes."""
+Pictures: python3 docs/manual/pictures.py makes them again when a screen changes.
+Afterwards: python3 docs/manual/check.py OUT.pdf tests every link and page number."""
 import html
 import math
 import pathlib
@@ -9,10 +10,11 @@ import re
 import sys
 import tomllib
 from weasyprint import HTML
+from markup import to_html
 
 HERE = pathlib.Path(__file__).resolve().parent
 C = tomllib.loads((HERE / 'contents.toml').read_text())
-SECTIONS = {s['id']: s for c in C['chapter'] for s in c['sections'] if 'id' in s}
+SECTIONS = {s['id']: s for c in C['chapter'] for s in [c, *c.get('sections', [])] if 'id' in s}
 
 
 def svg(body, w=20, h=20, cls='i'):
@@ -43,33 +45,69 @@ MACROS = {
     'photo-off': svg('<path d="M1 5 H6 L8 2 H14 L16 5 H21 V18 H1 Z" fill="#b5b5b5"/><circle cx="11" cy="11" r="4" fill="#fff"/>', 22),
     'movie-off': svg('<rect x="1" y="7" width="14" height="11" fill="#b5b5b5"/><path d="M16 11 L21 8 V17 L16 14 Z" fill="#b5b5b5"/>'
                      '<circle cx="5" cy="4" r="2.6" fill="#b5b5b5"/><circle cx="11" cy="4" r="2.6" fill="#b5b5b5"/>', 22),
+    'movie': svg('<rect x="1" y="7" width="14" height="11" fill="#1c1c1c"/><path d="M16 11 L21 8 V17 L16 14 Z" fill="#1c1c1c"/>'
+                 '<circle cx="5" cy="4" r="2.6" fill="#1c1c1c"/><circle cx="11" cy="4" r="2.6" fill="#1c1c1c"/>', 22),
+    'gear': svg('<path d="M10 1 L12 4 L15.5 3 L16 6.5 L19 8 L17.5 11 L19 14 L15.5 15 L14.5 18 L11 17 L8 19 L6.5 16 L3 15.5 L4 12 L1 10 L4 7.5 L3.5 4 L7 4 Z" fill="#1c1c1c"/><circle cx="10" cy="10" r="3.4" fill="#fff"/>'),
+    'wrench': svg('<path d="M5 2 L8 5 L7 8 L4 7 L2 5 A5 5 0 0 0 8 11 L15 18 A1.8 1.8 0 0 0 18 15 L11 8 A5 5 0 0 0 5 2 Z" fill="#1c1c1c"/>'),
+    'pad': svg('<path d="M10 1 L13 5 H7 Z M10 19 L13 15 H7 Z M1 10 L5 7 V13 Z M19 10 L15 7 V13 Z" fill="none" stroke="#1c1c1c" stroke-width="1.5" stroke-linejoin="round"/>'),
+    'trash': svg('<path d="M3 5 H17 M8 5 V2.5 H12 V5 M5 5 L6 18 H14 L15 5 M8.3 8 V15 M11.7 8 V15" fill="none" stroke="#1c1c1c" stroke-width="1.6"/>'),
     'caution': svg('<circle cx="10" cy="10" r="8.6" fill="none" stroke="#1c1c1c" stroke-width="1.5"/><path d="M10 4.8 V11.6" stroke="#1c1c1c" stroke-width="2.2"/><circle cx="10" cy="14.7" r="1.4" fill="#1c1c1c"/>'),
     'tip': svg('<path d="M10 2 a5.6 5.6 0 0 1 3.2 10.2 V14.6 H6.8 V12.2 A5.6 5.6 0 0 1 10 2 Z" fill="none" stroke="#1c1c1c" stroke-width="1.5"/><path d="M7.2 16.6 H12.8 M8.2 18.6 H11.8" stroke="#1c1c1c" stroke-width="1.4"/>'),
 }
 
 
+def pic(name):
+    """Where a picture is: made here (pictures/), an emulator screen kept here (screens/), or one of the tour page's."""
+    for d in ('pictures', 'screens', '../../pages/showcase/img/screens', '../../pages/showcase/img/demos',
+              '../../pages/showcase/img/films'):
+        for ext in ('png', 'jpg'):
+            if (HERE / d / f'{name}.{ext}').exists():
+                return f'{d}/{name}.{ext}'
+    raise SystemExit(f'no picture {name}')
+
+
 def shot(name, marks):
-    """A 900 x 600 screen with numbered callouts. A mark is EDGE_X,Y,NUMBER,POINT_X: the line runs from the number at the
-    right edge (900) or below / above to the point."""
-    out = f'<image href="pictures/{name}.png" x="60" y="0" width="900" height="600"/>'
+    """A 900 x 600 screen with numbered callouts: NUMBER,X,Y[,l|r[,LABEL_Y]] joined by |. X, Y is the point on the screen;
+    the number stands in the left or right margin (by X when not given), level with the point or at LABEL_Y."""
+    out = f'<image href="{pic(name)}" x="60" y="0" width="900" height="600"/>'
     for m in marks.split('|'):
-        _, y, n, px = (int(v) for v in m.split(','))
-        left = px < 450
-        cx, tx = (22, px - 55 if n == '1' else 60) if left else (998, 960)
-        target = {1: 62, 2: 113, 3: 113, 4: 912}[n]
-        y2 = {2: 543, 3: 586, 4: 478}.get(n, y - 30)
-        out += (f'<path d="M{cx} {y2} H{target}" stroke="#0a7c98" stroke-width="3.5" fill="none"/>'
-                f'<circle cx="{target}" cy="{y2}" r="5" fill="#0a7c98"/>'
-                f'<circle cx="{cx}" cy="{y2}" r="17" fill="#fff" stroke="#0a7c98" stroke-width="3"/>'
-                f'<text x="{cx}" y="{y2 + 8}" font-size="23" font-weight="700" text-anchor="middle" font-family="M">{n}</text>')
+        v = m.split(',')
+        n, x, y = v[0], int(v[1]) + 60, int(v[2])
+        left = v[3] == 'l' if len(v) > 3 else x < 510
+        ly = int(v[4]) if len(v) > 4 else y
+        cx = 22 if left else 998
+        elbow = '' if ly == y else f' H{(cx + x) // 2} V{y}'
+        out += (f'<path d="M{cx} {ly}{elbow} H{x}" stroke="#0a7c98" stroke-width="3.5" fill="none"/>'
+                f'<circle cx="{x}" cy="{y}" r="5" fill="#0a7c98"/>'
+                f'<circle cx="{cx}" cy="{ly}" r="17" fill="#fff" stroke="#0a7c98" stroke-width="3"/>'
+                f'<text x="{cx}" y="{ly + 8}" font-size="23" font-weight="700" text-anchor="middle" font-family="M">{n}</text>')
     return f'<svg viewBox="0 0 1020 606" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">{out}</svg>'
 
 
+INDEX = {}                                                   # term -> [anchor id, ...]
+
+
+def mark(term):
+    a = f'ix{sum(map(len, INDEX.values()))}'
+    INDEX.setdefault(term, []).append(a)
+    return f'<a class="ix" id="{a}"></a>'
+
+
+def index():
+    out, letter = [], ''
+    for t in sorted(INDEX, key=lambda t: (not t[0].isalpha(), re.sub(r'[^a-z0-9 ]', '', t.lower()))):
+        first = t[0].upper() if t[0].isalpha() else '0-9'
+        if first != letter:
+            letter = first
+            out.append(f'<div class="il">{letter}</div>')
+        out.append(f'<div class="ie">{t} ' + ', '.join(f'<a href="#{a}"></a>' for a in INDEX[t]) + '</div>')
+    return f'<div class="index">{"".join(out)}</div>'
+
+
 def see(sid):
-    s = SECTIONS[sid]
-    if 'file' in s:
-        return f'See <a class="p" href="#{sid}">\u201c{html.escape(s["title"])}\u201d</a>.'
-    return f'<span style="color:#8f8f8f">See \u201c{html.escape(s["title"])}\u201d.</span>'
+    if sid not in SECTIONS:
+        raise SystemExit(f'no section {sid}')
+    return f'See <a class="p" href="#{sid}">\u201c{html.escape(SECTIONS[sid]["title"])}\u201d</a>.'
 
 
 def expand(t):
@@ -80,45 +118,86 @@ def expand(t):
         if k == 'p':
             to, _, text = rest.partition(':')
             return f'<a class="p" href="#{to}">\u201c{text}\u201d</a>'
+        if k == 'pg':                                        # a page number alone
+            return f'<a class="pg" href="#{rest}"></a>'
         if k == 'shot':
             name, _, marks = rest.partition(':')
             return shot(name, marks)
+        if k == 'i':
+            return ''.join(mark(x.strip()) for x in rest.split(';'))
+        if k == 'scr':                                       # a small screen beside a step
+            name, _, alt = rest.partition(':')
+            return f'<div class="shot"><img src="{pic(name)}" alt="{alt}"></div>'
+        if k == 'pics':                                      # pictures in a row: NAME=caption|NAME=caption
+            each = (x.partition('=') for x in rest.split('|'))
+            return '<div class="pics">' + ''.join(f'<div><img src="{pic(n)}" alt="{c}">{c}</div>' for n, _, c in each) + '</div>'
+        if k == 'menu':                                      # a menu path: A|B|C
+            return '<b>MENU</b> ' + ' '.join(f'{MACROS["arrow"]} <b>{x}</b>' for x in rest.split('|'))
+        if k == 'looks':
+            return '<b>OK</b> {0} <b>Picture Mode</b> {0} a film or COLOR 1-4'.format(MACROS['arrow'])
+        if k == 'img':
+            return f'<img src="{pic(rest)}" alt="">'
+        if k == 'index':
+            return index()
         return MACROS[k]
-    return re.sub(r'\{\{([^}]+)\}\}', one, t)
+    t = re.sub(r'<!--.*?-->', '', t, flags=re.S)
+    while '{{' in t:
+        t = re.sub(r'\{\{([^{}]+)\}\}', one, t)
+    return t
+
+
+STRIPS = {                                                   # a section's modes; versions differ only where `versions` says
+    'photo': '{{photo}}: PASMB <span class="off">{{movie-off}}/S&amp;Q</span>',
+    'a': '{{photo}}: A <span class="off">P S M B {{movie-off}}/S&amp;Q</span>',
+    'both': '{{photo}}: PASMB <span>{{movie}}/S&amp;Q</span>',
+}
+
+
+def strip(s):
+    if 'modes' not in s:
+        return ''
+    return expand(f'<div class="strip">{STRIPS[s["modes"]]}<span>SD card version</span><span>Flashed version</span></div>')
+
+
+def read(name):
+    t = (HERE / 'pages' / name).read_text()
+    return expand(to_html(t) if name.endswith('.md') else t)
+
+
+def h2s(page):
+    return [f'<a class="h" href="#{i}">{t}</a>' for i, t in re.findall(r'<h2 id="([^"]+)"[^>]*>(.*?)</h2>', page)]
 
 
 def body():
-    strip = expand('<div class="strip">{{photo}}: PASMB <span class="off">{{movie-off}}/S&amp;Q</span>'
-                   '<span>SD card version</span><span>Flashed version</span></div>')
     out, toc = [], []
     for n, c in enumerate(C['chapter'], 1):
         label = f'{n}. {c["title"]}'
-        written = [s for s in c['sections'] if 'file' in s]
-        toc.append(f'<a class="c" href="#ch{n}">{label}</a>' if written else f'<span class="soon c">{label}</span>')
-        for i, s in enumerate(c['sections']):
+        toc.append(f'<a class="c" href="#{c.get("id", f"ch{n}")}">{label}</a>')
+        head = f'<h1 class="chapter" id="{c.get("id", f"ch{n}")}" data-label="{html.escape(label)}">{label}</h1>'
+        run = f'<div class="run">{html.escape(c["title"])}</div>'
+        if 'file' in c:                                      # a chapter of one piece
+            page = read(c['file'])
+            toc += h2s(page)
+            out.append(f'{head}{run}{strip(c)}{page}')
+        for i, s in enumerate(c.get('sections', [])):
             name = f'{n}-{i + 1}. {s["title"]}'
-            if 'file' not in s:
-                toc.append(f'<span class="soon s">{name}</span>')
-                continue
-            page = expand((HERE / 'pages' / s['file']).read_text())
+            page = read(s['file'])
             toc.append(f'<a class="s" href="#{s["id"]}">{name}</a>')
-            toc += [f'<a class="h" href="#{i_}">{t}</a>' for i_, t in re.findall(r'<h2 id="([^"]+)"[^>]*>(.*?)</h2>', page)]
-            if s is written[0]:
-                out.append(f'<h1 class="chapter" id="ch{n}" data-label="{label}">{label}</h1>')
-            out.append(f'<div class="run">{html.escape(s["title"])}</div><h1 class="bar" id="{s["id"]}">{name}</h1>{strip}{page}')
-    note = ('<p class="samplenote">This is a style sample. Black entries are written, and you can click them. '
-            'Gray entries are planned.</p>')
-    contents = (f'<div class="run">Table of Contents</div><h1 class="bar toc-title" id="contents">Table of Contents</h1>{note}'
+            toc += h2s(page)
+            cls = 'bar' if i == 0 else 'bar next' if s.get('flow') else 'bar newpage'
+            out.append((head if i == 0 else '') + f'<h1 class="{cls}" id="{s["id"]}">{name}</h1>'
+                       f'<div class="run">{html.escape(s["title"])}</div>{strip(s)}{page}')
+    contents = (f'<h1 class="bar toc-title" id="contents">Table of Contents</h1><div class="run">Table of Contents</div>'
                 f'<div class="toc">{"".join(toc)}</div>')
     return contents + ''.join(out)
 
 
 def main(out):
-    cover = (HERE / 'pages/cover.html').read_text().replace('{firmware}', C['firmware']).replace('{status}', C['status'])
+    cover = (HERE / 'pages/cover.html').read_text().replace('{firmware}', C['firmware']).replace('{date}', C['date'])
     doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{C["title"]}: User Manual</title>'
            f'<meta name="author" content="Caduceus project (unofficial)"><link rel="stylesheet" href="style.css"></head><body>'
            f'{cover}<div class="home"><a href="#contents">\u25c2 Contents</a></div>{body()}</body></html>')
-    HTML(string=doc, base_url=str(HERE) + '/').write_pdf(out)
+    HTML(string=doc, base_url=str(HERE) + '/').write_pdf(out, optimize_images=True, jpeg_quality=88, dpi=300)
 
 
 if __name__ == '__main__':

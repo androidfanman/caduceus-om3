@@ -1,0 +1,32 @@
+<!-- Sources: README "The 20 film sims", docs/USING.md, docs/FAQ.md, filmlist.s. -->
+Picture Mode has two kinds of looks that you can change with Caduceus:
+
+|Look|What it is|
+|---|
+|**COLOR 1-4**|The camera's own Color Profiles. They start neutral, so they are good for building a look from nothing|
+|**FILM 1-20**|Twenty ready-made looks. Good for picking and shooting, or as a starting point|
+
+@ Super control panel: {{looks}}
+@ Menu: {{menu:Shooting Menu 1|2. Picture Mode/WB|Picture Mode}} {{arrow}} a film or COLOR 1-4
+
+{{shot:pm-film1:1,360,570,l|2,872,570,r|3,460,480,r,455}}
+~ 1 COLOR 1-4
+~ 2 FILM 1-20 follow
+~ 3 The film's name
+
+{{i:FILM 1-20;COLOR 1-4;Films}}
+- The films are the same in every mode and in both versions of Caduceus. {{p:film-list:The 20 films}} shows them all.
+- None of the films has grain, a border or glow, so you can add your own. Only CineStill 800T has Halation.
+- The film names say what inspired each look. They are not products of the film makers.
+
+## fi-keep | What stays with a look
+
+{{i:Changes, how they are kept}}Every film and every COLOR keeps its own changes. If you switch to another film and come back, or switch the camera off, your changes are still there.
+Your films, your changes and the film you were using are all kept in the camera, not on the card.
+
+## fi-own | Films of your own
+
+You can replace the 20 films with others, or make your own, on your computer. {{see:looklab}}
+
+!! {{i:Films, lost after a reset}}After a reset in the Setup Menu, the camera may need the films again. Keep a card with **OM3MOD/FILMS.BIN**, or a backup from LookLab.
+!! {{i:ART BKT;Bracketing, ART BKT}}ART bracketing (ART BKT) does not offer COLOR 1-4 or the films.
