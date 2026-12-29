@@ -79,6 +79,7 @@ sections = [
   { title = "Arrow buttons, Delete and the other buttons", id = "buttons", file = "buttons.md", modes = "both" },
   { title = "Picture Mode on a button", id = "pm-button", file = "pm-button.md", modes = "photo" },
   { title = "Dial Swap", id = "swap", file = "swap.md", modes = "photo" },
+  { title = "Night Mode", id = "night", file = "night.md", modes = "both" },
   { title = "The Fn lever keeps Drive and Subject Detection", id = "lever", file = "lever.md", modes = "photo" },
   { title = "Lowest shutter speed and ISO limit on a dial", id = "dial-a", file = "dial-a.md", modes = "a" },
 ]

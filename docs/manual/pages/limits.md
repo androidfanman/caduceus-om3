@@ -28,6 +28,7 @@
 |Halation|Saving takes a little longer, and the glow fades out in bright scenes|
 |A film with its own ISO|You cannot change the ISO while that film is in use. ISO-A Lowest S/S and ISO-A Upper Limit have no effect|
 |Dial Swap|A move of the Fn lever ends the swap|
+|Night Mode|The histogram and the color pages are red too|
 |A border with the Ticks grid|Only the small cross in the center shows|
 |XPan, 21:9 or 5:4|The phone app's live view stays 4:3|
 

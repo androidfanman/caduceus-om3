@@ -30,8 +30,9 @@
 |---|
 |[Picture Mode]|Opens Picture Mode with one press. {{see:pm-button}}|
 |[Dial Swap]|Gives the two dials their second set of jobs. {{see:swap}}|
+|[Night Mode]|Turns the menus red and dims the screens. {{see:night}}|
 
-Both are at the end of every button's list, just before [Off].
+All three are at the end of every button's list, just before [Off].
 
 ## bu-dial | The Creative Dial
 

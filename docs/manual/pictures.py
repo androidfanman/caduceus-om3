@@ -37,7 +37,7 @@ SCREEN_LIST = [                 # emulator screen, picture, sample photo (the de
     ('row-shading-3', 'pm-shading', 'shading-b'), ('row-clarity', 'pm-clarity', 'clarity-b'),
     ('name-hint', 'pm-name', 'curve-a'), ('name-done', 'pm-named', 'curve-a'),
     ('liveview', 'live', 'frames'), ('live-cross', 'pm-cross', 'paris'), ('live-level', 'pm-level', 'ocean'),
-    ('live-tilted', 'pm-tilted', 'ocean'), ('kept-star', 'pm-star', 'taxi-01'),
+    ('live-tilted', 'pm-tilted', 'ocean'), ('kept-star', 'pm-star', 'taxi-01'), ('night-live', 'pm-night', 'bluehour'),
 ]
 
 
@@ -61,6 +61,8 @@ def screen(src, out, sample, **kw):
     f = HERE / 'screens' / f'{src}.png'
     a = np.asarray(Image.open(f if f.exists() else SCREENS / f'{src}.png').convert('RGB')).astype(float)
     p = np.asarray(photo(sample, a.shape[1], a.shape[0], **kw)).astype(float)
+    if src.startswith('night'):                               # Night Mode: the live picture keeps its colors, darker
+        p *= .5
     empty = (a == BACK).all(axis=2)
     grey = (a.max(axis=2) - a.min(axis=2) <= 2) & (a.max(axis=2) > 13) & (a.max(axis=2) <= 32)
     a[empty] = p[empty]
