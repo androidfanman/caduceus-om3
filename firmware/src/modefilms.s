@@ -173,11 +173,17 @@ cm_rst:                           /* per-mode p2: facade entry 19 (Assign > Rese
  movm (sp),[d2,d3,a2,a3]
  jmp cm_xstock
 
-cm_rec:                           /* `call cm_rec,[d2,d3,a2,a3],20`: d0 = slot 0..4, d1 = 0 (Set) or other (clear) */
+cm_rec:                           /* `call cm_rec,[d2,d3,a2,a3],20`: d0 = slot 0..4, d1 = 0 (Set) or other (clear).
+                                   * Photos only: the movie and S&Q Custom Mode menus call the same facade entries with
+                                   * the same 0..4 for custom modes of their own, which have no films of ours */
  mov d0,d2
  mov d1,d3
  cmp 5,d2
  bcc 9f
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 9f
+ mov d2,d0
  call fnl_as,[d2,d3,a2,a3],20     /* #144: the Fn lever's set for that custom mode too (fnlever.s; d0, d1 as entered) */
  call cm_ld,[d2,d3,a2,a3],20
  movbu (cm_ram + CM_FL),d0
@@ -771,6 +777,9 @@ cm_rcl:
  mov d0,(4,sp)
  call cm_rstock,[],0              /* d0, d1, a0 as entered */
  mov d0,(8,sp)
+ movbu (UI_PSW),d0                /* video / S&Q: the camera's own only (as cm_rec); cm_force would wait for the next */
+ cmp 2,d0                         /* photo look and lay the photo custom mode's films over the mode then */
+ bne 1f
  mov (4,sp),d0
  call fnl_rc,[d2,d3,a2,a3],20     /* #144: the Fn lever's set of that custom mode, at the next look (fnlever.s) */
  mov (4,sp),d0
