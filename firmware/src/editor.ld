@@ -496,7 +496,6 @@ NI_LCDR = 0x601f3cae;
 NI_EVFR = 0x601f4600;
 NI_AEFORCE = 0x601f34f2;          /* stock: forget the automatic viewfinder level, so the next step sets it */
 NI_DEV = 0x601f1d26;              /* stock: d0 = the screens that are on (1 rear screen, 2 viewfinder) */
-NI_GETSET = 0x60063380;           /* stock: d0 = setting d0 (a0 0, d1 0), [d2,d3],12 */
 NI_SEND = 0x6004f3bd;             /* stock: send command d1 with data a0 to task queue d0 and wait, [d2,d3,a2,a3],72 */
 NI_DISPQ = 0x60043286;            /* the display task's queue id (halfword) */
 NI_PALR = 0x6020f24d;             /* #182 night.s: the palette word's maker after its first two instructions */

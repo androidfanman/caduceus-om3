@@ -30,6 +30,7 @@
  .set NI_EMIN, 7                  /* the viewfinder's panel level at -7 and its OSD gain (table 0x602d5638) */
  .set NI_GMIN, 128
  .set NI_GOFF, 32                 /* the OSD gain of the viewfinder's dark mode (0x601f4c1d): left alone */
+ .set NI_GMODE, 0xa32da67d        /* the byte the stock OSD gain setter reads first (.hook_nig) */
  .set NI_LSET, 33401              /* the settings the camera itself restores the brightness from, -7..7: rear screen */
  .set NI_ESET, 55289              /* viewfinder */
 
@@ -113,7 +114,7 @@ ni_gain:
  beq 1f
  mov NI_GMIN,d0
 1:
- movbu (0xa32da67d),d1            /* the stock instruction */
+ movbu (NI_GMODE),d1              /* the stock instruction */
  jmp NI_GAINR
 ni_on:                            /* 1 = night colors and dim screens */
  .byte 0
@@ -175,7 +176,7 @@ ni_press:
  mov d1,d0
  mov 0,a0
  clr d1
- call NI_GETSET,[d2,d3],12
+ call getter,[d2,d3],12          
  add 7,d0
  cmp 14,d0
  bhi 9f                           /* not -7..7 */
