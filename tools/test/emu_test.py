@@ -650,6 +650,10 @@ WHEEL_OPENS_ON_HUE = (f'{OPEN_WHEEL} {AXIS_IS(2)} {LABEL_IS("Hue")} {HBAR_IS(0, 
                       f'{LABEL_IS("Hue")} {HBAR_IS(0, 1, 0, 0, 2)} info wait info wait {AXIS_IS(1)} down wait up wait '
                       f'{AXIS_IS(2)} {LABEL_IS("Hue")} menu wait menu wait s1 wait wait {OPEN_WHEEL} {AXIS_IS(2)} '
                       f'{HBAR_IS(0, 1, 0, 0, 2)} poweroff')
+# gd_set leaves a guide picture it does not know (another size) alone: before, it returned with another function's frame
+# and the camera crashed as the wheel opened.
+WHEEL_UNKNOWN_GUIDE = (f"s1 wait poke:{GDESC + 2:x}={U16(180)} ok ok {'down ' * _PM_AT['Color wheel']}wait {AXIS_IS(2)} "
+                       f'expect:mem:{GDESC + 2:x}={U16(180)} info wait {AXIS_IS(0)} menu wait poweroff')
 WHEEL_DELETE_OFF_ROW = (f'{OPEN_WHEEL} down wait down wait delete wait up wait up wait {AXIS_IS(2)} info wait {AXIS_IS(0)} '
                         f'expect:val:2197=1 poweroff')
 # split-tone row (2026-11-22): the Shadows / Highlights wheels are their own Picture Mode row, right under the colour
@@ -3988,6 +3992,9 @@ TESTS = {
     ],
     'color-wheel-dial-label-follows-the-page': [
         Boot(WHEEL_PAGE_LABELS),
+    ],
+    'color-wheel-opens-with-an-unknown-guide-picture': [
+        Boot(WHEEL_UNKNOWN_GUIDE),
     ],
     'color-wheel-dial-label-resets-with-the-page': [
         Boot(WHEEL_RESET_LABEL),
