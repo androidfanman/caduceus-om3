@@ -1177,6 +1177,8 @@ gd_set:
  mov (GPTR,a2),a1
 1:
  jmp tg_sel                       /* v0.26: Shadows / Highlights -> their pictures in TONES.BIN (tg_sel) */
+9:
+ ret [d2,a2],8
 
 /* ed_event <- COLOR1-4 editor records +36 (stock 0x61225d52; the router's catch-all, which handles the held-OK
  * reset 0x903e). CALLS: d0 event, d1 arg, a0 parent. Reset with a loaded table: the stock reset runs with the page
