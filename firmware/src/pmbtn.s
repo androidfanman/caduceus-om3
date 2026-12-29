@@ -241,7 +241,7 @@ pm_str:                            /* jmp from minss.s ls_str's chain (dialswap.
  beq 1f
  cmp PM_ST0 + 1,d0
  beq 2f
- jmp pk_str
+ jmp ni_str                       /* #182: Night Mode's strings (night.s), then pk_str */
 1:
  mov pm_t_name,a0
  ret [d2],8
@@ -253,7 +253,7 @@ pm_ic:                             /* jmp from dialswap.s ds_ic (d0 the id, d1 i
                                    * cr_ic; a0 <- &descriptor word, retf as ar_ic */
  cmp PM_IC,d1
  beq 1f
- jmp cr_ic
+ jmp ni_ic                        /* #182: Night Mode's picture (night.s), then cr_ic */
 1:
  mov pm_icp,a0
  retf [],0

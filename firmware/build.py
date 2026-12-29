@@ -150,6 +150,10 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_xmp': (0x60455d39, bytes.fromhex('24fd08f168')),   # #115 the look in the photo: the JPEG XMP writer after its packet copy (mov 2301,a0; add d2,a0) -> block +160
          '.hook_blk': (0x611c7922, bytes.fromhex('4c2144a7d4')),
          '.hook_band': (0x610f66d3, bytes.fromhex('f8bd10f1d81819')),   # #127: the grid helper's RECT branch, before its own RECT call -> bl_band (the band's four fills)
+         '.hook_nig': (0x601f3639, bytes.fromhex('fca97da62da3')),   # #182 Night Mode (night.s): the viewfinder's OSD gain: movbu (0xa32da67d),d1
+         '.hook_nil': (0x601f3ca9, bytes.fromhex('8280068502')),   # #182 Night Mode (night.s): the backlight step: mov d0,d2; mov 6,d0; mov 2,d1
+         '.hook_nie': (0x601f45fb, bytes.fromhex('47145e3086')),   # #182 Night Mode (night.s): the viewfinder's register writer: mov a1,(20,sp); mov (48,sp),a2; mov d1,d2
+         '.hook_nip': (0x6020f248, bytes.fromhex('f8bb0cf1d6')),   # #182 Night Mode (night.s): the palette word's maker: movbu (12,sp),d3; mov a1,d2
          '.hook_evl': (0x601f368f, bytes.fromhex('0498dd70e60100c008')),   # #127: the OSD level setter's OSD1 call -> bz_osd1 (OSD1 at full level)
          '.hook_evm': (0x6020dcaa, bytes.fromhex('04988ccd5440c008')),   # #127: the other level write's OSD1 call -> bz_osd2 (OSD1 at full level)
          '.hook_rt': (0x610dabe4, bytes.fromhex('5c249ddd08ae00000004')),   # #159: picture object draw end (mov (36,sp),a0; mov a3,a1; call 0x610e59ef,[],4) -> rt_draw
@@ -1326,8 +1330,8 @@ def level_menu_rows(m, o, sy):
 
 
 def dial_swap_menu(m, o, sy):
-    """Dial Swap (feature/dial-swap, dialswap.s): DS_CODE, then PM_CODE (Picture Mode), in every Button Function list, just before Off
-    (3200; #250, after Off up to v0.42): the stock entries before Off keep their place in the picker, Off moves on by two. The
+    """Dial Swap (feature/dial-swap, dialswap.s): NI_CODE (Night Mode), DS_CODE, then PM_CODE (Picture Mode), in every Button Function list, just before Off
+    (3200; #250, after Off up to v0.42): the stock entries before Off keep their place in the picker, Off moves on by three. The
     lists cannot grow in place, so each one moves to a copy in ds_buf: the buttons' allowed codes (validator records
     0x6061912c, 20 B {u16 sid, u16 128, u32 list, u32 0, u16 bytes, u16 2}), the pickers' name / picture / help lists
     (variants 0x61571ba0, 24 B {key, n, titles, labels, help, ...}; 12 B entries {code, id << 16 | type, obj}) and the
@@ -1339,6 +1343,7 @@ def dial_swap_menu(m, o, sy):
     u32 = lambda a, n=1: struct.unpack_from(f'<{n}I', m, o(a))
     CODE, OFF, ST0, IC = sy['DS_CODE'], 3200, sy['DS_ST0'], sy['DS_IC']
     PM, PST0, PIC = sy['PM_CODE'], sy['PM_ST0'], sy['PM_IC']   # #137 Picture Mode on a button (pmbtn.s): right after Dial Swap
+    NI, NST0, NIC = sy['NI_CODE'], sy['NI_ST0'], sy['NI_IC']   # #182 Night Mode (night.s): right before Dial Swap
     at, end = sy['ds_buf'], sy['ds_bend']
     def put(data, align=4):
         nonlocal at
@@ -1348,7 +1353,7 @@ def dial_swap_menu(m, o, sy):
         a_, at = at, at + len(data)
         return a_
     # the choices' and rows' value pictures "Dial / Swap" and "Picture / Mode", in the camera's value-picture style
-    for text, d in ((('Dial', 'Swap'), sy['ds_icd']), (('Picture', 'Mode'), sy['pm_icd'])):
+    for text, d in ((('Dial', 'Swap'), sy['ds_icd']), (('Picture', 'Mode'), sy['pm_icd']), (('Night', 'Mode'), sy['ni_icd'])):
         px = mkicons.value_picture2(*text)
         h, w = px.shape
         st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
@@ -1368,7 +1373,7 @@ def dial_swap_menu(m, o, sy):
         if r[2] not in done:
             codes = list(struct.unpack_from(f'<{r[4] // 2}H', m, o(r[2])))
             assert OFF in codes and CODE not in codes and PM not in codes, (sid, codes[-3:])
-            codes[codes.index(OFF):codes.index(OFF)] = [CODE, PM]
+            codes[codes.index(OFF):codes.index(OFF)] = [NI, CODE, PM]
             done[r[2]] = (put(struct.pack(f'<{len(codes)}H', *codes), 2), 2 * len(codes))
         struct.pack_into('<HHIIHH', m, o(a), sid, 128, done[r[2]][0], 0, done[r[2]][1], 2)
     # the pickers' lists: every variant on the stills (55) or movie (35) lists
@@ -1378,10 +1383,11 @@ def dial_swap_menu(m, o, sy):
         assert CODE not in cs and PM not in cs and OFF in cs, hex(lst)
         obj = struct.unpack_from('<I', ents[cs.index(OFF)], 8)[0]
         at_ = cs.index(OFF)
-        ents[at_:at_] = [struct.pack('<3I', CODE, kinds[0], obj), struct.pack('<3I', PM, kinds[1], obj)]
-        return put(b''.join(ents)), n + 2
-    TIT, LAB, HLP = ((ST0 << 16) | 4, (PST0 << 16) | 4), ((IC << 16) | 0xc, (PIC << 16) | 0xc), \
-        (((ST0 + 1) << 16) | 4, ((PST0 + 1) << 16) | 4)
+        ents[at_:at_] = [struct.pack('<3I', c, k, obj) for c, k in zip((CODE, PM, NI), kinds)]
+        ents[at_:at_ + 3] = [ents[at_ + 2], ents[at_], ents[at_ + 1]]     # Night Mode, Dial Swap, Picture Mode
+        return put(b''.join(ents)), n + 3
+    TIT, LAB, HLP = [s_ << 16 | 4 for s_ in (ST0, PST0, NST0)], [i_ << 16 | 0xc for i_ in (IC, PIC, NIC)], \
+        [(s_ + 1) << 16 | 4 for s_ in (ST0, PST0, NST0)]
     newp, nv = {}, 0
     for i in range(32):
         V = 0x61571ba0 + 24 * i

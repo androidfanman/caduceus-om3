@@ -13698,6 +13698,7 @@ lg_diag:
  LGD
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
  call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
+ call ni_log,[d2,d3,a2,a3],24      /* Night Mode: on / off, presses (night.s) */
  call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
  call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
  call cv_glog,[d2,d3,a2,a3],24     /* camera test 2: the Curves title's guide object (rgbcurves.inc cv_gfd) */
@@ -24253,5 +24254,6 @@ bb_l:
 .include "filterrow.s"             /* Color Filter on COLOR 1-4: the camera's row and page (ext12) */
 .include "swaprow.s"              /* Channel Swap: the Channel Swap row (ext16) */
 .include "pmbtn.s"                /* #137: Picture Mode on a button (ext16) */
+.include "night.s"                /* #182: Night Mode on a button: the text and menus red (ext1, ext16) */
 .include "minss.s"                /* Lowest S/S on a dial: a Dial Function choice for A that steps ISO-A Lowest S/S (ext16) */
 .include "level.s"                /* #167: the level gauge as a horizon line (ext11) */

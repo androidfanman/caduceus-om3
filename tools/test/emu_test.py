@@ -1816,18 +1816,25 @@ FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   
 PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
                      ' ok wait up up up left ok wait menu wait menu wait')
 PK_STOP = '60cedf72'
-# Dial Swap: the same Delete row -> Dial Swap (#250: Dial Swap, Picture Mode, Off in its picker, so two left from Off), back to shooting.
+# Dial Swap: the same Delete row -> Dial Swap (#250, #182: Night Mode, Dial Swap, Picture Mode, Off in its picker, so two left from Off), back to shooting.
 DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left ok wait menu wait menu wait'
 # #137 Picture Mode on a button (pmbtn.s): the Delete row -> Picture Mode (just before Off: one left); the |o|
-# button (om-emu 'lvkey', stills sid 1292, the third row) the same, from its own function, one row above
-# Off and two to the left. |o| goes through the shared assignable-button event.
+# button (om-emu 'lvkey', stills sid 1292, the third row) the same, from its own function, down one row
+# and two to the right. |o| goes through the shared assignable-button event.
 PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left ok wait menu wait menu wait'
-PM_LVKEY = 'menu left left left left left ok ok down down ok wait down right ok wait menu wait menu wait'
+PM_LVKEY = 'menu left left left left left ok ok down down ok wait down right right ok wait menu wait menu wait'
 # The arrow pad (its row, the sixth) on Direct Function, then |o| (row 3, three up) set to Picture Mode: the owner's
 # set-up (pm3: Up on Dial Swap needs it)
 PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
-            'wait down right ok wait menu wait menu wait')
+            'wait down right right ok wait menu wait menu wait')
 PM_LINE = lambda p, o, f: rf'^picture-mode-button: presses={p} opened={o} panel_turned={f} checked=\d+$'
+# #182 Night Mode on a button (night.s): the Delete row -> Night Mode (left of Dial Swap: three left from Off)
+NI_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left left ok wait menu wait menu wait'
+NI_LINE = lambda on, n: rf'^night-mode: on={on} presses={n}$'
+NI_WORD = '6020f24d'              # the palette word's maker, after our hook: d0 Y, d1 Cb, d2 Cr
+NI_LCD = '601f3cb4'               # the rear screen's backlight step: d2 = the percent, a float
+NI_DIM, NI_USUAL = 0x40200000, 0x422a0000     # 2.5 (brightness -7), 42.5 (brightness +-0)
+NI_EVF, NI_GAIN = 'a32da6cb', 'a32da67c'      # the viewfinder's panel level and its OSD gain, as last sent
 FRONT_POS1, FRONT_POS2 = 0x612f2788, 0x612f2878   # the front dial's position-1 / position-2 tables (ds_res's answer)
 # Lowest S/S on a dial: A's Dial Function (Custom Menu, its first page from the right), the rear dial's position-1 box
 # set to ISO-A Lowest S/S (up four times from the stock Exposure Comp.: F-number, Off, ISO-A Upper Limit, ours), back
@@ -2057,6 +2064,36 @@ TESTS = {
     'dial-swap-ended-by-the-lever': [               # the lever's flip (fnlever.s) ends it; gate opened as fn-lever's
         LeverBoot(f'poke:a32de58c=ff030000 s1 wait wait {DS_DELETE} s1 wait wait delete wait lever:1 wait s1 wait wait '
              'poweroff', expect=[r'^dial-swap: on=no presses=1 lever_ended=1 ']),
+    ],
+    # #182 Night Mode on a button (night.s). White (Y 235) comes out red: Y 70, Cb 89, Cr 245.
+    'night-mode-press-turns-the-screen-red': [
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait hit:{NI_WORD}:d0=70,d1=89,d2=245 delete wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('yes', 1), r'^dial-swap: on=no presses=0 ']),
+    ],
+    'night-mode-press-dims-the-rear-screen': [
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait hit:{NI_LCD}:d2={NI_DIM} delete wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('yes', 1)]),
+    ],
+    'night-mode-second-press-brings-the-colors-back': [
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait delete wait wait hit:{NI_WORD}:d0=235,d1=128,d2=128 delete wait '
+             'wait expect:hit s1 wait wait poweroff', expect=[NI_LINE('no', 2)]),
+    ],
+    'night-mode-second-press-brings-the-brightness-back': [
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait delete wait wait hit:{NI_LCD}:d2={NI_USUAL} delete wait wait '
+             'expect:hit s1 wait wait poweroff', expect=[NI_LINE('no', 2)]),
+    ],
+    'night-mode-dims-the-viewfinder-and-back': [   # EVF Auto Luminance off (the display's own copy of it)
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait poke:a32da640=00000000 delete wait wait expect:mem:{NI_EVF}=07 '
+             f'expect:mem:{NI_GAIN}=80 delete wait wait expect:mem:{NI_EVF}=1c expect:mem:{NI_GAIN}=65 s1 wait wait '
+             'poweroff', env=(('DEVICE', 'evf'),), expect=[NI_LINE('no', 2)]),
+    ],
+    'night-mode-automatic-viewfinder-is-set-again': [   # EVF Auto Luminance on: the camera's "no level yet" mark (119)
+        Boot(f's1 wait wait {NI_DELETE} s1 wait wait poke:a32da640=01000000 pokeb:a32da674=20 delete wait '
+             'expect:mem:a32da674=77 s1 wait wait poweroff', env=(('DEVICE', 'evf'),), expect=[NI_LINE('yes', 1)]),
+    ],
+    'night-mode-off-leaves-colors-and-brightness': [   # behavior left alone: Delete not set to it
+        Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_DIM} delete wait menu wait menu wait expect:nohit s1 wait wait poweroff',
+             expect=[NI_LINE('no', 0)]),
     ],
     # #137 Picture Mode on a button (pmbtn.s): the press and release do OK's, and the panel OK opens comes up on
     # Picture Mode (ID_ST_DIRECT_PICTUREMODE_ART) instead.
