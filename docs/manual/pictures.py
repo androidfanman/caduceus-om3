@@ -70,6 +70,22 @@ def screen(src, out, sample, **kw):
     Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(OUT / f'{out}.jpg', quality=92, subsampling=0)
 
 
+ROW_ICONS = {                                                # a screen, and the rows' cells on it from the top (- = not used)
+    'name-hint': 'mode curve wheel split mix', 'row-contrast': 'channels wbcomp', 'v042-filter-red': '- filter',
+    'row-wb0': '- - contrast sharp corr', 'row-border': 'shading clarity halation grain', 'row-shading': '- - - - border',
+}
+
+
+def row_icons():
+    """Picture Mode's left column, one cell a picture (row-icon-NAME.png), for the list of rows."""
+    for src, names in ROW_ICONS.items():
+        f = HERE / 'screens' / f'{src}.png'
+        im = Image.open(f if f.exists() else SCREENS / f'{src}.png').convert('RGB')
+        for k, name in enumerate(names.split()):
+            if name != '-':
+                im.crop((0, 78 + 74 * k, 110, 152 + 74 * k)).save(OUT / f'row-icon-{name}.png')
+
+
 def halation():
     hr = load('hr_model', 'research/halation/hr_model.py')
     im = Image.open(SAMPLES / 'bluehour.jpg').convert('RGB')
@@ -182,6 +198,7 @@ if __name__ == '__main__':
     screen('row-grain', 'screen-grain', 'taxi', cx=.2)
     for src, out, sample in SCREEN_LIST:
         screen(src, out, sample)
+    row_icons()
     illustrations()
     halation()
     grain()

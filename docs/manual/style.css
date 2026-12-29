@@ -105,3 +105,4 @@ table.g td:last-child:has(a.pg) { white-space: nowrap; }
 .pics div:only-child { flex: none; width: 62%; margin: 0 auto; } .pics.full div:only-child { width: 100%; }
 .notes { break-before: avoid; }
 h2 + p, h3 + p { break-after: avoid; }
+table.g td:first-child > img { display: block; height: 6.6mm; margin: 0 auto; }
