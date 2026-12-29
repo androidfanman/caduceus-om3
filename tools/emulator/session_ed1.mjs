@@ -13,12 +13,13 @@ const scriptText = (a) => (a.startsWith('@') ? fs.readFileSync(a.slice(1), 'utf8
 const { createHash } = await import('node:crypto');
 const zlib = await import('node:zlib');
 const { expandImage } = await import(EMU + '/src/fw/expand.mjs');
-const { loadBlock } = await import(EMU + '/bin/run.mjs');
+const { loadBlock, loadNand } = await import(EMU + '/bin/run.mjs');
 const { Player } = await import(EMU + '/src/lab/player.mjs');
 const { PLAYER_PARSER } = await import(EMU + '/scenarios/session_replay.mjs');
 const { cardFromImage, cardImage } = await import(EMU + '/src/lab/sdcard.mjs');
 const OSD_RECT = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_RECTANGLE;   // rectf: verb (the #127 hunt)
 const OSD_LINE = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_LINE;        // linef: verb (the #127 hunt)
+const ERRLOG_PC = (await import(EMU + '/src/lab/hle.mjs')).runtime((await import(EMU + '/src/lab/rtos.mjs')).ERRLOG);
 const set_bit = (img, b, bit, v) => { if (v) img[b] |= 1 << bit; else img[b] &= ~(1 << bit) & 0xFF; };   // play.mjs keeps its own private since om-emu 88e6502
 const STATE = 0x62b4dd16, POOL = 0xa2852000, HMAX = 0xae81;
 // OM_WORKER_ENTRY=HEX: a task of ours (#85: the debug log's writer, lg_wk) the firmware makes and starts; the lab refuses
@@ -53,7 +54,7 @@ if (process.env.NV_FILE) {
   nvTo(process.env.NV_FILE);
 }
 const nvram = nvFile && Object.fromEntries(Object.keys(nvFile).map((k) => [k, typeof nvFile[k] === 'function' ? (...a) => nvFile[k](...a) : nvFile[k]]));
-const env = { rom, resBlock: loadBlock(), createHash, card, ...(nvram ? { nvram } : {}),
+const env = { rom, resBlock: loadBlock(), nand: loadNand(), createHash, card, ...(nvram ? { nvram } : {}),
   deflate: (b, l) => new Uint8Array(zlib.deflateSync(b, { level: l })), inflate: (b) => new Uint8Array(zlib.inflateSync(b)) };
 let DEV = process.env.DEVICE || 'tft';   // framelines-1: DEVICE=evf runs and shoots the viewfinder (1024 x 768); eye / tft switch it
 const pl = new Player({ ...PLAYER_PARSER, no_browser: true, idle: 'off', a15: 'on', out: '<out>', no_wait_on_error: true, device: DEV,
@@ -741,6 +742,8 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
           else if (pc === cs.cost.lock) { cost.lock++; lockAt = n; }
           else if (pc === cs.cost.unlock && lockAt >= 0) { cost.lockMax = Math.max(cost.lockMax, n - lockAt); lockAt = -1; }
         }
+        // the camera's error log: om-emu's hook answers it in a run, but a step goes past the hook and the log never returns
+        if (pc === ERRLOG_PC) { lab.finish(Object.fromEntries(RN.map((k, i) => [k, dd.m.getRegs()[i] >>> 0]))); continue; }
         dd.m.step();
       }
       if (cost) dd.m.setWatchpoints([]);
@@ -863,7 +866,8 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
     // om-emu 88e6502 cannot power off at the viewfinder (the stock firmware's power-off writes the RAM log to NAND om-emu
     // does not model): the eye leaves first, as it can before a real power-off
     if (DEV === 'evf') { s.display_input('eye', 0); s.camapp.pump(); DEV = 'tft'; s.idle_slice(lab.lab_time() + 500e6); }
-    s.switch_input('power', 1 - s.bit_of('power')); const off = s.power_down(); log.push({ step: t, power_off: off ? true : null }); break;
+    // power_arm: without it the power-off after a movie-mode start never reaches its last write (om-emu v2026.12.28.2)
+    s.power_arm(); s.switch_input('power', 1 - s.bit_of('power')); const off = s.power_down(); log.push({ step: t, power_off: off ? true : null }); break;
   }
   else if (t.startsWith('tap:')) {        // tap:X:Y touches the rear screen at X,Y (pixels) for 150 ms
     const [x, y] = t.slice(4).split(':').map(Number); s.touch('down', x, y); s.idle_slice(lab.lab_time() + 150e6); s.touch('up', x, y);
@@ -908,7 +912,7 @@ if (!SERVE) {
   const keep = (tokens) => {
     const was = { c0, DEV, curStep, log: log.slice(), hits: hits.slice(), text: text.slice(),
       nv: nvPath && fs.existsSync(nvPath) ? fs.readFileSync(nvPath) : null };
-    const back = warmStart({ machine: lab.sim.m, roots: [pl, s, lab, c0], keep: [rom, env.resBlock], before: kept.at(-1)?.back });
+    const back = warmStart({ machine: lab.sim.m, roots: [pl, s, lab, c0], keep: [rom, env.resBlock, env.nand], before: kept.at(-1)?.back });
     return { tokens, back, put: () => {
       back();
       if (WATCH.size) armWatch(lab);

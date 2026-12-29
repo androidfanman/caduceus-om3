@@ -759,7 +759,8 @@ BALANCE_KEPT_AGAIN = f's1 wait wait expect:p:65=02 {OPEN_SPLIT} {STRIP_IS(0, 0, 
 # (front dial mark, word, swatch) and "Tint" with its value go too; the bar's B field shows the value. (The wheel
 # record's +11 / +2 at 0 in sp_case, a blank dial label from xb_vl.) Shadows, Highlights and the colour wheel row
 # keep them, and the rear dial still sets Balance.
-COLOR_WORDS, TINT_WORDS = '600,100,780,150', '660,452,780,492'
+# The camera's wheel is between them: its soft edge covers y 146 to 452.
+COLOR_WORDS, TINT_WORDS = '600,100,780,145', '660,455,780,492'
 SPLIT_BALANCE_NO_LABELS = (f'{OPEN_SPLIT} {LABEL_IS("Tint")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} info wait '
                            f'{AXIS_IS(6)} {LABEL_IS("blank")} expect:noink:{COLOR_WORDS} expect:noink:{TINT_WORDS} main+1 wait '
                            f'{STRIP_IS(0, 0, 0, 0, 1, 2)} {LABEL_IS("blank")} expect:noink:{COLOR_WORDS} expect:noink:{TINT_WORDS} '
@@ -845,10 +846,11 @@ EXTRAS_STEP_WRITES_CURSOR = (f'{OPEN_WHEEL} {LABEL_IS("Hue")} pokep:0x{{AXIS}}=0
 # settings, ~355k of ~2.6M instructions a click. The picture follows each click, and a click back gives the frame
 # before it. The first click on a page puts the '*' up, so the frames are compared from the second on.
 OPEN_MIX = f's1 wait wait ok wait ok wait {PM_DOWN("Color Mix")}'
-# CPU 1 draws the Color Mix page's wheel (hvbars.s hv_mx), which om-emu does not run. These check what CPU 0 hands it in
-# hv_mxs. That is 1 on the page, the chosen color, then each dot's x, y from the center, y up. The numbers are kept apart
+# CPU 1 draws our dots on the Color Mix page's wheel (hvbars.s hv_mx), which om-emu does not run: it shows the camera's
+# own wheel. These check what CPU 0 hands it in hv_mxs. That is 1 on the page, the chosen color, then each dot's x, y
+# from the center, y up. The numbers are kept apart
 # from rgbpics.py's on purpose. A hue step is 7 degrees. The radius is 87 + 467 / 64 a strength step. Our own layer must
-# be clear over the wheel (luma 10, om-emu's dark menu).
+# be clear over the wheel: the camera's own wheel shows, with the same luma as on the Color wheel page.
 def MIX_DOTS(chosen, *mix):
     """hv_mxs for the chosen color (0..2) and hue, strength of red, green, blue."""
     out = [1, chosen]
@@ -863,8 +865,9 @@ MIX_DOTS_FOLLOW = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} sub-1 wait {MIX_
                    f'{MIX_DOTS(1, 1, 1, -7, 0, 0, -7)} info wait {MIX_DOTS(0, 1, 1, -7, 0, 0, -7)} poweroff')
 MIX_DOTS_LEAVE = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} up wait {MIX_DOTS_OFF} down wait {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} '
                   f'down wait {MIX_DOTS_OFF} up wait menu wait {MIX_DOTS_OFF} poweroff')
-MIX_LAYER_CLEAR = f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} ' + ' '.join(f'expect:pxy:{x},{y},5,15' for x, y in (
-    (554, 160), (590, 300), (596, 300), (694, 185), (693, 410), (760, 350), (694, 300))) + ' poweroff'
+MIX_LAYER_CLEAR = f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} ' + ' '.join(f'expect:pxy:{x},{y},{v - 5},{v + 5}' for x, y, v in (
+    (554, 160, 11), (590, 300, 102), (596, 300, 103), (694, 185, 117), (693, 410, 68), (760, 350, 103),
+    (694, 300, 148))) + ' poweroff'
 # menu-order ("Add a title label to the color mix page, like ... Channel Swap"): "Color Mix" over its guide
 MIX_TITLE = f'{OPEN_MIX} expect:ink:165,470,320,490 poweroff'   # #159 camera-titles-5: at the left
 # The Mix page's guide names its color too, under "Color Mix". INFO steps red, blue, green: clockwise round the wheel.
@@ -872,7 +875,7 @@ MIX_GUIDE_COLOUR = (f'{OPEN_MIX} expect:pxy:250,535,240,255 info wait expect:pxy
                     f'info wait expect:pxy:315,535,240,255 info wait expect:pxy:250,535,240,255 poweroff')
 # The header's middle holds the color's letter alone, on the line of the values beside it (their digits are rows 113..136).
 LETTER_ALONE = ('expect:ink:684,113,704,114 expect:ink:684,135,704,136 expect:noink:640,85,775,109 '
-                'expect:noink:640,141,775,146 expect:noink:708,85,775,146')
+                'expect:noink:640,141,775,145 expect:noink:708,85,775,145')
 MIX_LETTER = f'{OPEN_MIX} {LETTER_ALONE} info wait {LETTER_ALONE} main+1 wait sub+1 wait {LETTER_ALONE} poweroff'
 CURVES_LETTER = HS_ROW + f'expect:noink:640,85,775,146 {HS_TO_RGB} {LETTER_ALONE} poweroff'
 PANEL_MODE = 2191
@@ -1223,6 +1226,8 @@ BAND_BLACK = 'expect:pxy:60,300,0,5'
 BAND_OUTLINE = 'expect:pxy:51,300,90,115 expect:pxy:60,300,0,5'
 # #207: the band's left, top and right strips at Border 3, dark on a screen without the band
 BAND_AREA_DARK = 'expect:pxy:60,300,0,60 expect:pxy:300,12,0,60 expect:pxy:835,300,0,60'
+# The same strips on Device Connection, a white page with a black title bar
+PAGE_AREA_WHITE = 'expect:pxy:60,300,250,255 expect:pxy:835,300,250,255'
 # The |o| button's own function: the rear screen from live view to the super control panel, and back.
 REAR_PANEL_ON = 'lvkey wait wait expect:gui:ID_ST_CA_REQ_DISP'
 REAR_PANEL_OFF = 'lvkey wait wait'
@@ -2517,9 +2522,11 @@ TESTS = {
     'border-band-back-after-the-rear-control-panel': [
         Boot(f's1 wait wait {BORDER_TO_3} {REAR_PANEL_ON} {BAND_AREA_DARK} {REAR_PANEL_OFF} {BAND_WHITE} poweroff')],
     # The reported screen (camera 2026-12-18: a pink band, the menu color's index 6).
+    # The black band shows on the white page, the white one on its black title bar.
     # No power-off: om-emu's does not end from here, with the Wi-Fi request unanswered.
     'border-band-not-on-device-connection': [
-        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {TAP_DEVICE_CONNECTION} {BAND_AREA_DARK}')],
+        Boot(f's1 wait wait {BORDER_TO_M3} {BAND_BLACK} {TAP_DEVICE_CONNECTION} {PAGE_AREA_WHITE}'),
+        Boot(f's1 wait wait {BORDER_FROM_M3} {BORDER_TO_3} {BAND_WHITE} {TAP_DEVICE_CONNECTION} expect:pxy:300,12,0,60')],
     # The first-time page of the same icon, at its own GUI state. The band was never on it: a guard.
     'border-band-not-on-connection-setup': [
         Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {TAP_WIFI} {BAND_AREA_DARK} menu wait wait {BAND_WHITE} poweroff')],
@@ -2590,13 +2597,13 @@ TESTS = {
     ],
     # hsl-swatches: the viewfinder's GUI is 100 px narrower than the rear screen's: the curve graph stays inside its page
     # box (80 px left of the rear's), and the H/S/L and Split Tone hints stay clear of the left column (the shot
-    # is the 800 x 600 GUI x 1.28). Where CPU 1 puts the Color Mix wheel is checked on the camera only:
-    # om-emu does not draw it.
+    # is the 800 x 600 GUI x 1.28; the wheel's soft edge ends at x 982). Where CPU 1 puts our Color Mix dots is checked on
+    # the camera only: om-emu does not draw them.
     'graphs-and-bar-hints-in-the-viewfinder': [
         Boot('s1 ok ok wait down wait expect:ink:586,568,602,584 expect:noink:990,140,1020,540 '
              'down wait main+1 wait main+1 wait expect:noink:150,595,200,630 expect:ink:205,595,270,630 '
              'down wait main+1 wait main+1 wait main+1 wait expect:noink:142,595,178,630 expect:ink:184,595,250,630 '
-             f'down wait expect:noink:975,220,1020,550 {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} poweroff', env=(('DEVICE', 'evf'),)),
+             f'down wait expect:noink:986,220,1020,550 {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} poweroff', env=(('DEVICE', 'evf'),)),
     ],
     # #127: at viewfinder Styles 1 / 2 OSD1 is not scaled as the grid's layer is, and the band sat 13 px inside the
     # picture (camera 2026-12-09). 16:9 at Style 1: the picture is x 1..1022, y 59..633 (the stock frame line).
@@ -3201,11 +3208,13 @@ TESTS = {
         Boot(f's1 wait wait {LVKEY_CP} s1 wait wait count:{CP_DIAL_RELEASE}:* lvkey:down wait main+1 wait up wait '
              f'expect:count:{CP_DIAL_RELEASE}=0 lvkey:up wait expect:count:{CP_DIAL_RELEASE}=1 s1 wait wait poweroff'),
     ],
+    # The last Delete leaves Magnify: a power-off while magnified logs a harmless info message, on stock too, and om-emu stops at it.
     'crop-magnify-finds-its-zoom-area': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {DELETE_MAGNIFY} s1 wait wait hit:{ZOOM_ROW}:a3=2 delete wait '
-             'expect:hit delete wait s1 wait wait poweroff', expect=[CROP_NOW(6), CROP_ZOOM_MAPPED()]),
+             'expect:hit delete wait delete wait s1 wait wait poweroff', expect=[CROP_NOW(6), CROP_ZOOM_MAPPED()]),
         Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait {SCP_ASPECT(-1)} {CROP_ASPECT_IS(5)} s1 wait wait '
-             f'hit:{ZOOM_ROW}:a3=0 delete wait expect:hit delete wait s1 wait wait poweroff', expect=[CROP_NOW(5), CROP_ZOOM_MAPPED()]),
+             f'hit:{ZOOM_ROW}:a3=0 delete wait expect:hit delete wait delete wait s1 wait wait poweroff',
+             expect=[CROP_NOW(5), CROP_ZOOM_MAPPED()]),
     ],
     # crop built-in 2 (#204): Magnify keeps its frame inside the crop. adjustZoomFrameLimitPos took the base ratio's
     # rectangle since #97 (16:9's at XPan / 21:9: the frame could go into the bars); cr_zl narrows it to the strip,
@@ -3895,8 +3904,8 @@ TESTS = {
     ],
     # End while the camera saves its settings (UB_BUSY): the name goes into them at the next shooting-screen update.
     'color-name-waits-for-the-cameras-own-save': [
-        Boot(f's1 wait wait {NAME_COLOR_1} {KB_Q} down down left wait poke:{{UB_BUSY}}=01 ok wait expect:mem:{CN_M:x}=0000 '
-             f'poke:{{UB_BUSY}}=00 {MENU_OUT} expect:mem:{CN_M:x}=7100 poweroff'),
+        Boot(f's1 wait wait {NAME_COLOR_1} {KB_Q} {KB_DOWN} {KB_DOWN} {KB_LEFT} poke:{{UB_BUSY}}=01 ok wait '
+             f'expect:mem:{CN_M:x}=0000 poke:{{UB_BUSY}}=00 {MENU_OUT} expect:mem:{CN_M:x}=7100 poweroff'),
     ],
     # INFO on Picture Mode's COLOR row opens the same keyboard; End and MENU come back to Picture Mode.
     'color-name-info-on-the-color-row': [
@@ -3933,7 +3942,7 @@ TESTS = {
     ],
     # OK held on End is not Picture Mode's held OK, which resets the COLOR profile (stock 0x611c29ad, RSI_111).
     'color-name-info-end-held-resets-nothing': [
-        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} down down left wait count:{{RSI_111}}:* hold:ok wait '
+        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} {KB_DOWN} {KB_DOWN} {KB_LEFT} count:{{RSI_111}}:* hold:ok wait '
              f'expect:count:{{RSI_111}}=0 expect:mem:{CN_M:x}=7100 {PICTURE_MODE} hold:ok wait '
              f'expect:count:{{RSI_111}}=1 poweroff'),
     ],
