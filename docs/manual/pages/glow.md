@@ -8,7 +8,7 @@ Two ways to change the mood of a photo: a glow or crisp detail, and darker or li
 
 {{i:Glow;Clarity}}One slider with two directions. To the left, a soft glow, for dreamy portraits and backlight. To the right, Clarity, which brings out texture in stone, clouds and old walls.
 
-{{shot:pm-clarity:1,2,145|2,888,480,r}}
+{{shot:pm-clarity:1,2,152,108,74,l|2,836,454,60,48,r}}
 ~ 1 Glow / Clarity in the list
 ~ 2 Turn either dial {{front}} {{rear}}
 
@@ -24,7 +24,7 @@ cap: Previews made with LookLab.
 
 {{i:Shading;Shading Effect;Vignette, adding}}Makes the corners darker or lighter. Darker corners lead the eye to the middle of the photo.
 
-{{shot:pm-shading:1,2,80|2,205,560,l|3,888,480,r}}
+{{shot:pm-shading:1,2,78,108,74,l|2,46,522,60,68,l|3,836,454,60,48,r}}
 ~ 1 Shading in the list
 ~ 2 Minus: darker corners
 ~ 3 Turn the rear dial {{rear}}

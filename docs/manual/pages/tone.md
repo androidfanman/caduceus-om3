@@ -6,7 +6,7 @@
 
 ## to-curve | Tone Curve
 
-{{shot:pm-curve:1,872,95,r|2,545,100,l,60|3,760,250,r|4,140,540}}
+{{shot:pm-curve:1,772,74,82,72,r|2,538,74,84,72,l|3,746,252,44,44,r|4,156,522,192,62,l}}
 ~ 1 Point 1-5: turn the front dial {{front}}
 ~ 2 Level: turn the rear dial {{rear}}
 ~ 3 The point that you are changing

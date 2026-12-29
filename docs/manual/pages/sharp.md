@@ -17,7 +17,7 @@ cap: Part of a photo, enlarged. Preview made with LookLab.
 
 Two settings for cleaning up a photo{{i:Corrections;Vignette;Noise Filter}}, or for leaving it alone.
 
-{{shot:pm-corr:1,53,543|2,53,586|3,2,415}}
+{{shot:pm-corr:1,46,512,66,43,l|2,46,556,66,43,l|3,2,374,108,74,l}}
 ~ 1 Vignette: turn the rear dial {{rear}}
 ~ 2 Noise Filter: turn the front dial {{front}}
 ~ 3 Corrections in the list

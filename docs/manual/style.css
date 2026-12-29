@@ -80,6 +80,7 @@ th { font-size: 7.8pt; }
 /* pictures */
 .figure { position: relative; margin: 1mm 0 1mm; break-inside: avoid; } .figure svg { display: block; width: 74%; margin: 0 auto; }
 .legend { display: grid; grid-template-columns: 1fr 1fr; gap: .8mm 5mm; margin: 1.5mm 0 3mm; font-size: 8pt; }
+.legend .no { background: #d6006c; border-color: #d6006c; color: #fff; font-weight: 700; }
 .legend div { padding-left: 5mm; position: relative; } .no { margin: 0 1.9mm 0 -5mm; }
 .no, .ref { display: inline-block; width: 3.1mm; height: 3.1mm; line-height: 3.1mm; border: .22mm solid #1c1c1c; border-radius: 50%; font-size: 6.3pt; text-align: center; }
 .pics { display: flex; gap: 2.5mm; margin: 1mm 0 1mm; break-inside: avoid; } .pics div { flex: 1; text-align: center; font-size: 7.8pt; font-weight: 700; } .pics img { width: 100%; display: block; margin-bottom: .8mm; }

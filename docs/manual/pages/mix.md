@@ -4,7 +4,7 @@
 @ Super control panel: {{looks}} {{arrow}} **Color Mix**
 @ Menu: {{menu:Shooting Menu 1|2. Picture Mode/WB|Picture Mode}} {{arrow}} a film or COLOR 1-4 {{arrow}} **Color Mix**
 
-{{shot:pm-mix:1,555,120,l|2,882,120,r|3,755,205,r|4,140,540}}
+{{shot:pm-mix:1,538,76,84,72,l|2,770,76,84,72,r|3,730,186,44,44,r|4,156,522,192,62,l}}
 ~ 1 Sat: turn the rear dial {{rear}}
 ~ 2 Hue: turn the front dial {{front}}
 ~ 3 The dot for the color you are changing

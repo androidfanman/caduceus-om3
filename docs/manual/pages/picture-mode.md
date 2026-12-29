@@ -4,7 +4,7 @@
 @ Super control panel: **OK** {{arrow}} **Picture Mode**
 @ Menu: {{menu:Shooting Menu 1|2. Picture Mode/WB|Picture Mode}}
 
-{{shot:pm-curve:1,2,130|2,2,230|3,128,540|4,660,200|5,770,540,r|6,2,400}}
+{{shot:pm-curve:1,8,82,98,64,l|2,2,152,108,74,l|3,156,522,192,62,l|4,538,74,316,72,t|5,698,522,190,62,r|6,30,460,50,40,l}}
 ~ 1 The film or COLOR you are changing
 ~ 2 The row you are on
 ~ 3 **INFO** steps to the next part of this row

@@ -9,7 +9,7 @@ Picture Mode has two kinds of looks that you can change with Caduceus:
 @ Super control panel: {{looks}}
 @ Menu: {{menu:Shooting Menu 1|2. Picture Mode/WB|Picture Mode}} {{arrow}} a film or COLOR 1-4
 
-{{shot:pm-film1:1,360,570,l|2,872,570,r|3,460,480,r,455}}
+{{shot:pm-film1:1,60,512,436,86,l|2,505,512,390,86,r|3,340,448,216,58,l}}
 ~ 1 COLOR 1-4
 ~ 2 FILM 1-20 follow
 ~ 3 The film's name

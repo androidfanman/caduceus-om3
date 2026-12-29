@@ -67,21 +67,19 @@ def pic(name):
 
 
 def shot(name, marks):
-    """A 900 x 600 screen with numbered callouts: NUMBER,X,Y[,l|r[,LABEL_Y]] joined by |. X, Y is the point on the screen;
-    the number stands in the left or right margin (by X when not given), level with the point or at LABEL_Y."""
+    """A 900 x 600 screen with numbered boxes: NUMBER,X,Y,WIDTH,HEIGHT,SIDE joined by |. The box goes around the item on the
+    screen, and its number sits against that SIDE (l, r or t). No lines cross the picture."""
     out = f'<image href="{pic(name)}" x="60" y="0" width="900" height="600"/>'
+    pins = ''
     for m in marks.split('|'):
-        v = m.split(',')
-        n, x, y = v[0], int(v[1]) + 60, int(v[2])
-        left = v[3] == 'l' if len(v) > 3 else x < 510
-        ly = int(v[4]) if len(v) > 4 else y
-        cx = 22 if left else 998
-        elbow = '' if ly == y else f' H{(cx + x) // 2} V{y}'
-        out += (f'<path d="M{cx} {ly}{elbow} H{x}" stroke="#0a7c98" stroke-width="3.5" fill="none"/>'
-                f'<circle cx="{x}" cy="{y}" r="5" fill="#0a7c98"/>'
-                f'<circle cx="{cx}" cy="{ly}" r="17" fill="#fff" stroke="#0a7c98" stroke-width="3"/>'
-                f'<text x="{cx}" y="{ly + 8}" font-size="23" font-weight="700" text-anchor="middle" font-family="M">{n}</text>')
-    return f'<svg viewBox="0 0 1020 606" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">{out}</svg>'
+        n, x, y, w, h, side = m.split(',')
+        x, y, w, h = int(x) + 60, int(y), int(w), int(h)
+        box = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="7" fill="none"'
+        out += f'{box} stroke="#fff" stroke-width="9"/>{box} stroke="#d6006c" stroke-width="5"/>'
+        cx, cy = {'l': (x - 20, y + h / 2), 'r': (x + w + 20, y + h / 2), 't': (x + w / 2, y - 20)}[side]
+        pins += (f'<circle cx="{cx}" cy="{cy}" r="21" fill="#d6006c" stroke="#fff" stroke-width="3"/>'
+                 f'<text x="{cx}" y="{cy + 10}" font-size="29" font-weight="700" fill="#fff" text-anchor="middle" font-family="M">{n}</text>')
+    return f'<svg viewBox="0 0 1020 606" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">{out}{pins}</svg>'
 
 
 INDEX = {}                                                   # term -> [anchor id, ...]

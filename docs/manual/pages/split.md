@@ -4,7 +4,7 @@
 @ Super control panel: {{looks}} {{arrow}} **Split toning**
 @ Menu: {{menu:Shooting Menu 1|2. Picture Mode/WB|Picture Mode}} {{arrow}} a film or COLOR 1-4 {{arrow}} **Split toning**
 
-{{shot:pm-split:1,780,130,r|2,790,475,r|3,230,538,l|4,280,470,l}}
+{{shot:pm-split:1,612,98,164,58,r|2,612,444,166,56,r|3,150,522,420,66,l|4,314,450,78,54,r}}
 ~ 1 The color: turn the front dial {{front}}
 ~ 2 Its strength: turn the rear dial {{rear}}
 ~ 3 Shadows, Balance and Highlights

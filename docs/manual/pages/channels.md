@@ -4,7 +4,7 @@
 @ Super control panel: {{looks}} {{arrow}} **Color Channels**
 @ Menu: {{menu:Shooting Menu 1|2. Picture Mode/WB|Picture Mode}} {{arrow}} a film or COLOR 1-4 {{arrow}} **Color Channels**
 
-{{shot:pm-channels:1,2,115|2,75,570,l|3,888,480,r}}
+{{shot:pm-channels:1,2,78,108,74,l|2,60,512,790,86,l|3,836,454,60,48,r}}
 ~ 1 Color Channels in the list
 ~ 2 The choices. The one in use is green
 ~ 3 Turn the rear dial {{rear}} to choose
@@ -21,7 +21,7 @@ With B&W on, a new row appears under Color Channels: **Color Filter**. In the co
 
 {{i:Color Filter;Red filter;Color Level}}Photographers use colored glass filters with black and white film to make some colors lighter and others darker. This does the same.
 
-{{shot:pm-filter:1,820,90,r|2,775,475,r|3,2,205}}
+{{shot:pm-filter:1,598,38,192,98,r|2,610,446,156,54,r|3,2,152,108,74,l}}
 ~ 1 The filter: turn the front dial {{front}}
 ~ 2 Its level: turn the rear dial {{rear}}
 ~ 3 Color Filter in the list

@@ -4,7 +4,7 @@
 @ Super control panel: {{looks}} {{arrow}} **Color wheel**
 @ Menu: {{menu:Shooting Menu 1|2. Picture Mode/WB|Picture Mode}} {{arrow}} a film or COLOR 1-4 {{arrow}} **Color wheel**
 
-{{shot:pm-hue:1,780,130,r|2,790,475,r|3,230,538,l|4,245,470,l}}
+{{shot:pm-hue:1,612,98,164,58,r|2,612,444,162,56,r|3,150,522,420,66,l|4,254,450,74,54,r}}
 ~ 1 The color: turn the front dial {{front}}
 ~ 2 Its value: turn the rear dial {{rear}}
 ~ 3 Hue, Saturation and Lightness of this color
