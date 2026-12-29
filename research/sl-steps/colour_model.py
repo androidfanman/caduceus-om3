@@ -347,12 +347,14 @@ def export(path=ROOT / 'webapp/src/data/measured_colour.json'):
     every = range(-MAX_STEP, MAX_STEP + 1)
     flat = [[-1000 * k] * 12 for k in every]                 # firmware up to v0.41: 1000 raw a step for every colour
     a, tables = slider_points()
+    import calibration                                       # needs scipy: only for the export
     data = {'note': 'Measured on the camera and in Lightroom Classic. Made by research/sl-steps/colour_model.py export; '
                     'do not edit. Axes: hue = degrees of the Cb / Cr angle, sat = change of the Cb / Cr chroma, '
                     'lum = L* points, light = change of Y (0..1) per chroma. step.hue is the turn of a colour of chroma hueFull or more; '
                     'a paler one turns in proportion to its chroma. '
                     'camera.light (wb_shift.py): the curve from JPEG values to light, the matrix from the sensor to light, a WB step. '
-                    'lightroom.strength: the share of a slider\'s change at each chroma, 1 at the chart\'s colours.',
+                    'lightroom.strength: the share of a slider\'s change at each chroma, 1 at the chart\'s colours. '
+                    'lightroom.calibration (calibration.py): the strengths at 100, and for each profile the matrix from the picture\'s light to the scene\'s ProPhoto RGB.',
             'camera': {'from': [round(deg(START[s]), 2) for s in SLOTS], 'length': [round(deg(LENGTH[s]), 2) for s in SLOTS],
                        'peak': [round(peak_angle(s), 2) for s in SLOTS],
                        'step': {**{x: [num(peak_change(x, raw_for(x, [k] * 12)), x) for k in every] for x in ('hue', 'sat')},
@@ -361,7 +363,8 @@ def export(path=ROOT / 'webapp/src/data/measured_colour.json'):
                        'hueFull': round(hue_full(), 3),
                        'light': json.loads((DATA / 'wb_light.json').read_text())},
             'lightroom': {'angle': np.round(a, 2).tolist(), 'values': sorted([0, *VALUES]), 'strength': lightroom_strength(),
-                          'sliders': {x: [{y: [num(row, y) for row in tables[x, b, y]] for y in AXES} for b in BANDS] for x in AXES}}}
+                          'sliders': {x: [{y: [num(row, y) for row in tables[x, b, y]] for y in AXES} for b in BANDS] for x in AXES},
+                          'calibration': calibration.numbers()}}
     Path(path).write_text(json.dumps(data, separators=(',', ':')) + '\n')
 
 

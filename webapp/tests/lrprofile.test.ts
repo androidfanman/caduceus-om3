@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { angleOf, chromaOf, renderColours, turn, type Rgb } from '../src/camcolour';
@@ -10,6 +11,24 @@ import { renderLook } from '../src/preview';
 const B85 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?`\'|()[]{}@%$#';
 const N = 32;
 const one = (f: (l: Look) => void) => { const l = blankLook('colour', 'x'); f(l); return l; };
+it('a film with Color Mix looks in Lightroom as in LookLab (#236)', () => {
+  // Portra 400 as it was when Lightroom exported its profile (raw-profile-zero.tif, colors by research/sl-steps/calibration.py)
+  const film = one((l) => {
+    Object.assign(l.tone, { highlights: 2, shadows: -1, midtones: 2, whites: 5 });
+    l.hue[1] = -2; l.hue[6] = -2; l.hue[11] = 1; l.light[0] = -5; l.light[10] = -3; l.sat[0] = 1;
+    l.wb = { a_b: 2, g_m: 0 }; l.rgb = { r: [0, -1, 0, 2, 0], g: [0, 0, 1, 3, 0], b: [0, 1, 2, 5, 0] }; l.mix = [0, 0, 1, 0, -4, -3];
+  });
+  const raw: Record<string, Rgb[]> = JSON.parse(readFileSync(new URL('../../research/sl-steps/data/calibration.json', import.meta.url), 'utf8')).raw;
+  const srgb = (c: Rgb) => [[2.0341, -0.7274, -0.3067], [-0.2288, 1.2317, -0.0029], [-0.0086, -0.1533, 1.1619]]   // from ProPhoto RGB in light
+    .map((m) => m[0] * c[0] + m[1] * c[1] + m[2] * c[2]).map((x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)) as Rgb;
+  const pairs = raw['standard-zero'].map((c, i) => [srgb(c), srgb(raw['profile-zero'][i])])
+    .filter((p) => p.flat().every((x) => x > 0.02 && x < 0.98));
+  const off = (l: Look) => pairs.reduce((t, [base, want]) => t
+    + Math.hypot(...renderColours(l, fromAdobeStandard(Float32Array.from(base))).map((x, i) => x - want[i])), 0) / pairs.length;
+  expect(pairs.length).toBeGreaterThan(150);
+  expect(off(film)).toBeLessThan(0.005);
+  expect(off({ ...film, mix: undefined })).toBeGreaterThan(0.03);
+});
 /** What Lightroom's reader gets out of a profile: its table's bytes. */
 function tableOf(xmp: string): { id: string; raw: Buffer } {
   const id = /crs:RGBTable="(\w+)"/.exec(xmp)![1], text = new RegExp(`crs:Table_${id}="([^"]*)"`).exec(xmp)![1];

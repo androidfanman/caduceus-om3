@@ -11,7 +11,8 @@ PLUGIN = HERE / 'compare_export.lrdevplugin'
 WEBAPP = HERE.parents[2] / 'webapp'
 FOLDER, LOG = 'caduceus-lr-test', 'lightroom-log.txt'
 RAW = 'CC170205.ORF'
-PER_PHOTO = {'Target': 12, 'Photos': 4, 'Effects': 36}
+PER_PHOTO = {'Target': 12, 'Photos': 4, 'Effects': 36, 'Raw': 52}
+CHART, CHART_EXPORTS = 'calibration-chart.png', 62
 
 
 def settings(text, profiles):
@@ -48,25 +49,29 @@ class Plugin(unittest.TestCase):
     def tearDownClass(cls):
         cls.dir.cleanup()
 
-    def run_menu(self, menu, photos=(RAW,), without=(), also=None, **switches):
+    def run_menu(self, menu, photos=(RAW,), without=(), also=None, old=(), **switches):
         with tempfile.TemporaryDirectory() as desk:
             (Path(desk) / FOLDER).mkdir()
             lua = LuaRuntime()
+            for name in old:
+                (Path(desk) / FOLDER / name).write_text('old')
             g = lua.globals()
             g.DESK, g.PLUG = desk, str(PLUGIN)
             lua.execute((HERE / 'simulator.lua').read_text())
             table = lambda v: lua.table_from({k: table(x) for k, x in v.items()} if isinstance(v, dict) else v) if isinstance(v, (dict, list)) else v
             preset = lua.eval('function(n, s) return { getName = function() return n end, getSetting = function() return s end, s = s } end')
             g.SIM.presets = lua.table_from([preset(n, table(s)) for n, s in {**self.presets, **(also or {})}.items() if n not in without])
-            g.SIM.photos = lua.table_from([g.newPhoto(p) for p in photos])
             for k, v in switches.items():
-                g.SIM[k] = v
+                g.SIM[k] = table(v)
+            g.SIM.photos = lua.table_from([g.newPhoto(p) for p in photos])
             lua.execute((PLUGIN / f'{menu}.lua').read_text())
             log = Path(desk) / FOLDER / LOG
             self.log = log.read_text() if log.exists() else ''
             self.messages = ' '.join(g.SIM.msgs.values())
+            self.files = {f.name for f in (Path(desk) / FOLDER).iterdir()}
             self.asked = bool(g.SIM.asked)
             self.exports = {e.name: e.s for e in g.SIM.exports.values()}
+            self.formats = {e.e.LR_format for e in g.SIM.exports.values()}
             for p in g.SIM.photos.values():               # whatever happens, the photo's own edit stays as it was
                 self.assertEqual((p.s.mine, p.s.Clarity2012, p.s.Look.Name), (1, 33, 'Adobe Color'))
         return self.log.count('ok   '), self.log.count('WRONG')
@@ -83,11 +88,50 @@ class Plugin(unittest.TestCase):
         self.assertEqual(self.exports['target-portra400-profile'].Look.Name, 'Portra 400 PROFILE' + self.set)
         self.assertEqual(self.exports['target-portra400-profile'].HueAdjustmentOrange, 0)
 
+    def test_calibration_on_the_chart_needs_no_presets(self):
+        self.assertEqual(self.run_menu('Chart', [CHART], without=tuple(self.presets)), (CHART_EXPORTS, 0), self.log)
+        self.assertFalse(self.asked)
+        self.assertEqual(self.formats, {'TIFF'})
+        keys = ('RedHue', 'RedSaturation', 'GreenHue', 'GreenSaturation', 'BlueHue', 'BlueSaturation')
+        at = lambda name: [self.exports[f'chart-{name}'][k] or 0 for k in keys]
+        self.assertEqual(at('GreenHue-75'), [0, 0, -75, 0, 0, 0])
+        self.assertEqual(at('zero-again'), [0] * 6)
+        self.assertEqual(at('curve'), [0] * 6)
+        self.assertEqual(at('curve-calibration'), at('together6'))
+
+    def test_calibration_on_a_raw_keeps_each_camera_profile(self):
+        self.assertEqual(self.run_menu('Raw', ['A.ORF']), (PER_PHOTO['Raw'], 0), self.log)
+        natural, standard = self.exports['raw-natural-BlueHue-100'], self.exports['raw-standard-BlueHue-100']
+        self.assertEqual((natural.CameraProfile, standard.CameraProfile), ('Camera Natural', 'Adobe Standard'))
+        self.assertEqual((natural.BlueHue, standard.BlueHue), (-100, -100))
+
     def test_photos_one_by_one(self):
         self.assertEqual(self.run_menu('Photos', ['A.ORF', 'B.ORF']), (2 * PER_PHOTO['Photos'], 0))
 
     def test_a_lost_change_is_applied_again(self):
         self.assertEqual(self.run_menu('Target', flaky=True), (PER_PHOTO['Target'], 0))
+
+    def test_an_ignored_reset_is_asked_for_again(self):
+        self.assertEqual(self.run_menu('Target', flakyreset=True), (PER_PHOTO['Target'], 0))
+
+    def test_calibration_needs_no_reset(self):
+        self.assertEqual(self.run_menu('Raw', noreset=True), (PER_PHOTO['Raw'], 0), self.log)
+        self.assertEqual(self.run_menu('Chart', [CHART], noreset=True), (CHART_EXPORTS, 0), self.log)
+
+    def test_calibration_leaves_develop_first(self):
+        self.assertEqual(self.run_menu('Raw', module='develop'), (PER_PHOTO['Raw'], 0), self.log)
+
+    def test_an_edit_of_the_photo_stays_out_of_calibration(self):
+        edit = {'Exposure2012': 1.5, 'Sharpness': 110, 'GrainAmount': 50}
+        for menu, photo, name in (('Raw', 'A.ORF', 'raw-natural-zero'), ('Chart', CHART, 'chart-zero')):
+            self.assertEqual(self.run_menu(menu, [photo], edit=edit)[1], 0, self.log)
+            self.assertEqual([self.exports[name][k] for k in ('Exposure2012', 'GrainAmount')], [0, 0])
+        self.assertEqual(self.exports['chart-zero'].Sharpness, 0)
+
+    def test_a_canceled_calibration_run_leaves_no_older_exports(self):
+        self.run_menu('Chart', [CHART], old=['chart-zero-again.tif', 'raw-natural-zero.tif'], cancelat=3)
+        self.assertNotIn('chart-zero-again.tif', self.files)
+        self.assertIn('raw-natural-zero.tif', self.files)
 
     def test_changes_that_stay_lost_are_reported(self):
         self.assertGreater(self.run_menu('Target', lost=True)[1], 0)
