@@ -8,7 +8,8 @@ through: 2026-12-29
 Our looks and films apply to photos only. Video and S&Q stay stock: no films put back, no split toning, no curves, no Glow. This holds from v0.30.4 on (the two fixes below were camera-tested on branch builds, then released) and is unchanged in the newest release, v0.41-beta9 (b9.1). A movie started from the photo switch position is also stock, for a reason not known.
 
 ## Now
-- Picture Mode in video and S&Q lists COLOR 1-4 only, as does the control panel's dial step, and no film name shows. A COLOR picked there, or shown as Picture Mode opens, gets its own settings (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)).
+- The camera's movie Picture Mode setting (video menu, page 2) picks the list in video and S&Q: Same as photo gives COLOR 1-4, any other choice gives the video presets, as on the unmodified firmware. With a preset none of our film code runs (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)). The presets are there on the camera (camera-tested, [#283](../2026-12-29-films-kept-out-of-video.md)).
+- With Same as photo, Picture Mode in video and S&Q lists COLOR 1-4 only, as does the control panel's dial step, and no film name shows. A COLOR picked there, or shown as Picture Mode opens, gets its own settings (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)).
 - The photo film is saved with its changes before that, and the next photo look puts it back, also after a restart or a power cut (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)).
 - In video and S&Q, nothing puts films back at the first half-press. Fixed in VF1 and VF2 (camera-tested, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - `rc_go` does no film work while `ss_photo` is 0. A dial turn or Recall made in video is done at the next photo look (emulator, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
@@ -43,7 +44,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - `clarity-and-glow-show-in-live-view` calls the Glow / Clarity gate directly in om-emu. The picture stays camera-only ([#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 
 ## Open
-- Opening Picture Mode in video with a film on the COLOR shown writes up to 18 settings. Whether live view stays free of the #53 freeze there is not known: the camera log of 0.42-vf1 shows no Picture Mode opened there ([#283](../2026-12-29-films-kept-out-of-video.md)).
+- With Same as photo and a film on the COLOR shown, opening Picture Mode in video writes up to 18 settings. Whether live view stays free of the #53 freeze there is not known: the camera runs of 0.42-vf1 were on a video preset ([#283](../2026-12-29-films-kept-out-of-video.md)).
+- The id of the movie Picture Mode setting is not known, and the debug log has no line for it ([#283](../2026-12-29-films-kept-out-of-video.md)).
 - After a custom mode as the last photo mode, a COLOR picked in video on P / A / S / M / B keeps the film's settings. The film is not harmed ([#283](../2026-12-29-films-kept-out-of-video.md)).
 - Assign in the movie Custom Mode menu also changes the films of the photo custom mode of that number (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)).
 - SD card builds with a crop saved as itself (Image Aspect 6, the crop built-in draft): video is black and a recording does not save, on sdw2, sdw3 and scs1 (camera-tested). Black with 4:3 saved, with the card out and on the official firmware too; a full reset of the camera brought video back (camera-tested). So it was the camera's saved state, not running code; which value and what wrote it is not known. After the reset scs1 recorded movies at 4:3, XPan and 21:9, and video worked after a start with a crop saved: not seen again ([scs1 on the camera](../2026-12-20-sd-card-build-scs1-on-the-camera.md)).
@@ -54,4 +56,4 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - `2026-11-15` #53 found: films put back at an early half-press in video freeze live view. VF1 and VF2 fix it, tested on a contributor's camera ([video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - `2026-11-16` #68: split toning, curves and Glow no longer reach video or S&Q. Camera-tested on `feature/dial-label-per-page` ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - `2026-11-17` v0.30.4 test 5 camera check: the movie clip shows no split toning, curve or Glow, the S&Q clip is stock ([#72](../2026-11-16-72-scrolling-the-films-in-the-picture-mode.md)).
-- `2026-12-29` #283: films out of the video list, the photo film kept (emulator; a camera run of 0.42-vf1 without the main step, [#283](../2026-12-29-films-kept-out-of-video.md)).
+- `2026-12-29` #283: films out of the video list, the photo film kept (emulator; two camera runs of 0.42-vf1 on a video preset, Same as photo not camera-tested, [#283](../2026-12-29-films-kept-out-of-video.md)).

@@ -34,8 +34,10 @@ From v0.40-alpha Picture Mode stays open 30 s when you leave it alone (8 s befor
 **Quicker:** on the super control panel, select the Picture Mode cell and turn a dial. It steps through COLOR 1–4, then
 FILM 1–20.
 
-**In video and S&Q** Picture Mode shows COLOR 1–4 only, each with its own settings. Your film is back, with your changes,
-at the first half-press in photo mode.
+**In video and S&Q** no films are listed. Video has its own **Picture Mode** setting, on the video menu's Picture Mode/WB
+page. With **Same as photo** (the photo camera icon), Picture Mode shows COLOR 1–4, each with its own settings, and your
+film is back, with your changes, at the first half-press in photo mode. With any other choice it lists the camera's own
+video presets (Cine1, Cine2, Flat, OM-Log400, HLG), as on the original firmware. H.265 has only OM-Log400 and HLG.
 
 ## Naming COLOR 1–4
 
