@@ -3944,10 +3944,10 @@ TESTS = {
         Boot(f's1 wait wait {ON_FILM} count:{{cn_swap}}:* count:{{cn_hint}}:* {CN_PICTURE_MODE} info wait '
              f'expect:count:{{cn_swap}}=0 expect:count:{{cn_hint}}=0 {PICTURE_MODE} poweroff'),
     ],
-    # The "Name [INFO]" hint is drawn to the camera's own hints: its white key 60 px wide (x 616..675, rgbpics.guide5's),
+    # The "Name [INFO]" hint is drawn to match the camera's: its white key 60 px wide (x 614..673, rgbpics.name_hint),
     # and no box around it, as "Reset [OK Hold]" shows none there on the camera (owner, 0.42-nh1).
     'color-name-hint-has-the-cameras-key': [
-        Boot(f'{PM_OPEN} expect:pxdiff:615,415,616,415 expect:pxsame:616,398,675,398 expect:pxdiff:675,415,676,415 '
+        Boot(f'{PM_OPEN} expect:pxdiff:613,415,614,415 expect:pxsame:614,398,673,398 expect:pxdiff:673,415,674,415 '
              f'expect:noink:513,388,692,391 poweroff'),
     ],
     'noise-filter-row-follows-the-camera-setting': [
