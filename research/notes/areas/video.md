@@ -9,8 +9,8 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 
 ## Now
 - The camera's movie Picture Mode setting (video menu, page 2) picks the list in video and S&Q: Same as photo gives COLOR 1-4, any other choice gives the video presets, as on the unmodified firmware. With a preset none of our film code runs (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)). The presets are there on the camera (camera-tested, [#283](../2026-12-29-films-kept-out-of-video.md)).
-- With Same as photo, Picture Mode in video and S&Q lists COLOR 1-4 only, as does the control panel's dial step, and no film name shows. A COLOR picked there, or shown as Picture Mode opens, gets its own settings (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)).
-- The photo film is saved with its changes before that, and the next photo look puts it back, also after a restart or a power cut (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)).
+- With Same as photo, Picture Mode in video lists COLOR 1-4 only, and a COLOR picked there gets its own settings (camera-tested, [#283](../2026-12-29-films-kept-out-of-video.md)). The same in S&Q, for the control panel's dial step, and for the COLOR shown as Picture Mode opens; no film name shows (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)).
+- The photo film comes back at the next photo half-press (camera-tested, [#283](../2026-12-29-films-kept-out-of-video.md)). It is saved with its changes before that, and also comes back after a restart or a power cut (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)).
 - In video and S&Q, nothing puts films back at the first half-press. Fixed in VF1 and VF2 (camera-tested, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - `rc_go` does no film work while `ss_photo` is 0. A dial turn or Recall made in video is done at the next photo look (emulator, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - Photo after video, and photo to video to photo while on, keep the film with its photos looking right (camera-tested, [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
@@ -26,7 +26,7 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 ## Code and addresses
 | What | Where | Status | Entry |
 |---|---|---|---|
-| `vf_set`, `vf_open`, `vf_close`, `vf_kp`, `vf_gd`, `vf_back`, `vf_mk`: a COLOR's own settings in video, the photo film kept. `CM_VF`, byte 45 of 'OM3C': the marked COLORs | videofilm.s | emulator | [#283](../2026-12-29-films-kept-out-of-video.md) |
+| `vf_set`, `vf_open`, `vf_close`, `vf_kp`, `vf_gd`, `vf_back`, `vf_mk`: a COLOR's own settings in video, the photo film kept. `CM_VF`, byte 45 of 'OM3C': the marked COLORs | videofilm.s | camera-tested | [#283](../2026-12-29-films-kept-out-of-video.md) |
 | `ss_post` leaves nothing for `rc_put` in video and S&Q | firmware/src/modefilms.s, filmsmem.s | camera-tested | [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md) |
 | `ss_mvp`, the video branches of `ss_pre`, `ss_post` and `ss_phv` | removed | camera-tested | [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md) |
 | `ss_photo` (video test, MC_B check) | modefilms.s | camera-tested | [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md) |
@@ -39,12 +39,12 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - Keep films out of video. Putting them back is the path behind #53 (the first half-press in video freezes live view while the overlay updates). Writes at the photo-to-video switch are what to avoid ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - VF1 alone was not enough. `cm_go` still ran in video with the dial on C1..C5 and a Recall still put films back, so `rc_go` was gated too ([video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - om-emu cannot show the #53 freeze, because its video boot puts back no films on either build. Only the camera shows it ([video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
+- With Same as photo and a film on the COLOR shown, opening Picture Mode in video writes up to 18 settings. One camera run did that and showed no sign of the #53 freeze (camera-tested, [#283](../2026-12-29-films-kept-out-of-video.md)).
 - The v0.24-era changelog line "Movies recorded with such a look get the effect too" no longer holds ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - om-emu needs the movie switch set, because it reads an unset switch as photo ([v0.30 test 8](../2026-11-15-v0-30-test-8-issue-54-fixed-on-the-merged.md)).
 - `clarity-and-glow-show-in-live-view` calls the Glow / Clarity gate directly in om-emu. The picture stays camera-only ([#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 
 ## Open
-- With Same as photo and a film on the COLOR shown, opening Picture Mode in video writes up to 18 settings. Whether live view stays free of the #53 freeze there is not known: the camera runs of 0.42-vf1 were on a video preset ([#283](../2026-12-29-films-kept-out-of-video.md)).
 - The id of the movie Picture Mode setting is not known, and the debug log has no line for it ([#283](../2026-12-29-films-kept-out-of-video.md)).
 - After a custom mode as the last photo mode, a COLOR picked in video on P / A / S / M / B keeps the film's settings. The film is not harmed ([#283](../2026-12-29-films-kept-out-of-video.md)).
 - Assign in the movie Custom Mode menu also changes the films of the photo custom mode of that number (emulator, [#283](../2026-12-29-films-kept-out-of-video.md)).
@@ -56,4 +56,4 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 - `2026-11-15` #53 found: films put back at an early half-press in video freeze live view. VF1 and VF2 fix it, tested on a contributor's camera ([video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md)).
 - `2026-11-16` #68: split toning, curves and Glow no longer reach video or S&Q. Camera-tested on `feature/dial-label-per-page` ([#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md)).
 - `2026-11-17` v0.30.4 test 5 camera check: the movie clip shows no split toning, curve or Glow, the S&Q clip is stock ([#72](../2026-11-16-72-scrolling-the-films-in-the-picture-mode.md)).
-- `2026-12-29` #283: films out of the video list, the photo film kept (emulator; two camera runs of 0.42-vf1 on a video preset, Same as photo not camera-tested, [#283](../2026-12-29-films-kept-out-of-video.md)).
+- `2026-12-29` #283: films out of the video list, the photo film kept. Camera-tested on 0.42-vf1 with Same as photo and with a video preset; the restart, S&Q and custom modes are emulator only ([#283](../2026-12-29-films-kept-out-of-video.md)).

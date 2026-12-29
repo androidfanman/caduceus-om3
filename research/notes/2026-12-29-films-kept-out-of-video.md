@@ -1,6 +1,6 @@
 ---
 date: 2026-12-29
-status: emulator
+status: camera-tested
 areas: [video, tone-colour, stock-reuse]
 branch: fix/films-out-of-video
 stock-index: none
@@ -29,7 +29,7 @@ enough.
 **Writes (#53):** none of ours at the switch to video or at a half-press there. om-emu counts 0 runs of `fl_sw`, `rc_put`,
 `pf_put1`, `ss_put` and `cm_wr` there, and as many settings-manager calls as main. Opening Picture Mode in video, with Same as photo and a
 film on the COLOR shown, does write up to 18 settings at that moment. **Whether live view stays free of the #53 freeze
-there is camera-only: om-emu cannot show that freeze.**
+there is camera-only: om-emu cannot show that freeze.** The third camera run below shows no sign of it.
 
 **Power lost:** the camera saves its settings and our records together, at its own moments. Three cuts in om-emu (in
 the open list, after a pick there, back at the shooting screen) all start again with the film and its changes.
@@ -70,8 +70,18 @@ but those are present and where they need to be)". So the camera was on a video 
   nothing had to be put back (`films-put-back: count=0`, `waiting=no`). That is what om-emu gives with a preset, whether or not
   Picture Mode was opened. The log has no line for the codec, the movie Picture Mode setting or an opened preset list. It
   shows only that no COLOR list was opened.
-- **Same as photo is not camera-tested**, so the header stays `emulator`. Open there: whether live view stays free of the #53
-  freeze when Picture Mode opens, the film's return, and its return after a restart.
+
+**Camera, 2026-12-29, third run of 0.42-vf1, SD card version, movie Picture Mode on Same as photo.** The owner followed written
+steps (the COLOR list without films, COLOR 3 picked, a half-press with a check that live view keeps moving, the film back in
+photo) and said: "tested everything. it looks good". The log shows:
+- One start, no restart, no warning, no photo taken. FILM 1 on COLOR 1 in photo.
+- **COLOR 3 picked in video:** the half-press there at 80.3 s reads `COLOR 3`.
+- **The film put back** at the next photo half-press (86.2 s): `FILM 1` again, `films-put-back: count=1 settings_written=4`,
+  `films-changed: none`.
+- **No sign of the #53 freeze:** eight more half-press and release events follow the half-press on COLOR 3, in photo and in
+  video. The log does not measure live view itself; that it kept moving is the owner's word.
+- **Not in the log, so emulator only:** the film's return after a restart (the log has one start), the user's own changes to a
+  film (FILM 1 had none), S&Q, and C1..C5.
 
 **The log's `wb-star` line in video:** `fl_film` answers "no film" there, so the line gives the film's shift as 0 and
 `changed=yes` for a film with a shift of its own (seen on the camera: set G-M -1, film G-M 0). Only the log line is wrong:
