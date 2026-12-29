@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-28
+through: 2026-12-29
 ---
 
 # Stock routines and assets we can reuse
@@ -44,6 +44,9 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 ## Settings storage
 - Settings getter 0x60063380 (`getter`): d0 id, d1 0, a0 0, `[d2,d3],12`, returns the value. Camera-tested. Not safe during the capture (v0.24 reboot) (same entry).
 - Setters 0x603f1b24 and the facade setter 0x61085d05. The facade is camera-tested ([Fn lever](../2026-12-04-31-fn-lever-keeps-drive-and-subject.md)).
+- Plain settings getter 0x61085dbb (`ar_getv`): d0 id, `call ..,[d2,a2],24`, returns the value in d0. The button dispatcher uses it. Emulator for Video Codec ([#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)).
+- Settings facade: 0x60b8696a returns the object. Its words for a menu's list of choices: +28 how many (d0 id, a0 the object; stock 0x60b86e09), +12 the value now, +32 the code at a place (d0 id, d1 the place, a1 out or 0; stock 0x60b87031), +40 whether it can be picked (stock 0x60b86a01; a refused one stays in the list, only marked). The list's builder is 0x611b2cf9, called at 0x611b2fb3 for a button's list. Emulator (same entry).
+- Video Codec is setting 2131: 0 H.264 (8-bit), 1 H.265 (10-bit). Emulator (same entry).
 - Validator table 0x6061912c: 1712 records of 20 B. Analysis ([arrow keys](../2026-11-09-arrow-keys-and-button-function.md)).
 - WB fine-tune ids, table 0x615d1944 (`WB_TUNE_IDS`): 13 x u32 {WB mode, stills A-B id, movie A-B id}. Camera-tested ([film WB](../2026-11-12-film-wb-a-film-sets-the-camera-s-wb.md)).
 

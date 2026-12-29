@@ -309,6 +309,7 @@ pk_wget:
  cmp 0,a1
  beq 1f                           /* no out pointer: as before */
  PKCHK pk_get
+ jmp mv_get                       /* #281: a video button never reads as Picture Mode (pmbtn.s), then cv_get */
 1:
  jmp cv_get
 pk_wsv:
