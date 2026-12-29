@@ -15,6 +15,7 @@ from markup import to_html
 HERE = pathlib.Path(__file__).resolve().parent
 C = tomllib.loads((HERE / 'contents.toml').read_text())
 SECTIONS = {s['id']: s for c in C['chapter'] for s in [c, *c.get('sections', [])] if 'id' in s}
+QUICK = C['quick']
 
 
 def svg(body, w=20, h=20, cls='i'):
@@ -167,7 +168,9 @@ def h2s(page):
 
 
 def body():
-    out, toc = [], []
+    page = read(QUICK['file'])
+    quick = f'<h1 class="chapter" id="{QUICK["id"]}" data-label="{QUICK["title"]}">{QUICK["title"]}</h1><div class="run">{QUICK["title"]}</div>{page}'
+    out, toc = [], [f'<a class="c" href="#{QUICK["id"]}">{QUICK["title"]}</a>', *h2s(page)]
     for n, c in enumerate(C['chapter'], 1):
         label = f'{n}. {c["title"]}'
         toc.append(f'<a class="c" href="#{c.get("id", f"ch{n}")}">{label}</a>')
@@ -187,7 +190,7 @@ def body():
                        f'<div class="run">{html.escape(s["title"])}</div>{strip(s)}{page}')
     contents = (f'<h1 class="bar toc-title" id="contents">Table of Contents</h1><div class="run">Table of Contents</div>'
                 f'<div class="toc">{"".join(toc)}</div>')
-    return contents + ''.join(out)
+    return quick + contents + ''.join(out)
 
 
 def main(out):
@@ -195,6 +198,9 @@ def main(out):
     doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{C["title"]}: User Manual</title>'
            f'<meta name="author" content="Caduceus project (unofficial)"><link rel="stylesheet" href="style.css"></head><body>'
            f'{cover}<div class="home"><a href="#contents">\u25c2 Contents</a></div>{body()}</body></html>')
+    lost = set(re.findall(r'href="#([^"]+)"', doc)) - set(re.findall(r' id="([^"]+)"', doc))
+    if lost:                                                 # a link to nothing is not in the PDF, so check.py can't see it
+        raise SystemExit(f'links to nowhere: {sorted(lost)}')
     HTML(string=doc, base_url=str(HERE) + '/').write_pdf(out, optimize_images=True, jpeg_quality=88, dpi=300)
 
 

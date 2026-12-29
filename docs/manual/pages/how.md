@@ -33,6 +33,7 @@ This manual names the tabs like this:
 |Name|Tab|
 |---|
 |Shooting Menu 1|{{photo}}<sub>1</sub>|
+|Shooting Menu 2|{{photo}}<sub>2</sub>|
 |AF Menu|AF|
 |Custom Menu|{{gear}}|
 |Setup Menu|{{wrench}}|
