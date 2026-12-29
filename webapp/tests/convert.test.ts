@@ -1,7 +1,8 @@
 // LUT / Lightroom preset -> OM-3 film. All grades here are made up for the test (no real LUTs or presets).
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { renderColours } from '../src/camcolour';
+import { lightroomCalibration, renderColours } from '../src/camcolour';
 import { toAdobeStandard } from '../src/lrprofile';
 import { blankLook } from '../src/pack';
 import { lrPreset } from '../src/presetexport';
@@ -143,6 +144,56 @@ describe('Lightroom presets', () => {
    crs:ColorGradeHighlightLum="-20" crs:ColorGradeBlending="50"/></rdf:RDF></x:xmpmeta>`;
     const c = lightroomTransform(parseLightroom(cg))([0.8, 0.8, 0.8]);
     expect(c[1] - c[0]).toBeGreaterThan(0.03); expect(c[2] - c[0]).toBeGreaterThan(0.03);   // cyan highlights
+  });
+});
+
+describe('Lightroom\'s Calibration sliders (#236)', () => {
+  const SLIDERS = ['RedHue', 'RedSaturation', 'GreenHue', 'GreenSaturation', 'BlueHue', 'BlueSaturation'];
+  const preset = (s: Record<string, number>, profile = '') => parseLightroom(`<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+ <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" ${profile && `crs:CameraProfile="${profile}"`} ${Object.entries(s).map(([k, v]) => `crs:${k}="${v}"`).join(' ')}/></rdf:RDF></x:xmpmeta>`);
+  // colors of one RAW in Lightroom's own exports, ProPhoto RGB in light (research/sl-steps/calibration.py collect)
+  const raw: Record<string, RGB[]> = JSON.parse(readFileSync(new URL('../../research/sl-steps/data/calibration.json', import.meta.url), 'utf8')).raw;
+  const TO_SRGB = [[2.0341, -0.7274, -0.3067], [-0.2288, 1.2317, -0.0029], [-0.0086, -0.1533, 1.1619]];
+  const srgb = (c: RGB) => TO_SRGB.map((m) => m[0] * c[0] + m[1] * c[1] + m[2] * c[2]).map((x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)) as RGB;
+  const inside = (c: RGB) => c.every((x) => x > 0.02 && x < 0.98);
+  for (const profile of ['natural', 'standard'] as const) it(`moves colors as Lightroom's exports do (${profile})`, () => {
+    const zero = raw[`${profile}-zero`].map(srgb);
+    for (const s of SLIDERS) for (const v of [-100, -50, 50, 100]) {
+      const f = lightroomCalibration((k) => (k === s ? v : 0), profile)!, after = raw[`${profile}-${s}${v > 0 ? '+' : ''}${v}`].map(srgb);
+      let none = 0, model = 0;
+      zero.forEach((c, i) => { if (inside(c) && inside(after[i])) { none += dE(c, after[i]); model += dE(f(c), after[i]); } });
+      expect(model, `${s} ${v}`).toBeLessThan(none / 2);
+    }
+  });
+  it('keeps grays gray, and does nothing at 0', () => {
+    expect(lightroomCalibration(() => 0, 'natural')).toBeNull();
+    for (const s of SLIDERS) for (const v of [-100, 100]) for (const y of [0, 0.2, 0.5, 0.8, 1]) {
+      lightroomCalibration((k) => (k === s ? v : 0), 'standard')!([y, y, y]).forEach((x) => expect(x).toBeCloseTo(y, 3));
+    }
+  });
+  it('reads them from a preset, on the profile it asks for', () => {
+    const s = { BlueHue: -60, RedSaturation: 20 }, c: RGB = [0.3, 0.45, 0.7], value = (k: string) => s[k as keyof typeof s] ?? 0;
+    expect(dE(lightroomTransform(preset(s))(c), lightroomCalibration(value, 'natural')!(c))).toBeLessThan(0.5);
+    expect(dE(lightroomTransform(preset(s, 'Adobe Standard'))(c), lightroomCalibration(value, 'standard')!(toAdobeStandard(c)))).toBeLessThan(0.5);
+    expect(lightroomExtras(preset({ ...s, ShadowTint: 10 })).dropped).toEqual(['Calibration shadows']);
+  });
+  it('turns the hues first, then saturates', () => {
+    const hue = { RedHue: 40, BlueHue: -80 }, sat = { RedSaturation: 60, BlueSaturation: 50 }, c: RGB = [0.35, 0.45, 0.6];
+    const f = (s: Record<string, number>) => lightroomCalibration((k) => s[k] ?? 0, 'natural')!;
+    expect(dE(f({ ...hue, ...sat })(c), f(sat)(f(hue)(c)))).toBeLessThan(0.2);
+    expect(dE(f({ ...hue, ...sat })(c), f(hue)(f(sat)(c)))).toBeGreaterThan(0.5);
+  });
+  it('comes before the HSL sliders', () => {
+    const cal = { BlueHue: -80 }, hsl = { SaturationAdjustmentBlue: -80, HueAdjustmentBlue: 60 }, c: RGB = [0.3, 0.45, 0.7];
+    const f = (s: Record<string, number>) => lightroomTransform(preset(s));
+    expect(dE(f({ ...cal, ...hsl })(c), f(hsl)(f(cal)(c)))).toBeLessThan(0.5);
+    expect(dE(f({ ...cal, ...hsl })(c), f(cal)(f(hsl)(c)))).toBeGreaterThan(2);
+  });
+  it('fits a preset that only has Calibration with the Color Mix', async () => {
+    const r = await fitLook(lightroomTransform(preset({ BlueHue: -60, BlueSaturation: 30 })), 'Teal');
+    expect(r.quality).toBe('close');
+    expect(r.after).toBeLessThan(r.before / 3);
+    expect(r.look.mix![4]).toBeLessThan(-3);                                // blue's hue toward green
   });
 });
 

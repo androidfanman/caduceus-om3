@@ -116,6 +116,10 @@ describe('Lightroom preset that selects the profile', () => {
     for (const [k, v] of Object.entries(extras(l))) expect(p.s[k]).toBe(v);
     expect(x).not.toMatch(/Adjustment|ToneCurve|CameraProfile/);
   });
+  it('writes no Calibration: the profile\'s table already has the Color Mix (#236)', async () => {
+    const mixed = { ...film(), mix: [3, 0, 0, 2, -5, 1] };
+    for (const t of [await lrProfile(mixed), lrProfilePreset(mixed)]) expect(t).not.toMatch(/(Red|Green|Blue)(Hue|Saturation)=/);
+  });
   it('the profile leaves the effects to the preset', async () => {
     expect(await lrProfile(l)).not.toMatch(/Grain|PostCropVignette|Clarity|Sharpness/);
   });

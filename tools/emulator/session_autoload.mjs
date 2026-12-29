@@ -7,7 +7,7 @@ const fs = await import('node:fs');
 const { createHash } = await import('node:crypto');
 const zlib = await import('node:zlib');
 const { expandImage } = await import(EMU + '/src/fw/expand.mjs');
-const { loadBlock } = await import(EMU + '/bin/run.mjs');
+const { loadBlock, loadNand } = await import(EMU + '/bin/run.mjs');
 const { Player } = await import(EMU + '/src/lab/player.mjs');
 const { PLAYER_PARSER } = await import(EMU + '/scenarios/session_replay.mjs');
 const { cardFromImage } = await import(EMU + '/src/lab/sdcard.mjs');
@@ -22,7 +22,7 @@ const STATE = 0x62b4dd16, POOL = 0xa2852000;
 let c0 = cardFromImage(new Uint8Array(fs.readFileSync(CARD)));
 const card = { open: () => c0, save: (x) => { c0 = x; } };
 const rom = expandImage(new Uint8Array(fs.readFileSync(IMAGE)));
-const env = { rom, resBlock: loadBlock(), createHash, card,
+const env = { rom, resBlock: loadBlock(), nand: loadNand(), createHash, card,
   deflate: (b, l) => new Uint8Array(zlib.deflateSync(b, { level: l })), inflate: (b) => new Uint8Array(zlib.inflateSync(b)) };
 const pl = new Player({ ...PLAYER_PARSER, no_browser: true, idle: 'off', a15: 'on', out: '<out>', no_wait_on_error: true, device: 'tft' },
   { ...env, wallClock: () => performance.now() / 1000 });

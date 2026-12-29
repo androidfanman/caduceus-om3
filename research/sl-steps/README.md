@@ -13,9 +13,11 @@ Python (`. ~/om3-work/env.sh`). Photos and exports stay outside the repository.
 | `lr_base.py` | Adobe Standard to the camera's JPEG: `webapp/src/data/lr_base.json` |
 | `compare.py` | Colour difference between two developments. Also LookLab's film maths against a camera JPEG, and its reading of a preset against Lightroom's export |
 | `makernote.py` | The settings in a photo's maker notes. `--wb` gives a RAW another photo's white balance gains |
+| `calib_target.py` | The chart PNG for Lightroom's Calibration sliders |
+| `calibration.py` | Lightroom's Calibration sliders as a matrix, from the plug-in's exports. `colour_model.py export` writes its numbers. `collect` needs `tifffile` |
 | `photos.py` | Shared: even blocks of a photo, CIEDE2000 |
 | `lr_effects.py` | Lightroom's Clarity, vignette and grain closest to the camera's effects, from the plug-in's effects exports |
-| `lr-plugin/compare_export.lrdevplugin` | Lightroom plug-in: exports the comparison JPEGs to `caduceus-lr-test` on the desktop. Line 4 exports every HSL slider at every 20 units, for `data/lightroom.json` |
+| `lr-plugin/compare_export.lrdevplugin` | Lightroom plug-in: exports the comparison JPEGs to `caduceus-lr-test` on the desktop. Line 4 exports every HSL slider at every 20 units, for `data/lightroom.json`. Lines 5 and 6 export the Calibration sliders on the chart PNG and on a RAW as 16-bit TIFFs. `calibration.py collect` makes `data/calibration.json` from them |
 | `lr-plugin/test_compare_export.py` | Runs that plug-in in a pretend Lightroom (`simulator.lua`). Needs `lupa` |
 
 `webapp/scripts/looklab.mjs` runs LookLab's own code from the command line.
