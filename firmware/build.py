@@ -1355,9 +1355,8 @@ def dial_swap_menu(m, o, sy):
         a_, at = at, at + len(data)
         return a_
     # the choices' and rows' value pictures "Dial / Swap" and "Picture / Mode", in the camera's value-picture style
-    for text, d in ((('Dial', 'Swap'), sy['ds_icd']), (('Picture', 'Mode'), sy['pm_icd']), (('Night', 'Mode'), sy['ni_icd']),
-                    (('Metering',), sy['mt_icd']), (('Image', 'Aspect'), sy['ia_icd'])):
-        px = mkicons.value_picture2(*text) if len(text) == 2 else mkicons.value_picture(*text)
+    for text, d in ((('Dial', 'Swap'), sy['ds_icd']), (('Picture', 'Mode'), sy['pm_icd']), (('Night', 'Mode'), sy['ni_icd'])):
+        px = mkicons.value_picture2(*text)
         h, w = px.shape
         st_ = mkicons.encode11(bytes(px.flatten().tolist()), w, h)
         pa = put(st_, 8)

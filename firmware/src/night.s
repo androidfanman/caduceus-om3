@@ -161,10 +161,10 @@ ni_str:                            /* jmp from pmbtn.s pm_str (its frame, ret [d
  mov ni_t_help,a0
  ret [d2],8
 
-ni_ic:                             /* jmp from pmbtn.s pm_ic (d1 the id): our row picture, else on to quickpick.s qp_ic */
+ni_ic:                             /* jmp from pmbtn.s pm_ic (d1 the id): our row picture, else crop.s cr_ic */
  cmp NI_IC,d1
  beq 1f
- jmp qp_ic                        /* #289: Metering's and Image Aspect's pictures (quickpick.s), then cr_ic */
+ jmp cr_ic
 1:
  mov ni_icp,a0
  retf [],0

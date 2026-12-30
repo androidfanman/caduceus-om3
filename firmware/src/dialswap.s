@@ -493,6 +493,6 @@ ds_icd:                            /* the picture's descriptor (build.py: 6H 3I 
  .short 14, 0, 0, 8, 0, 0
  .long 0, 0, 0
  .balign 8
-ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies (#137, #182, #289: also Picture Mode's, Night Mode's, Metering's and Image Aspect's) */
- .space 28672
+ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies (#137, #182: also Picture Mode's and Night Mode's) */
+ .space 24576
 ds_bend:

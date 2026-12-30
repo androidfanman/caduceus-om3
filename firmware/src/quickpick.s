@@ -10,7 +10,7 @@
  * - So our two codes answer the dispatcher with the Drive action (qp_val, from dialswap.s ds_val), and Drive's row in that
  *   table asks qp_pick for the setting. qp_sid holds it, written each time the dispatcher is asked about one of our codes or
  *   about Drive, so a Drive button opens Drive as before.
- * - The names and help lines are the camera's own strings, in its language.
+ * - The names, help lines and icons are the camera's own.
  * - Photo buttons only: build.py dial_swap_menu keeps both out of the video buttons' lists (#281).
  * - The debug log: "quick-picker: metering=N image_aspect=N" (strips opened). */
  .set MT_CODE, 3993               /* our function codes (no stock table holds them; Night Mode is 3992) */
@@ -24,8 +24,8 @@
  .set MT_HELP, 450
  .set IA_NAME, 70                 /* "Image Aspect", "Change the horizontal-to-vertical ratio when taking pictures." */
  .set IA_HELP, 396
- .set MT_IC, 0x7d05               /* the rows' value pictures "Metering", "Image Aspect" (after night.s 0x7d04; the names as text get cut) */
- .set IA_IC, 0x7d06
+ .set MT_IC, 663                  /* the camera's own pictures as the choices' icons, 40 high like their neighbors: ESP metering (52 x 40) */
+ .set IA_IC, 12246                /* a crop symbol, two overlapping corners (40 x 40) */
 
 .section .ext16,"ax"
 /* qp_val <- jmp from dialswap.s ds_val, in the dispatcher's frame: d2 the button's function code (not Dial Swap, Picture
@@ -69,18 +69,6 @@ qp_pick:
 2:
  retf [],0
 
-qp_ic:                             /* jmp from night.s ni_ic (d1 the id): our two rows' pictures, else crop.s cr_ic; a0 <- &descriptor
-                                   * word, retf as ar_ic */
- mov mt_icp,a0
- cmp MT_IC,d1
- beq 1f
- mov ia_icp,a0
- cmp IA_IC,d1
- beq 1f
- jmp cr_ic
-1:
- retf [],0
-
 /* qp_log: `call qp_log,[d2,d3,a2,a3],24` from the debug log's summary (uses d0, d1, a0, a1, MDR) */
 qp_log:
  LGS qp_t1
@@ -103,13 +91,3 @@ qp_t1:
 qp_t2:
  .asciz " image_aspect="
  .balign 4
-mt_icp:                            /* qp_ic's answers: the descriptors' addresses */
- .long mt_icd
-ia_icp:
- .long ia_icd
-mt_icd:                            /* the pictures' descriptors (build.py dial_swap_menu: 6H 3I as ds_icd) */
- .short 14, 0, 0, 8, 0, 0
- .long 0, 0, 0
-ia_icd:
- .short 14, 0, 0, 8, 0, 0
- .long 0, 0, 0

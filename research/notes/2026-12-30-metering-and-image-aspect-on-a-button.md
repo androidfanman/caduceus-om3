@@ -1,12 +1,12 @@
 ---
 date: 2026-12-30
-status: emulator
+status: camera-tested
 areas: [buttons-dials, menus, crop, stock-reuse]
 branch: claude/project-thread-lz98wd
 issues: [289]
 ---
 
-## Metering and Image Aspect on a button: Drive's strip for another setting (emulator only, camera test pending)
+## Metering and Image Aspect on a button: Drive's strip for another setting (camera-tested)
 #289 asks for Metering on a custom button; the owner added the ratio (crop mode). Both are now Button Function choices for
 the photo buttons (`firmware/src/quickpick.s`), and a press opens the strip of choices at the bottom of the screen that a
 stock Drive button opens.
@@ -28,11 +28,13 @@ stock Drive button opens.
 ### What was built
 - Codes 3993 (Metering) and 3994 (Image Aspect), first of our choices before Off, in the photo lists only: video keeps to
   the owner's rule of #281. The names and help lines are stock strings 169, 450, 70 and 396, so they follow the camera's
-  language. The rows' pictures are drawn, because the names as text were cut off.
+  language. The names as text were cut off in the rows, so the first builds had drawn pictures of the words. The owner
+  asked for icons: now stock pictures 663 (ESP metering, 52 x 40, also in the metering lists 0x6151cb74 / 0x61583240) and
+  12246 (a crop symbol, two overlapping corners, 40 x 40; no stock list seen that uses it), by id like the picker's other icons.
 - `qp_val` (from `ds_val`) notes the setting and answers action 62. `qp_pick`, in the routine word of Drive's row, hands it
   to the strip and goes back to Drive. The patch site is the 4 bytes at 0x615dd850 (stock 0).
 - The debug log: `quick-picker: metering=N image_aspect=N`, the strips opened.
-- `ds_buf` grew from 20480 to 28672 B for the longer lists (24924 used).
+- `ds_buf` grew from 20480 to 24576 B for the longer lists.
 
 ### Dead end
 - The first build put the routine one row off (ISO's neighbour), so both buttons opened Drive. The row is found by its
@@ -48,4 +50,8 @@ stock Drive button opens.
   tests that count from Off in the photo picker (Magnify, Keystone Comp., Peaking, |o| on Picture Mode) were changed.
 
 ### Left
-- The owner's camera test, on the arrows too. The SD card build.
+- The icons on the camera.
+
+### Camera (owner, 2026-12-30), SD card build 0.42-mb1
+- "that works great", after the steps for Delete on Metering and on Image Aspect. That build is d55e876 with the drawn
+  words, before the icons. The arrows were tried in the emulator only.
