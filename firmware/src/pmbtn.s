@@ -6,6 +6,7 @@
  * CHANGES STOCK BEHAVIOUR only for a button set to Picture Mode: its press and release do what OK's do on the
  * shooting screen, and the control panel that OK opens comes up on Picture Mode instead. Nothing changes for a camera
  * with no button set to it, and OK itself is left as it is.
+ * Separate from the button: after a start from the SD card, pm_look also calls level.s hz_remk once.
  *
  * - The press (research/notes/2026-12-12-picture-mode-on-a-button.md). Every assignable button's press reaches the
  *   camera application's state machine as one event, 0x1000032 (its release 0x1000033), with the button's own event
@@ -56,10 +57,21 @@
 /* pm_look <- .hook_dl (editor.s; the state block walk's end 0x610ba015), in the walk's frame: (40,sp) the state
  * machine (+4 the button's own event, +188 the state), d0 the event looked up, a3 = 1 found (a2 its handler), d1 / a1
  * as the walk left them. Then on to dl_look with them (a2 / a3 changed for our button). Uses d2, a0 (dl_look's own). */
+7:                                 /* the first walk after a start from the SD card: level.s hz_remk */
+ add -16,sp                       /* (0) call slot, (4) d0, (8) d1, (12) a1 */
+ mov d0,(4,sp)
+ mov d1,(8,sp)
+ mov a1,(12,sp)
+ call hz_remk,[d2,d3,a2,a3],24
+ mov (12,sp),a1
+ mov (8,sp),d1
+ mov (4,sp),d0
+ add 16,sp
 pm_look:
- clr d2
- mov d2,(pm_req)
-                /* the release's post is done by any later walk */
+ mov (hz_late),d2
+ cmp 0,d2
+ bne 7b
+ mov d2,(pm_req)                  /* d2 is 0 here: the release's post is done by any later walk */
  cmp PM_KEY,d0
  beq 1f
  cmp PM_DEL,d0

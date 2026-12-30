@@ -51,7 +51,9 @@
  .set GUI_ENTRY, 0x6119a095
  .set GUI_STATE_LAST, 0x603713bc   /* the GUI state after the last event */
  .set GUI_PM, 0x0418               /* Picture Mode */
+ .set GUI_SHOOT, 0x0108            /* the shooting screen, photo and video */
  .set EV_OKUP, 0x900d              /* the GUI event of OK's release (nothing to do with no press before it) */
+ .set EV_REDRAW, 0x971e            /* the camera's own, param 1: the shooting screen asks for its labels again */
  .set GUI_IDLE, 704                /* its stack in use at its main loop's wait (its drawing waits are deeper: 1612) */
  .set K_FAST, 0x60fe0000           /* three small routines and the nops, written here (uncached) and run through the
                                     * cached view (our own code runs from the heap, uncached: ~50 times slower): +0
@@ -703,18 +705,28 @@ k_quiet:
 7:
  ret [d2,d3,a2,a3],24
 
-/* k_wake: `call k_wake,[d2,d3,a2,a3],80`: Picture Mode open already: a GUI event, so the GUI runs through our hooks now
- * and cv_gx opens the page again with the films (with no key pressed the camera sends none). As the camera's own post at
- * 0x6119a063: the message (7 words) built at (36,sp), then passed at (4,sp). */
+/* k_wake: `call k_wake,[d2,d3,a2,a3],80`: a GUI event, so the GUI runs through our hooks now (with no key pressed the
+ * camera sends none). Picture Mode open already: cv_gx opens the page again with the films. The shooting screen: two,
+ * the first loads the films (el_late), the second draws the labels with them. As the camera's own post at 0x6119a063:
+ * the message (7 words) built at (36,sp), then passed at (4,sp). d2 the events to send, d3 the event, a3 its parameter. */
 k_wake:
  mov (GUI_STATE_LAST),d0
+ mov 1,d2
+ mov EV_OKUP,d3
+ mov 0,a3
  cmp GUI_PM,d0
+ beq 2f
+ cmp GUI_SHOOT,d0
  bne 9f
+ mov 2,d2
+ mov EV_REDRAW,d3
+ mov 1,a3
+2:
  mov sp,a2
  add 36,a2
  mov a2,(4,sp)
- mov EV_OKUP,d0
- clr d1
+ mov d3,d0
+ mov a3,d1
  mov 0,a0
  mov a0,a1
  call gp_build,[d2,d3,a2,a3],44
@@ -731,6 +743,8 @@ k_wake:
  bne 1b
  clr d0
  call gp_send,[d2,d3,a2,a3],24
+ add -1,d2
+ bne 2b
 9:
  ret [d2,d3,a2,a3],80
 

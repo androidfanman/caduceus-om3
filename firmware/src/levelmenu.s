@@ -424,13 +424,23 @@ hz_bcin:
  * widget sets its picture (0x610db121's call, a3 = the widget + 132: om-emu), its box {x, y, w, h} at +8 is checked:
  * a panel made before hzc_bxs wrote the records (the camera's own boxes: the line hidden but for a stub, om-emu) or
  * while it wrote them gets the line's box for the screen it is on (the viewfinder's or the rear's x, y: either set's),
- * counted (+16 of the note). A box that is neither: the empty picture (nothing drawn), counted in hz_brf. */
+ * counted (+16 of the note). A box that is neither: the empty picture (nothing drawn), counted in hz_brf.
+ * A widget the camera's own gauge had lit before our hooks went in (SD card start) is never set again, so its box is
+ * also checked when it is drawn (0x610daa18's call, the widget at (16,sp)). Both builds do this; a box refused then counts
+ * in hz_brf at every draw. */
+ .set HZ_MDR_SET, 0x610db128
 hzc_rep:
  mov mdr,d0
- cmp 0x610db128,d0
+ cmp HS_HDRAW,d0
+ beq 1f
+ cmp HZ_MDR_SET,d0
  bne 8f
  mov a3,a0
  add -132,a0
+ bra 2f
+1:
+ mov (16,sp),a0
+2:
  mov (a0),d0
  cmp 0x6135993c,d0                /* the picture widget's vtable */
  bne 8f
@@ -485,6 +495,13 @@ hzc_rep:
  not d0
  and 0x7fffffff,d0
  HZN 20,d0
+ mov mdr,d0
+ cmp HS_HDRAW,d0
+ bne 8f
+ mov -1,d0                        /* this draw is cut to the old box: draw nothing, and have the next update swap */
+ mov d0,(hz_qm)
+ mov hz_eslot,a0
+ retf [],0
 8:
  mov hz_slot,a0
  retf [],0

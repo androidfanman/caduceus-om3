@@ -223,7 +223,11 @@ def main():
             else (HERE.parent / 'VERSION').read_text().strip()
         label = f"{ver} {rbj['package_sha256'][:8]}"
         rsy = syms_of(a.toolchain, Path(a.v041).parent / 'p.elf')
-        marks = [(rsy['cr_sdl'], 1)] if 'cr_sdl' in rsy else []   # crop built-in (#204): the card code's "from the card"
+        # the card code's "started from the card": the crop set again (#204), the level line's timer, the films and the viewfinder's level
+        names = ('cr_sdl', 'hz_late', 'el_late')
+        marks = [(rsy[n], 1) for n in names if n in rsy]
+        if len(marks) < len(names):            # right for an older release only: a current build must have them all
+            print('not in this build, so not marked:', ', '.join(n for n in names if n not in rsy))
         card41 = mk41(stock_main, v41, bytes(m), label, marks)
         (out / 'CADUCEUS.BIN').write_bytes(card41['file'])
         (out / 'CADUCEUS-emu.BIN').write_bytes(mk41(stock_main, v41, bytes(images[True][0]), label, marks)['file'])   # om-emu only

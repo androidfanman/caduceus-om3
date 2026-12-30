@@ -1470,6 +1470,10 @@ def EVF_STYLE(n):
     return 'menu wait left wait left wait ok wait' + ' left wait' * (3 - n) + ' ok wait menu wait s1 wait wait'
 
 
+# Border 3 at viewfinder Style 1, 4:3: its left band (x 49..), and that band cleared from both layer-0 buffers.
+EVF_BAND_ON = 'expect:pxy:60,300,200,255'
+EVF_BAND_WIPED = 'fill:40,200,60,200,127,1,2 fill:40,200,60,200,127,1,3 expect:pxy:60,300,0,150'
+
 # Custom menu > Grid Settings > Displayed Grid > thirds (the 4th row), back to shooting.
 GRID_THIRDS = 'menu left ok wait down ok wait down wait down wait down wait ok wait s1 wait wait'
 
@@ -2633,13 +2637,14 @@ TESTS = {
     # rebuild never ran (the old black band stayed, camera 2026-12-10)
     'border-band-off-at-0-with-a-grid': [
         Boot(f's1 wait wait {GRID_THIRDS} {BORDER_TO_M3} {BAND_BLACK} {BORDER_FROM_M3} {BAND_OFF} poweroff')],
-    'border-band-waits-for-the-first-half-press': [
+    # #286: a saved Border's band is there from switch-on, before any half-press.
+    'border-band-at-switch-on': [
         Boot(f's1 wait wait {BORDER_TO_3} poweroff'),
-        Boot(f'wait wait {BAND_OFF} s1 wait wait {BAND_WHITE} poweroff'),
+        Boot(f'wait wait {BAND_WHITE} s1 wait wait {BAND_WHITE} poweroff'),
     ],
     'border-band-not-in-video': [
         Boot(f's1 wait wait {BORDER_TO_3} poweroff'),
-        Boot(f'wait wait s1 wait wait {BAND_OFF_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+        Boot(f'wait wait {BAND_OFF_VIDEO} s1 wait wait {BAND_OFF_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
     ],
     # #207: no band on a screen without the live picture. The rear super control panel (the |o| button) is
     # open at live view's own GUI state, and its left grid line drew the band over it.
@@ -2794,15 +2799,37 @@ TESTS = {
         Boot(f's1 wait wait {BORDER_TO_3} {PICK_ASPECT(1)} poweroff'),
         Boot('s1 wait wait wait expect:pxy:10,300,200,255 expect:pxy:40,300,0,20 poweroff', env=(('DEVICE', 'evf'),)),
     ],
-    # border preview: after a power-off the line waits for the first half-press (the start-up rule), then shows.
-    'border-preview-waits-for-the-first-half-press': [
+    # border preview: after a power-off the band is there at switch-on, with nothing pressed (#286).
+    'border-preview-at-switch-on': [
         Boot(f's1 wait wait {BORDER_TO_3} {BORDER_LINE_ON} s1 wait wait poweroff'),
-        Boot(f'wait wait {BORDER_LINE_OFF} s1 wait wait {BORDER_LINE_ON} poweroff'),
+        Boot(f'wait wait {BORDER_LINE_ON} s1 wait wait {BORDER_LINE_ON} poweroff'),
     ],
+    'border-band-viewfinder-style-1-at-switch-on': [
+        Boot(f's1 wait wait {BORDER_TO_3} {EVF_STYLE(1)} poweroff', env=(('DEVICE', 'evf'),)),
+        Boot(f'wait wait wait {EVF_BAND_ON} s1 wait wait {EVF_BAND_ON} poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    # A start at viewfinder Style 1 could lose the band's one draw for good (camera 2026-12-29). Lost here by a clear the
+    # firmware does not see: the next half-press puts it back.
+    'border-band-viewfinder-style-1-lost-band-back-at-a-half-press': [
+        Boot(f's1 wait wait {BORDER_TO_3} {EVF_STYLE(1)} poweroff', env=(('DEVICE', 'evf'),)),
+        Boot(f'wait wait s1 wait wait {EVF_BAND_ON} {EVF_BAND_WIPED} s1 wait wait {EVF_BAND_ON} poweroff',
+             env=(('DEVICE', 'evf'),)),
+    ],
+    # Style 1: the small clear before a stock overlay part cut the bottom band in two (camera 2026-12-29, at switch-on).
+    # The magnify frame's does the same here: the band is whole again with nothing more pressed.
+    'border-band-viewfinder-style-1-whole-after-a-small-clear': [
+        Boot(f's1 wait wait {BORDER_TO_3} {EVF_STYLE(1)} poweroff', env=(('DEVICE', 'evf'),)),
+        Boot(f'wait wait s1 wait wait {DELETE_MAGNIFY} wait wait s1 wait wait delete wait wait wait '
+             'expect:pxy:520,680,200,255 expect:pxy:300,680,200,255', env=(('DEVICE', 'evf'),)),
+    ],
+    # Picture Mode's page draws its own band: live view's, drawn there too, would stay beside a narrower one.
+    'border-band-of-live-view-not-drawn-on-the-page': [
+        Boot(f's1 wait wait {BORDER_TO_3} count:{{bz_lvd}}:* {OPEN_BORDER} left wait left wait expect:p:82=01 '
+             'expect:count:{bz_lvd}=0 poweroff')],
     # border preview: video keeps its grid as it is (no line with Border 3 on the look, after a half-press).
     'border-preview-not-in-video': [
         Boot(f's1 wait wait {BORDER_TO_3} {BORDER_LINE_ON} s1 wait wait poweroff'),
-        Boot(f'wait wait s1 wait wait {BORDER_LINE_OFF_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+        Boot(f'wait wait {BORDER_LINE_OFF_VIDEO} s1 wait wait {BORDER_LINE_OFF_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
     ],
     # screen info: unticking Shooting Mode on Information 1 saves the mask in M and the mode icon goes after the half-press.
     # #114 fix114-2: a COLOR 1 / COLOR 3 tick left in ART BKT (from an older build) is cleared at the half-press, both

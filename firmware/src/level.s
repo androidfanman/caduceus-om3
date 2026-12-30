@@ -453,6 +453,39 @@ hz_tcb:
 9:
  retf [],0
 
+/* hz_remk <- `call hz_remk,[d2,d3,a2,a3],24` from pm_look, once after a start from the SD card (hz_late): the camera made
+ * its timer before .hook_lvt was in, so a running one (HZ_TMRUN) is stopped and made again, as the camera does, with
+ * its own argument. pm_look runs in the task that makes and stops the timer, so neither can come in between.
+ * Uses d0, d1, a0, a1. */
+ .set HZ_TMN, 11                  /* the shooting screen's refresh timer */
+ .set HZ_TMRUN, 0x6036e9a0        /* 1 while it runs */
+ .set TMR_TABLE, 0x603676f0       /* points at the software timers' list: +4 the 32 entries */
+ .set TMR_ENTRY, 28               /* an entry: +24 its record (+4 the callback, +8 its argument) */
+ .set TMR_PERIODIC, 2
+hz_remk:
+ clr d0
+ mov d0,(hz_late)
+ mov (HZ_TMRUN),d0
+ cmp 0,d0
+ beq 9f                           /* no live view: its next start makes the timer through .hook_lvt */
+ mov (TMR_TABLE),a0
+ mov (4,a0),a0
+ mov (TMR_ENTRY * (HZ_TMN - 1) + 24,a0),a0
+ mov (8,a0),a2                    /* before the stop: it frees the record */
+ mov HZ_TMN,d0
+ call tm_stop,[d2],20
+ mov TMR_PERIODIC,d0
+ mov d0,(4,sp)
+ mov HZ_TMN,d0
+ mov HZ_TMS,d1
+ mov hz_tcb,a0
+ mov a2,a1
+ call tm_make,[d2,d3,a2,a3],36
+ mov HZ_TMN,d0
+ call tm_start,[d2,a2],24
+9:
+ ret [d2,d3,a2,a3],24
+
 /* hz_lg: `call hz_lg,[d2,d3,a2,a3],20`, d0 = the change key: a new key goes into the ring of the last 16 (key, update) */
 hz_lg:
  mov (hz_lk),d1
@@ -1254,6 +1287,8 @@ hz_tn:                            /* lv20: ticks since the timer was made; 1 whi
 hz_tp:
  .long 0
 hz_tf:
+ .long 0
+hz_late:                          /* 1: started from the card, hz_remk to come (CADUCEUS.BIN's word table only) */
  .long 0
 hz_ivs:                           /* the sum of the intervals (ms) */
  .long 0

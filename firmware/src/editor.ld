@@ -160,6 +160,9 @@ si_sv0        = 0x60b8781f;   /* screen info: the facade's stock SetValue (vtabl
 si_back       = 0x61230443;   /* screen info: after the hook's replaced mov 0x62ceeb54,a0 */
 hz_backt      = 0x6109ff6f;   /* #206 lv20: after .hook_lvt (mov 200,d1; mov 0x610a0184,a0) */
 HZ_TCB0       = 0x610a0184;   /* #206 lv20: the refresh timer's stock callback, a0 = the machine, `calls` */
+tm_make       = 0x60b3938c;   /* the camera application's software timers (hz_remk): make, start, stop */
+tm_start      = 0x60b39420;
+tm_stop       = 0x60b394ae;
 hz_back2      = 0x611d33dd;   /* #167 lv4: after .hook_lv2 (mov 2664,a2; add d3,a2) */
 pm_back       = 0x611bd90f;
 stock_sel     = 0x60b86a01;

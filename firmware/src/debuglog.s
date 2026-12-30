@@ -80,6 +80,8 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  movbu d0,(hl_hp + 0x40000000)
  clr d0                           /* L1: the first shutter event releases the hooks held since the early load */
  movbu d0,(el_hold)
+ mov 1,d0
+ mov d0,(bb_due)                  /* a Border's band lost in live view comes back (borderlive.s bl_band) */
  call lg_pre,[d2,d3,a2,a3],36
  call ed_trig,[d2,d3,a2,a3],36
  call ub_try,[d2,d3,a2,a3],36     /* films in camera memory: a block write held back by the camera's own save */

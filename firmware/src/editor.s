@@ -5140,42 +5140,34 @@ pm_ev:
 /* gx_map <- jmp from 0x610f6016 (the state dispatcher, d0 = a handler's next state, (8,sp) -> the GUI state bytes
  * {parent, child}; a0 / a1 / d1 free here): a state change while in Picture Mode (0x0418) clears gr_flag. */
 gx_map:
- movhu (STATE),d1                 /* films loaded: el_go has nothing to do */
+ mov mdr,d2                       /* kept to the end in d2, d3 (free here: the stock code sets both right after gx_back) */
+ mov a1,d3
+ add -8,sp                        /* (0) call slot, (4) d0; the GUI state bytes at (16,sp) from here */
+ mov d0,(4,sp)
+ mov (el_late),d1
  cmp 0,d1
- bne 2f
+ beq 1f
+ call el_sd,[],4                  /* the first event after a start from the SD card (earlyload.s) */
+ bra 2f
+1:
  mov d0,d1
  exthu d1
  cmp 0,d1
- beq 2f
- mov mdr,d3
- add -16,sp
- mov d3,(4,sp)
- mov d0,(8,sp)
- mov a1,(12,sp)
- call el_go,[d2,d3,a2,a3],36      /* L1: the films from the camera's memory, before the shooting screen draws */
- mov (12,sp),a1
- mov (8,sp),d0
- mov (4,sp),d3
- mov d3,mdr
- add 16,sp
+ beq 89f                          /* no state change */
 2:
- mov d0,d1                        /* #31 fl7: the Fn lever at each GUI state change (fnlever.s fnl_el): the first ends
-                                    the start-up; later ones catch a lever moved while the camera was off */
- exthu d1
+ movhu (STATE),d1                 /* films loaded: el_go has nothing to do */
  cmp 0,d1
- beq 89f
- mov mdr,d3
- add -16,sp
- mov d3,(4,sp)
- mov d0,(8,sp)
- mov a1,(12,sp)
- call fnl_el,[d2,d3,a2,a3],20
+ bne 3f
+ call el_go,[d2,d3,a2,a3],36      /* L1: the films from the camera's memory, before the shooting screen draws */
+3:
+ movhu (4,sp),d1
+ cmp 0,d1
+ beq 88f
+ call fnl_el,[d2,d3,a2,a3],20     /* #31 fl7: the Fn lever at each GUI state change (fnlever.s): the first ends the
+                                   * start-up; later ones catch a lever moved while the camera was off */
  call cr_sdr,[d2,d3,a2,a3],20     /* crop built-in, SD card build: the crop set again after a start without our code */
- mov (12,sp),a1
- mov (8,sp),d0
- mov (4,sp),d3
- mov d3,mdr
- add 16,sp
+88:
+ mov (4,sp),d0
 89:
  movbu (rc_pend),d1               /* v0.30-dev k1 (#41): the shooting mode changed with the films in: put each */
  cmp 0,d1                         /* COLOR's film back into the camera's settings (GUI task, between events) */
@@ -5193,20 +5185,13 @@ gx_map:
  cmp 0,d1
  beq 0f
 01:
- mov mdr,d2                       /* d2, d3 are free here (the stock code sets both right after gx_back) */
- mov a1,d3
- mov d0,(rc_d0)
- add -4,sp
  call rc_go,[d2,d3,a2,a3],24
- add 4,sp
- mov d2,mdr
- mov d3,a1
- mov (rc_d0),d0
+ mov (4,sp),d0
 0:
  movbu (el_pk),d1                 /* after a picture-mode change, once the first look is done: the group keeps */
  cmp 0,d1                         /* what it shows now (cm_hp, as at a shutter event), so a power-off keeps it */
  beq 03f
- mov (8,sp),a0                    /* v0.30.4 (#72): not while the Picture Mode list (0x0418) or the super control */
+ mov (16,sp),a0                    /* v0.30.4 (#72): not while the Picture Mode list (0x0418) or the super control */
  movhu (a0),d1                    /* panel (0x0403, its dials step the films too) stays open (no state change, or */
  cmp 0x1804,d1                    /* one between the two): at every step it changed a COLOR's film in the record */
  beq 77f                          /* many times a second and rebooted the camera (probe J, camera: none without */
@@ -5230,16 +5215,9 @@ gx_map:
  bne 03f
  clr d1
  movbu d1,(el_pk)
- mov mdr,d2
- mov a1,d3
- mov d0,(rc_d0)
- add -4,sp
  call cm_hp,[d2,d3,a2,a3],24
  call pi_pm,[d2,d3,a2,a3],24      /* Film ISO: a new film's own ISO at once, as the picture-mode change closes (isocard.s) */
- add 4,sp
- mov d2,mdr
- mov d3,a1
- mov (rc_d0),d0
+ mov (4,sp),d0
 03:
  mov d0,d1
  exthu d1
@@ -5247,17 +5225,10 @@ gx_map:
  beq 9f
  cmp 0x0418,d1
  bne 04f
- mov mdr,d2                       /* #283: Picture Mode opens: in video the COLOR's own settings (videofilm.s) */
- mov a1,d3
- mov d0,(rc_d0)
- add -4,sp
- call vf_open,[d2,d3,a2,a3],20
- add 4,sp
- mov d2,mdr
- mov d3,a1
- mov (rc_d0),d0
+ call vf_open,[d2,d3,a2,a3],20    /* #283: Picture Mode opens: in video the COLOR's own settings (videofilm.s) */
+ mov (4,sp),d0
 04:
- mov (8,sp),a0
+ mov (16,sp),a0
  movhu (a0),d1
  cmp 0x0804,d1                    /* leaving the WB fine-tune screen (0x0408) */
  bne 5f
@@ -5284,14 +5255,9 @@ gx_map:
 5:
  cmp 0x1804,d1                    /* leaving Picture Mode (0x0418) */
  bne 9f
- mov mdr,d2                       /* save the edits (pm_save); d2, d3 free here as for rc_go */
- mov d0,d3
- add -4,sp
  call vf_close,[d2,d3,a2,a3],20   /* #283 */
- call pm_save,[d2,d3,a2,a3],24
- add 4,sp
- mov d2,mdr
- mov d3,d0
+ call pm_save,[d2,d3,a2,a3],24    /* save the edits */
+ mov (4,sp),d0
  movbu (gr_fine),d1
  cmp 0,d1
  bne 6f                           /* to the fine-tune screen from our row: keep the look */
@@ -5302,19 +5268,14 @@ gx_map:
  mov (gr_cont),a0                 /* and give the holder its own layer back */
  cmp 0,a0
  beq 9f
- mov d0,(gx_d0)
- add -4,sp
  call gr_is,[d2],8
- add 4,sp
  cmp 1,d0
  bne 8f
  mov (gr_cont),a0
  mov GLY,d0
- add -4,sp
  call sc_set,[d2,d3,a2,a3],28
- add 4,sp
 8:
- mov (gx_d0),d0
+ mov (4,sp),d0
  movbu (gr_fine),d1               /* to the fine-tune screen: Picture Mode and its holder stay (it comes back) */
  cmp 0,d1
  bne 9f
@@ -5326,6 +5287,9 @@ gx_map:
  beq 91f
  mov d1,(gr_st)
 91:
+ add 8,sp
+ mov d2,mdr
+ mov d3,a1
  mov d0,d3
  exthu d3
  mov d3,d2

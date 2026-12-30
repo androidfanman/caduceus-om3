@@ -9,8 +9,8 @@
  * every screen it has (the four grid builders; the rear screen one at 0x612380bf), at the picture's place for the
  * aspect (the table's thirds record), so nothing is drawn by us and nothing in live view or capture changes.
  * Displayed Grid: thirds and golden keep their lines with the frame; Off, 6x4, scale, diagonal and the 16:9 frame show
- * the frame alone while a Border is set. Photo modes only (mx_photo), after the first shutter event (STATE and
- * el_hold: the start-up rule); video, S&Q and the movie grid (446) stay stock. research/NOTES.md "Border preview".
+ * the frame alone while a Border is set. Photo modes only (mx_photo), from switch-on once the films are in (STATE,
+ * #286); video, S&Q and the movie grid (446) stay stock. research/NOTES.md "Border preview".
  *
  * bl_gv <- `call bl_gv,[d2,d3,a2,a3],28` at the four builders' grid read (stock: the GUI's setting read gui_get,
  * d0 = 155 or 2047 (stills grid) / 446 (movie grid), a0 -> the value; d0 = 0 when read). After the stock read, with a
@@ -48,10 +48,7 @@ bl_gv:
  mov d0,a3
  cmp 0,d0
  beq 9f
- movbu (el_hold),d0               /* after the early load: not before the first shutter event */
- cmp 0,d0
- bne 9f
- PVAL 9f                          /* a2 = P (STATE is 0 until the films load) */
+ PVAL 9f                          /* a2 = P (STATE is 0 until the films load, with all ten sections in) */
  /* some COLOR slot with a Border (+50: 1..5 white, -1..-5 black)? Else no picture mode read (PR #82; the black range
   * added at its merge into v0.41, cad) */
  mov a2,a1
@@ -592,7 +589,7 @@ bl_band:
  cmp 0,d0
  bne 20f                          /* stock's layer-0 clear */
  cmp CLR_MINW,a1
- bcs 20f                          /* of the whole width: 1024, or 900 (om-emu, 0,0 900 x 600) */
+ bcs 19f                          /* of the whole width: 1024, or 900 (om-emu, 0,0 900 x 600) */
  mov a0,(bb_a0)
  mov a1,(bb_a1)
  mov (GUI_STATE_PTR),a0
@@ -629,11 +626,10 @@ bl_band:
  mov (bs_x),d0
  ret [d2,d3,a2,a3],BANDEXTRA
 22:
- cmp 1,d0                         /* live view (GUI state 0x0108, om-emu): with a band on, it goes back on after the */
- bne 21f                          /* clear (bz_lvt). At viewfinder Styles 1 / 2 the info bar shares layer 0, and the band */
- movbu (1,a0),d0                  /* stayed off after a power-on at the viewfinder until the eye moved, with the grid */
- cmp 8,d0                         /* lines set for it (camera 2026-12-10) */
- bne 21f
+ cmp 1,d0                         /* live view (GUI state 0x0108, 0x0104 at a half-press): with a band on, it goes back */
+ bne 21f                          /* on after the clear (bz_lvt). At viewfinder Styles 1 / 2 the info bar shares layer 0, */
+                                  /* and the band stayed off after a power-on at the viewfinder (camera 2026-12-10) */
+23:
  mov (bb_on),d0
  cmp 0,d0
  beq 21f
@@ -645,10 +641,67 @@ bl_band:
  mov (bb_a0),a0
  mov (bb_a1),a1                   /* bz_spl may have used a1 */
  jmp 9f
+19:                               /* a small layer-0 clear in live view, as before stock's info bar and gauge parts: across */
+ movhu (PNL_NOW),d0               /* the band it cut a gap (Style 1, bottom middle, camera 2026-12-29): the band again after */
+ cmp PNL_LV,d0                    /* it, before what stock draws there */
+ bne 20f
+ mov bz_lst,a0
+ mov (24,a0),d0                   /* B, 0 none drawn */
+ cmp 0,d0
+ beq 17f
+ mov a2,d2
+ exth d2                          /* the clear's x, then its right end */
+ mov (a0),d1
+ mov (16,a0),d3
+ add d1,d3
+ cmp d3,d2
+ bge 17f                          /* right of the band */
+ mov d2,d3
+ add a1,d3
+ cmp d1,d3
+ ble 17f                          /* left of it */
+ add d0,d1
+ cmp d1,d2
+ blt 18f                          /* over its left side, at some height */
+ mov (8,a0),d1
+ cmp d1,d3
+ bgt 18f                          /* over its right side */
+ movhu (32,sp),d2
+ exth d2                          /* the clear's y: over the top or the bottom */
+ mov (4,a0),d1
+ add d0,d1
+ cmp d1,d2
+ blt 18f
+ mov (20,sp),d3
+ add d2,d3
+ mov (12,a0),d1
+ cmp d1,d3
+ ble 17f                          /* inside the band */
+18:
+ movhu (32,sp),d2
+ exth d2
+ mov (4,a0),d1
+ mov (20,a0),d3
+ add d1,d3
+ cmp d3,d2
+ bge 17f                          /* under the band */
+ mov (20,sp),d3
+ add d2,d3
+ cmp d1,d3
+ bgt 23b
+17:
+ mov (bb_a0),a0                   /* the stock call's record */
 20:
  mov (bb_on),d0
  cmp 0,d0
  beq 9f
+ mov (bb_due),d0                  /* not drawn on this screen yet: at its first rect, whichever it is. At viewfinder */
+ cmp 0,d0                         /* Styles 1 / 2 the line below comes once, and a start could miss it (camera 2026-12-29) */
+ beq 24f
+ movhu (PNL_NOW),d0               /* the live-view panel only: Picture Mode's page draws its own band (bz_prof) */
+ cmp PNL_LV,d0
+ beq 25f
+24:
  mov (24,sp),d0
  cmp 125,d0
  bne 9f                           /* only the shipped line's own entries */
@@ -665,23 +718,11 @@ bl_band:
  exth d0
  cmp d1,d0
  bge 9f                           /* the left side line only: once per cycle */
+25:
  mov a0,(bb_a0)                   /* the stock call's record */
  mov a1,(bb_a1)                   /* the stock call's w */
- clr d0
- mov d0,(bb_l)                    /* GUI layer 0: above the image and bars, below every GUI draw */
- add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
- calls bz_evi                     /* viewfinder Styles 1 / 2: the rects out to the picture's edges */
- calls bz_old                     /* a band at another rect before: cleared */
- mov BANDTAB,a0
- mov (a0),a0
- mov a0,(bb_rec)
- calls bz_lv4
- mov BANDTAB,a0
- mov (4,a0),a0
- mov a0,(bb_rec)
- calls bz_lv4                     /* both layer-0 buffers: after a power-on this may run once, and the screen
-                                     * alternates the two (the band blinked on, off, on) */
- calls bz_evo                     /* the grid's own rects back, for bz_nol */
+ add -4,sp                        /* our (0,sp) is the saved a3 */
+ call bz_lvd,[d2,d3,a2,a3],16
  add 4,sp
  mov (bb_a0),a0
  mov (bb_a1),a1
@@ -750,6 +791,7 @@ bz_nol:
 8:
  jmp bl_brep
 
+.set OSD_FULL, 128                /* an OSD plane's full level (the camera's own at the viewfinder: 89) */
 .section .ext1,"ax"
 /* bz_osd1 <- jmp from 0x601f368f, in the OSD level setter 0x601f3639 (d2 = the level, d0 = the channel). The
  * viewfinder sets OSD1-3 to level 89 (70 %), which made the band see-through there. In live view OSD1 (GUI layer
@@ -757,7 +799,7 @@ bz_nol:
  * the camera starts, before section 6 is copied, so this stays in section 1's tail (in .ext12 it boot-looped). */
 bz_osd1:
  clr d1                           /* OSD1 */
- mov 128,a0
+ mov OSD_FULL,a0
  call bz_lvl,[d2,d3],8
  jmp bz_lvret
 
@@ -767,7 +809,7 @@ bz_osd1:
  * OSD1 gets 128 as in bz_osd1. Runs while the camera starts: section 1's tail. */
 bz_osd2:
  clr d1                           /* OSD1 */
- mov 128,a0
+ mov OSD_FULL,a0
  mov d3,d0
  call bz_lvl,[d2,d3],8
  jmp bz_lvret2
@@ -993,6 +1035,8 @@ bz_off:
  calls bz_olc
  clr d0
  mov d0,(bz_lst + BZ_RW - 4)      /* none drawn */
+ mov 1,d0
+ mov d0,(bb_due)
 1:
  mov (bp_b),d0
  cmp 0,d0
@@ -1413,15 +1457,18 @@ bz_lvt:
  mov (bt_ret),a0
  jmp (a0)
 
+/* bz_lvd: `call bz_lvd,[d2,d3,a2,a3],16` from bl_band and bz_lvt: the band into both layer-0 buffers. The screen
+ * alternates the two, and after a power-on this may run once (with one drawn the band blinked on, off, on). */
 bz_lvd:
  add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
  mov (bb_on),d0
  cmp 0,d0
  beq 9f
  clr d0
- mov d0,(bb_l)
- calls bz_evi
- calls bz_old
+ mov d0,(bb_due)
+ mov d0,(bb_l)                    /* GUI layer 0: above the image and bars, below every GUI draw */
+ calls bz_evi                     /* viewfinder Styles 1 / 2: the rects out to the picture's edges */
+ calls bz_old                     /* a band at another rect before: cleared */
  mov BANDTAB,a0
  mov (a0),a0
  mov a0,(bb_rec)
@@ -1430,7 +1477,7 @@ bz_lvd:
  mov (4,a0),a0
  mov a0,(bb_rec)
  calls bz_lv4
- calls bz_evo
+ calls bz_evo                     /* the grid's own rects back, for bz_nol */
 9:
  add 4,sp
  ret [d2,d3,a2,a3],16
@@ -1815,6 +1862,8 @@ bt_on:                            /* 1 while bz_tr draws: through the RECT port,
 .balign 4
 bb_on:                            /* #127: the band may draw (bl_binit sets it, bl_tail clears it on every rebuild) */
  .space 4
+bb_due:                           /* 1: draw the band at the next rect of a live-view screen: from switch-on, after */
+ .long 1                          /* bz_off, and at each shutter event (debuglog.s lg_pr) */
 bb_x0:                            /* #127: the band's rects: x0, y0, x1 - B, y1 - B, w, h, B, palette index */
  .space 4
 bb_y0:

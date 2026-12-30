@@ -6,16 +6,22 @@ usage: OM3_EMU=.../om-emu/emu python3 tools/test/sdcard41_test.py BUILD_DIR V041
 BUILD_DIR is build_sd.py's output made with --body firmware/sdcard/v41.s --v041 V041_BUILD_DIR/main.bin;
 V041_BUILD_DIR is firmware/build.py's v0.41 output (main.bin, p.elf). om-emu does not run FastEndCb, so the tests boot
 main-emu.bin (the loader on the shutter handler: a half-press makes its task) with CADUCEUS-emu.BIN (the same file,
-its patch list made against that image). After the run they compare memory with v0.41's own image over every block,
-tail and patch record (the driver's DUMPMEM), and read OM3MOD/SDLOAD.TXT. Caches, other CPUs, start-up timing and the
-memory test's 10 s checks (om-emu's clock barely moves): camera only.
+its patch list made against that image). After the run most compare memory with v0.41's own image over every block,
+tail and patch record (the driver's DUMPMEM). The start-up screen tests check counters, levels and screen hashes instead.
+All read OM3MOD/SDLOAD.TXT. Caches, other CPUs, start-up timing and the memory test's 10 s checks (om-emu's clock barely
+moves): camera only.
 """
 import argparse, os, struct, subprocess, sys, tempfile
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[1].parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from emu_test import BORDER_TO_3, EVF_BAND_ON, EVF_OSD_PLANC, EVF_STYLE, LEVEL_ON, PICK_FILM_1
 DRIVER = REPO / 'tools/emulator/session_ed1.mjs'
 BASE = 0x60021020
+BOXES_PUT_RIGHT = 0xa103ef50   # levelmenu.s HZ_BC + 16
+OSD_CAMERA, OSD_FULL = 'b2000000', '00010000'   # a viewfinder OSD plane's level: the camera's own 89, full 128
 WAITS = ' '.join(['wait'] * 8)
+FILM_NAME_BOX = '797,367,899,399'      # the shooting screen's Picture Mode name, rear screen
 
 
 def node(*a, env=None):
@@ -307,21 +313,23 @@ def main():
     @test('hooks-wait-for-a-page-being-drawn')
     def _(d):                                   # #216: OK pressed right after power-on restarted the camera (camera)
         # The GUI task stops in the middle of a page's drawing (its stack 1612 bytes deep, 704 in its main loop): OK
-        # 190 ms after the half-press's release has it there when the hooks are due.
+        # 120 ms after the half-press's release has it there when the hooks are due (100 to 140, om-emu v2026.12.28.2).
         card(d / 'c0.omsd', full_files(f41))
         rc, _, lines, mem = boot(d, 1, d / 'c0.omsd',
-                                 'wait kd:s1 ms:150 ku:s1 ms:190 kd:ok ms:30 ku:ok ms:3500 wait')
+                                 'wait kd:s1 ms:150 ku:s1 ms:120 kd:ok ms:30 ku:ok ms:3500 wait')
         e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
         if not lines or len(lines) != 1 or not one(lines[0], 'ms for the GUI (stack ', 'hooks in (locked '):
             e.append(f'SDLOAD.TXT: {lines}')
         return e + [x for x in compare(mem, True, True, vars_ok=True) if x.startswith('record') and
                     not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]
 
+    def films_files():
+        return {**full_files(f41), 'LOOKS.BIN': (REPO / 'releases/v0.41-beta/LOOKS.BIN').read_bytes(),
+                **{n: (v / n).read_bytes() for n in ('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN')}}
+
     def early(d, tokens, extra=(), watch=None):
         # Boot 1 puts the films in the camera's memory. Boot 2 releases the half-press and presses OK before the hooks go in.
-        looks = REPO / 'releases/v0.41-beta/LOOKS.BIN'
-        card(d / 'c0.omsd', {**full_files(f41), 'LOOKS.BIN': looks.read_bytes(),
-                             **{n: (v / n).read_bytes() for n in ('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN')}})
+        card(d / 'c0.omsd', films_files())
         rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', 's1 wait wait wait wait s1 wait wait s1 wait wait poweroff')
         rc2, _, _, mem = boot(d, 2, c1, 'wait kd:s1 ms:150 ku:s1 ms:2 kd:ok ms:30 ku:ok ' + tokens, extra=extra, watch=watch)
         hits = json.loads((d / 'boot2.json').read_text())['hits'] if (d / 'boot2.json').exists() else []
@@ -409,6 +417,70 @@ def main():
         if lost:
             e.append(f'not found under their sids: {lost}')
         return e
+
+    def two_boots(rc, rc2, lines, why=''):
+        e = [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}{why}']
+        if rc2 == 0 and (not lines or 'hooks in' not in lines[-1]):
+            e.append(f'SDLOAD.TXT: {lines}')
+        return e
+
+    @test('level-line-refreshed-faster-after-the-load')
+    def _(d):
+        # The camera makes its 200 ms refresh timer when live view starts, before the hooks go in. The level line then
+        # needs its faster timer without live view starting again: extra refreshes (hz_tf) while the line shows.
+        card(d / 'c0.omsd', full_files(f41))
+        rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} {LEVEL_ON} poweroff')
+        rc2, _, lines, mem = boot(d, 2, c1, f's1 {WAITS} info wait tilt:3 wait wait wait tilt:0 wait wait wait',
+                                  extra=[(vsyms['hz_tf'], 4), (vsyms['hz_on'], 4)])
+        e = two_boots(rc, rc2, lines)
+        extra, on = struct.unpack('<II', mem[-8:]) if len(mem) >= 8 else (0, 0)
+        if not on or extra < 10:
+            e.append(f'{extra} extra refreshes, line shown {on}')
+        return e
+
+    @test('level-line-whole-when-the-cameras-gauge-had-its-widget-lit')
+    def _(d):
+        # About 1 degree off level, the stock gauge lights one line widget before the hooks and never sets it again.
+        # Its box must still be put right, or every second picture is a scrap.
+        card(d / 'c0.omsd', full_files(f41))
+        rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} {LEVEL_ON} info wait wait poweroff')
+        rc2, _, lines, mem = boot(d, 2, c1, f'tilt:1 wait wait s1 {WAITS} tilt:3 wait tilt:5 wait tilt:4 wait '
+                                  f'expect:mem:{BOXES_PUT_RIGHT:x}=02000000', extra=[(vsyms['hz_brf'], 4), (vsyms['hz_on'], 4)])
+        e = two_boots(rc, rc2, lines, ' (boot2.log: the boxes put right)')
+        refused, on = struct.unpack('<II', mem[-8:]) if len(mem) >= 8 else (1, 0)
+        if refused or not on:
+            e.append(f'{refused} boxes refused, line shown {on}')
+        return e
+
+    @test('film-name-right-after-the-load-with-nothing-pressed')
+    def _(d):
+        # The shooting screen drew "COLOR 1*" for FILM 1 before the hooks went in. The loader's events load the films and
+        # draw the name again: the next half-press changes nothing there. (om-emu loads at the first half-press.)
+        card(d / 'c0.omsd', films_files())
+        rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} s1 wait wait {PICK_FILM_1} s1 wait wait poweroff')
+        rc2, _, lines, _ = boot(d, 2, c1, f'fhash:stock:{FILM_NAME_BOX} s1 {WAITS} fhash:loaded:{FILM_NAME_BOX} s1 wait wait '
+                                f'fhash:pressed:{FILM_NAME_BOX} expect:fdiff:stock:loaded expect:fsame:loaded:pressed')
+        return two_boots(rc, rc2, lines, ' (boot2.log: the name after the load / after a half-press)')
+
+    @test('viewfinder-style-bar-at-full-level-after-the-load')
+    def _(d):
+        # Viewfinder Style 1's info bar is on OSD1, which the camera set to its own lower level before the hooks went in.
+        # With nothing pressed after the load it is at full level, as on the flashed build, and a half-press keeps it.
+        card(d / 'c0.omsd', films_files())
+        evf, full = {'DEVICE': 'evf'}, OSD_FULL + OSD_CAMERA * 2
+        rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} s1 wait wait {EVF_STYLE(1)} poweroff', more_env=evf)
+        rc2, _, lines, _ = boot(d, 2, c1, f'play wait wait play wait wait expect:mem:{EVF_OSD_PLANC:x}={OSD_CAMERA * 3} '
+                                f's1 {WAITS} expect:mem:{EVF_OSD_PLANC:x}={full} s1 wait wait expect:mem:{EVF_OSD_PLANC:x}={full}', more_env=evf)
+        return two_boots(rc, rc2, lines, ' (boot2.log: the level before / after the load)')
+
+    @test('border-band-in-the-viewfinder-after-the-load')
+    def _(d):
+        # Viewfinder Style 1: the band is there after the load with nothing more pressed (#286), and after a half-press.
+        card(d / 'c0.omsd', films_files())
+        evf = {'DEVICE': 'evf'}
+        rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} s1 wait wait {BORDER_TO_3} {EVF_STYLE(1)} poweroff', more_env=evf)
+        rc2, _, lines, _ = boot(d, 2, c1, f's1 {WAITS} {EVF_BAND_ON} s1 wait wait {EVF_BAND_ON}', more_env=evf)
+        return two_boots(rc, rc2, lines, ' (boot2.log: the band after the load)')
 
     @test('no-debug-txt-no-sd-log')
     def _(d):                                   # owner, 2026-12-12: SDLOAD.TXT only with DEBUG.TXT on the card

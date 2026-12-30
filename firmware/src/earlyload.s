@@ -1,10 +1,11 @@
-/* The films loaded from camera memory at the GUI's first state change.
- * Entry points: el_go (from gx_map), st_claim (which task loads). */
+/* The films loaded from camera memory at the GUI's first state change (SD card start: its first event after the hooks).
+ * Entry points: el_go and el_sd (from gx_map), st_claim (which task loads). */
 
-/* ---- Early load: the films from the camera's memory at the GUI's first state change, which comes
- * after the camera's start-up writes and before the shooting screen asks for its label. The card is
- * not read (el_nc). Hooks that react to the camera's own writes wait for the first shutter event (el_hold): dm_ok
- * and gx_map's first look. No valid block in memory: the first half-press loads as before. */
+/* ---- Early load: the films from the camera's memory at the GUI's first state change, which comes after the camera's
+ * start-up writes and before the shooting screen asks for its label. The card is not read (el_nc). After a start from
+ * the SD card that change came before our code: el_sd. Hooks that react to the camera's own writes wait for the first
+ * shutter event (el_hold): dm_ok and gx_map's first look. No valid block in memory: the first half-press loads as
+ * before. */
 .section .ext12,"ax"
 el_go:                            /* `call el_go,[d2,d3,a2,a3],36` from gx_map (GUI task), STATE 0 */
  mov (SECBITS),d0
@@ -43,6 +44,22 @@ el_go:                            /* `call el_go,[d2,d3,a2,a3],36` from gx_map (
  call el_pre,[d2,d3,a2,a3],24
 9:
  ret [d2,d3,a2,a3],36
+
+/* el_sd: `call el_sd,[],4` from gx_map, once, at the GUI's first event after a start from the SD card (el_late; the
+ * loader sends one on the shooting screen and in Picture Mode, v41.s k_wake). gx_map then loads the films. With the
+ * viewfinder on, OSD1 to full level: the camera set its own before bz_osd1 was in (off, it does as the eye comes). */
+el_sd:
+ clr d0
+ mov d0,(el_late)
+ mov (DISP_DEVS),d0
+ and DISP_EVF,d0
+ beq 1f
+ mov 1,d0                         /* the viewfinder's channel, as bz_osd1 has it */
+ clr d1                           /* OSD1 */
+ mov OSD_FULL,a0
+ call bz_lvl,[d2,d3],8
+1:
+ ret [],4
 
 /* el_ok: `call el_ok,[d2,d3,a2,a3],20` from el_go -> d0 = 0 no early load, 1 the films block as it is, 2 then el_pre.
  * The first look (rc_go) may change only what el_pre can do first in RAM: photo in a trusted set. Elsewhere the block
@@ -300,3 +317,6 @@ el_pk:                            /* 1: a picture-mode change not yet kept for t
  .balign 2
 el_tid:                           /* the GUI task's id, noted by el_go */
  .hword 0xffff
+.balign 4
+el_late:                          /* 1: started from the SD card, el_sd to come (CADUCEUS.BIN's word table only) */
+ .long 0
