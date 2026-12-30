@@ -1,6 +1,6 @@
 name: test
 
-# LookLab and the assembly names. The emulator tests need the official firmware file, never in the repo.
+# LookLab, the assembly names, and the manual at a release. The emulator tests need the official firmware file, never in the repo.
 on:
   pull_request:
   push:
@@ -36,3 +36,16 @@ jobs:
       # On main there is nothing to compare with.
       - if: github.event_name == 'pull_request'
         run: python3 tools/test/check_asm_names.py
+
+  # A full release needs the manual updated for it (docs/manual/).
+  manual:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 -m unittest docs/manual/test_check_release.py
+      - if: github.event_name == 'pull_request'
+        run: |
+          python3 -m pip install --quiet pymupdf
+          python3 docs/manual/check_release.py

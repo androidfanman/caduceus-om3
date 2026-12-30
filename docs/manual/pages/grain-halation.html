@@ -1,0 +1,108 @@
+<!-- Checked against the firmware source (main, 2026-12-29): card/mkrowpage.py (page titles, names, dials, ranges),
+     firmware/src/grain.s gs_dv (built-in size Medium), firmware/src/hradius.s hr_rad (built-in radius Medium, 32 / 64 /
+     128 px; no glow above 5184 x 3888; bright-frame fade), notes 2026-11-20 #91 (Low ISO Processing), 2026-11-16 #68
+     (photos only), 2026-12-24 #229 (High Res Shot). -->
+<p>Real film is never perfectly clean. Bright lights leave a warm glow around them, and the image is made of fine grain.
+Caduceus can add both to your JPEGs. Each effect has its own page in Picture Mode with two settings: one for how strong it
+is, and one for its size.
+Both are for photos only. For other limits, see {{p:gh-limits:When they are not used}}.</p>
+
+<div class="method">
+<b class="t">Super control panel</b>
+<p><b>OK</b> {{arrow}} <b>Picture Mode</b> {{arrow}} a film or COLOR 1-4 {{arrow}} <b>Halation</b> or <b>Film Grain</b></p>
+<b class="t">Menu</b>
+<p><b>MENU</b> {{arrow}} {{photo}}<sub>1</sub> {{arrow}} <b>2. Picture Mode/WB</b> {{arrow}} {{photo}}<b>Picture Mode</b> {{arrow}} a film or COLOR 1-4 {{arrow}} <b>Halation</b> or <b>Film Grain</b></p>
+</div>
+
+<div class="notes">
+<div class="note">{{tip}}In a hurry? Pick <b>CineStill 800T</b> (FILM 9). It comes with Halation already at 5. None of the 20 films
+comes with grain, so you can add as much as you like.</div>
+</div>
+
+<h2 id="gh-open">Opening the Halation and Film Grain pages</h2>
+<div class="step"><span class="n">1.</span><div class="shot"><img src="pictures/screen-control-panel.png" alt="Super control panel with the Picture Mode cell selected"></div>
+Turn the Creative Dial to <b>COLOR</b>, then press <b>OK</b> to show the super control panel.
+<ul><li>Use {{up}}{{down}}{{left}}{{right}} to select the Picture Mode cell. It shows the film or COLOR you are using, such as FILM 1.</li><li>Press <b>OK</b>.</li></ul></div>
+<div class="step"><span class="n">2.</span><div class="shot"><img src="pictures/screen-picture-mode.jpg" alt="Picture Mode with CineStill 800T selected"></div>
+Choose the film or COLOR to change.
+<ul><li>Use {{left}}{{right}} or the rear dial {{rear}}. FILM 1-20 come after COLOR 1-4.</li></ul></div>
+<div class="step"><span class="n">3.</span>
+Press {{down}} until <b>Halation</b> or <b>Film Grain</b> appears.
+<ul><li>They are near the end of the list, just above Border.</li></ul></div>
+<div class="step"><span class="n">4.</span>
+Set the two values, then press the shutter button halfway to go back to shooting.
+<ul><li>The rear dial {{rear}} sets the upper line and the front dial {{front}} sets the lower line.</li>
+<li>Your changes stay with that film or COLOR, even when the camera is off. A <b>*</b> marks what you changed.</li></ul></div>
+
+<h2 id="gh-halation">Halation</h2>
+<p>Adds a red-orange glow around bright lights, as on cinema film. Use it for street lamps, neon signs, candles and
+windows at night.</p>
+<div class="keep">
+<div class="figure">{{shot:screen-halation:1,2,226,108,74,l|2,46,512,66,43,l|3,46,556,66,43,l|4,634,454,218,48,r}}</div>
+<div class="legend">
+<div><span class="no">1</span>Halation in the list, with its Strength</div>
+<div><span class="no">2</span>Strength: turn the rear dial {{rear}}</div>
+<div><span class="no">3</span>Radius: turn the front dial {{front}}</div>
+<div><span class="no">4</span>Live view does not show this effect</div>
+</div></div>
+<table class="keep">
+<tr><td class="k">Strength</td><td><p><b>[0]</b> to <b>[5]</b> &nbsp; Default: <b>[0]</b> (off; 5 on CineStill 800T)</p><p>How strong the glow is. Start with 2 or 3. Use 5 when the lights are the subject.</p></td></tr>
+<tr><td class="k">Radius</td><td><p><b>[1]</b> Tight, <b>[2]</b> Medium, <b>[3]</b> Wide &nbsp; Default: <b>[2]</b></p><p>How far the glow spreads. Tight stays close to small lamps. Wide gives a soft haze.</p></td></tr>
+</table>
+<div class="keep">
+<div class="pics"><div><img src="pictures/halation-0.jpg" alt="No glow around the lamps">Strength 0</div><div><img src="pictures/halation-5.jpg" alt="An orange glow around the lamps">Strength 5, Radius 2 (Medium)</div></div>
+<div class="pics"><div><img src="pictures/radius-1.jpg" alt="A tight glow">Strength 5, Radius 1 (Tight)</div><div><img src="pictures/radius-3.jpg" alt="A wide glow">Strength 5, Radius 3 (Wide)</div></div>
+<p class="cap">Part of a photo, enlarged. Computer simulation of the firmware's own steps.</p></div>
+<div class="notes">
+<div class="note">{{caution}}The glow gets weaker in bright scenes and can disappear in daylight. This keeps white skies clean.</div>
+<div class="note">{{caution}}Saving a photo takes a little longer with Halation on.</div>
+<div class="note">{{caution}}Halation is not added to photos taken with High Res Shot.</div>
+</div>
+
+<h2 id="gh-grain" class="newpage">Film Grain</h2>
+<p>Adds fine color grain over the photo. Use it to give a clean digital photo some texture, or to add life to
+smooth areas such as skies and walls. Bright highlights stay clean.</p>
+<div class="keep">
+<div class="figure">{{shot:screen-grain:1,2,300,108,74,l|2,46,512,66,43,l|3,46,556,66,43,l|4,634,454,218,48,r}}</div>
+<div class="legend">
+<div><span class="no">1</span>Film Grain in the list, with its Strength</div>
+<div><span class="no">2</span>Strength: turn the rear dial {{rear}}</div>
+<div><span class="no">3</span>Size: turn the front dial {{front}}</div>
+<div><span class="no">4</span>Live view does not show this effect</div>
+</div></div>
+<table class="keep">
+<tr><td class="k">Strength</td><td><p><b>[0]</b> to <b>[5]</b> &nbsp; Default: <b>[0]</b> (off)</p><p>How visible the grain is. 1 and 2 are subtle. 5 is strong.</p></td></tr>
+<tr><td class="k">Size</td><td><p><b>[1]</b> Fine, <b>[2]</b> Medium, <b>[3]</b> Coarse &nbsp; Default: <b>[2]</b></p><p>How large the grains are. Choose Fine for a slow film look, and Coarse for a fast film look or for large prints.</p></td></tr>
+</table>
+<div class="keep">
+<div class="pics"><div><img src="pictures/grain-0.jpg" alt="No grain">Strength 0</div><div><img src="pictures/grain-medium.jpg" alt="Strong medium grain">Strength 5, Size 2 (Medium)</div></div>
+<div class="pics"><div><img src="pictures/grain-fine.jpg" alt="Strong fine grain">Strength 5, Size 1 (Fine)</div><div><img src="pictures/grain-coarse.jpg" alt="Strong coarse grain">Strength 5, Size 3 (Coarse)</div></div>
+<p class="cap">Part of a photo, enlarged. Illustration: grain from the camera looks slightly different.</p></div>
+<div class="notes">
+<div class="note">{{tip}}To judge the grain, take a photo and enlarge it in playback.</div>
+<div class="note">{{caution}}With Film Grain on, bursts put image quality before speed, so a long burst may slow down a little
+sooner. This matters only if you set the camera's own <b>Low ISO Processing</b> to <b>[Drive Priority]</b>. That setting itself does not change.</div>
+</div>
+
+<h2 id="gh-both">Using both together</h2>
+<ul>
+<li>You can use Halation and Film Grain in the same photo, and combine them with Glow / Clarity.</li>
+<li>On a black and white film, the glow and the grain are gray. {{see:color-channels}}</li>
+<li>Both can be saved in a film that you make on your computer. {{see:looklab}}</li>
+</ul>
+
+<div class="keep"><h2 id="gh-off">Turning them off</h2>
+<ul>
+<li>To turn off one effect, set its Strength to 0.</li>
+<li>To put everything in a film back the way it came, select the film in Picture Mode and hold <b>OK</b>. This also resets every other change to that
+film. {{see:undo}}</li>
+</ul></div>
+
+<h2 id="gh-limits">When they are not used</h2>
+<table>
+<tr><th>Situation</th><th>What happens</th></tr>
+<tr><td>Movies and S&amp;Q</td><td>Not added. These effects are for photos only.</td></tr>
+<tr><td>RAW files</td><td>The RAW file itself is not changed. The effects go into the JPEG.</td></tr>
+<tr><td>Picture Modes other than COLOR 1-4 and the films</td><td>Not added. The Monochrome Profiles keep the camera's own Film Grain Effect.</td></tr>
+<tr><td>ART bracketing (ART BKT)</td><td>Not added.</td></tr>
+</table>

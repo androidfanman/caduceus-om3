@@ -42,5 +42,5 @@ description: How to build, run and test this repo. Read before any build, run or
 - `VITE_DEFAULT_CAMERA=om3` in older docs is unused. `npm run build` gives the same output.
 - `npm run gen-library` needs E-P7 checkout inputs. Outputs are committed.
 - `releases/vX` rebuild: `python3 firmware/patch.py --stock $OM3_STOCK --release vX --out DIR`, compare `SHA256SUMS`. A build matches the release byte for byte only with the release author's Pillow (10.2.0, with raqm and FreeType) and fonts (`fonts-dejavu-core` 2.37). Other versions draw pictures differently and addresses shift. Docker `ubuntu:24.04` gives both, see `research/NOTES.md` "Build environment (macOS". `static:release-rebuild` is the check.
-- CI: `.github/workflows/test.yml` runs LookLab `npm test` + `npm run build` and `tools/test/check_asm_names.py` on each PR. Other tests: local only. Emulator suite needs stock BIN. `releases.yml` publishes `releases/`.
+- CI: `.github/workflows/test.yml` runs LookLab `npm test` + `npm run build`, `tools/test/check_asm_names.py` and `docs/manual/check_release.py` on each PR. Other tests: local only. Emulator suite needs stock BIN. `releases.yml` publishes `releases/`.
 - Docker: `cd webapp && docker compose up -d --build`, http://localhost:8080, `/healthz`.
