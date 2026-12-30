@@ -116,9 +116,7 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
  beq 2f                           /* (pm_look), so here action 0, nothing else */
  cmp NI_CODE,d2                   /* #182 Night Mode (night.s) */
  beq 3f
- mov d3,d0                        /* not ours: the stock instructions */
- call DS_FULL,[d2,d3],8
- jmp DS_VB                        /* 0x61083059: cmp 1,d0 */
+ jmp qp_val                       /* #289 Metering, Image Aspect (quickpick.s), else the stock instructions */
 1:
  mov (16,sp),d0                   /* the dispatcher's caller (its `ret [d2,d3],16`) */
  call ds_press,[d2,d3,a2,a3],24
@@ -495,6 +493,6 @@ ds_icd:                            /* the picture's descriptor (build.py: 6H 3I 
  .short 14, 0, 0, 8, 0, 0
  .long 0, 0, 0
  .balign 8
-ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies (#137, #182: also Picture Mode's and Night Mode's) */
- .space 20480
+ds_buf:                            /* build.py dial_swap_menu: the picture's stream, then the lists' copies (#137, #182, #289: also Picture Mode's, Night Mode's, Metering's and Image Aspect's) */
+ .space 28672
 ds_bend:
