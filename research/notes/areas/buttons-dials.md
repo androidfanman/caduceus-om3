@@ -56,6 +56,7 @@ What the camera's buttons, arrows, dials and Fn lever do with our changes. The c
 - High Res, Live ND, Live GND, HDR, Magnify and Multi Function on an arrow may work since the arrows got their holds. Not tried ([arrow holds](../2026-12-18-arrow-functions-that-need-a-hold.md)).
 - Not said in the 2026-12-24 camera test: which buttons, the movie list, and whether buttons set before the update kept their function ([#250](../2026-12-24-dial-swap-and-picture-mode-before-off.md)).
 - Fn lever sets: the off file, Recall, Assign and a custom mode on Reset were not seen on the camera ([log 1 and 2](../2026-12-12-144-lv1-camera-log-1.md)).
+- Night Mode's press now ends in the stock code that restores the brightness; the camera test is pending (emulator only, [#275](../2026-12-29-night-mode-stock-code-restores-the-brightness.md)).
 - Whether Night Mode was tried with EVF Auto Luminance on is not known ([brightness](../2026-12-28-night-mode-the-screen-brightness.md)).
 
 ## History
