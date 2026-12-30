@@ -61,3 +61,9 @@ never assigned sets them, and our films lie on them. One assigned with other set
 **Camera, 2026-12-29, 0.42-ls1 (main + this fix + PR #273), SD card version.** The owner's words: "all tests passed". The steps:
 photo C3 assigned with FILM 1, FILM 6 picked in P, video Custom Mode > C3 > Assign > Set, then photo. P shows FILM 6, C3 shows
 FILM 1, also after a power-off. Emulator only: Reset and Recall in video, S&Q, and the Fn lever set.
+
+**A warning in that log, not from this fix:** `reset-mismatch: count=14 last_set=C5 color=2 setting=979`, on a turn through C5 on the way
+to C3 (C5 on Reset, FILM 3 and FILM 6). `ss_chk` found camera settings other than those noted when C5's set was made. It only logs.
+This change runs only outside photo and only for the slot assigned (C3), so it does not reach C5's set. Guess, not tested: C5's note
+is out of date, since older logs show C5 on Hold from 2026-11-26 to 2026-12-20 and on Reset since, with no turn to C5 logged after that.
+The one older log with a count above 0 is from v0.29.5-dev (2026-11-15).
