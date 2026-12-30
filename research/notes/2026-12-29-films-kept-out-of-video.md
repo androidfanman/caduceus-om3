@@ -47,8 +47,9 @@ Dial, Color Mix, a film with its own WB, S&Q, five visits over two power-ons, Pi
   pick. Using a photo mode P / A / S / M / B once ends it.
 - After a restart in photo mode the film's settings are back from the first half-press on, not before.
 
-**Seen on the way, on main too and not changed here:** Assign in the *movie* Custom Mode menu also gives the *photo*
-custom mode of that number the films in use, because both menus call the same facade entry (`cm_asg`).
+**Seen on the way, on main too and not changed here:** Assign in the *movie* Custom Mode menu also clears the films and
+the Fn lever set of the *photo* custom mode of that number, because both menus call the same facade entry (`cm_asg`).
+Fixed in [#285](2026-12-29-video-custom-mode-assign.md).
 
 **The camera's movie Picture Mode setting (om-emu, 2026-12-29):** video menu, page "2. Picture Mode/WB", first row. This
 entry's COLOR 1-4 in video are there with **Same as photo** only (the photo camera icon, the emulator's start value).

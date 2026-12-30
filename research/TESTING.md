@@ -127,6 +127,11 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `video-color-mix-stays-out-of-the-photo-film` | Color Mix set on COLOR 2 in video stays COLOR 2's and is not in FILM 6 (#283) |
 | `video-switch-and-half-press-write-no-film` | None of our film writers runs at the switch to video or at a half-press there, before and after a pick (#53, #283) |
 | `custom-mode-films-back-after-a-color-in-video` | A COLOR picked in video on P and on C1: FILM 1 is back on C1 and FILM 6 on P (#283) |
+| `video-custom-mode-assign-keeps-the-photo-films` | Movie tab > Custom Mode > C1 > Assign > Set in video: photo C1 keeps FILM 1 and its Fn lever set (#285) |
+| `slow-quick-custom-mode-assign-keeps-the-photo-films` | The same with the switch at S&Q (#285) |
+| `video-custom-mode-reset-keeps-the-photo-films` | The same with Assign > Reset in video (#285) |
+| `video-custom-mode-recall-keeps-the-photo-film` | Recall of the video C1, then photo with no restart: P keeps FILM 6 (#285) |
+| `photo-custom-mode-reset-empties-its-films` | Assign > Reset in the photo menu still empties photo C1 (#285) |
 | `creative-dial-film-kept-after-a-color-in-video` | The dial position on COLOR keeps its photo film, not the COLOR picked in video (#283) |
 | `photo-film-white-balance-back-after-a-color-in-video` | A film with its own WB (3200 K) has it again after video, with no '*' (#283) |
 | `debug-log-written-at-releases-only` | Three half-presses: the debug log is written at the three releases only, not at the half-presses (v0.30.3; the burst rule needs photos: camera-only) |
