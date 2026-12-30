@@ -1,6 +1,6 @@
 # Publishes every folder in releases/ as a GitHub release (tag + notes + files), once; files added to a folder later
 # are attached to its release. Optional extras (v0.27 on): DEBUG.TXT (the debug log switch) and *.zip (the photo code
-# kit for developers). A new release also gets caduceus-om3-vX-install.zip (tools/mkinstallzip.py), the small download for users.
+# kit for developers), *.pdf (the manual and the quick start guide). A new release also gets caduceus-om3-vX-install.zip (tools/mkinstallzip.py), the small download for users.
 # A folder may hold COMMIT (a commit SHA) to tag an earlier commit; otherwise the release tags this push.
 # A folder named vX-sd is the SD card release of vX (sd.json + vX's patch.json): its own page, never marked Latest.
 # (Up to v0.41.1-sd. From v0.42 a vX folder holds both builds, sd.json included: one page, one install zip.)
@@ -24,7 +24,7 @@ jobs:
         run: |
           for d in releases/v*/; do
             v=$(basename "$d")
-            files=$(ls "$d"patch.json "$d"sd.json "$d"GUIDES.BIN "$d"LABELS.BIN "$d"TONES.BIN "$d"LOOKS.BIN "$d"FILMS.BIN "$d"CODE.BIN "$d"DEBUG.TXT "$d"*.zip "$d"SHA256SUMS 2>/dev/null || true)
+            files=$(ls "$d"patch.json "$d"sd.json "$d"GUIDES.BIN "$d"LABELS.BIN "$d"TONES.BIN "$d"LOOKS.BIN "$d"FILMS.BIN "$d"CODE.BIN "$d"DEBUG.TXT "$d"*.zip "$d"*.pdf "$d"SHA256SUMS 2>/dev/null || true)
             if gh release view "$v" >/dev/null 2>&1; then
               # already published: only add files that are missing from it (never replaces one)
               have=$(gh release view "$v" --json assets -q '.assets[].name')

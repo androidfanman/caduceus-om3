@@ -45,7 +45,7 @@ run: ## LookLab dev server, http://localhost:5173
 test: test-unit test-webapp test-emu ## All tests (emulator suite needs build-firmware first)
 
 test-unit: check-workspace ## Python unit tests for the PR gate, provenance, log format, notes, assembly names and unused code
-	$(PY) -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py tools/test/test_log_format.py tools/test/test_notes.py tools/test/test_check_asm_names.py tools/test/test_unused_code.py tools/test/test_patch_films.py
+	$(PY) -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py tools/test/test_log_format.py tools/test/test_notes.py tools/test/test_check_asm_names.py tools/test/test_unused_code.py tools/test/test_patch_films.py docs/manual/test_check_release.py
 
 test-webapp: ## LookLab vitest suite
 	cd webapp && npm test
