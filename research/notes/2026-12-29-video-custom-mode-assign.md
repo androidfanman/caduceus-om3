@@ -1,6 +1,6 @@
 ---
 date: 2026-12-29
-status: emulator
+status: camera-tested
 areas: [custom-modes, films, video]
 branch: claude/project-thread-dzi43o
 stock-index: none
@@ -57,3 +57,7 @@ never assigned sets them, and our films lie on them. One assigned with other set
 - On main the same steps give P the photo C1's films, none marked changed. With a restart in between, main too marks FILM 5
   and 6 changed.
 - A video C1 assigned with the settings in use changes nothing. Not fixed here.
+
+**Camera, 2026-12-29, 0.42-ls1 (main + this fix + PR #273), SD card version.** The owner's words: "all tests passed". The steps:
+photo C3 assigned with FILM 1, FILM 6 picked in P, video Custom Mode > C3 > Assign > Set, then photo. P shows FILM 6, C3 shows
+FILM 1, also after a power-off. Emulator only: Reset and Recall in video, S&Q, and the Fn lever set.
