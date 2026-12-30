@@ -6,8 +6,6 @@
  .set KEY_NOISE_FILTER, 0x9719    /* stills: NF_* */
  .set KEY_SHARPNESS, 0x8119
  .set KEY_SHADING_COMP, 0x8c21    /* 0 = Off */
- .set KEY_REAR_BRIGHTNESS, 0x8279 /* the rear screen's brightness, -7..7 */
- .set KEY_EVF_BRIGHTNESS, 0xd7f9  /* the viewfinder's brightness, -7..7 */
  .set KEY_WB_AB, 0x84f9           /* WB fine-tune A-B of a preset */
  .set KEY_WB_GM, 0x9679           /* WB fine-tune G-M of a preset */
  .set KEY_WB_AUTO_AB, 0x1ce9      /* Auto WB's own; the camera reads this or _2 */
