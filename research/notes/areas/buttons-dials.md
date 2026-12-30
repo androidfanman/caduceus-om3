@@ -16,6 +16,7 @@ What the camera's buttons, arrows, dials and Fn lever do with our changes. The c
 - Picture Mode on a button opens Picture Mode in one press. AF-ON and the four arrows are camera-tested ([#137](../2026-12-12-picture-mode-on-a-button.md)).
 - No video button offers Picture Mode, whatever the codec; Dial Swap and Night Mode stay (camera-tested, [#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)). A button set to Picture Mode by an earlier version reads as Off and its press does nothing; the stored value stays (emulator, [#281](../2026-12-29-picture-mode-left-out-of-the-10-bit-movie-lists.md)).
 - Night Mode on a button turns menus and text red and dims both screens, off at each power-on (camera-tested, [palette words](../2026-12-28-night-mode-the-palette-words.md), [brightness](../2026-12-28-night-mode-the-screen-brightness.md)).
+- Night Mode's press now ends in the stock code that restores the brightness (camera-tested, [#275](../2026-12-29-night-mode-stock-code-restores-the-brightness.md)).
 - Lowest S/S can be a dial's job in A, with Auto ISO only (camera-tested, [Lowest S/S](../2026-12-07-lowest-s-s-on-a-dial-in-a.md)). ISO-A Upper Limit too (emulator, [after beta9](../2026-12-07-after-beta9-the-speed-stays-lit-for-lowest-s.md)). Both are lit at viewfinder Styles 1 and 2 as well (the fix is emulator, [dial marks](../2026-12-17-dial-marks-at-viewfinder-styles-1-and-2.md)).
 - Each Fn lever position keeps its own Drive and Subject Detection, one set for P / A / S / M / B and one for each of C1 to C5 (P group and C1 camera-tested, [log 1 and 2](../2026-12-12-144-lv1-camera-log-1.md)).
 - The MF Assist page has two rows for the button's peaking (emulator as a public build, [peaking](../2026-12-05-peaking-in-the-menu-branch-feature-peaking.md)).
@@ -56,7 +57,6 @@ What the camera's buttons, arrows, dials and Fn lever do with our changes. The c
 - High Res, Live ND, Live GND, HDR, Magnify and Multi Function on an arrow may work since the arrows got their holds. Not tried ([arrow holds](../2026-12-18-arrow-functions-that-need-a-hold.md)).
 - Not said in the 2026-12-24 camera test: which buttons, the movie list, and whether buttons set before the update kept their function ([#250](../2026-12-24-dial-swap-and-picture-mode-before-off.md)).
 - Fn lever sets: the off file, Recall, Assign and a custom mode on Reset were not seen on the camera ([log 1 and 2](../2026-12-12-144-lv1-camera-log-1.md)).
-- Night Mode's press now ends in the stock code that restores the brightness; the camera test is pending (emulator only, [#275](../2026-12-29-night-mode-stock-code-restores-the-brightness.md)).
 - Whether Night Mode was tried with EVF Auto Luminance on is not known ([brightness](../2026-12-28-night-mode-the-screen-brightness.md)).
 
 ## History
