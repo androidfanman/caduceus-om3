@@ -85,7 +85,7 @@
  .set EV_3, 0x100
  .set EV_2, 0x1223
  .set EV_7, 0x1229
-                                   /* and the ones it does not, though the camera may start as with the switch: */
+                                   /* and the ones it does not, though the camera may go on to a normal start: */
  .set EV_CARD, 0x1506              /* a card was put in (KEY_CARD) */
  .set EV_COLD, 0x1000001           /* none: the first start with a battery */
  .set READY, 0xa32de58c            /* bit id - 1 once a section's constructors have run (0x60046064) */
@@ -116,7 +116,9 @@
  nop                               /* (the stock instruction is 6 bytes) */
 
  .section .hook_ev,"ax"
- call ev_first,[d2],8              /* (the stock instruction: call ev_get,[],0) */
+ jmp ev_first
+ nop                               /* (the stock instruction, call ev_get,[],0, is 7 bytes) */
+ nop
 
 /* ------------------------------------------------------------------ the hold region (kept through the switch-over) */
  .section .hold,"ax"
@@ -180,18 +182,17 @@ h_lv:
  mov 4,d0
  call wait_section,[d2],8
  jmp h_live
-/* ev_first: `call ev_first,[d2],8` for ev_get: d0 = the start's event, the power switch for EV_CARD and EV_COLD. Stock
- * then looks at the switch itself. A start it will not mount the card early for is not held. */
+/* ev_first: 0x60219e0f reads the start's event and looks at the power switch. EV_CARD and EV_COLD go straight to its
+ * battery check and mount request, also with the switch off: a card can wake the camera before the switch is turned on, and
+ * that start then goes on as a normal one. A start stock will not mount the card early for is not held. Uses d2, as
+ * 0x60219e0f does. */
 ev_first:
  call ev_get,[],0
+ cmp EV_CARD,d0
+ beq 8f
+ cmp EV_COLD,d0
+ beq 8f
  mov d0,d2
- cmp EV_CARD,d2
- beq 1f
- cmp EV_COLD,d2
- bne 2f
-1:
- mov EV_POWER,d2
-2:
  cmp EV_POWER,d2
  beq 3f
  cmp EV_3,d2
@@ -208,7 +209,9 @@ ev_first:
  bset H_OVER,(h_st + UNC)          /* in one step: h_make writes this word in another task */
 9:
  mov d2,d0
- ret [d2],8
+ jmp ev_back
+8:
+ jmp ev_mount
 /* h_make: `call h_make,[d2,d3,a2,a3],32`: the loader task, once section 6 (the heap) is in. */
 h_make:
  movbu (READY),d0

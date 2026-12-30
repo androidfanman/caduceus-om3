@@ -234,27 +234,31 @@ def main():
     hold('hold-over-starts-live-view-once', LIVE, (0, 0, 1, DONE), st=DONE)
     hold('hold-ending-by-itself-starts-live-view-once', LIVE, (PASSES, 1, 1, DONE))
 
-    # The start's event at stock's early card mount (loader.s ev_first): (event, power switch on) -> (event given, h_st)
-    START_EVENT, EVENT_SITE, SWITCH_OFF = 0xa32d9c98, (0x60219e22, 0x60219e29), 0x01
+    # The start's event at stock's early card mount (loader.s ev_first):
+    # (event, power switch on) -> (where stock goes on, the event it gets there, h_st)
+    START_EVENT, EVENT_SITE, SWITCH_OFF = 0xa32d9c98, 0x60219e22, 0x01
+    EVENT_CHECK, EARLY_MOUNT = 0x60219e29, 0x60219e5e      # stock's own look at the event; past it and the switch
     POWER, CARD, COLD, USB = 12, 0x1506, 0x1000001, 0x1000002
-    for name, event, on, want in (('power-switch-start-is-held', POWER, True, (POWER, NONE)),
-                                  ('card-put-in-start-mounts-the-card', CARD, True, (POWER, NONE)),
-                                  ('new-battery-start-mounts-the-card', COLD, True, (POWER, NONE)),
-                                  ('card-put-in-switched-off-is-not-held', CARD, False, (POWER, OVER)),
-                                  ('start-without-an-early-mount-is-not-held', USB, True, (USB, OVER))):
+    for name, event, on, want in (('power-switch-start-is-held', POWER, True, (EVENT_CHECK, POWER, NONE)),
+                                  ('power-switch-off-again-is-not-held', POWER, False, (EVENT_CHECK, POWER, OVER)),
+                                  ('card-put-in-start-mounts-the-card', CARD, True, (EARLY_MOUNT, CARD, NONE)),
+                                  ('card-put-in-switched-off-mounts-the-card', CARD, False, (EARLY_MOUNT, CARD, NONE)),
+                                  ('new-battery-start-mounts-the-card', COLD, True, (EARLY_MOUNT, COLD, NONE)),
+                                  ('new-battery-switched-off-mounts-the-card', COLD, False, (EARLY_MOUNT, COLD, NONE)),
+                                  ('start-without-an-early-mount-is-not-held', USB, True, (EVENT_CHECK, USB, OVER))):
         @test(name)
         def _(d, event=event, on=on, want=want):
-            rec, e = ncall(d, dict(name=name, pc=EVENT_SITE[0], stop=[EVENT_SITE[1]], max=200000, regs=KEPT,
+            rec, e = ncall(d, dict(name=name, pc=EVENT_SITE, stop=[EVENT_CHECK, EARLY_MOUNT], max=200000, regs=KEPT,
                                    mem=[[START_EVENT, word(event)], [sc['h_st'], word(NONE)],
                                         [PORTS, f'{0 if on else SWITCH_OFF:02x}']], read=[[sc['h_st'], 4]]))
             if e:
                 return e
             o, sp = rec['out'][0], int(rec['SP'], 16)
             regs = {k: int(x, 16) for k, x in o['regs'].items()}
-            got = (regs['d0'], int.from_bytes(bytes.fromhex(o['mem'][0]), 'little'))
-            e = [] if got == want else [f'(event, h_st) {got}, not {want}']
-            if regs['pc'] != EVENT_SITE[1] or regs['sp'] != sp or any(regs[k] != x for k, x in KEPT.items()):
-                e.append(f'not back in the stock code as it left: {o["regs"]}')
+            got = (regs['pc'], regs['d0'], int.from_bytes(bytes.fromhex(o['mem'][0]), 'little'))
+            e = [] if got == want else [f'(goes on at, event, h_st) {got}, not {want}']
+            if regs['sp'] != sp or any(regs[k] != x for k, x in KEPT.items() if k != 'd2'):      # stock sets d2 next
+                e.append(f'registers changed: {o["regs"]}')
             return e
 
     @test('loader-never-reads-the-sub-processor')

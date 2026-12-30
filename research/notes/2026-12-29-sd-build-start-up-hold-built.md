@@ -141,17 +141,26 @@ Two failed starts were read over USB.
 - A first start with a new battery has event 0x1000001 and the same gap (analysis).
 
 **The fix, `ev_first` in `loader.s`:** a third hook, at 0x60219e22, where 0x60219e0f reads the event.
-- 0x1506 and 0x1000001 are given as 12. Stock then checks the power switch and sends the request itself. The app takes over an early
-  request whatever the event was (0x6041c33c). The card driver still waits its 740 ms after a card was put in (0x608eba23).
-- A start that stock will not mount early for is no longer held. Example: a card put in with the power switch off.
+- For 0x1506 and 0x1000001 it goes straight to stock's battery check and mount request (0x60219e5e), whatever the power switch
+  says. The app takes over an early request whatever the event was (0x6041c33c). The card driver still waits its 740 ms after a
+  card was put in (0x608eba23).
+- A start that stock will not mount early for is no longer held. Example: the power switch turned off again at once.
+
+**The first version failed on the camera** (loader `ce9052f5…`, 2026-12-30: card out and in, switched on after 10 s). It gave the two
+events as 12, so stock still checked the power switch, and it did not hold a start with the switch off. Read over USB after the failed start:
+- Start factor 5, event 0x1506, 0x62a67c82 = 0, `h_st` = 3. The camera's app took over at 601 ms, not held.
+- `CORE.BIN` was opened at the first try, at 2543 ms. That was too late, so the start stayed stock.
+- The app had chosen its normal start (0x60369448 = 1), which it does for this event only with the switch on (0x60aef9e1).
+- Reading (analysis): the card woke the camera with the switch still off, and the start went on as a normal one. So the switch at
+  that moment does not tell whether the start needs Caduceus.
 
 **Also changed: one failed open is not enough.** The first failed start took one failed open for "no such file". An open now counts
 only when, before it, the driver saw a card (u16 0xa31ff5b4 = 1), no mount ran (u16 0xa33c507c bit 0) and the mounted bit was set.
 The loader gives up after 3 such opens in a row. A card without `CORE.BIN` costs about 0.1 s more. Why that open failed with the bit
 set is not known.
 
-**Tests:** `card-put-in-start-mounts-the-card`, `new-battery-start-mounts-the-card` and the three `*-is-held` / `*-is-not-held` tests for
-the event, `no-file-on-a-mounted-card-three-tries` and one test per driver word. om-emu runs no start-up tasks, so the mount itself shows
+**Tests:** the four `card-put-in-*` and `new-battery-*` tests, with the switch on and off, and the three `*-is-held` / `*-is-not-held` tests
+for the event, `no-file-on-a-mounted-card-three-tries` and one test per driver word. om-emu runs no start-up tasks, so the mount itself shows
 only on the camera. The loader changes: it must be flashed once.
 
 ### Diagnostics removed from the card code (ten starts camera-tested)

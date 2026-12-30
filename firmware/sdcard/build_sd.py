@@ -39,7 +39,7 @@ FW = {                               # firmware 1.1 addresses (editor.ld's, came
     'malloc': 0x60024068, 'free': 0x6002409a,
     'OS_FOPEN': 0x608d4d22, 'OS_FREAD': 0x608d4eb7, 'OS_FCLOSE': 0x608d4d2b, 'fwrite': 0x608d4da9,
     'OS_FSEEK': 0x608d4fb1, 'OS_FTELL': 0x608d4f47,
-    'key_state': 0x601780e5, 'ev_get': 0x60178578, 'sw_on': 0x60219cd3,
+    'key_state': 0x601780e5, 'ev_get': 0x60178578, 'sw_on': 0x60219cd3, 'ev_back': 0x60219e29, 'ev_mount': 0x60219e5e,
     'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69,   # editor.ld's (camera-used by v0.41)
     'ar_setv': 0x61085d05}           # editor.ld's: the setter (crop built-in, #204: loader.s sl_crx)
 FB_L1, FB_L2 = 0x10000000, 0x12345670
