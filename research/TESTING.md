@@ -79,7 +79,7 @@ The runner records a pass only when that digest equals the checkout's and the tr
 commit cannot record one.
 
 The gate, the digest, the debug log's format check, the notes tool, and the assembly names check have unit tests that need no firmware:
-`python3 -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py tools/test/test_log_format.py tools/test/test_notes.py tools/test/test_check_asm_names.py`.
+`python3 -m unittest tools/test/test_pr_gate.py tools/test/test_provenance.py tools/test/test_log_format.py tools/test/test_notes.py tools/test/test_check_asm_names.py tools/test/test_patch_films.py docs/manual/test_check_release.py`.
 
 | Test | Checks |
 |---|---|
@@ -117,6 +117,23 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `picture-mode-row-shows-the-panel-wb-shift` | After that change, Picture Mode opened with no half-press between: COLOR 1's slot holds A4 (#88) |
 | `new-film-set-sets-the-film-wb` | A new set that changes the film on screen (3200 K -> 5000 K, new shift): the camera gets the new film's Kelvin and shift at once; after a power-off, leaving the film gives no '*' (#88, a v0.40 bug) |
 | `video-boot-after-photo-boot` | A video boot after a photo boot does no film or custom-mode work (#53) |
+| `video-picture-mode-lists-color-1-to-4` | FILM 6 on in photo: Picture Mode in video lists COLOR 1-4 only, with COLOR 2's own settings; the photo list still goes on with the films (#283) |
+| `slow-quick-picture-mode-lists-color-1-to-4` | The same with the switch at S&Q (#283) |
+| `video-panel-dial-steps-color-1-to-4` | In video the control panel's dial steps COLOR 2, 3, 4, 1, 2 and never a film (#283) |
+| `photo-film-back-after-a-color-in-video` | A COLOR picked in video with no restart: FILM 6 is back in photo with the owner's changes (#283) |
+| `photo-film-back-after-a-color-in-video-and-a-restart` | The same over a restart, and after leaving the film and coming back to it (#283) |
+| `photo-film-kept-when-video-opens-picture-mode-again` | Picture Mode opened five times in video over two power-ons, also right after switch-on: the film keeps its own changes (#283) |
+| `photo-film-kept-when-power-is-lost-in-video` | No power-off after the list opened, after a pick there, or back at the shooting screen: the film and its changes are there (#283) |
+| `video-color-mix-stays-out-of-the-photo-film` | Color Mix set on COLOR 2 in video stays COLOR 2's and is not in FILM 6 (#283) |
+| `video-switch-and-half-press-write-no-film` | None of our film writers runs at the switch to video or at a half-press there, before and after a pick (#53, #283) |
+| `custom-mode-films-back-after-a-color-in-video` | A COLOR picked in video on P and on C1: FILM 1 is back on C1 and FILM 6 on P (#283) |
+| `video-custom-mode-assign-keeps-the-photo-films` | Movie tab > Custom Mode > C1 > Assign > Set in video: photo C1 keeps FILM 1 and its Fn lever set (#285) |
+| `slow-quick-custom-mode-assign-keeps-the-photo-films` | The same with the switch at S&Q (#285) |
+| `video-custom-mode-reset-keeps-the-photo-films` | The same with Assign > Reset in video (#285) |
+| `video-custom-mode-recall-keeps-the-photo-film` | Recall of the video C1, then photo with no restart: P keeps FILM 6 (#285) |
+| `photo-custom-mode-reset-empties-its-films` | Assign > Reset in the photo menu still empties photo C1 (#285) |
+| `creative-dial-film-kept-after-a-color-in-video` | The dial position on COLOR keeps its photo film, not the COLOR picked in video (#283) |
+| `photo-film-white-balance-back-after-a-color-in-video` | A film with its own WB (3200 K) has it again after video, with no '*' (#283) |
 | `debug-log-written-at-releases-only` | Three half-presses: the debug log is written at the three releases only, not at the half-presses (v0.30.3; the burst rule needs photos: camera-only) |
 | `debug-log-card-write-off-the-shutter-task` | Three half-presses with `DEBUG.TXT`: `CADLOG.TXT` is opened by the log's own writer task, never inside `lg_write` and never in the shutter's task (HLS_EVENT), `lg_write` opens no file but `DEBUG.TXT`, and the log still says three writes (#85; the shot timing on a busy card is camera-only) |
 | `debug-log-times-the-shutter-events-and-writes` | Three half-presses with `DEBUG.TXT`: the log's `shot-timing` and `log-writes` lines are there, every logged shutter event is timed (`lg_ptm`) in the shutter's task after `lg_write`, and every background `CADLOG.TXT` write is timed in the writer's task (glow-shots-1; the times themselves are camera-only: om-emu's counter barely moves and it takes no photos) |

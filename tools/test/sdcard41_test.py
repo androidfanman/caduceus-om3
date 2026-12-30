@@ -307,10 +307,11 @@ def main():
     @test('hooks-wait-for-a-page-being-drawn')
     def _(d):                                   # #216: OK pressed right after power-on restarted the camera (camera)
         # The GUI task stops in the middle of a page's drawing (its stack 1612 bytes deep, 704 in its main loop): OK
-        # 190 ms after the half-press's release has it there when the hooks are due.
+        # 120 ms after the half-press's release has it there when the hooks are due (100 to 140 do; om-emu 512fe3cd and
+        # later take about 60 ms longer to bring a key to the GUI than the version the first 190 ms was chosen on).
         card(d / 'c0.omsd', full_files(f41))
         rc, _, lines, mem = boot(d, 1, d / 'c0.omsd',
-                                 'wait kd:s1 ms:150 ku:s1 ms:190 kd:ok ms:30 ku:ok ms:3500 wait')
+                                 'wait kd:s1 ms:150 ku:s1 ms:120 kd:ok ms:30 ku:ok ms:3500 wait')
         e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
         if not lines or len(lines) != 1 or not one(lines[0], 'ms for the GUI (stack ', 'hooks in (locked '):
             e.append(f'SDLOAD.TXT: {lines}')

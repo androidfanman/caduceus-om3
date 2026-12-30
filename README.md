@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  Latest: <b>v0.42.1</b> (2026-12-24), as a <b>firmware build</b> and an <b>SD card build</b>
+  Latest: <b>v0.42.1</b> (2026-12-24), as a <b>firmware build</b> and an <b>SD card build (beta)</b>
 </p>
 
 ## What it does
@@ -64,12 +64,16 @@ Open-source firmware patches for the OM-3 on firmware 1.1, part of the
 About 15 minutes. **[Step-by-step install guide](https://androidfanman.github.io/caduceus-om3/pages/install/)**.
 Each release comes in **two builds** with the same films and features: pick one.
 
-| | Firmware build | SD card build |
+| | Firmware build | SD card build (beta) |
 |---|---|---|
 | What is flashed | Caduceus itself | Only a small loader; Caduceus stays on the card |
 | At switch-on | Ready straight away | Ready about a second and a half later |
 | Without the card | Works in full | The camera runs as stock |
 | Where | The [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) | The same release: the launcher asks which build |
+
+> [!WARNING]
+> **The SD card build is a beta.** Some SD card test builds restart the camera right after switch-on, and the cause is
+> not known yet ([#277](https://github.com/androidfanman/caduceus-om3/issues/277)). For everyday use, take the firmware build.
 
 Not sure? Take the firmware build. Both need an OM-3 on firmware **1.1** (*Setup › Firmware*) and a fully charged
 battery.
@@ -86,6 +90,8 @@ battery.
 5. **Tidy:** delete `DCOLYMP/E1479999.BIN` from the card, switch on and half-press once.
 
 ### Install the SD card build
+
+This build is a **beta**: see the warning above.
 
 1. **Download** the same zip, `caduceus-om3-v0.42.1-install.zip`, from the
    [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) (under **Assets**) and unzip it.

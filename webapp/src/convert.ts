@@ -5,7 +5,7 @@
 // Panel's preview, which is fitted to the OM-3 (research/film-grading/). The result is an approximation: the camera
 // has 12 colour sectors, a luminance tone curve, a WB shift and split toning, and a LUT can do much more.
 // The user's file stays in the browser; it is never stored or uploaded.
-import { lightroomSliders } from './camcolour';
+import { lightroomCalibration, lightroomSliders } from './camcolour';
 import { toAdobeStandard } from './lrprofile';
 import { fromExtras } from './presetexport';
 import { renderLook } from './preview';
@@ -269,7 +269,7 @@ export function parseLightroom(text: string, fileName = ''): LrPreset {
 
 const LR_COLOURS = ['Red', 'Orange', 'Yellow', 'Green', 'Aqua', 'Blue', 'Purple', 'Magenta'];
 /** The settings of a preset this tool uses for the colour grade; the rest are reported as left out or mapped. */
-const LR_USED = /^(Exposure2012|Exposure|Contrast2012|Contrast|Highlights2012|Shadows2012|Whites2012|Blacks2012|Temperature|Tint|IncrementalTemperature|IncrementalTint|Saturation|Vibrance|(Hue|Saturation|Luminance)Adjustment(Red|Orange|Yellow|Green|Aqua|Blue|Purple|Magenta)|SplitToning\w+|ColorGrade\w+|Parametric\w+|ToneCurve\w*)$/;
+const LR_USED = /^(Exposure2012|Exposure|Contrast2012|Contrast|Highlights2012|Shadows2012|Whites2012|Blacks2012|Temperature|Tint|IncrementalTemperature|IncrementalTint|Saturation|Vibrance|(Hue|Saturation|Luminance)Adjustment(Red|Orange|Yellow|Green|Aqua|Blue|Purple|Magenta)|(Red|Green|Blue)(Hue|Saturation)|SplitToning\w+|ColorGrade\w+|Parametric\w+|ToneCurve\w*)$/;
 
 function curveFn(pts: [number, number][] | undefined): ((x: number) => number) | null {
   if (!pts || pts.length < 2) return null;
@@ -296,9 +296,10 @@ function curveKeepingHue(f: (x: number) => number, v: RGB): RGB {
 }
 
 /** An approximation of what a Lightroom preset does to the camera's JPEG colour (Lightroom's own maths is not public).
- *  Measured (research/notes/2026-12-17-lightroom-import.md): the 24 HSL sliders, the curves' colour space and the order,
- *  and the way from the camera's JPEG to Adobe Standard for a preset that asks for it. Guessed: white balance, the tone
- *  sliders, Saturation / Vibrance, split toning and colour grading. */
+ *  Measured (research/notes/2026-12-17-lightroom-import.md, 2026-12-29-lightroom-calibration-measured.md): the 24 HSL
+ *  sliders, the six Calibration sliders, the curves' color space and the order, and the way from the camera's JPEG to
+ *  Adobe Standard for a preset that asks for it. Guessed: white balance, the tone sliders, Saturation / Vibrance, split
+ *  toning and colour grading. */
 export function lightroomTransform(p: LrPreset): Transform {
   const g = (k: string, d = 0) => (Number.isFinite(p.s[k]) ? p.s[k] : d);
   let temp = g('IncrementalTemperature'), tint = g('IncrementalTint');
@@ -342,8 +343,10 @@ export function lightroomTransform(p: LrPreset): Transform {
     y = clamp01(y);
     return main ? clamp01(main(y)) : y;
   };
-  const toBase = p.strings.CameraProfile === 'Adobe Standard' && !/^Adobe /.test(p.look ?? '') ? toAdobeStandard : (c: RGB) => c;
-  const table = p.table ? lrTableTransform(p.table) : null;   // the profile's colours first, the sliders on top
+  const standard = p.strings.CameraProfile === 'Adobe Standard' && !/^Adobe /.test(p.look ?? '');
+  const calibrate = lightroomCalibration(g, standard ? 'standard' : 'natural');
+  const toBase = (c: RGB): RGB => { const b = standard ? toAdobeStandard(c) : c; return calibrate ? calibrate(b) : b; };
+  const table = p.table ? lrTableTransform(p.table) : null;   // Calibration, then the profile's colors, the other sliders on top
   return (c0: RGB): RGB => {
     const x = toBase(c0), c = table ? table(x) : x;
     let lin = [dec(c[0]) * wbR * 2 ** exp, dec(c[1]) * wbG * 2 ** exp, dec(c[2]) * wbB * 2 ** exp];
@@ -383,7 +386,7 @@ export function lightroomExtras(p: LrPreset): { look: Partial<Look>; mapped: str
   const known = /^(GrainAmount|GrainSize|GrainFrequency|PostCropVignette\w*|Clarity2012|Clarity|Sharpness|Version|ProcessVersion|PresetType|Cluster|UUID|SupportsAmount\w*|SupportsColor|SupportsMonochrome|SupportsHighDynamicRange|SupportsNormalDynamicRange|SupportsSceneReferred|SupportsOutputReferred|CameraModelRestriction|Copyright|ContactInfo|HasSettings|ConvertToGrayscale|WhiteBalance|CameraProfile\w*|LookName|Group|Name|ShortName|SortName|Description|ToneCurveName\w*|OverrideLookVignette|AutoLateralCA|LensProfile\w*|LensManualDistortionAmount|PerspectiveUpright|RequiresRGBTables|Amount|Stubbed)$/;
   const labels: [RegExp, string][] = [[/^Dehaze$/, 'Dehaze'], [/^Texture$/, 'Texture'], [/^(LuminanceSmoothing|ColorNoiseReduction)/, 'Noise reduction'],
     [/^Sharpen/, 'Sharpening detail'], [/^(Perspective|Lens|Defringe|Chromatic)/, 'Lens corrections'], [/^Shadow(Tint)$/, 'Calibration shadows'],
-    [/^(Red|Green|Blue)(Hue|Saturation)$/, 'Calibration'], [/^(Gray|Grey)Mixer/, 'B&W mix'], [/^(Mask|Gradient|Circular|Paint|Retouch)/, 'Local adjustments']];
+    [/^(Gray|Grey)Mixer/, 'B&W mix'], [/^(Mask|Gradient|Circular|Paint|Retouch)/, 'Local adjustments']];
   for (const [k, v] of Object.entries(p.s)) {
     if (!v || LR_USED.test(k) || known.test(k)) continue;
     const l = labels.find(([re]) => re.test(k));

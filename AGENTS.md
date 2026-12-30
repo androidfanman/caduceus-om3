@@ -131,6 +131,8 @@ features: a short branch from that release's tag, only then. **One release per v
 2026-12-15, from a contributor's suggestion in #181):** the SD card build is in the same `releases/vX` folder
 (`sd.json`, checksums under `sd/`). No more `vX-sd` folders. `firmware/patch.py --release vX` must rebuild the
 camera-tested package byte for byte (`SHA256SUMS`).
+**The SD card build is a beta (owner, 2026-12-29, #277)** until the owner says otherwise: call it that wherever a release,
+its notes or the docs name it. The firmware build stays the normal release, and "Latest" is unchanged.
 
 ## Owner's workflow (owner, 2026-11-15)
 

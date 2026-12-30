@@ -34,7 +34,14 @@ From v0.40-alpha Picture Mode stays open 30 s when you leave it alone (8 s befor
 **Quicker:** on the super control panel, select the Picture Mode cell and turn a dial. It steps through COLOR 1–4, then
 FILM 1–20.
 
+**In video and S&Q** no films are listed. Video has its own **Picture Mode** setting, on the video menu's Picture Mode/WB
+page. With **Same as photo** (the photo camera icon), Picture Mode shows COLOR 1–4, each with its own settings, and your
+film is back, with your changes, at the first half-press in photo mode. With any other choice it lists the camera's own
+video presets (Cine1, Cine2, Flat, OM-Log400, HLG), as on the original firmware. H.265 has only OM-Log400 and HLG.
+
 ## Naming COLOR 1–4
+
+*Not in v0.42.1: this comes with the next release.*
 
 In Picture Mode, on COLOR 1, 2, 3 or 4 without a film, press **INFO** ("Name INFO" above the title). Type a name (up to 12
 characters) and choose **End**; **MENU**, a half-press, the mode dial or the power switch leaves it as it was. Picture Mode then shows it in place of "Color Profile 1". A
@@ -58,15 +65,16 @@ The rows under Picture Mode change the film (or the COLOR) you're on, straight a
 | **WB Compensation** | Shifts the colour balance: A–B (amber to blue) and G–M (green to magenta), −7 to +7. It is the camera's own WB compensation for the film's white balance mode, so the super control panel's White Balance screen shows the same value. Press **OK** to open the camera's own grid; **MENU** or **OK** brings you back. |
 | **Contrast** | The camera's own contrast. |
 | **Sharpness** | −5 = off, −4 to −1 softer, 0 the camera's normal, +1 and +2 crisper. |
-| **Corrections** | One page, two values. **Noise Filter** (front dial): Off, Low, Std or High. On a COLOR without a film, a "*" shows when it differs from the camera's own Noise Filter setting. **Vignette** (rear dial): Off = the lens's natural darker corners, On = the camera corrects them. Up to v0.41.1 each had its own row. |
+| **Corrections** | One page, two values. **Noise Filter** (front dial): Off, Low, Std or High. On a COLOR without a film, a "*" shows when it differs from the camera's own Noise Filter setting. **Vignette** (rear dial): On (the default) follows the camera's own **Shading Comp.** setting, so the dark corners from the lens are corrected only when Shading Comp. is on too (Shooting Menu 1 › 1. Basic Settings/Image Quality › Shading Comp.). Off = never corrected on this film, even with Shading Comp. on. Up to v0.41.1 each had its own row. |
 | **Shading** | The camera's own Shading setting, −5 to +5: darker or lighter corners, as an effect. |
 | **Glow / Clarity** | One page, one value (either dial). +1 to +5 adds Clarity (crisper local contrast). −1 to −5 adds a soft glow. Both show in live view. 0 = off. Up to v0.42-beta the signs were the other way round; saved settings keep their look. |
 | **Halation** | One page, two values. **Strength** (rear dial), 0 to 5: a red-orange glow around bright lights, as on cinema film (CineStill). Works with or without Glow; fades out in bright daylight scenes. The halo fades away from the light. Saving takes a little longer with it on (much less since v0.30.3, and less again since v0.40-beta3). **Radius** (front dial): Tight, Medium or Wide, how far the glow spreads (about 32, 64 and 128 pixels). Each film keeps its own. Up to v0.41.1 Radius had its own row, and up to v0.42-beta a fourth setting, Bloom; a film set to Bloom now uses Medium. |
 | **Film Grain** | One page, two values. **Strength** (rear dial): our own colour grain, Off and 1 to 5 (a film's Low / Med / High become 2 / 3 / 5); highlights stay white and Halation keeps its glow. Added in colour, with no extra wait after the photo. **Size** (front dial): Fine, Medium or Coarse. Up to v0.41.1 Size had its own row. |
 | **Border** | −5 to +5, the same width on every side: minus is black, plus is white, 0 is off. JPEG only: the photo keeps its size and the border covers its outer edge; RAW is untouched. From v0.41 live view shows the whole band, on the rear screen and in the viewfinder, and on the COLOR / FILM pages; the grid stops at it. Not in video. |
 
-The rows come five to a page in the order of Lightroom's and Camera Raw's panels: white balance and tone, then the
-curves and colour, then detail and lens, then the effects and the border. The 20 film sims have their own Color Mix and RGB
+The rows come five to a page, in the order of the table above: the tone curve and the color rows first (Tone Curve to Color
+Channels, and Color Filter on B&W), then WB Compensation and Contrast, then Sharpness and Corrections, then the effects
+(Shading, Glow / Clarity, Halation, Film Grain) and Border last. The 20 film sims have their own Color Mix and RGB
 curves once the camera has taken `CURVES.BIN` (from v0.30); changing them on a film gives it a "*" like any other row.
 
 <!-- picture: the Picture Mode rows for one film -->
@@ -108,9 +116,10 @@ classic split tone use both: for example blue shadows and orange highlights.
 Both are in the camera's **Button Function** menu, with the other buttons.
 
 - **Arrow keys:** set the arrow pad (✥) to **Direct Function**. Then ▲ ◀ ▶ ▼ each have their own row: pick most functions
-  for each. Press, long press, and hold with a dial turned work as on the other buttons. Keystone Comp., Flicker Scan
-  and REC are not offered: an arrow cannot turn the first two off, and REC does nothing on one. Put them on Fn, Delete
-  or another button. An arrow that had one set before reads as Off.
+  for each. Press, long press, and hold with a dial turned work as on the other buttons. Nine
+  functions are not offered. Magnify, Multi Function, HDR, High Res Shot, Live ND and Live GND use the arrows
+  themselves; an arrow cannot turn Keystone Comp. and Flicker Scan off again; and REC does nothing on one. Put them on
+  Fn, Delete or another button. An arrow that had Keystone Comp., Flicker Scan or REC set before reads as Off.
 - **Delete button** (v0.29.3): its row (the trash can, after ▼) takes any function Fn can, in photo and video mode.
   Playback still erases with it; Off keeps it as before.
 - **Creative Dial:** the rows **CRT, ART, COLOR and MONO** are the four positions of the front dial. Set each to
@@ -196,6 +205,20 @@ and a small cross in the centre, so the picture stays clear). They help keep the
 two halves, and in XPan, 21:9 and 5:4 they sit inside the crop. With a film's Border on, Ticks shows only its centre
 cross beside the frame. Like the camera's own grids, they also show in video.
 
+## The level gauge: a line across the picture (from v0.42)
+
+Custom menu → **5. Grid/Other Displays** → **Grid Settings** has four rows for the level gauge, after the camera's own:
+
+| Row | Choices | Default |
+|---|---|---|
+| **Level Gauge** | **Standard**: the camera's own gauge. **Caduceus**: one line across the picture that turns and moves with the camera | Standard |
+| **Level Color (Tilted)** | The line's color while the camera is not level: White, Red, Yellow, Orange, Green, Light Blue, Blue or Magenta | White |
+| **Level Color (Level)** | Its color when the camera is level: the same eight | Green |
+| **Level Line Shows** | **Both**; **Horizontal**: the line only turns, for a camera leaning to one side; **Vertical**: it only moves up and down, for a camera pointing up or down | Both |
+
+The last three change only the Caduceus line. To see the level, press **INFO** until the display that has it comes up. The
+line works with the camera held upright too, and in the viewfinder.
+
 ## Choosing what the shooting screen shows (v0.40-beta)
 
 Custom menu → **4. Information** → **Camera Info Settings** → **Information 1**, **2** or **3** (press ▶): after the
@@ -265,6 +288,9 @@ shooting screen move with it at once, as when you flip the lever.
 - The lever wins: flipping the Fn lever ends a swap, so after a flip the dials always do what the lever says.
 - With Fn Lever Function mode1 the button swaps whatever the lever chose; with mode2 or Off the button alone switches.
 - Every power-on starts unswapped. Nothing to put on the card.
+
+**Picture Mode** is for the photo buttons only: Caduceus is for photos, so the video buttons' lists don't offer it. A video
+button you set to it before reads as Off and does nothing.
 
 ## Night Mode: red menus and dim screens on a button
 

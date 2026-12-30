@@ -4,7 +4,7 @@
  *
  * - The colors (research/notes/2026-12-28-night-mode-the-palette-words.md). Everything the camera draws over the picture is made of
  *   palette entries. The display driver turns each entry into the screen's own word {see-through, Cr, Cb, Y} in one
- *   small routine (0x6020f248; its only callers are the three layers' palette uploads and the AF / face frames'), for
+ *   small routine (0x6020f248; its only callers are the three layers' palette uploads and a factory shell color test), for
  *   the rear screen and the viewfinder alike. .hook_nip there -> ni_pal: with Night Mode on, the word is red at the
  *   entry's own brightness, so light on dark stays light on dark. The GUI's own palettes are never changed.
  * - The dimming (research/notes/2026-12-28-night-mode-the-screen-brightness.md): with Night Mode on, both screens run at the
@@ -13,7 +13,7 @@
  *   panel level (brightness set by hand, automatic and at switch-on all go through it), .hook_nig at the OSD gain that
  *   the camera pairs with the panel level -> ni_gain.
  * - The switch: ni_press marks the GUI's palettes changed (its own bytes, NI_DIRTY), so the camera's next screen update
- *   sends them all again (an eye at the viewfinder sends them anyway), then sends the display its brightness command.
+ *   sends them all again (an eye at the viewfinder sends them anyway), then lets the stock code set the brightness again.
  * - ni_pal and the brightness hooks run while the camera starts, before section 6 is copied: they and ni_on are in
  *   section 1's tail (.ext1).
  * - Off at each power-on.
@@ -30,8 +30,7 @@
  .set NI_EMIN, 7                  /* the viewfinder's panel level at -7 and its OSD gain (table 0x602d5638) */
  .set NI_GMIN, 128
  .set NI_GOFF, 32                 /* the OSD gain of the viewfinder's dark mode (0x601f4c1d): left alone */
- .set NI_LSET, 33401              /* the settings the camera itself restores the brightness from, -7..7: rear screen */
- .set NI_ESET, 55289              /* viewfinder */
+ .set NI_GMODE, 0xa32da67d        /* the byte the stock OSD gain setter reads first (.hook_nig) */
 
 .section .hook_nil,"ax"
  jmp ni_lcd                        /* stock 0x601f3ca9: mov d0,d2; mov 6,d0; mov 2,d1 (5 bytes) */
@@ -113,40 +112,20 @@ ni_gain:
  beq 1f
  mov NI_GMIN,d0
 1:
- movbu (0xa32da67d),d1            /* the stock instruction */
+ movbu (NI_GMODE),d1              /* the stock instruction */
  jmp NI_GAINR
 ni_on:                            /* 1 = night colors and dim screens */
  .byte 0
  .balign 4
 
 .section .ext16,"ax"
-/* ni_press: `call ni_press,[d2,d3,a2,a3],24`, d0 = the dispatcher's caller (ds_val). As ds_press: only a press from the
- * key handler, one per 250 ms. */
+/* ni_press: `call ni_press,[d2,d3,a2,a3],84`, d0 = the dispatcher's caller (ds_val). A press (dialswap.s ds_key)
+ * switches Night Mode. The frame is the stock code's at NI_BRIGHT, which ends a press: keep the two the same. */
 ni_press:
- mov d0,d3
- mov (ds_ev),d1
- mov DS_KTAB,a0
- mov DS_KN,d2
-2:
- mov (a0),d0
- cmp d1,d0
- beq 3f
- add 20,a0
- add -1,d2
- bne 2b
- bra 9f
-3:
- mov (8,a0),d0
- cmp 0,d0
- bne 9f                           /* a release or a hold: nothing */
- cmp DS_KCALL,d3
- bne 9f                           /* not the key handler: a question, not a press */
- mov (USCLK),d0                   /* counts down */
- mov (ni_bt),d1
- mov d0,(ni_bt)
- sub d0,d1
- cmp DS_DEB,d1
- bcs 9f
+ mov ni_bt,a1
+ call ds_key,[d2,d3],12
+ cmp 1,d0
+ bne 9f
  movbu (ni_on),d0
  xor 1,d0
  movbu d0,(ni_on)
@@ -161,33 +140,13 @@ ni_press:
  add 2,a0
  add -1,d1
  bne 4b
-/* the brightness again: the display's own command 7 with the setting's index 0..14, as 0x601f34bf sends it (the hooks
- * above lower it while Night Mode is on) */
+/* the brightness again: the stock code does it from here and returns for us with our own frame (`ret [d2,d3,a2,a3],84`),
+ * so ni_press has its frame. It sends the display's command 7 with the brightness setting of the screen that is on (the
+ * hooks above lower it while Night Mode is on) */
  call NI_AEFORCE,[],0             /* automatic viewfinder brightness: set again at its next step */
- call NI_DEV,[],0                 /* d0 bit 0: rear screen on, bit 1: viewfinder on */
- mov NI_LSET,d1
- btst 1,d0
- bne 5f
- btst 2,d0
- beq 9f
- mov NI_ESET,d1
-5:
- mov d1,d0
- mov 0,a0
- clr d1
- call NI_GETSET,[d2,d3],12
- add 7,d0
- cmp 14,d0
- bhi 9f                           /* not -7..7 */
- mov d0,(4,sp)
- movhu (NI_DISPQ),d0
- exth d0
- mov 7,d1
- mov sp,a0
- inc4 a0
- call NI_SEND,[d2,d3,a2,a3],72    /* waits until the display has taken it */
+ jmp NI_BRIGHT
 9:
- ret [d2,d3,a2,a3],24
+ ret [d2,d3,a2,a3],84
 
 ni_str:                            /* jmp from pmbtn.s pm_str (its frame, ret [d2],8; d0 the id): our two strings, else on */
  cmp NI_ST0,d0

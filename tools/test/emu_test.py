@@ -10,7 +10,7 @@ stock firmware (--stock, else $OM3_STOCK, else $OM3_WORK/stock). --repeat N runs
 --without BUILD_DIR (needs --only) runs those tests on a build without the fix and exits 1 if any passes.
 Exit 0 when every test passes, 1 otherwise.
 """
-import argparse, base64, datetime, functools, importlib.util, json, math, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
+import argparse, base64, concurrent.futures, datetime, functools, importlib.util, json, math, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -96,6 +96,12 @@ CROPQ_GUI = {   # (the record mode asked, w, h, the note's code, w, h): the reco
     (57, 5184, 1920, 1, 5184, 1920): 1, (57, 5184, 1920, 2, 5184, 1920): 2, (57, 5184, 2224, 1, 5184, 1920): 57,
     (57, 5184, 1920, 0, 5184, 1920): 57, (1, 5184, 2920, 5, 5184, 2920): 1}
 CROPQ_PICTURE = {(5, 1): 16, (1, 1): 1, (5, 57): 0}   # 0x6110130d (file type, record mode): the quality picture code
+# #182 Night Mode on, by direct calls from its hook sites: what the stock code gets back. The two "off" values pass
+# unchanged (a screen that is off or in the viewfinder's dark mode stays so); a usual one is lowered, so it was on.
+NIGHTOFF, NIGHTDARK = 'night-mode-keeps-the-backlight-off', 'night-mode-keeps-the-viewfinder-dark'
+NIGHT_GUARDS = {   # test: (hook site, where ni_lcd / ni_gain go back to, the register there, {given in d0: got})
+    NIGHTOFF: (0x601f3ca9, 0x601f3cae, 'd2', {0x437e0000: 0x437e0000, 0x422a0000: 0x40200000}),   # 254.0; 42.5 -> 2.5 %
+    NIGHTDARK: (0x601f3639, 0x601f363f, 'd0', {32: 32, 101: 128})}                                 # OSD gain
 GRAIN_GAINS = {1: (400, 175), 3: (1024, 448), 5: (1536, 672)}   # strength -> texture Y gain, Cb / Cr gain (xblock.s)
 # fix/section-gates (2026-11-17): live view's picture set-up runs three section-2 sites that lead into section 6, also at
 # power-on, while the camera may still be marking section 6 ready (research/NOTES.md "Section order audit"). Each site,
@@ -650,6 +656,10 @@ WHEEL_OPENS_ON_HUE = (f'{OPEN_WHEEL} {AXIS_IS(2)} {LABEL_IS("Hue")} {HBAR_IS(0, 
                       f'{LABEL_IS("Hue")} {HBAR_IS(0, 1, 0, 0, 2)} info wait info wait {AXIS_IS(1)} down wait up wait '
                       f'{AXIS_IS(2)} {LABEL_IS("Hue")} menu wait menu wait s1 wait wait {OPEN_WHEEL} {AXIS_IS(2)} '
                       f'{HBAR_IS(0, 1, 0, 0, 2)} poweroff')
+# gd_set leaves a guide picture it does not know (another size) alone: before, it returned with another function's frame
+# and the camera crashed as the wheel opened.
+WHEEL_UNKNOWN_GUIDE = (f"s1 wait poke:{GDESC + 2:x}={U16(180)} ok ok {'down ' * _PM_AT['Color wheel']}wait {AXIS_IS(2)} "
+                       f'expect:mem:{GDESC + 2:x}={U16(180)} info wait {AXIS_IS(0)} menu wait poweroff')
 WHEEL_DELETE_OFF_ROW = (f'{OPEN_WHEEL} down wait down wait delete wait up wait up wait {AXIS_IS(2)} info wait {AXIS_IS(0)} '
                         f'expect:val:2197=1 poweroff')
 # split-tone row (2026-11-22): the Shadows / Highlights wheels are their own Picture Mode row, right under the colour
@@ -759,7 +769,8 @@ BALANCE_KEPT_AGAIN = f's1 wait wait expect:p:65=02 {OPEN_SPLIT} {STRIP_IS(0, 0, 
 # (front dial mark, word, swatch) and "Tint" with its value go too; the bar's B field shows the value. (The wheel
 # record's +11 / +2 at 0 in sp_case, a blank dial label from xb_vl.) Shadows, Highlights and the colour wheel row
 # keep them, and the rear dial still sets Balance.
-COLOR_WORDS, TINT_WORDS = '600,100,780,150', '660,452,780,492'
+# The camera's wheel is between them: its soft edge covers y 146 to 452.
+COLOR_WORDS, TINT_WORDS = '600,100,780,145', '660,455,780,492'
 SPLIT_BALANCE_NO_LABELS = (f'{OPEN_SPLIT} {LABEL_IS("Tint")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} info wait '
                            f'{AXIS_IS(6)} {LABEL_IS("blank")} expect:noink:{COLOR_WORDS} expect:noink:{TINT_WORDS} main+1 wait '
                            f'{STRIP_IS(0, 0, 0, 0, 1, 2)} {LABEL_IS("blank")} expect:noink:{COLOR_WORDS} expect:noink:{TINT_WORDS} '
@@ -845,10 +856,11 @@ EXTRAS_STEP_WRITES_CURSOR = (f'{OPEN_WHEEL} {LABEL_IS("Hue")} pokep:0x{{AXIS}}=0
 # settings, ~355k of ~2.6M instructions a click. The picture follows each click, and a click back gives the frame
 # before it. The first click on a page puts the '*' up, so the frames are compared from the second on.
 OPEN_MIX = f's1 wait wait ok wait ok wait {PM_DOWN("Color Mix")}'
-# CPU 1 draws the Color Mix page's wheel (hvbars.s hv_mx), which om-emu does not run. These check what CPU 0 hands it in
-# hv_mxs. That is 1 on the page, the chosen color, then each dot's x, y from the center, y up. The numbers are kept apart
+# CPU 1 draws our dots on the Color Mix page's wheel (hvbars.s hv_mx), which om-emu does not run: it shows the camera's
+# own wheel. These check what CPU 0 hands it in hv_mxs. That is 1 on the page, the chosen color, then each dot's x, y
+# from the center, y up. The numbers are kept apart
 # from rgbpics.py's on purpose. A hue step is 7 degrees. The radius is 87 + 467 / 64 a strength step. Our own layer must
-# be clear over the wheel (luma 10, om-emu's dark menu).
+# be clear over the wheel: the camera's own wheel shows, with the same luma as on the Color wheel page.
 def MIX_DOTS(chosen, *mix):
     """hv_mxs for the chosen color (0..2) and hue, strength of red, green, blue."""
     out = [1, chosen]
@@ -863,8 +875,9 @@ MIX_DOTS_FOLLOW = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} sub-1 wait {MIX_
                    f'{MIX_DOTS(1, 1, 1, -7, 0, 0, -7)} info wait {MIX_DOTS(0, 1, 1, -7, 0, 0, -7)} poweroff')
 MIX_DOTS_LEAVE = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} up wait {MIX_DOTS_OFF} down wait {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} '
                   f'down wait {MIX_DOTS_OFF} up wait menu wait {MIX_DOTS_OFF} poweroff')
-MIX_LAYER_CLEAR = f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} ' + ' '.join(f'expect:pxy:{x},{y},5,15' for x, y in (
-    (554, 160), (590, 300), (596, 300), (694, 185), (693, 410), (760, 350), (694, 300))) + ' poweroff'
+MIX_LAYER_CLEAR = f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} ' + ' '.join(f'expect:pxy:{x},{y},{v - 5},{v + 5}' for x, y, v in (
+    (554, 160, 11), (590, 300, 102), (596, 300, 103), (694, 185, 117), (693, 410, 68), (760, 350, 103),
+    (694, 300, 148))) + ' poweroff'
 # menu-order ("Add a title label to the color mix page, like ... Channel Swap"): "Color Mix" over its guide
 MIX_TITLE = f'{OPEN_MIX} expect:ink:165,470,320,490 poweroff'   # #159 camera-titles-5: at the left
 # The Mix page's guide names its color too, under "Color Mix". INFO steps red, blue, green: clockwise round the wheel.
@@ -872,7 +885,7 @@ MIX_GUIDE_COLOUR = (f'{OPEN_MIX} expect:pxy:250,535,240,255 info wait expect:pxy
                     f'info wait expect:pxy:315,535,240,255 info wait expect:pxy:250,535,240,255 poweroff')
 # The header's middle holds the color's letter alone, on the line of the values beside it (their digits are rows 113..136).
 LETTER_ALONE = ('expect:ink:684,113,704,114 expect:ink:684,135,704,136 expect:noink:640,85,775,109 '
-                'expect:noink:640,141,775,146 expect:noink:708,85,775,146')
+                'expect:noink:640,141,775,145 expect:noink:708,85,775,145')
 MIX_LETTER = f'{OPEN_MIX} {LETTER_ALONE} info wait {LETTER_ALONE} main+1 wait sub+1 wait {LETTER_ALONE} poweroff'
 CURVES_LETTER = HS_ROW + f'expect:noink:640,85,775,146 {HS_TO_RGB} {LETTER_ALONE} poweroff'
 PANEL_MODE = 2191
@@ -1223,6 +1236,8 @@ BAND_BLACK = 'expect:pxy:60,300,0,5'
 BAND_OUTLINE = 'expect:pxy:51,300,90,115 expect:pxy:60,300,0,5'
 # #207: the band's left, top and right strips at Border 3, dark on a screen without the band
 BAND_AREA_DARK = 'expect:pxy:60,300,0,60 expect:pxy:300,12,0,60 expect:pxy:835,300,0,60'
+# The same strips on Device Connection, a white page with a black title bar
+PAGE_AREA_WHITE = 'expect:pxy:60,300,250,255 expect:pxy:835,300,250,255'
 # The |o| button's own function: the rear screen from live view to the super control panel, and back.
 REAR_PANEL_ON = 'lvkey wait wait expect:gui:ID_ST_CA_REQ_DISP'
 REAR_PANEL_OFF = 'lvkey wait wait'
@@ -1510,13 +1525,13 @@ def CROP_SAVED(v):                               # crop built-in 1: the camera's
     return ((0x2c2, f'{v:02x}'), (0x32458, f'{v:02x}'))   # copies in store M), as for its own ratios
 
 
-# #97: Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Magnify (two rows up from Off
-# in its picker, first column; Off is in the last of the 4 since #250), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
-DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up left left left ok wait menu wait menu wait'
-# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 7 rows up and one left). Held, Delete posts
+# #97: Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Magnify (three rows up from Off
+# in its picker; both in the first of its 4 columns since #182), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
+DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up up ok wait menu wait menu wait'
+# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 7 rows up and two left). Held, Delete posts
 # its long press (om-emu: while Keystone is open); the camera's long-press handler for a Keystone state (0x610a4327, AF-ON's
 # long press there) runs the function's long-press step by the pressed button's setting: for Keystone, KEYSTONE_LONG.
-DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' left ok wait menu wait menu wait'
+DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' left left ok wait menu wait menu wait'
 KEYSTONE_LONG = '61083d86'
 # #213: the arrow pad on Direct Function, then the up row's picker (it opens on Exp. Comp.); and the |o| button = CP
 ARROW_ROWS = 'menu left left left left left ok ok wait' + ' down' * 5 + ' ok wait left wait ok wait'
@@ -1812,9 +1827,9 @@ FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   
 # power-off does not finish in that mode (S-SHUTDOWN, also on a build without this feature), so those runs end with a
 # half-press click, whose release writes the debug log, and no power-off.
 # Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Peaking (from Off: three rows up,
-# one left), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
+# two left), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
 PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
-                     ' ok wait up up up left ok wait menu wait menu wait')
+                     ' ok wait up up up left left ok wait menu wait menu wait')
 PK_STOP = '60cedf72'
 # Dial Swap: the same Delete row -> Dial Swap (#250, #182: Night Mode, Dial Swap, Picture Mode, Off in its picker, so two left from Off), back to shooting.
 DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left ok wait menu wait menu wait'
@@ -1828,6 +1843,16 @@ PM_LVKEY = 'menu left left left left left ok ok down down ok wait down right rig
 PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
             'wait down right right ok wait menu wait menu wait')
 PM_LINE = lambda p, o, f: rf'^picture-mode-button: presses={p} opened={o} panel_turned={f} checked=\d+$'
+# #281: the video codec and the video buttons. The menu opens on the page it was left on: V_CODEC_10 from the shooting
+# menu's first page, V_DELETE / V_DELETE_C open the video Delete button's list (cursor on Off) from the first page / the
+# codec's page, P_DELETE_C the photo one.
+V_CODEC_ROW = 'wait down down wait ok wait right wait ok wait wait s1 wait wait expect:val:2131=1'
+V_CODEC_10 = f'menu wait {" ".join(["left"] * 21)} {V_CODEC_ROW}'
+V_DELETE_ROW = 'wait ok wait down wait ok wait up wait up wait ok wait'
+V_DELETE = f'menu wait {" ".join(["left"] * 12)} {V_DELETE_ROW}'
+V_DELETE_C = f'menu wait {" ".join(["right"] * 9)} {V_DELETE_ROW}'
+P_DELETE_C = f'menu wait {" ".join(["right"] * 9)} wait ok wait ok wait {" ".join(["down"] * 10)} wait ok wait'
+V_PICK_LEFT = 'left wait ok wait wait s1 wait wait'         # the choice left of Off
 # #182 Night Mode on a button (night.s): the Delete row -> Night Mode (left of Dial Swap: three left from Off)
 NI_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left left ok wait menu wait menu wait'
 NI_LINE = lambda on, n: rf'^night-mode: on={on} presses={n}$'
@@ -1917,6 +1942,48 @@ def film_iso_waits_for_the_first_look(hits):
 # Peaking from the menu: the two rows set (OK steps each in place), in a boot of their own
 PK_SET = lambda r1, r2: Boot(f'wait wait s1 wait wait {PK_ROWS(r1, r2)} s1 wait wait poweroff',
                             expect=[PK_ROWS_ARE(r1 % 3, r2 % 2)])
+
+# #283: films are for photos: video and S&Q list COLOR 1-4 only, each with its own settings, and the photo film comes back.
+# FILM 6 lies on COLOR 2, here with two changes of the owner's: its first colour's Saturation at 2 (setting 940) and Film
+# Grain 1 (slot +53, P + 149). As built FILM 6 has Saturation 0, setting 942 at 1 and Contrast (909) 1; COLOR 2's own are
+# 1, 0 and 0. P + 713 is the film on COLOR 2 (0 none). The photo list has the arrow of more pictures at its left end.
+VF_IN, VF_OUT, VF_HP = 'ok wait ok wait wait', 'menu wait s1 wait wait', 's1 wait wait'
+VF_EDIT = ('down wait down wait info wait main+2 wait up wait up wait up wait up wait main+1 wait')
+VF_FILM_6 = f'{VF_HP} ok wait ok wait {_R(9)}{VF_EDIT} menu wait wait {VF_HP}'
+VF_IS_FILM = 'expect:p:713=01 expect:val:940=2 expect:val:942=1 expect:val:909=1 expect:p:149=01'
+VF_IS_COLOR = 'expect:p:713=00 expect:val:940=1 expect:val:942=0 expect:val:909=0 expect:p:149=00'
+VF_MORE = '0,515,40,590'
+VF_PICK = f'{VF_IN} right wait ok wait wait {VF_OUT}'          # COLOR 3, from COLOR 2
+VF_TO_VIDEO, VF_TO_PHOTO = f'pset:1 wait wait {VF_HP}', f'pset:2 wait wait {VF_HP}'
+VF_PHOTO_BOOT = Boot(f'{VF_FILM_6} {VF_IS_FILM} poweroff')
+VF_BACK = Boot(f'{VF_HP} {VF_IS_FILM} poweroff', expect=[P_FILM_LINE])
+VF_VIDEO = lambda tokens, **kw: Boot(f'{VF_HP} {tokens}', photo_switch=PHOTO_SWITCH_VIDEO, **kw)
+VF_NO_FILM_NAME = [r'^picture: name="COLOR \d"']
+VF_WRITERS = ('fl_sw', 'rc_put', 'pf_put1', 'ss_put', 'cm_wr')      # our film and settings writers
+VF_COUNT = ' '.join(f'count:{{{n}}}:*' for n in VF_WRITERS)
+VF_COUNT_0 = ' '.join(f'expect:count:{{{n}}}=0' for n in VF_WRITERS)
+VF_LIST = (f'{VF_IN} expect:noink:{VF_MORE} {VF_IS_COLOR} ' + 'right wait expect:p:712=05000000 ' * 2 +
+           f'expect:noink:{VF_MORE} {VF_OUT} poweroff')
+# The settings of a second film, FILM 1 on COLOR 1 (C1's, BOOT1_ASSIGN_C1), as built and with nothing on COLOR 2
+VF_C1 = f'mode:{MODE_DIAL_C1} wait wait wait {VF_HP} expect:p:712=01000000'
+VF_P = f'mode:{MODE_DIAL_P} wait wait wait {VF_HP} expect:p:713=01 expect:val:942=1 expect:val:909=1'
+
+# #285: Assign, Reset and Recall on the movie tab's Custom Mode > C1, after BOOT1_ASSIGN_C1. The counts are on the
+# camera's own routines, so a walk that misses the menu fails. The menu opens on the page used last: VC_MENU after
+# BOOT1_ASSIGN_C1, VC_MENU_PHOTO from the movie tab's Custom Mode to the photo one, VC_MENU_BACK the other way.
+VC_MENU = 'menu wait ' + 'left wait ' * 21 + 'ok wait ok wait'
+VC_MENU_PHOTO = 'menu wait ' + 'left wait ' * 18 + 'ok wait ok wait'
+VC_MENU_BACK = 'menu wait ' + 'right wait ' * 18 + 'ok wait ok wait'
+VC_RAN = lambda sym, keys: f'count:{{{sym}}}:* {keys} expect:count:{{{sym}}}=1 menu wait menu wait menu wait'
+VC_SET = VC_RAN('cm_stock', 'down wait ok wait ok wait')
+VC_RESET = VC_RAN('cm_xstock', 'down wait ok wait down wait ok wait')
+VC_RECALL = VC_RAN('cm_rstock', 'ok wait up wait ok wait wait')
+VC_C1_KEPT = [r'^group: name=C1 save=Reset films="1 own own own" picture="FILM 1" own_copy="kept"',
+              r'^fn-lever-mode: name=C1 drive=0/255 subject=0/255 pos=1$']
+VC_C1_EMPTY = [r'^group: name=C1 save=Reset films="not assigned" picture="-" own_copy="to build"',
+               r'^fn-lever-mode: name=C1 drive=255/255 subject=255/255 pos=255$']
+VC_LOOK_AT_C1 = Boot(f'{VF_HP} mode:{MODE_DIAL_C1} wait wait wait {VF_HP} poweroff', expect=[C1_FILM_LINE, *VC_C1_KEPT])
+
 
 TESTS = {
     'boot-smoke': [        # the card files are checked after the first log: the second click's has the answer
@@ -2091,9 +2158,14 @@ TESTS = {
         Boot(f's1 wait wait {NI_DELETE} s1 wait wait poke:a32da640=01000000 pokeb:a32da674=20 delete wait '
              'expect:mem:a32da674=77 s1 wait wait poweroff', env=(('DEVICE', 'evf'),), expect=[NI_LINE('yes', 1)]),
     ],
-    'night-mode-off-leaves-colors-and-brightness': [   # behavior left alone: Delete not set to it
-        Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_DIM} delete wait menu wait menu wait expect:nohit s1 wait wait poweroff',
-             expect=[NI_LINE('no', 0)]),
+    'night-mode-off-leaves-colors-and-brightness': [   # behavior left alone: Delete not set to it. An eye at the
+        # viewfinder and away again sends the palettes and the rear screen's brightness: the stock white, 42.5 percent
+        Boot(f's1 wait wait hit:{NI_WORD}:d0=235,d1=128,d2=128 delete wait eye wait wait tft wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
+        Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_USUAL} delete wait eye wait wait tft wait wait expect:hit '
+             's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
+        Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_DIM} delete wait eye wait wait tft wait wait expect:nohit '
+             's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
     ],
     # #137 Picture Mode on a button (pmbtn.s): the press and release do OK's, and the panel OK opens comes up on
     # Picture Mode (ID_ST_DIRECT_PICTUREMODE_ART) instead.
@@ -2124,6 +2196,28 @@ TESTS = {
     ],
     'picture-mode-button-not-assigned': [           # behaviour left alone: no button set to it, OK opens the panel
         Boot(f's1 wait wait delete wait {SHOOTING} ok wait {PANEL} s1 wait wait poweroff', expect=[PM_LINE(0, 0, 0)]),
+    ],
+    # #281: no Picture Mode on a video button. The other buttons' lists: VBTNS; one set by an earlier version: VBTNOLD
+    'picture-mode-button-not-offered-in-8-bit-video': [
+        Boot(f's1 wait wait expect:val:2131=0 {V_DELETE} {V_PICK_LEFT} expect:val:1276=3990 poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO),
+    ],
+    'picture-mode-button-not-offered-in-10-bit-video': [
+        Boot(f's1 wait wait {V_CODEC_10} {V_DELETE_C} {V_PICK_LEFT} expect:val:1276=3990 poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO),
+    ],
+    'dial-swap-on-a-video-button': [                # behaviour left alone (owner, 2026-12-29): both stay in the video lists
+        Boot(f's1 wait wait {V_DELETE} {V_PICK_LEFT} expect:val:1276=3990 delete wait wait s1 wait wait poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO, expect=[r'^dial-swap: on=yes presses=1 ']),
+    ],
+    'night-mode-on-a-video-button': [
+        Boot(f's1 wait wait {V_DELETE} left wait {V_PICK_LEFT} expect:val:1276=3992 delete wait wait s1 wait wait poweroff',
+             photo_switch=PHOTO_SWITCH_VIDEO, expect=[NI_LINE('yes', 1)]),
+    ],
+    'picture-mode-button-for-photos-with-a-10-bit-codec': [   # behaviour left alone: the photo list and press
+        Boot(f's1 wait wait {V_CODEC_10} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+        Boot(f's1 wait wait expect:val:2131=1 {P_DELETE_C} {V_PICK_LEFT} expect:val:570=3991 delete wait {PICTURE_MODE} '
+             's1 wait wait poweroff', expect=[PM_LINE(1, 1, 1)]),
     ],
     'dial-swap-not-assigned-leaves-the-dials': [    # behaviour left alone: Delete not set to it, dials as stock
         Boot(f's1 wait wait delete wait hit:6108355a:a2={FRONT_POS1} main+1 wait expect:hit s1 wait wait poweroff',
@@ -2554,9 +2648,11 @@ TESTS = {
     'border-band-back-after-the-rear-control-panel': [
         Boot(f's1 wait wait {BORDER_TO_3} {REAR_PANEL_ON} {BAND_AREA_DARK} {REAR_PANEL_OFF} {BAND_WHITE} poweroff')],
     # The reported screen (camera 2026-12-18: a pink band, the menu color's index 6).
+    # The black band shows on the white page, the white one on its black title bar.
     # No power-off: om-emu's does not end from here, with the Wi-Fi request unanswered.
     'border-band-not-on-device-connection': [
-        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {TAP_DEVICE_CONNECTION} {BAND_AREA_DARK}')],
+        Boot(f's1 wait wait {BORDER_TO_M3} {BAND_BLACK} {TAP_DEVICE_CONNECTION} {PAGE_AREA_WHITE}'),
+        Boot(f's1 wait wait {BORDER_FROM_M3} {BORDER_TO_3} {BAND_WHITE} {TAP_DEVICE_CONNECTION} expect:pxy:300,12,0,60')],
     # The first-time page of the same icon, at its own GUI state. The band was never on it: a guard.
     'border-band-not-on-connection-setup': [
         Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {TAP_WIFI} {BAND_AREA_DARK} menu wait wait {BAND_WHITE} poweroff')],
@@ -2627,13 +2723,13 @@ TESTS = {
     ],
     # hsl-swatches: the viewfinder's GUI is 100 px narrower than the rear screen's: the curve graph stays inside its page
     # box (80 px left of the rear's), and the H/S/L and Split Tone hints stay clear of the left column (the shot
-    # is the 800 x 600 GUI x 1.28). Where CPU 1 puts the Color Mix wheel is checked on the camera only:
-    # om-emu does not draw it.
+    # is the 800 x 600 GUI x 1.28; the wheel's soft edge ends at x 982). Where CPU 1 puts our Color Mix dots is checked on
+    # the camera only: om-emu does not draw them.
     'graphs-and-bar-hints-in-the-viewfinder': [
         Boot('s1 ok ok wait down wait expect:ink:586,568,602,584 expect:noink:990,140,1020,540 '
              'down wait main+1 wait main+1 wait expect:noink:150,595,200,630 expect:ink:205,595,270,630 '
              'down wait main+1 wait main+1 wait main+1 wait expect:noink:142,595,178,630 expect:ink:184,595,250,630 '
-             f'down wait expect:noink:975,220,1020,550 {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} poweroff', env=(('DEVICE', 'evf'),)),
+             f'down wait expect:noink:986,220,1020,550 {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} poweroff', env=(('DEVICE', 'evf'),)),
     ],
     # #127: at viewfinder Styles 1 / 2 OSD1 is not scaled as the grid's layer is, and the band sat 13 px inside the
     # picture (camera 2026-12-09). 16:9 at Style 1: the picture is x 1..1022, y 59..633 (the stock frame line).
@@ -3238,11 +3334,13 @@ TESTS = {
         Boot(f's1 wait wait {LVKEY_CP} s1 wait wait count:{CP_DIAL_RELEASE}:* lvkey:down wait main+1 wait up wait '
              f'expect:count:{CP_DIAL_RELEASE}=0 lvkey:up wait expect:count:{CP_DIAL_RELEASE}=1 s1 wait wait poweroff'),
     ],
+    # The last Delete leaves Magnify: a power-off while magnified logs a harmless info message, on stock too, and om-emu stops at it.
     'crop-magnify-finds-its-zoom-area': [
         Boot(f's1 wait wait {PICK_ASPECT(6)} s1 wait wait {DELETE_MAGNIFY} s1 wait wait hit:{ZOOM_ROW}:a3=2 delete wait '
-             'expect:hit delete wait s1 wait wait poweroff', expect=[CROP_NOW(6), CROP_ZOOM_MAPPED()]),
+             'expect:hit delete wait delete wait s1 wait wait poweroff', expect=[CROP_NOW(6), CROP_ZOOM_MAPPED()]),
         Boot(f'wait wait {CROP_ASPECT_IS(6)} s1 wait wait {SCP_ASPECT(-1)} {CROP_ASPECT_IS(5)} s1 wait wait '
-             f'hit:{ZOOM_ROW}:a3=0 delete wait expect:hit delete wait s1 wait wait poweroff', expect=[CROP_NOW(5), CROP_ZOOM_MAPPED()]),
+             f'hit:{ZOOM_ROW}:a3=0 delete wait expect:hit delete wait delete wait s1 wait wait poweroff',
+             expect=[CROP_NOW(5), CROP_ZOOM_MAPPED()]),
     ],
     # crop built-in 2 (#204): Magnify keeps its frame inside the crop. adjustZoomFrameLimitPos took the base ratio's
     # rectangle since #97 (16:9's at XPan / 21:9: the frame could go into the bars); cr_zl narrows it to the strip,
@@ -3932,8 +4030,8 @@ TESTS = {
     ],
     # End while the camera saves its settings (UB_BUSY): the name goes into them at the next shooting-screen update.
     'color-name-waits-for-the-cameras-own-save': [
-        Boot(f's1 wait wait {NAME_COLOR_1} {KB_Q} down down left wait poke:{{UB_BUSY}}=01 ok wait expect:mem:{CN_M:x}=0000 '
-             f'poke:{{UB_BUSY}}=00 {MENU_OUT} expect:mem:{CN_M:x}=7100 poweroff'),
+        Boot(f's1 wait wait {NAME_COLOR_1} {KB_Q} {KB_DOWN} {KB_DOWN} {KB_LEFT} poke:{{UB_BUSY}}=01 ok wait '
+             f'expect:mem:{CN_M:x}=0000 poke:{{UB_BUSY}}=00 {MENU_OUT} expect:mem:{CN_M:x}=7100 poweroff'),
     ],
     # INFO on Picture Mode's COLOR row opens the same keyboard; End and MENU come back to Picture Mode.
     'color-name-info-on-the-color-row': [
@@ -3970,7 +4068,7 @@ TESTS = {
     ],
     # OK held on End is not Picture Mode's held OK, which resets the COLOR profile (stock 0x611c29ad, RSI_111).
     'color-name-info-end-held-resets-nothing': [
-        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} down down left wait count:{{RSI_111}}:* hold:ok wait '
+        Boot(f's1 wait wait {CN_PICTURE_MODE} info wait {KB_Q} {KB_DOWN} {KB_DOWN} {KB_LEFT} count:{{RSI_111}}:* hold:ok wait '
              f'expect:count:{{RSI_111}}=0 expect:mem:{CN_M:x}=7100 {PICTURE_MODE} hold:ok wait '
              f'expect:count:{{RSI_111}}=1 poweroff'),
     ],
@@ -4016,6 +4114,9 @@ TESTS = {
     ],
     'color-wheel-dial-label-follows-the-page': [
         Boot(WHEEL_PAGE_LABELS),
+    ],
+    'color-wheel-opens-with-an-unknown-guide-picture': [
+        Boot(WHEEL_UNKNOWN_GUIDE),
     ],
     'color-wheel-dial-label-resets-with-the-page': [
         Boot(WHEEL_RESET_LABEL),
@@ -4217,6 +4318,96 @@ TESTS = {
         Boot(MIX_BACK_NO_STAR[1]),
         Boot(MIX_BACK_NO_STAR[2], expect=[r'^picture: name="COLOR 1, FILM 2\b']),
     ],
+    # #283: video and S&Q list COLOR 1-4 only; opening the list gives the COLOR shown its own settings. The photo list
+    # still goes on with the films.
+    'video-picture-mode-lists-color-1-to-4': [
+        VF_PHOTO_BOOT, VF_VIDEO(VF_LIST, expect=VF_NO_FILM_NAME), VF_BACK,
+        Boot(f'{VF_HP} {VF_IN} expect:ink:{VF_MORE} {VF_IS_FILM} {VF_OUT} poweroff', expect=[P_FILM_LINE])],
+    'slow-quick-picture-mode-lists-color-1-to-4': [
+        VF_PHOTO_BOOT, Boot(f'{VF_HP} {VF_LIST}', photo_switch=0, expect=VF_NO_FILM_NAME), VF_BACK],
+    # ... and the control panel's dial steps COLOR 2, 3, 4, 1, 2 (before: FILM 7 and on).
+    'video-panel-dial-steps-color-1-to-4': [
+        VF_PHOTO_BOOT,
+        VF_VIDEO('ok wait main+1 wait expect:p:712=05000000 main+1 wait main+1 wait expect:p:712=00000000 main+1 wait '
+                 f'{VF_IS_COLOR} {VF_HP} poweroff', expect=[r'^picture: name="COLOR 2" ']),
+        VF_BACK],
+    # A COLOR picked in video, then photo: the film is back with its own changes, without a restart and after one.
+    'photo-film-back-after-a-color-in-video': [
+        Boot(f'{VF_FILM_6} {VF_IS_FILM} {VF_TO_VIDEO} {VF_IS_FILM} {VF_PICK} {VF_IS_COLOR} {VF_TO_PHOTO} {VF_IS_FILM} '
+             'poweroff', expect=[P_FILM_LINE]),
+        VF_BACK],
+    'photo-film-back-after-a-color-in-video-and-a-restart': [
+        VF_PHOTO_BOOT, VF_VIDEO(f'{VF_PICK} {VF_IS_COLOR} poweroff', expect=[r'^picture: name="COLOR 3" ']),
+        Boot(f'{VF_HP} {VF_IS_FILM} {VF_IN} right wait left wait ok wait {VF_OUT} {VF_IS_FILM} poweroff',
+             expect=[P_FILM_LINE]),
+        VF_BACK],
+    # Picture Mode opened in video over and over, left by MENU, OK and a half-press, over two power-ons: the film is kept
+    # once, a COLOR's settings never go into it.
+    'photo-film-kept-when-video-opens-picture-mode-again': [
+        VF_PHOTO_BOOT,
+        VF_VIDEO(f'{VF_IN} {VF_OUT} {VF_IN} {VF_HP} {VF_IN} ok wait {VF_OUT} {VF_IS_COLOR} poweroff'),
+        Boot(f'ok ok wait menu {VF_HP} {VF_IS_COLOR} {VF_IN} {VF_HP} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+        VF_BACK],
+    # The battery pulled in video (no power-off: only what the camera had saved by then stays): in the open list, after a
+    # pick there, and back at the shooting screen.
+    'photo-film-kept-when-power-is-lost-in-video': [
+        VF_PHOTO_BOOT,
+        VF_VIDEO(f'{VF_IN} {VF_IS_COLOR}'), VF_BACK,
+        VF_VIDEO(f'{VF_IN} right wait ok wait'), VF_BACK,
+        VF_VIDEO(f'{VF_PICK} {VF_HP} {VF_IS_COLOR}'), VF_VIDEO(f'{VF_PICK} {VF_HP}'), VF_BACK],
+    # COLOR 2's own Color Mix set in video stays COLOR 2's, for the next video, and not the film's.
+    'video-color-mix-stays-out-of-the-photo-film': [
+        VF_PHOTO_BOOT,
+        VF_VIDEO(f'{VF_IN} {PM_DOWN("Color Mix")} sub+3 wait expect:mem:{{cv_ram}}+3c=fd {VF_OUT} poweroff'),
+        Boot(f'{VF_HP} {VF_IS_FILM} expect:mem:{{cv_ram}}+3c=00 poweroff', expect=[P_FILM_LINE]),
+        VF_VIDEO(f'{VF_IN} {VF_OUT} {VF_IS_COLOR} expect:mem:{{cv_ram}}+3c=fd poweroff')],
+    # #53: no film or settings work of ours at the switch to video or at the half-presses there, before and after a pick.
+    'video-switch-and-half-press-write-no-film': [
+        Boot(f'{VF_FILM_6} {VF_COUNT} pset:1 wait wait wait {VF_COUNT_0} {VF_HP} {VF_HP} {VF_COUNT_0} {VF_PICK} {VF_TO_PHOTO} '
+             f'{VF_COUNT} pset:1 wait wait wait {VF_COUNT_0} {VF_HP} {VF_COUNT_0} {VF_PICK} poweroff'),
+        Boot(f'{VF_COUNT} wait wait wait {VF_HP} {VF_HP} {VF_COUNT_0} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+        VF_BACK],
+    # C1 (FILM 1) and P (FILM 6): a COLOR picked in video on each, and both have their films in photo mode.
+    'custom-mode-films-back-after-a-color-in-video': [
+        Boot(BOOT1_ASSIGN_C1),
+        Boot(f'{VF_HP} {VF_TO_VIDEO} {VF_PICK} mode:{MODE_DIAL_C1} wait wait wait {VF_HP} {VF_PICK} {VF_TO_PHOTO} '
+             f'expect:p:712=01000000 {VF_P} poweroff', expect=[P_FILM_LINE, NO_FILM_CHANGES]),
+        Boot(f'{VF_HP} {VF_C1} {VF_P} poweroff', expect=[P_FILM_LINE, NO_FILM_CHANGES])],
+    # #285: the video Custom Mode menu's C1 is not the photo C1: its Assign > Set leaves the photo C1 its films and lever
+    # set (before: emptied).
+    'video-custom-mode-assign-keeps-the-photo-films': [
+        Boot(BOOT1_ASSIGN_C1), VF_VIDEO(f'{VC_MENU} {VC_SET} {VF_HP} poweroff'), VC_LOOK_AT_C1],
+    'slow-quick-custom-mode-assign-keeps-the-photo-films': [
+        Boot(BOOT1_ASSIGN_C1), Boot(f'{VF_HP} {VC_MENU} {VC_SET} {VF_HP} poweroff', photo_switch=0), VC_LOOK_AT_C1],
+    'video-custom-mode-reset-keeps-the-photo-films': [
+        Boot(BOOT1_ASSIGN_C1), VF_VIDEO(f'{VC_MENU} {VC_RESET} {VF_HP} poweroff'), VC_LOOK_AT_C1],
+    # Recall there, then photo without a restart: P keeps FILM 6 (before: the photo C1's FILM 1). The video C1 is assigned
+    # with FILM 6 in use, as the camera's own Recall sets the COLORs photo and video share; then the photo C1 again.
+    'video-custom-mode-recall-keeps-the-photo-film': [
+        Boot(BOOT1_ASSIGN_C1), VF_VIDEO(f'{VC_MENU} {VC_SET} {VF_HP} poweroff'),
+        Boot(f'{VF_HP} {_PICK("left wait " * 5)}{VF_HP} {VC_MENU_PHOTO} {VC_SET} {VF_HP} {_PICK(_R(5))}{VF_HP} poweroff',
+             expect=[P_FILM_LINE, r'^group: name=C1 save=Reset films="1 6 own own" picture="FILM 1" own_copy="kept"']),
+        Boot(f'{VF_HP} {VF_TO_VIDEO} {VC_MENU_BACK} {VC_RECALL} {VF_TO_PHOTO} poweroff',
+             expect=[P_FILM_LINE, NO_FILM_CHANGES])],
+    # The photo menu's Assign > Reset still empties the photo C1.
+    'photo-custom-mode-reset-empties-its-films': [
+        Boot(BOOT1_ASSIGN_C1),
+        Boot(f'{VF_HP} menu wait {_R(7)}ok wait ok wait {VC_RESET} {VF_HP} poweroff', expect=VC_C1_EMPTY)],
+    # The Creative Dial position keeps the film picked on it in photo mode, not the COLOR picked in video.
+    'creative-dial-film-kept-after-a-color-in-video': [
+        VF_PHOTO_BOOT,
+        Boot(f'{VF_HP} {TO_STANDARD} {TO_COLOR} {VF_IN} left wait right wait ok wait {VF_OUT} {VF_TO_VIDEO} {VF_PICK} '
+             f'{TO_STANDARD} {TO_COLOR} {VF_HP} {VF_TO_PHOTO} {TO_STANDARD} {TO_COLOR} {VF_HP} {VF_IS_FILM} poweroff',
+             expect=[P_FILM_LINE]),
+        VF_BACK],
+    # A film with its own WB (CWB 3200K) has it again too, and no '*'.
+    'photo-film-white-balance-back-after-a-color-in-video': [
+        Boot(f's1 wait wait {PICK_FILM_1} expect:val:107=3200 {VF_TO_VIDEO} {VF_PICK} {VF_TO_PHOTO} expect:p:712=01 '
+             'expect:val:107=3200 expect:val:1632=3200 poweroff', card={'LOOKS.BIN': 'LOOKS_WB'},
+             expect=[WB_LINE('CWB 3200K'), NO_FILM_CHANGES]),
+        VF_VIDEO(f'{VF_PICK} poweroff'),
+        Boot(f'{VF_HP} expect:p:712=01 expect:val:107=3200 expect:val:1632=3200 poweroff',
+             expect=[WB_LINE('CWB 3200K'), NO_FILM_CHANGES])],
     'video-boot-after-photo-boot': [
         Boot('s1 wait wait poweroff'),
         Boot(VIDEO_BOOT, expect=VIDEO_BOOT_LINES, photo_switch=PHOTO_SWITCH_VIDEO),
@@ -5058,6 +5249,28 @@ def run_croppl(emu, build, out, card0):
             errors.append(f'picture {pic} (GUI class {g}, kind {k}): {f"ours {ours}" if ours is not None else f"{a0:#x}"}, '
                           f'not {f"ours {want}" if want is not None else "the stock one"}')
     return CROPPL, errors
+
+
+def night_guard(name):
+    """The test NIGHT_GUARDS[name]: ni_on set, then the hook site with each value."""
+    def run(emu, build, out, card0):
+        d = out / name
+        d.mkdir(parents=True, exist_ok=True)
+        site, back, reg, cases = NIGHT_GUARDS[name]
+        ni_on = f"{elf_symbols(build / 'p.elf').get('ni_on', 0):#x}"
+        spec = [{'name': f'{v:#x}', 'pc': site, 'stop': [back], 'max': 200, 'mem': [[ni_on, '01']],
+                 'restore': [[ni_on, '00']], 'regs': {'d0': v}} for v in cases]
+        res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+        if isinstance(res, str):
+            return name, [res]
+        errors = []
+        for v, want in cases.items():
+            r = res[f'{v:#x}']
+            got = r['regs'][reg] if r['steps'] < 200 else 'no return'
+            if got != f'{want:x}':
+                errors.append(f'{site:#x} with {v:#x}: {got}, not {want:x}')
+        return name, errors
+    return run
 
 
 def run_cropq(emu, build, out, card0):
@@ -7244,11 +7457,96 @@ def run_mixhalf(emu, build, out, card0):
     return MIXHALF, errors
 
 
-DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+# #281: what the menu is told about every Button Function list, through the settings facade's own words (count +28, code
+# by place +32), in 8-bit and 10-bit video, and what a stored choice of ours reads as (+12).
+VBTNS = 'video-buttons-offer-no-picture-mode'
+STILLS_BUTTONS = (47, 48, 1292, 49, 1964, 50, 52, 53, 51, 56, 570)
+MOVIE_BUTTONS = (1272, 1273, 1278, 1274, 1965, 1291, 1276)
+OURS, NOT_IN_VIDEO = (3992, 3990, 3991), (3991,)            # Night Mode, Dial Swap, Picture Mode
+FACADE, FACADE_VALUE, FACADE_COUNT, FACADE_CODE = 0x62b503c0, 0x60e57480, 0x60e57490, 0x60e57494
+VALIDATORS, N_VALIDATORS, MAIN_BASE, NO_CODE = 0x6061912c, 1712, 0x60021020, 0xffffffff
+
+
+def run_vbtns(emu, build, out, card0):
+    m = (build / 'main.bin').read_bytes()
+    recs = [struct.unpack_from('<HHIIHH', m, VALIDATORS - MAIN_BASE + 20 * i) for i in range(N_VALIDATORS)]
+    codes = {r[0]: list(struct.unpack_from(f'<{r[4] // 2}H', m, r[2] - MAIN_BASE)) for r in recs
+             if r[0] in STILLS_BUTTONS + MOVIE_BUTTONS}
+    errors = [f'{sid}: its list has {[c for c in OURS if c in cs]} of ours, want {want}' for sid, cs in codes.items()
+              if [c for c in OURS if c in cs] != (want := [c for c in OURS if sid in STILLS_BUTTONS or c not in NOT_IN_VIDEO])]
+    sym = elf_symbols(build / 'p.elf')
+    if 'mv_own' not in sym:
+        return VBTNS, errors + ['not in this build: mv_own']
+    call = lambda name, word, sid, i: {'name': name, 'pc': f'W({word:#x})', 'stop': ['B'], 'max': 200000, 'mem': [['SP', '=B']],
+                                       'regs': {'d0': str(sid), 'd1': str(i), 'a0': str(FACADE), 'a1': '0', 'mdr': 'B'}}
+    ends = {sym['mv_own']: True, sym['cv_get']: False}
+    spec = [{'name': f'read-{sid}', 'pc': f'W({FACADE_VALUE:#x})', 'stop': [f'{a:#x}' for a in ends], 'max': 20000,
+             'regs': {'d0': sid, 'a0': str(FACADE), 'a1': 'B+0x100'}} for sid in codes]
+    stored = (*OURS, 3200, 26, 0)
+    spec += [{'name': f'map-{v}', 'pc': f"{sym['mv_val']:#x}", 'stop': ['B'], 'max': 200, 'mem': [['B+0x100', struct.pack('<I', v).hex()]],
+              'regs': {'d0': '0', 'a1': 'B+0x100', 'mdr': 'B'}, 'read': [['B+0x100', 4]]} for v in stored]
+    for sid, cs in codes.items():
+        spec.append(call(f'{sid}:n', FACADE_COUNT, sid, 0))
+        spec += [call(f'{sid}:{i}', FACADE_CODE, sid, i) for i in range(len(cs) + 1)]    # one past the end: no code
+    for bits, walk in (('8-bit', ''), ('10-bit', V_CODEC_10)):
+        d = out / VBTNS / bits
+        d.mkdir(parents=True, exist_ok=True)
+        res = run_ncall(emu, build, d, card0, f'pset:{PHOTO_SWITCH_VIDEO} s1 wait wait {walk} ncall', spec)
+        if isinstance(res, str):
+            return VBTNS, errors + [f'{bits}: {res}']
+        val = lambda n: int(res[n]['regs']['d0'], 16)
+        for sid, cs in codes.items():
+            got = [val(f'{sid}:{i}') for i in range(len(cs) + 1)]
+            if val(f'{sid}:n') != len(cs) or got != cs + [NO_CODE]:
+                errors.append(f'{bits} {sid}: count {val(f"{sid}:n")}, codes {got}, want {cs} ({bits}/out.json)')
+            if ends.get(int(res[f'read-{sid}']['regs']['pc'], 16)) is not (sid in MOVIE_BUTTONS):
+                errors.append(f'{bits} {sid}: its value read goes the wrong way')
+        for v in stored:
+            got = struct.unpack('<I', bytes.fromhex(res[f'map-{v}']['mem'][0]))[0]
+            if got != (want := 3200 if v in NOT_IN_VIDEO else v):
+                errors.append(f'{bits}: a stored {v} reads {got}, want {want}')
+    return VBTNS, errors
+
+
+# #281: a video button an earlier version set to Picture Mode. The first start puts that code in Dial Swap's place in Delete's
+# list (memory only), so the menu itself stores it; the second start, as after an update, has the build's own list.
+VBTNOLD = 'video-button-set-to-picture-mode-before-reads-off'
+
+
+def run_vbtnold(emu, build, out, card0):
+    m, cases = (build / 'main.bin').read_bytes(), [('8-bit', '', V_DELETE), ('10-bit', V_CODEC_10, V_DELETE_C)]
+    lst, size = next((r[2], r[4]) for i in range(N_VALIDATORS)
+                     if (r := struct.unpack_from('<HHIIHH', m, VALIDATORS - MAIN_BASE + 20 * i))[0] == 1276)
+    at = lst + 2 * struct.unpack_from(f'<{size // 2}H', m, lst - MAIN_BASE).index(3990)
+
+    def run(case):
+        bits, walk, opens = case
+        d, syms, errors, card = out / VBTNOLD / bits, {}, [], card0
+        d.mkdir(parents=True, exist_ok=True)
+        for i, tokens in enumerate((
+                f's1 wait wait {walk} poke:{at:x}={struct.pack("<H", 3991).hex()} {opens} {V_PICK_LEFT} expect:val:1276=3991 poweroff',
+                # the press does nothing and OK opens the panel; its list is opened and left with MENU: the setting stays
+                f's1 wait wait expect:val:1276=3991 delete wait wait {SHOOTING} ok wait {PANEL} s1 wait wait menu wait '
+                f'{V_DELETE_ROW} menu wait menu wait menu wait s1 wait wait expect:val:1276=3991 poweroff',
+                # over the power-off too; then OK where its list opens: on Off
+                f's1 wait wait expect:val:1276=3991 menu wait {V_DELETE_ROW} ok wait wait s1 wait wait expect:val:1276=3200 '
+                'poweroff'), 1):
+            card, lines, errs, fatal = run_boot(emu, build, d, i, Boot(tokens, photo_switch=PHOTO_SWITCH_VIDEO), card, syms)
+            errors += [f'{bits}: {e}' for e in errs + ([fatal] if fatal else [])]
+            if fatal:
+                break
+            if i == 2 and not any(re.search(PM_LINE(0, 0, 0), x) for x in lines or []):
+                errors.append(f'{bits}: the press was taken as Picture Mode (cadlog2.txt)')
+        return errors
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        return VBTNOLD, sum(pool.map(run, cases), [])
+
+
+DIRECT = {VBTNS: run_vbtns, VBTNOLD: run_vbtnold, MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
           ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
-          CROPREAD: run_cropread}
+          CROPREAD: run_cropread, **{n: night_guard(n) for n in NIGHT_GUARDS}}
 
 
 def main():

@@ -114,7 +114,8 @@ lv_rec:
 
 /* ---- Custom modes keep their own films (v0.30-dev k2, #41, owner 2026-11-14: "film saved with Assign"). Assign
  * (Shooting menu 1 > Custom Mode > Cn > Assign > Set) calls the facade's entry 18 (vtable word 0x60e574bc, stock
- * 0x60b8764c) with d0 = n - 1 (C1..C5 = 0..4), d1 = 0 (om-emu, menu 0x611a93be); cm_asg notes the films in use then
+ * 0x60b8764c) with d0 = n - 1 (C1..C5 = 0..4), d1 = 0 (om-emu, menu 0x611a93be; the movie tab's Custom Mode menu
+ * passes the same d0 and d1 = 1, #285: cm_rec leaves that one alone); cm_asg notes the films in use then
  * (P+LIDX, one look per COLOR) for that custom mode. At each mode-dial change (rc_go, after the camera's own swap) the
  * mode's code (the settings object's byte +24, behind the manager's handle: P 1, A 2, C1..C5 53..57) picks the group;
  * on a group change P / A / S / M / B's films are kept when leaving them, and the new group's come back: a custom mode
@@ -139,7 +140,8 @@ lv_rec:
  .set CM_S, 20
  .set CM_SPM, 40
 
-cm_asg:                           /* facade entry 18 (Assign), entered by `calls`: d0 slot, d1 0 Set, a0 the facade */
+cm_asg:                           /* facade entry 18 (Assign), entered by `calls`: d0 slot, d1 0 photo Set, 1 video / S&Q Set,
+                                   * a0 the facade */
  movm [d2,d3,a2,a3],(sp)
  add -16,sp                       /* (0) call slot, (4) d0, (8) d1, (12) a0 */
  mov d0,(4,sp)
@@ -173,11 +175,17 @@ cm_rst:                           /* per-mode p2: facade entry 19 (Assign > Rese
  movm (sp),[d2,d3,a2,a3]
  jmp cm_xstock
 
-cm_rec:                           /* `call cm_rec,[d2,d3,a2,a3],20`: d0 = slot 0..4, d1 = 0 (Set) or other (clear) */
+cm_rec:                           /* `call cm_rec,[d2,d3,a2,a3],20`: d0 = slot 0..4, d1 = 0 (photo Set) or other (clear).
+                                   * Photos only: the movie and S&Q Custom Mode menus call the same facade entries with
+                                   * the same 0..4 for custom modes of their own, which have no films of ours */
  mov d0,d2
  mov d1,d3
  cmp 5,d2
  bcc 9f
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 9f
+ mov d2,d0
  call fnl_as,[d2,d3,a2,a3],20     /* #144: the Fn lever's set for that custom mode too (fnlever.s; d0, d1 as entered) */
  call cm_ld,[d2,d3,a2,a3],20
  movbu (cm_ram + CM_FL),d0
@@ -710,7 +718,10 @@ cm_hp:                            /* k4..k6: `call cm_hp,[d2,d3,a2,a3],24` from 
                                    * films in, HLS_EVENT task): the group now keeps its films and choice when it keeps its
                                    * changes (P / A / S / M / B; a custom mode set to Hold, k6), so they are right when
                                    * the camera next leaves it, also over a power-off. Not before the first look, not
-                                   * while rc_go runs, only when the last look was this group. */
+                                   * while rc_go runs, only when the last look was this group. Photos only (#283). */
+ movbu (UI_PSW),d0
+ cmp 2,d0
+ bne 9f
  movbu (cm_init),d0
  cmp 0,d0
  beq 9f
@@ -768,6 +779,9 @@ cm_rcl:
  mov d0,(4,sp)
  call cm_rstock,[],0              /* d0, d1, a0 as entered */
  mov d0,(8,sp)
+ movbu (UI_PSW),d0                /* video / S&Q: the camera's own only (as cm_rec); cm_force would wait for the next */
+ cmp 2,d0                         /* photo look and lay the photo custom mode's films over the mode then */
+ bne 1f
  mov (4,sp),d0
  call fnl_rc,[d2,d3,a2,a3],20     /* #144: the Fn lever's set of that custom mode, at the next look (fnlever.s) */
  mov (4,sp),d0

@@ -1,0 +1,122 @@
+# The manual's chapters and sections, in order. `file` is the page source in pages/ ; `modes` puts the strip with the
+# shooting modes and versions under the title ("photo": photo modes only, "both": movies too). `flow` lets a short
+# section follow the one before it on the same page.
+title = "Caduceus for OM-3"
+firmware = "for the next release after v0.42.1"
+date = "December 2026"
+
+# The short guide after the contents. build.py also makes it as a PDF of its own.
+[quick]
+title = "Quick start"
+id = "quick"
+file = "quick.md"
+
+[[chapter]]
+title = "Before you begin"
+sections = [
+  { title = "What Caduceus is, and what it is not", id = "what", file = "what.md" },
+  { title = "How to use this manual", id = "how", file = "how.md" },
+  { title = "Ten things to try first", id = "ten", file = "ten.md" },
+]
+[[chapter]]
+title = "Installing"
+sections = [
+  { title = "What you need, and which version to choose", id = "need", file = "need.md" },
+  { title = "Installing the flashed version", id = "install-flash", file = "install-flash.md" },
+  { title = "Installing the SD card version (beta)", id = "install-sd", file = "install-sd.md" },
+  { title = "Updating", id = "update", file = "update.md" },
+  { title = "Going back to stock", id = "stock", file = "stock.md" },
+]
+[[chapter]]
+title = "SD card and flashed versions compared"
+id = "versions"
+file = "versions.md"
+[[chapter]]
+title = "First steps"
+sections = [
+  { title = "Pick a film and take a photo", id = "first-film", file = "first-film.md", modes = "photo" },
+  { title = "Find your way around Picture Mode", id = "picture-mode", file = "picture-mode.md", modes = "photo" },
+  { title = "Change a film, and undo it", id = "undo", file = "undo.md", modes = "photo" },
+]
+[[chapter]]
+title = "Choosing and keeping your looks"
+sections = [
+  { title = "COLOR 1-4 and FILM 1-20", id = "films", file = "films.md", modes = "photo" },
+  { title = "Naming COLOR 1-4", id = "names", file = "names.md", modes = "photo" },
+  { title = "A film for each Creative Dial position", id = "dial-films", file = "dial-films.md", modes = "photo" },
+  { title = "Films in custom modes C1-C5", id = "custom", file = "custom.md", modes = "photo" },
+  { title = "A film's own white balance and ISO", id = "film-wb", file = "film-wb.md", modes = "photo" },
+]
+[[chapter]]
+title = "Shaping light and color"
+sections = [
+  { title = "Tone Curve and Contrast", id = "tone", file = "tone.md", modes = "photo" },
+  { title = "The color wheel", id = "wheel", file = "wheel.md", modes = "photo" },
+  { title = "Split toning", id = "split", file = "split.md", modes = "photo" },
+  { title = "Color Mix", id = "mix", file = "mix.md", modes = "photo" },
+  { title = "WB Compensation", id = "wbcomp", file = "wbcomp.md", modes = "photo" },
+  { title = "Black and white, Color Filter and false color", id = "color-channels", file = "channels.md", modes = "photo" },
+]
+[[chapter]]
+title = "Adding a film character"
+sections = [
+  { title = "Film Grain and Halation", id = "grain-halation", file = "grain-halation.html", modes = "photo" },
+  { title = "Glow / Clarity and Shading", id = "glow", file = "glow.md", modes = "photo" },
+  { title = "Sharpness and Corrections", id = "sharp", file = "sharp.md", modes = "photo" },
+  { title = "Border", id = "border", file = "border.md", modes = "photo" },
+]
+[[chapter]]
+title = "Framing and leveling"
+sections = [
+  { title = "XPan, 21:9 and 5:4", id = "crops", file = "crops.md", modes = "photo" },
+  { title = "Cross and Ticks grids", id = "grids", file = "grids.md", modes = "both" },
+  { title = "The level gauge", id = "level", file = "level.md", modes = "photo" },
+  { title = "Choosing what the shooting screen shows", id = "info", file = "info.md", modes = "photo" },
+]
+[[chapter]]
+title = "Focusing"
+sections = [
+  { title = "Peaking at half-press, and peaking that stays on", id = "peaking", file = "peaking.md", modes = "photo" },
+  { title = "Focus stacking with more lenses", id = "stacking", file = "stacking.md", modes = "photo", flow = true },
+]
+[[chapter]]
+title = "Making the controls your own"
+sections = [
+  { title = "Arrow buttons, Delete and the other buttons", id = "buttons", file = "buttons.md", modes = "both" },
+  { title = "Picture Mode on a button", id = "pm-button", file = "pm-button.md", modes = "photo" },
+  { title = "Dial Swap", id = "swap", file = "swap.md", modes = "both" },
+  { title = "Night Mode", id = "night", file = "night.md", modes = "both" },
+  { title = "The Fn lever keeps Drive and Subject Detection", id = "lever", file = "lever.md", modes = "photo" },
+  { title = "Lowest shutter speed and ISO limit on a dial", id = "dial-a", file = "dial-a.md", modes = "a" },
+]
+[[chapter]]
+title = "After the shot, and on your computer"
+sections = [
+  { title = "The film in playback and inside the photo", id = "playback", file = "playback.md" },
+  { title = "RAW Data Edit and JPEG Edit", id = "edit", file = "edit.md", flow = true },
+  { title = "LookLab in short", id = "looklab", file = "looklab.md" },
+]
+[[chapter]]
+title = "Menu reference"
+id = "reference"
+file = "reference.md"
+[[chapter]]
+title = "The 20 films"
+id = "film-list"
+file = "film-list.md"
+[[chapter]]
+title = "Limits and conflicts"
+id = "limits"
+file = "limits.md"
+[[chapter]]
+title = "Troubleshooting"
+id = "trouble"
+file = "trouble.md"
+[[chapter]]
+title = "Index"
+id = "index"
+file = "index.md"
+[[chapter]]
+title = "Thank you"
+id = "thanks"
+file = "thanks.md"
