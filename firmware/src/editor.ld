@@ -495,9 +495,7 @@ NI_GAINR = 0x601f363f;            /* #182 night.s: where the brightness hooks go
 NI_LCDR = 0x601f3cae;
 NI_EVFR = 0x601f4600;
 NI_AEFORCE = 0x601f34f2;          /* stock: forget the automatic viewfinder level, so the next step sets it */
-NI_DEV = 0x601f1d26;              /* stock: d0 = the screens that are on (1 rear screen, 2 viewfinder) */
-NI_SEND = 0x6004f3bd;             /* stock: send command d1 with data a0 to task queue d0 and wait, [d2,d3,a2,a3],72 */
-NI_DISPQ = 0x60043286;            /* the display task's queue id (halfword) */
+NI_BRIGHT = 0x601f32dd;           /* stock, inside a function: set the brightness of the screen that is on again, then ret [d2,d3,a2,a3],84 */
 NI_PALR = 0x6020f24d;             /* #182 night.s: the palette word's maker after its first two instructions */
 bz_lvret    = 0x601f3698;         /* #127: the level setter after its OSD1 call */
 bz_lvret2   = 0x6020dcb2;         /* #127: the other level write (0x6020dc80) after its OSD1 call */

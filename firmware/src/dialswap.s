@@ -129,7 +129,7 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
  jmp DS_VE                        /* 0x6108306b: mov d2,d0; ret [d2,d3],16 */
 3:
  mov (16,sp),d0
- call ni_press,[d2,d3,a2,a3],24
+ call ni_press,[d2,d3,a2,a3],84
  clr d2
  jmp DS_VE
 
