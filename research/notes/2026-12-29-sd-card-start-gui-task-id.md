@@ -22,6 +22,9 @@ issues: [223]
 - **Camera.** Six starts asked for (untouched, OK twice, MENU twice, a half-press with a photo): no restart, freeze or wrong
   page reported. SDLOAD.TXT holds two of them, one with a wait of 20 ms (stack 1612). It did not say which task id the GUI
   had, so a wait at another id than 168 is shown in om-emu only. SDLOAD.TXT now has "GUI task N", 0 when not found.
+- **One restart (camera), on the build with the log changes below.** Six more starts: five without a fault, then the
+  camera restarted at a half-press right after switching on. About ten more tries of that start did not repeat it. SDLOAD.TXT
+  has no line for it. It fits the task race of #223, but the cause is not proven. The three logged starts say task 168.
 - **Files.** Only CORE.BIN changes. The flashed loader and CADUCEUS.BIN are the same bytes.
 - **Not solved.** This makes the race of #223 smaller. Tasks on CPUs 1 to 3 are still not looked at, and CPUs 2 and 3
   run some of our hooks.
@@ -33,4 +36,5 @@ issues: [223]
   file in om-emu. That it is what happened on the camera is a guess.
 - **The fix.** The file is there but its text was not read, or it gave no size: `k_wlog` writes nothing. That start's line
   is lost, the others stay. No file at all: written as before.
+- **Not the whole story.** In the six starts with the restart, two good starts are missing too, and nothing was wiped.
 - **Test.** `an-sd-log-that-cannot-be-read-is-kept` makes the read of the log fail. It fails on the old card code.
