@@ -292,6 +292,18 @@ shooting screen move with it at once, as when you flip the lever.
 **Picture Mode** is for the photo buttons only: Caduceus is for photos, so the video buttons' lists don't offer it. A video
 button you set to it before reads as Off and does nothing.
 
+## Metering and Image Aspect on a button
+
+**Metering** and **Image Aspect** are two choices in every photo button's Button Function list (Custom Menu › Button
+Settings › Button Function), near the end, before **Night Mode**. A press opens the camera's own row of choices at the
+bottom of the screen, as a Drive button does:
+
+- **Metering:** ESP, Center-Weighted, Spot, Spot Hilight, Spot Shadow.
+- **Image Aspect:** 4:3, 16:9, 3:2, 1:1, 3:4, and the crop modes 5:4, XPan and 21:9.
+
+Turn a dial or press ◀ ▶ to pick, then press OK or half-press the shutter. The camera keeps your choice as if you had set
+it in the Super Control Panel. The video buttons' lists don't offer these two. Nothing to put on the card.
+
 ## Night Mode: red menus and dim screens on a button
 
 **Night Mode** is a choice in every Button Function list (Custom Menu › Button Settings › Button Function), just before

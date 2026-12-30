@@ -1330,8 +1330,9 @@ def level_menu_rows(m, o, sy):
 
 
 def dial_swap_menu(m, o, sy):
-    """Dial Swap (feature/dial-swap, dialswap.s): NI_CODE (Night Mode), DS_CODE, then PM_CODE (Picture Mode; photo buttons only, #281), in every Button Function list, just before Off
-    (3200; #250, after Off up to v0.42): the stock entries before Off keep their place in the picker, Off moves on by three. The
+    """Dial Swap (feature/dial-swap, dialswap.s): MT_CODE (Metering) and IA_CODE (Image Aspect; #289, quickpick.s, photo buttons only), NI_CODE (Night Mode), DS_CODE, then
+    PM_CODE (Picture Mode; photo buttons only, #281), in every Button Function list, just before Off (3200; #250, after Off up
+    to v0.42): the stock entries before Off keep their place in the picker, Off moves on by five. The
     lists cannot grow in place, so each one moves to a copy in ds_buf: the buttons' allowed codes (validator records
     0x6061912c, 20 B {u16 sid, u16 128, u32 list, u32 0, u16 bytes, u16 2}), the pickers' name / picture / help lists
     (variants 0x61571ba0, 24 B {key, n, titles, labels, help, ...}; 12 B entries {code, id << 16 | type, obj}) and the
@@ -1344,6 +1345,7 @@ def dial_swap_menu(m, o, sy):
     CODE, OFF, ST0, IC = sy['DS_CODE'], 3200, sy['DS_ST0'], sy['DS_IC']
     PM, PST0, PIC = sy['PM_CODE'], sy['PM_ST0'], sy['PM_IC']   # #137 Picture Mode on a button (pmbtn.s): right after Dial Swap
     NI, NST0, NIC = sy['NI_CODE'], sy['NI_ST0'], sy['NI_IC']   # #182 Night Mode (night.s): right before Dial Swap
+    MT, IA = sy['MT_CODE'], sy['IA_CODE']                      # #289 the quick picker (quickpick.s): first of ours
     at, end = sy['ds_buf'], sy['ds_bend']
     def put(data, align=4):
         nonlocal at
@@ -1365,7 +1367,8 @@ def dial_swap_menu(m, o, sy):
     vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
     STILLS = [47, 48, 1292, 49, 1964, 50, 52, 53, 51, 56, sy['DL_SID']]
     MOVIE = [1272, 1273, 1278, 1274, 1965, 1291, sy['DL_MSID']]
-    MV = [NI, CODE]                       # #281: no Picture Mode on a video button (one stored before reads Off, pmbtn.s mv_get)
+    PH = [MT, IA, NI, CODE, PM]
+    MV = [NI, CODE]                       # #281: no Picture Mode on a video button (one stored before reads Off, pmbtn.s mv_get), nor #289's two
     done = {}
     for sid in STILLS + MOVIE:
         a = vrec[sid]
@@ -1373,28 +1376,29 @@ def dial_swap_menu(m, o, sy):
         assert r[0] == sid and r[1] == 128 and r[3] == 0 and r[5] == 2, (sid, r)
         if r[2] not in done:
             codes = list(struct.unpack_from(f'<{r[4] // 2}H', m, o(r[2])))
-            assert OFF in codes and not {NI, CODE, PM} & set(codes), (sid, codes[-3:])
-            codes[codes.index(OFF):codes.index(OFF)] = [NI, CODE, PM] if sid in STILLS else MV
+            assert OFF in codes and not set(PH) & set(codes), (sid, codes[-3:])
+            codes[codes.index(OFF):codes.index(OFF)] = PH if sid in STILLS else MV
             done[r[2]] = (put(struct.pack(f'<{len(codes)}H', *codes), 2), 2 * len(codes))
         struct.pack_into('<HHIIHH', m, o(a), sid, 128, done[r[2]][0], 0, done[r[2]][1], 2)
     # the pickers' lists: every variant on the stills (55) or movie (35) lists
-    def plus(lst, n, kinds, mine=(NI, CODE, PM)):
+    def plus(lst, n, kinds, mine):
         ents = [bytes(m[o(lst) + 12 * k:o(lst) + 12 * k + 12]) for k in range(n)]
         cs = [struct.unpack_from('<I', e)[0] for e in ents]
-        assert OFF in cs and not {NI, CODE, PM} & set(cs), hex(lst)
+        assert OFF in cs and not set(PH) & set(cs), hex(lst)
         obj = struct.unpack_from('<I', ents[cs.index(OFF)], 8)[0]
         at_ = cs.index(OFF)
-        ents[at_:at_] = [struct.pack('<3I', c, k, obj) for c, k in zip(mine, kinds)]
+        ents[at_:at_] = [struct.pack('<3I', c, kinds[c], obj) for c in mine]
         return put(b''.join(ents)), n + len(mine)
-    TIT, LAB, HLP = [s_ << 16 | 4 for s_ in (NST0, ST0, PST0)], [i_ << 16 | 0xc for i_ in (NIC, IC, PIC)], \
-        [(s_ + 1) << 16 | 4 for s_ in (NST0, ST0, PST0)]
+    TIT = {MT: sy['MT_NAME'] << 16 | 4, IA: sy['IA_NAME'] << 16 | 4, NI: NST0 << 16 | 4, CODE: ST0 << 16 | 4, PM: PST0 << 16 | 4}
+    LAB = {MT: sy['MT_IC'] << 16 | 0xc, IA: sy['IA_IC'] << 16 | 0xc, NI: NIC << 16 | 0xc, CODE: IC << 16 | 0xc, PM: PIC << 16 | 0xc}
+    HLP = {MT: sy['MT_HELP'] << 16 | 4, IA: sy['IA_HELP'] << 16 | 4, NI: NST0 + 1 << 16 | 4, CODE: ST0 + 1 << 16 | 4, PM: PST0 + 1 << 16 | 4}
     newp, nv = {}, 0
     for i in range(32):
         V = 0x61571ba0 + 24 * i
         key, n, t, l, hp = u32(V, 5)
         if (n, t) in ((55, 0x61570e08), (35, 0x615710c0)):
             if (t, l, hp) not in newp:
-                mine = (NI, CODE, PM) if n == 55 else MV
+                mine = PH if n == 55 else MV
                 (t2, n2), (l2, _), (h2, _) = plus(t, n, TIT, mine), plus(l, n, LAB, mine), plus(hp, n, HLP, mine)
                 newp[(t, l, hp)] = (n2, t2, l2, h2)
             struct.pack_into('<4I', m, o(V) + 4, *newp[(t, l, hp)])
@@ -1410,10 +1414,13 @@ def dial_swap_menu(m, o, sy):
                 continue
             lst, n = u32(r + 12, 2)
             if lst not in newl:
-                newl[lst] = plus(lst, n, LAB, (NI, CODE, PM) if rows is STILLS else MV)
+                newl[lst] = plus(lst, n, LAB, PH if rows is STILLS else MV)
             struct.pack_into('<2I', m, o(r) + 12, *newl[lst])
             nr += 1
     assert nr == len(STILLS) + len(MOVIE), nr
+    # #289: the strip's setting for Drive's number comes from quickpick.s qp_pick
+    assert u32(sy['QP_ROW'], 3) == (5, sy['QP_DRIVE'], 0), u32(sy['QP_ROW'], 3)
+    struct.pack_into('<I', m, o(sy['QP_ROW'] + 8), sy['qp_pick'])
 
 
 def min_shutter_menu(m, o, sy):

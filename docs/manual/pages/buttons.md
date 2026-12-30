@@ -28,13 +28,15 @@
 
 |Function|What it does|
 |---|
+|[Metering]|Opens the row of metering modes. Turn a dial to pick one, then press OK.|
+|[Image Aspect]|Opens the row of ratios, with 5:4, XPan and 21:9. Turn a dial to pick one, then press OK.|
 |[Picture Mode]|Opens Picture Mode with one press. {{see:pm-button}}|
 |[Dial Swap]|Gives the two dials their second set of jobs. {{see:swap}}|
 |[Night Mode]|Turns the menus red and dims the screens. {{see:night}}|
 
-All three are at the end of each button's list, just before [Off].
+All five are at the end of each button's list, just before [Off].
 
-!! {{i:Movies, button functions}}Movies have a page of their own: {{menu:Custom Menu|1. Operations|Button Settings|Button Function}} (movie). Set the buttons for movies there. It offers Dial Swap and Night Mode, but not Picture Mode, and its arrow pad offers none of the three.
+!! {{i:Movies, button functions}}Movies have a page of their own: {{menu:Custom Menu|1. Operations|Button Settings|Button Function}} (movie). Set the buttons for movies there. It offers Dial Swap and Night Mode, but not the other three, and its arrow pad offers none of the five.
 
 ## bu-dial | The Creative Dial
 

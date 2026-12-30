@@ -1525,13 +1525,13 @@ def CROP_SAVED(v):                               # crop built-in 1: the camera's
     return ((0x2c2, f'{v:02x}'), (0x32458, f'{v:02x}'))   # copies in store M), as for its own ratios
 
 
-# #97: Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Magnify (three rows up from Off
-# in its picker; both in the first of its 4 columns since #182), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
-DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up up ok wait menu wait menu wait'
-# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 7 rows up and two left). Held, Delete posts
+# #97: Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Magnify (three rows up and two
+# left from Off in its picker, 4 wide), back to shooting. om-emu's AF-ON and Fn keys do not reach the button functions; Delete does.
+DELETE_MAGNIFY = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up up up left left ok wait menu wait menu wait'
+# #101: the same row -> Keystone Comp. (its picker is 4 wide: from Off, 8 rows up). Held, Delete posts
 # its long press (om-emu: while Keystone is open); the camera's long-press handler for a Keystone state (0x610a4327, AF-ON's
 # long press there) runs the function's long-press step by the pressed button's setting: for Keystone, KEYSTONE_LONG.
-DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 7 + ' left left ok wait menu wait menu wait'
+DELETE_KEYSTONE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait' + ' up' * 8 + ' ok wait menu wait menu wait'
 KEYSTONE_LONG = '61083d86'
 # #213: the arrow pad on Direct Function, then the up row's picker (it opens on Exp. Comp.); and the |o| button = CP
 ARROW_ROWS = 'menu left left left left left ok ok wait' + ' down' * 5 + ' ok wait left wait ok wait'
@@ -1826,22 +1826,21 @@ FI_NO_CARD = 'poke:{MS_A}=00000000 poke:{MS_B}=00000000 poke:{MS_C}=00000000'   
 # MF Assist kind. The shooting sequence runs only with om-emu's components on (CAMAPP=3 in the driver); om-emu's
 # power-off does not finish in that mode (S-SHUTDOWN, also on a build without this feature), so those runs end with a
 # half-press click, whose release writes the debug log, and no power-off.
-# Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Peaking (from Off: three rows up,
-# two left), back to shooting. Delete reaches the button functions in om-emu (the #97 note).
+# Custom Menu > Button Settings > Button Function (photo) > Delete (the 11th row) -> Peaking (from Off: four rows up),
+# back to shooting. Delete reaches the button functions in om-emu (the #97 note).
 PK_DELETE_PEAKING = ('menu left left left left left ok ok' + ' down' * 10 +
-                     ' ok wait up up up left left ok wait menu wait menu wait')
+                     ' ok wait up up up up ok wait menu wait menu wait')
 PK_STOP = '60cedf72'
-# Dial Swap: the same Delete row -> Dial Swap (#250, #182: Night Mode, Dial Swap, Picture Mode, Off in its picker, so two left from Off), back to shooting.
+# Dial Swap: the same Delete row -> Dial Swap (#250, #182, #289: Metering, Image Aspect, Night Mode, Dial Swap, Picture Mode, Off in its picker, so two left from Off), back to shooting.
 DS_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left ok wait menu wait menu wait'
 # #137 Picture Mode on a button (pmbtn.s): the Delete row -> Picture Mode (just before Off: one left); the |o|
-# button (om-emu 'lvkey', stills sid 1292, the third row) the same, from its own function, down one row
-# and two to the right. |o| goes through the shared assignable-button event.
+# button (om-emu 'lvkey', stills sid 1292, the third row) the same, from its own function, down two rows. |o| goes through the shared assignable-button event.
 PM_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left ok wait menu wait menu wait'
-PM_LVKEY = 'menu left left left left left ok ok down down ok wait down right right ok wait menu wait menu wait'
+PM_LVKEY = 'menu left left left left left ok ok down down ok wait down down ok wait menu wait menu wait'
 # The arrow pad (its row, the sixth) on Direct Function, then |o| (row 3, three up) set to Picture Mode: the owner's
 # set-up (pm3: Up on Dial Swap needs it)
 PM_PADLV = ('menu left left left left left ok ok wait down down down down down ok wait left wait ok wait up up up ok '
-            'wait down right right ok wait menu wait menu wait')
+            'wait down down ok wait menu wait menu wait')
 PM_LINE = lambda p, o, f: rf'^picture-mode-button: presses={p} opened={o} panel_turned={f} checked=\d+$'
 # #281: the video codec and the video buttons. The menu opens on the page it was left on: V_CODEC_10 from the shooting
 # menu's first page, V_DELETE / V_DELETE_C open the video Delete button's list (cursor on Off) from the first page / the
@@ -1855,6 +1854,17 @@ P_DELETE_C = f'menu wait {" ".join(["right"] * 9)} wait ok wait ok wait {" ".joi
 V_PICK_LEFT = 'left wait ok wait wait s1 wait wait'         # the choice left of Off
 # #182 Night Mode on a button (night.s): the Delete row -> Night Mode (left of Dial Swap: three left from Off)
 NI_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait left left left ok wait menu wait menu wait'
+# #289 Metering / Image Aspect on a button (quickpick.s): the Delete row -> each (one row up from Off, Metering one more to
+# the left); Up -> Drive, from Exp. Comp., after one of them (the menu opens again on Button Settings). STRIP: the strip a
+# Drive button opens. Metering in the camera's settings image: M + 0x7bc (2 ESP, 1 Spot) and + 0x33c0c (0 Spot, 1
+# Hilight, 2 Shadow).
+MT_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up left ok wait menu wait menu wait'
+IA_DELETE = 'menu left left left left left ok ok' + ' down' * 10 + ' ok wait up ok wait menu wait menu wait'
+UP_DRIVE = f'{UP_PICKER.replace(" left" * 5, " wait", 1)}' + ' down' * 8 + ' ok wait menu wait menu wait'
+QP_DRIVE = 3265                                            # the stock Drive function's code
+STRIP = 'expect:gui:ID_ST_SETVAL'
+METER_IS = lambda esp, spot: f'expect:mem:62920ebc={esp:02x} expect:mem:6295430c={spot:02x}'
+QP_LINE = lambda mt, ia: rf'^quick-picker: metering={mt} image_aspect={ia}$'
 NI_LINE = lambda on, n: rf'^night-mode: on={on} presses={n}$'
 NI_WORD = '6020f24d'              # the palette word's maker, after our hook: d0 Y, d1 Cb, d2 Cr
 NI_LCD = '601f3cb4'               # the rear screen's backlight step: d2 = the percent, a float
@@ -2166,6 +2176,23 @@ TESTS = {
              's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
         Boot(f's1 wait wait hit:{NI_LCD}:d2={NI_DIM} delete wait eye wait wait tft wait wait expect:nohit '
              's1 wait wait poweroff', expect=[NI_LINE('no', 0)]),
+    ],
+    # #289 Metering on a button (quickpick.s): the strip opens on ESP; two steps back round its list: Spot Hilight, kept by OK.
+    'metering-button-picks-a-metering-mode': [
+        Boot(f's1 wait wait {MT_DELETE} s1 wait wait expect:val:570=3993 {METER_IS(2, 0)} delete wait {STRIP} sub+1 wait sub+1 wait '
+             f'ok wait {SHOOTING} {METER_IS(1, 1)} s1 wait wait poweroff', expect=[QP_LINE(1, 0)]),
+        Boot(f'wait wait expect:val:570=3993 {METER_IS(1, 1)} s1 wait wait delete wait {STRIP} s1 wait wait {SHOOTING} '
+             f'{METER_IS(1, 1)} poweroff', expect=[QP_LINE(1, 0)]),   # the button and the mode kept; a half-press ends it
+    ],
+    'image-aspect-button-picks-a-crop': [           # 4:3 -> 21:9 (one left, round the list), and on to XPan
+        Boot(f's1 wait wait {IA_DELETE} s1 wait wait expect:val:570=3994 {CROP_ASPECT_IS(1)} delete wait {STRIP} left wait ok wait '
+             f'{SHOOTING} {CROP_ASPECT_IS(7)} delete wait {STRIP} left wait ok wait {CROP_ASPECT_IS(6)} s1 wait wait poweroff',
+             expect=[CROP_NOW(6), QP_LINE(0, 2)], saved=CROP_SAVED(6)),
+    ],
+    'drive-button-still-opens-drive': [             # behaviour left alone: Up on Drive, after Delete's Metering strip
+        Boot(f's1 wait wait {MT_DELETE} s1 wait wait {UP_DRIVE} s1 wait wait expect:val:50={QP_DRIVE} '
+             f'delete wait {STRIP} s1 wait wait up wait {STRIP} sub+1 wait ok wait '
+             f'{METER_IS(2, 0)} {CROP_ASPECT_IS(1)} s1 wait wait poweroff', expect=[QP_LINE(1, 0)]),
     ],
     # #137 Picture Mode on a button (pmbtn.s): the press and release do OK's, and the panel OK opens comes up on
     # Picture Mode (ID_ST_DIRECT_PICTUREMODE_ART) instead.
@@ -7457,12 +7484,13 @@ def run_mixhalf(emu, build, out, card0):
     return MIXHALF, errors
 
 
-# #281: what the menu is told about every Button Function list, through the settings facade's own words (count +28, code
+# #281, #289: what the menu is told about every Button Function list, through the settings facade's own words (count +28, code
 # by place +32), in 8-bit and 10-bit video, and what a stored choice of ours reads as (+12).
 VBTNS = 'video-buttons-offer-no-picture-mode'
 STILLS_BUTTONS = (47, 48, 1292, 49, 1964, 50, 52, 53, 51, 56, 570)
 MOVIE_BUTTONS = (1272, 1273, 1278, 1274, 1965, 1291, 1276)
-OURS, NOT_IN_VIDEO = (3992, 3990, 3991), (3991,)            # Night Mode, Dial Swap, Picture Mode
+# Metering, Image Aspect (#289), Night Mode, Dial Swap, Picture Mode; a stored Picture Mode reads Off (an earlier version offered it)
+OURS, NOT_IN_VIDEO, READS_OFF = (3993, 3994, 3992, 3990, 3991), (3993, 3994, 3991), (3991,)
 FACADE, FACADE_VALUE, FACADE_COUNT, FACADE_CODE = 0x62b503c0, 0x60e57480, 0x60e57490, 0x60e57494
 VALIDATORS, N_VALIDATORS, MAIN_BASE, NO_CODE = 0x6061912c, 1712, 0x60021020, 0xffffffff
 
@@ -7503,7 +7531,7 @@ def run_vbtns(emu, build, out, card0):
                 errors.append(f'{bits} {sid}: its value read goes the wrong way')
         for v in stored:
             got = struct.unpack('<I', bytes.fromhex(res[f'map-{v}']['mem'][0]))[0]
-            if got != (want := 3200 if v in NOT_IN_VIDEO else v):
+            if got != (want := 3200 if v in READS_OFF else v):
                 errors.append(f'{bits}: a stored {v} reads {got}, want {want}')
     return VBTNS, errors
 

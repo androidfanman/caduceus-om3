@@ -53,7 +53,7 @@
 |1. Operations {{arrow}} Button Settings {{arrow}} Button Function {{arrow}} {{up}} {{left}} {{right}} {{down}}|Most functions of the other buttons|As on stock|{{pg:bu-arrows}}|
 |Button Function {{arrow}} {{trash}}|The functions of the Fn button|[Off]|{{pg:bu-delete}}|
 |Button Function {{arrow}} CRT, ART, COLOR, MONO|[Normal], [CRT], [ART], [COLOR], [MONO]|[Normal]|{{pg:dial-films}}|
-|Button Function (photo) {{arrow}} every button|Added: [Night Mode], [Dial Swap], [Picture Mode]|not set|{{pg:night}}<br>{{pg:swap}}<br>{{pg:pm-button}}|
+|Button Function (photo) {{arrow}} every button|Added: [Metering], [Image Aspect], [Night Mode], [Dial Swap], [Picture Mode]|not set|{{pg:bu-new}}<br>{{pg:night}}<br>{{pg:swap}}<br>{{pg:pm-button}}|
 |Button Function (movie) {{arrow}} every button except the arrow pad|Added: [Night Mode], [Dial Swap]|not set|{{pg:night}}<br>{{pg:swap}}|
 |1. Operations {{arrow}} Dial Settings {{arrow}} Dial Function {{arrow}} A|Added: [ISO-A Upper Limit], [ISO-A Lowest S/S]|not set|{{pg:dial-a}}|
 |4. Information {{arrow}} Info Settings {{arrow}} Information 1, 2, 3|Added: 18 items to tick|all on|{{pg:info}}|
