@@ -13,7 +13,7 @@
  *   panel level (brightness set by hand, automatic and at switch-on all go through it), .hook_nig at the OSD gain that
  *   the camera pairs with the panel level -> ni_gain.
  * - The switch: ni_press marks the GUI's palettes changed (its own bytes, NI_DIRTY), so the camera's next screen update
- *   sends them all again (an eye at the viewfinder sends them anyway), then sends the display its brightness command.
+ *   sends them all again (an eye at the viewfinder sends them anyway), then lets the stock code set the brightness again.
  * - ni_pal and the brightness hooks run while the camera starts, before section 6 is copied: they and ni_on are in
  *   section 1's tail (.ext1).
  * - Off at each power-on.
@@ -119,8 +119,8 @@ ni_on:                            /* 1 = night colors and dim screens */
  .balign 4
 
 .section .ext16,"ax"
-/* ni_press: `call ni_press,[d2,d3,a2,a3],24`, d0 = the dispatcher's caller (ds_val). A press (dialswap.s ds_key)
- * switches Night Mode. */
+/* ni_press: `call ni_press,[d2,d3,a2,a3],84`, d0 = the dispatcher's caller (ds_val). A press (dialswap.s ds_key)
+ * switches Night Mode. The frame is the stock code's at NI_BRIGHT, which ends a press: keep the two the same. */
 ni_press:
  mov ni_bt,a1
  call ds_key,[d2,d3],12
@@ -140,33 +140,13 @@ ni_press:
  add 2,a0
  add -1,d1
  bne 4b
-/* the brightness again: the display's own command 7 with the setting's index 0..14, as 0x601f34bf sends it (the hooks
- * above lower it while Night Mode is on) */
+/* the brightness again: the stock code does it from here and returns for us with our own frame (`ret [d2,d3,a2,a3],84`),
+ * so ni_press has its frame. It sends the display's command 7 with the brightness setting of the screen that is on (the
+ * hooks above lower it while Night Mode is on) */
  call NI_AEFORCE,[],0             /* automatic viewfinder brightness: set again at its next step */
- call NI_DEV,[],0                 /* d0 bit 0: rear screen on, bit 1: viewfinder on */
- mov KEY_REAR_BRIGHTNESS,d1       /* the settings the camera itself restores the brightness from */
- btst 1,d0
- bne 5f
- btst 2,d0
- beq 9f
- mov KEY_EVF_BRIGHTNESS,d1
-5:
- mov d1,d0
- mov 0,a0
- clr d1
- call getter,[d2,d3],12
- add 7,d0
- cmp 14,d0
- bhi 9f                           /* not -7..7 */
- mov d0,(4,sp)
- movhu (NI_DISPQ),d0
- exth d0
- mov 7,d1
- mov sp,a0
- inc4 a0
- call NI_SEND,[d2,d3,a2,a3],72    /* waits until the display has taken it */
+ jmp NI_BRIGHT
 9:
- ret [d2,d3,a2,a3],24
+ ret [d2,d3,a2,a3],84
 
 ni_str:                            /* jmp from pmbtn.s pm_str (its frame, ret [d2],8; d0 the id): our two strings, else on */
  cmp NI_ST0,d0

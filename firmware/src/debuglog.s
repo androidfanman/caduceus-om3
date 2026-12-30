@@ -1856,6 +1856,7 @@ lg_diag:
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
  call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
  call ni_log,[d2,d3,a2,a3],24      /* Night Mode: on / off, presses (night.s) */
+ call qp_log,[d2,d3,a2,a3],24      /* #289 Metering / Image Aspect on a button: strips opened (quickpick.s) */
  call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
  call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
  call cv_glog,[d2,d3,a2,a3],24     /* camera test 2: the Curves title's guide object (rgbcurves.inc cv_gfd) */

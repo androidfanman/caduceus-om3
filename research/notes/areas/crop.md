@@ -1,6 +1,6 @@
 ---
 area: crop
-through: 2026-12-24
+through: 2026-12-30
 ---
 
 # Crop modes: 5:4, XPan, 21:9
@@ -8,6 +8,7 @@ through: 2026-12-24
 Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the camera's own hidden ratio, 4864 x 3888), 6 = XPan 65:24 (5184 x 1920) and 7 = 21:9 (5184 x 2224). Since "built in" (branch `feature/crop-built-in`, builds cb1..cb10, #204) the camera saves 5 / 6 / 7 as themselves, like any ratio, and nothing is put back after start-up. Steps 1 to 7 and the SD card build (cb12 SD) are camera-tested. The code is `firmware/src/crop.s` and `firmware/crop.py`. The older releases (v0.40 to v0.42-beta) saved a stock ratio plus a 'CR' tag and restored the crop at start-up; that is gone (see Rules and dead ends).
 
 ## Now
+- Image Aspect can be a photo button's function: a press opens the camera's strip of ratios with the crops in it (emulator, [#289](../2026-12-30-metering-and-image-aspect-on-a-button.md)).
 - Image Aspect 5 / 6 / 7 is saved as itself, kept over power cycles, custom modes and video. The save / restore code, the 'CR' tag and the two store hooks are removed (camera-tested, [cb1 on the camera](../2026-12-17-crop-built-in-cb1-on-the-camera.md)).
 - The photos are 5:4 4864 x 3888, XPan 5184 x 1920, 21:9 5184 x 2224 (camera-tested, [cb1 on the camera](../2026-12-17-crop-built-in-cb1-on-the-camera.md)).
 - The crops come through the validator list `cr_vlist`, the stills rule map `cr_rmap`, the photo size and display tables, the RAW frame and six live view / playback jump tables (camera-tested, [crop round 5](../2026-11-17-crop-round-5-the-live-histogram-the-display.md)).
