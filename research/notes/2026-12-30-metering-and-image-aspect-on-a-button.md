@@ -49,9 +49,8 @@ stock Drive button opens.
   and `video-buttons-offer-no-picture-mode` now covers both codes. The two new entries move Off two places on, so the
   tests that count from Off in the photo picker (Magnify, Keystone Comp., Peaking, |o| on Picture Mode) were changed.
 
-### Left
-- The icons on the camera.
-
 ### Camera (owner, 2026-12-30), SD card build 0.42-mb1
 - "that works great", after the steps for Delete on Metering and on Image Aspect. That build is d55e876 with the drawn
   words, before the icons. The arrows were tried in the emulator only.
+- SD card build 0.42-mb2 (a48bb114 with its own version name) has the stock icons: "it looks great!". The flashed build was
+  not on a camera.
