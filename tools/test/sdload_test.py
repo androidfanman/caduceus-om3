@@ -5,7 +5,7 @@ usage: OM3_EMU=.../om-emu/emu python3 tools/test/sdload_test.py BUILD_DIR [--onl
 
 BUILD_DIR is build_sd.py's output. om-emu does not run the camera's start-up tasks, so the tests boot main-emu.bin:
 the same loader on the shutter handler's call too (a half-press makes the task). The start-up hold's own code is
-called directly, at its two hooks (hold-*). They check the loader's
+called directly, at its two hooks (hold-*), and so is the key task's (switch-on-*). They check the loader's
 state in sl_info (expect:mem), the card file the probe body writes (OM3MOD/SDPROBE.TXT) and which files were opened.
 One more test boots main.bin, the camera's image, to show it starts and runs as stock in om-emu with CORE.BIN on the
 card (the hooks are never reached there). Start-up timing, the hook on the camera, caches: camera only.
@@ -19,6 +19,7 @@ DCF_STATE, CARD_IN, MOUNTING = 0xa33c9c20, 0xa31ff5b4, 0xa33c507c   # loader.s: 
 PORTS, EMPTY = 0xa32da088, 0x10                 # the ports' copy in RAM that key_state reads; bit 4: no card
 SUB_CPU = 0x98e0                                # the sub-processor's window, 0x98e00000 up
 H_DONE = 3                                      # loader.s h_st: the hold is over
+H_DARK, H_GONE = 4, 8                           # awake with the switch off; live view started without our code
 ST = dict(nofile=4, badhdr=5, badabi=6, badlen=7, short=9, badsum=10, back=12)
 
 
@@ -137,6 +138,37 @@ def main():
                               ('card-not-seen-yet', CARD_IN, 0),
                               ('mount-not-ended', MOUNTING, 1)):
         refused(f'{name}-sixty-tries', None, ST['nofile'], f's1 {WAITS} {tries(60)}', driver_says(addr, state))
+    # A start that is H_DARK (loader.s): the camera is awake with the switch off, and a card may come at any time.
+    dark = f"wait poke:{se['h_st']:x}={word(H_DARK)} s1 "
+    dark_done = f"expect:mem:{se['h_st']:x}={word(H_DARK + H_DONE)}"
+    waiting = f"{st(2)} expect:mem:{se['h_st']:x}="
+    MOUNTED = 0x30000
+
+    def later(name, first, at_first, then, opens):
+        @test(name)
+        def _(d):                               # the card driver's state word: 0 (not mounted), then `then` pokes
+            card(emu, d / 'c0.omsd', core)
+            (d / 'main-emu.bin').write_bytes(driver_says(DCF_STATE, 0)())
+            rc, _, hits, lines = boot(emu, d / 'main-emu.bin', d, 1, d / 'c0.omsd', f'{first} {WAITS} {WAITS} {at_first} {then}',
+                                      W, task)
+            e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+            if len(opened(hits, 'CORE.BIN')) != opens or bool(lines) != bool(opens):
+                e.append(f"CORE.BIN opened {len(opened(hits, 'CORE.BIN'))} times, lines {lines}")
+            return e
+
+    mount = f'poke:{info + 40:x}={word(MOUNTED)}'
+    later('dark-start-waits-for-a-card-without-a-limit', dark, waiting + word(H_DARK + 1), '', 0)
+    later('dark-start-loads-from-a-card-put-in-later', dark, waiting + word(H_DARK + 1),
+          f"{mount} wait wait {st(ST['back'])} {dark_done}", 1)
+    later('no-card-read-while-live-view-starts', dark.replace(word(H_DARK), word(H_GONE)), waiting + word(H_GONE + 1),
+          f"{mount} wait wait {waiting}{word(H_GONE + 1)}", 0)
+
+    @test('dark-start-with-a-card-without-caduceus-is-stock')
+    def _(d):
+        card(emu, d / 'c0.omsd', None)
+        rc, _, _, _ = boot(emu, b / 'main-emu.bin', d, 1, d / 'c0.omsd', f"{dark} wait wait {st(ST['nofile'])} {tries(3)} {dark_done}", W, task)
+        return [] if rc == 0 else [f'exit {rc} (boot1.log)']
+
     refused('damaged-body-refused', bytes(flipped), ST['badsum'])
     refused('bad-magic-refused', bad(0, 0x43334d50), ST['badhdr'])
     refused('other-abi-refused', bad(4, 0x00200002), ST['badabi'])
@@ -182,6 +214,8 @@ def main():
     SLEEP, LIVE_START, SECTIONS = 0x60031581, 0x6021609c, 0xa32de58c
     NONE, LOADER, OVER, DONE, PASSES = 0, 1, 2, 3, 300
     ALL, NOT_SIX = 0x3ff, 0x1f
+    DARK, START_EVENT, SWITCH_OFF = H_DARK, 0xa32d9c98, 0x01
+    POWER, CARD, COLD, USB = 12, 0x1506, 0x1000001, 0x1000002
     KEPT = dict(d2=0x22222222, d3=0x33333333, a2=0x66666666, a3=0x77777777)
 
     def ncall(d, *spec, tokens=''):             # direct calls in the camera's image -> (the record, errors)
@@ -195,7 +229,8 @@ def main():
             return None, [f'exit {r.returncode} (boot.log)']
         return json.loads((d / 'out.json').read_text()), []
 
-    def hold(name, site, want, tokens='', st=NONE, sections=ALL, in_time=True, empty=False):
+    def hold(name, site, want, tokens='', st=NONE, sections=ALL, in_time=True, empty=False,
+             event=12, switch_on=True):
         # want: (sleeps, loader tasks made, live view starts, h_st at the end)
         @test(name)
         def _(d):
@@ -204,7 +239,7 @@ def main():
             spec = [dict(name=name, pc=site[0], stop=[site[1]], max=200000, regs=KEPT, count=[SLEEP, sc['sl_hook'], LIVE_START],
                          mem=[[SLEEP, 'dfb010'], [sc['sl_hook'], 'dff020'], [LIVE_START, 'df0004'], [SECTIONS, word(sections)],
                               [sc['h_st'], word(st)], [limit, word(0 if in_time else 0x7fffffff)],
-                              [PORTS, f'{EMPTY if empty else 0:02x}']],
+                              [PORTS, f'{EMPTY * empty + SWITCH_OFF * (not switch_on):02x}'], [START_EVENT, word(event)]],
                          read=[[sc['h_st'], 4]],
                          restore=[[x, img[x - BASE:x - BASE + 3].hex()] for x in (SLEEP, sc['sl_hook'], LIVE_START)]
                          + [[SECTIONS, word(ALL)]])]
@@ -223,22 +258,81 @@ def main():
                 e.append(f'registers changed: {o["regs"]}')
             return e
 
-    hold('hold-ends-by-itself-when-the-loader-never-answers', TAKE_OVER, (PASSES, 1, 0, DONE))
-    hold('hold-ends-by-itself-with-section-6-never-in', TAKE_OVER, (PASSES, 0, 0, OVER), sections=NOT_SIX)
-    hold('hold-ends-on-the-clock', TAKE_OVER, (0, 1, 0, DONE), in_time=False)
+    GONE = H_GONE
+    hold('hold-ends-by-itself-when-the-loader-never-answers', TAKE_OVER, (PASSES, 1, 0, GONE + DONE))
+    hold('hold-ends-by-itself-with-section-6-never-in', TAKE_OVER, (PASSES, 0, 0, GONE + OVER), sections=NOT_SIX)
+    hold('hold-ends-on-the-clock', TAKE_OVER, (0, 1, 0, GONE + DONE), in_time=False)
     hold('hold-ends-at-once-with-ok-held', TAKE_OVER, (0, 1, 0, DONE), 'ok:down')
-    hold('hold-ends-at-once-with-no-card', LIVE, (0, 0, 1, OVER), sections=NOT_SIX, empty=True)
-    hold('hold-makes-no-second-loader-task', TAKE_OVER, (PASSES, 0, 0, DONE), st=LOADER)
+    hold('hold-ends-at-once-with-no-card', LIVE, (0, 0, 1, GONE), sections=NOT_SIX, empty=True)
+    hold('hold-makes-no-second-loader-task', TAKE_OVER, (PASSES, 0, 0, GONE + DONE), st=LOADER)
     hold('hold-over-early-makes-the-loader-task-later', TAKE_OVER, (0, 1, 0, DONE), st=OVER)
     hold('hold-over-goes-straight-on', TAKE_OVER, (0, 0, 0, DONE), st=DONE)
     hold('hold-over-starts-live-view-once', LIVE, (0, 0, 1, DONE), st=DONE)
-    hold('hold-ending-by-itself-starts-live-view-once', LIVE, (PASSES, 1, 1, DONE))
+    hold('hold-ending-by-itself-starts-live-view-once', LIVE, (PASSES, 1, 1, GONE + LOADER))
+    # Without our code, the last hook decides: the switch off after a card change or a new battery is a dark start.
+    off = dict(switch_on=False, empty=True)
+    hold('card-taken-out-switched-off-is-a-dark-start', TAKE_OVER, (0, 1, 0, GONE + DARK + LOADER), st=GONE, event=CARD, **off)
+    hold('new-battery-switched-off-is-a-dark-start', TAKE_OVER, (0, 1, 0, GONE + DARK + LOADER), event=COLD, **off)
+    hold('card-change-switched-on-is-no-dark-start', TAKE_OVER, (0, 1, 0, GONE + DONE), st=GONE, event=CARD, empty=True)
+    hold('power-switch-off-again-is-no-dark-start', TAKE_OVER, (0, 1, 0, GONE + DONE), st=GONE, **off)
+    hold('dark-start-goes-straight-on', TAKE_OVER, (0, 0, 0, GONE + DARK + LOADER), st=GONE + DARK + LOADER, event=CARD, **off)
+    hold('card-in-after-live-view-started-is-not-waited-for', TAKE_OVER, (0, 0, 0, GONE + DONE), st=GONE + LOADER)
+
+    # The key task takes a change of the switches from its queue (loader.s ky_pop, ky_wait):
+    # (key change, group, marked by h_ov, h_st) -> (sleeps, h_st). The change: the port before and after, a bit 0 = on, a
+    # card is in.
+    KEY_LOOP, KEY_BACK, KQ, KQ_WRITE, KQ_READ = 0x6017891c, 0x6017892f, 0xa32d9cc4, 0xa32d9d00, 0xa32d9d04
+    OFF, NO_CARD, POWER_BIT, LEVER = 0x6f, 0x10, 0x01, 0x02
+    ON, ON_EMPTY = (OFF, OFF - POWER_BIT), (OFF + NO_CARD, OFF + NO_CARD - POWER_BIT)
+    CARD_COMES = (OFF + NO_CARD, OFF)
+    AWAKE = GONE + DARK + LOADER
+    COPY = 0x60178e9b                           # the queue routine's memcpy call (not in ncall's memory): one byte, in place
+    for name, change, group, marked, st0, loaded, want in (
+            ('switch-on-waits-for-our-code', ON, 0, 1, AWAKE, True, (1, AWAKE + OVER)),
+            ('switch-on-goes-on-when-the-loader-never-answers', ON, 0, 1, AWAKE, False, (PASSES, AWAKE + OVER)),
+            ('switch-on-without-a-card-goes-on-at-once', ON_EMPTY, 0, 1, AWAKE, False, (0, AWAKE + OVER)),
+            ('switch-on-with-our-code-in-goes-on-at-once', ON, 0, 1, AWAKE + OVER, False, (0, AWAKE + OVER)),
+            ('switch-on-together-with-a-card-goes-on-at-once', (OFF + NO_CARD, OFF - POWER_BIT), 0, 1, AWAKE, False, (0, AWAKE + OVER)),
+            ('card-put-in-goes-on-at-once', CARD_COMES, 0, 1, AWAKE, False, (0, AWAKE)),
+            ('card-put-in-with-a-lever-on-goes-on-at-once', tuple(x - LEVER for x in CARD_COMES), 0, 1, AWAKE, False, (0, AWAKE)),
+            ('switch-off-goes-on-at-once', ON[::-1], 0, 1, AWAKE, False, (0, AWAKE)),
+            ('other-keys-go-on-at-once', ON, 1, 1, AWAKE, False, (0, AWAKE)),
+            ('key-task-of-a-normal-start-is-left-alone', ON, 0, 0, LOADER, False, (0, LOADER)),
+            ('key-task-before-section-4-is-in', ON, 0, 0, None, False, (0, None)),
+            ('key-task-with-an-empty-queue', None, 0, 1, AWAKE, False, (0, AWAKE))):
+        @test(name)
+        def _(d, change=change, group=group, marked=marked, st0=st0, loaded=loaded, want=want):
+            old, value = change or (0, None)
+            img = (b / 'main.bin').read_bytes()
+            hold_at, hold_end = sc['h_live'], sc['h_end']
+            at = img.index(struct.pack('<I', sc['h_st'] + 0x40000000) + bytes([OVER]), sc['h_wait'] - BASE)
+            sleep = (img[at - 2:at + 5] if loaded else b'') + bytes.fromhex('dfb010')      # bset H_OVER,(h_st); ret
+            mem = [[SLEEP, sleep.hex()], [KQ_READ, word(KQ)], [KQ_WRITE, word(KQ if value is None else KQ + 4)],
+                   [KQ, bytes([value or 0, 0, 1, group]).hex()], [sc['ky_dark'], word(marked)],
+                   [PORTS, f'{old:02x}'], [COPY, 'f045f054cbcbcb']]
+            mem += [[hold_at, 'ff' * (hold_end - hold_at)]] if st0 is None else [[sc['h_st'], word(st0)]]
+            rec, e = ncall(d, dict(name=name, pc=KEY_LOOP, stop=[KEY_BACK], max=200000, regs=KEPT, count=[SLEEP], mem=mem,
+                                   read=[[sc['h_st'], 4], [KQ_READ, 4]],
+                                   restore=[[SLEEP, img[SLEEP - BASE:SLEEP - BASE + len(sleep)].hex()], [COPY, img[COPY - BASE:COPY - BASE + 7].hex()]]))
+            if e:
+                return e
+            o, sp = rec['out'][0], int(rec['SP'], 16)
+            regs = {k: int(x, 16) for k, x in o['regs'].items()}
+            state = int.from_bytes(bytes.fromhex(o['mem'][0]), 'little')
+            got = (o['count'][0], None if st0 is None else state)
+            e = [] if got == want else [f'(sleeps, h_st) {got}, not {want}']
+            if regs['pc'] != KEY_BACK or regs['d0'] & 0xff != (value is None):
+                e.append(f"at {regs['pc']:#x} with d0 {regs['d0']:#x}")
+            if o['mem'][1] != word(KQ if value is None else KQ + 4):
+                e.append(f"the queue's read pointer: {o['mem'][1]}")
+            if (regs['sp'], regs['d2'], regs['d3'], regs['a2'], regs['a3']) != (sp, 0, sp + 5, sp + 8, sp + 4):
+                e.append(f'registers changed: {o["regs"]}')
+            return e
 
     # The start's event at stock's early card mount (loader.s ev_first):
     # (event, power switch on) -> (where stock goes on, the event it gets there, h_st)
-    START_EVENT, EVENT_SITE, SWITCH_OFF = 0xa32d9c98, 0x60219e22, 0x01
+    EVENT_SITE = 0x60219e22
     EVENT_CHECK, EARLY_MOUNT = 0x60219e29, 0x60219e5e      # stock's own look at the event; past it and the switch
-    POWER, CARD, COLD, USB = 12, 0x1506, 0x1000001, 0x1000002
     for name, event, on, want in (('power-switch-start-is-held', POWER, True, (EVENT_CHECK, POWER, NONE)),
                                   ('power-switch-off-again-is-not-held', POWER, False, (EVENT_CHECK, POWER, OVER)),
                                   ('card-put-in-start-mounts-the-card', CARD, True, (EARLY_MOUNT, CARD, NONE)),

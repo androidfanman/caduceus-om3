@@ -19,6 +19,7 @@ WAITS = ' '.join(['wait'] * 8)
 
 HOLD_OVER = '02000000'                 # loader.s h_st: the start-up went on without our code
 HOLD_DONE = '03000000'                 # and once the hold is over with the loader task made
+HOLD_DARK, HOLD_DARK_DONE = '0c000000', '0f000000'     # awake with the switch off (H_GONE, H_DARK), and with our code in
 CROP_ROWS = 0x60a3cd32                 # crop.py SD_TABLES: zeros in the stock firmware
 
 
@@ -274,6 +275,22 @@ def main():
 
     refused('too-late-writes-nothing', full_files(f41), ['too late'], True,
             f"wait poke:{se['h_st']:x}={HOLD_OVER} s1 {WAITS}")
+
+    # A start that is H_DARK (loader.s): awake with the switch off. The hooks go in, the log waits for the switch.
+    SW_ON = 0x60219cd3                          # the camera's look at the switch. Off: clr d0; ret [],4
+    for name, off, logged in (('dark-start-loads', b'', True), ('dark-start-switched-off-writes-no-log', bytes.fromhex('00df0004'), False)):
+        @test(name)
+        def _(d, off=off, logged=logged):
+            im = bytearray(img)
+            im[SW_ON - BASE:SW_ON - BASE + len(off)] = off
+            (d / 'switch-emu.bin').write_bytes(im)
+            card(d / 'c0.omsd', full_files(f41))
+            rc, _, lines, mem = boot(d, 1, d / 'c0.omsd', f"wait poke:{se['h_st']:x}={HOLD_DARK} s1 {WAITS} "
+                                     f"expect:mem:{se['h_st']:x}={HOLD_DARK_DONE}", image=d / 'switch-emu.bin')
+            e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+            if bool(lines) != logged or (lines and 'hooks in (locked ' not in lines[0]):
+                e.append(f'SDLOAD.TXT: {lines}')
+            return e + compare(mem, True, True, vars_ok=True)
 
     def patched(d, site, old, src, **syms):
         """the booted image with a jump at site (its five bytes are old) to src, put in zeros of the image -> its path"""

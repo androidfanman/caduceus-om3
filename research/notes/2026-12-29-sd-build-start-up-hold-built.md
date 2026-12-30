@@ -47,7 +47,7 @@ on `feature/sd-boot-hold` (design 2, waits that fail open) on top of #273.
   open with the bit set as "no such file". That was wrong at some starts: see "Starts without Caduceus after a card change".
 - A card the camera cannot mount still waits for the 3 s limit.
 - A hold that ends before section 6 is in has no loader task yet. `h_ov` makes it later, so a saved crop still goes back to 4:3.
-- `h_st` is now two bits: 1 the task was made, 2 the hold is over. That makes loader and `CORE.BIN` ABI 3.
+- `h_st` is now bits: 1 the task was made, 2 the hold is over (4 and 8 came later, see "The camera awake with the switch off"). That makes loader and `CORE.BIN` ABI 3.
 
 ### The failed build
 Camera, 2026-12-30, all on the failing build. **The cause is not proven.**
@@ -84,7 +84,7 @@ Putting a card in while a USB debug session was in use stalled the USB connectio
 **The limits of the hold do not cover a crash.** The clock and the pass count only end a wait.
 
 ### Changed from the draft
-- **The hold's code moved to the end of the section-4 tail,** 0x60a8f750 to 0x60a8f7f0. The section-1 tail is full (1740 of 1744
+- **The hold's code moved to the end of the section-4 tail,** now 0x60a8f600 to 0x60a8f7f0. The section-1 tail is full (1740 of 1744
   bytes). `h_lv` waits for section 4 first with the camera's own wait, 0x60045e52 (`call ..,[d2],8`, d0 the section).
 - **OK is read from the pin,** 0x9b880680 bit 4, as the boot program does. `key_state` (0x601780e5) reads a copy in RAM. That copy is
   probably still 0 this early, which means "held", and every start would have been stock.
@@ -140,7 +140,7 @@ Two failed starts were read over USB.
   0x62a67c82 was 0, and the app had still chosen its normal start (0x60369448 = 1).
 - A first start with a new battery has event 0x1000001 and the same gap (analysis).
 
-**The fix, `ev_first` in `loader.s`:** a third hook, at 0x60219e22, where 0x60219e0f reads the event.
+**The first part of the fix, `ev_first` in `loader.s`:** a third hook, at 0x60219e22, where 0x60219e0f reads the event.
 - For 0x1506 and 0x1000001 it goes straight to stock's battery check and mount request (0x60219e5e), whatever the power switch
   says. The app takes over an early request whatever the event was (0x6041c33c). The card driver still waits its 740 ms after a
   card was put in (0x608eba23).
@@ -151,8 +151,36 @@ events as 12, so stock still checked the power switch, and it did not hold a sta
 - Start factor 5, event 0x1506, 0x62a67c82 = 0, `h_st` = 3. The camera's app took over at 601 ms, not held.
 - `CORE.BIN` was opened at the first try, at 2543 ms. That was too late, so the start stayed stock.
 - The app had chosen its normal start (0x60369448 = 1), which it does for this event only with the switch on (0x60aef9e1).
-- Reading (analysis): the card woke the camera with the switch still off, and the start went on as a normal one. So the switch at
-  that moment does not tell whether the start needs Caduceus.
+- First reading (analysis): the card put in woke the camera with the switch still off. That was incomplete, as the next failure
+  showed: the camera was awake before the card went in.
+
+**The second version failed too** (loader `5ad83da6…`, 2026-12-30, the same steps). It also mounted the card with the switch off. Read over
+USB after the failed start:
+- `CORE.BIN` never opened, one try. `h_st` was 3 before that try, at 743 ms. The app took over at 598 ms, not held.
+- The key queue (0xa32d9cc4) still had the first two changes after power-on: 0x6f, a card in with the switch off, then 0x6e, switched on.
+- The app had started in its dark mode (0x60369448 = 8). No restart came between the wake and the switch-on.
+
+A start after a card change also loaded well with this version (`SDBOOT1.TXT`, start factor 5, hooks in at 1712 ms). So the early
+mount works when a card is in at the wake.
+
+#### The camera awake with the switch off
+**Cause: taking the card out wakes the camera.** The slot is empty then, so the hold ended at once and the start was stock for good.
+The camera stayed awake with the screen dark. The card put back and the switch-on went into that same start.
+
+**The fix** (emulator only so far). Such a start is `H_DARK` (`h_st` bit 4), decided at `h_ov`: the event is 0x1506 or 0x1000001, the
+switch is off, and the hold ended without our code.
+- The loader waits for a card with no time limit, and loads as soon as one is mounted. Nothing is drawn yet.
+- `ky_pop`, a fourth hook, is in the key task at 0x6017892a, where it takes a change from its queue. The switch-on waits there until our
+  code is in, 3 s at most. With an empty slot, or a card without Caduceus, it goes on at once and the start is stock.
+- Only a key that goes on with that change counts. The camera can also be set to start by a lever (setting 21057), and that key may be on
+  all the time.
+- The key task runs before section 4 is loaded, so the hook looks at a word in the section-1 tail (`ky_dark`). It sleeps only in the hold
+  region, which the switch-over leaves alone. The queue routine (0x60178e45) takes a lock but does not sleep.
+- `h_st` bit 8: live view's start went on without our code. The loader does not touch the card until `h_ov` has decided.
+- The card code writes its log only after the switch-on, because the camera may power off before it.
+
+Not covered: a card without Caduceus put in first and swapped for one with it before the switch-on, and a card and the switch in the
+same reading of the port. Both start as stock.
 
 **Also changed: one failed open is not enough.** The first failed start took one failed open for "no such file". An open now counts
 only when, before it, the driver saw a card (u16 0xa31ff5b4 = 1), no mount ran (u16 0xa33c507c bit 0) and the mounted bit was set.
@@ -160,8 +188,9 @@ The loader gives up after 3 such opens in a row. A card without `CORE.BIN` costs
 set is not known.
 
 **Tests:** the four `card-put-in-*` and `new-battery-*` tests, with the switch on and off, and the three `*-is-held` / `*-is-not-held` tests
-for the event, `no-file-on-a-mounted-card-three-tries` and one test per driver word. om-emu runs no start-up tasks, so the mount itself shows
-only on the camera. The loader changes: it must be flashed once.
+for the event, `card-taken-out-switched-off-is-a-dark-start`, the `dark-start-*`, `switch-on-*` and `key-task-*` tests, `no-file-on-a-mounted-card-three-tries` and one test per driver word. om-emu runs no start-up tasks, so the mount itself shows
+only on the camera. `dark-start-loads`, `dark-start-loads-from-a-card-put-in-later` and four more fail on the second version.
+The loader changes: it must be flashed once.
 
 ### Diagnostics removed from the card code (ten starts camera-tested)
 Only `CORE.BIN` on the card is new here.

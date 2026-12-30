@@ -1,6 +1,6 @@
 # Caduceus from the SD card (work in progress)
 
-> **The start-up hold (#223, `feature/223-sd-start-up-hold`) is camera-tested, except for the loader's latest fix: starts right after a card change came up without Caduceus.** Test builds only.
+> **The start-up hold (#223, `feature/223-sd-start-up-hold`) is camera-tested, except for the loader's latest fix: starts after a card change came up without Caduceus, because taking the card out wakes the camera.** Test builds only.
 > Status: `research/notes/2026-12-29-sd-build-start-up-hold-built.md`.
 
 The card version of Caduceus flashes only a small loader into the official OM-3 1.1 firmware; everything else is on
@@ -12,7 +12,7 @@ code is our own, written for the OM-3. Thanks to OMKit.
 
 | File | What |
 |---|---|
-| `loader.s` | Everything flashed: the three start-up hooks, the hold, the loader task, its state (`sl_info`). CORE.BIN's format is in its header. |
+| `loader.s` | Everything flashed: the three start-up hooks, the hook in the key task, the hold, the loader task, its state (`sl_info`). CORE.BIN's format is in its header. |
 | `probe.s` | Step 1's card body: writes one line per start to `OM3MOD/SDPROBE.TXT`, changes nothing in the camera. |
 | `build_sd.py` | Stock firmware file in; `E1479999.BIN` (stock + loader), `main-emu.bin` (for om-emu), `CORE.BIN` out. |
 

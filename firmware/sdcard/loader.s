@@ -1,6 +1,7 @@
 /* Caduceus from the SD card: the flashed loader (feature/sd-card-loader, 2026-12-11). Everything flashed for the
- * card version of Caduceus is in this file: three start-up hooks, the loader task in the section-1 tail, and the hold and
- * the loader's state in the section-4 tail. Everything else lives on the card in OM3MOD/CORE.BIN.
+ * card version of Caduceus is in this file: three start-up hooks and one in the key task, the loader task in the
+ * section-1 tail, and the hold and the loader's state in the section-4 tail. Everything else lives on the card in
+ * OM3MOD/CORE.BIN.
  *
  * The method is OMKit's (github.com/necrostaz/omkit, Stanislav Kuzmin, Apache-2.0, for the OM-5 Mark II): a start-up
  * hook only makes a task, and that task waits for every section, reads the card file, checks it and calls it. OMKit
@@ -16,6 +17,11 @@
  *   h_ev  USTART3 at 0x60219e22, where stock decides on its early card mount. Without that mount only the camera's app
  *         asks for the card, after the hold: the two would wait for each other. Stock asks early when the power switch
  *         started the camera, not when a card put in or a new battery did, even with the switch on (camera, 2026-12-30)
+ * Taking the card out wakes the camera too, with the slot empty and the switch off. Nothing is drawn, and the same start
+ * goes on when the camera is switched on, with no restart (camera, 2026-12-30). Such a start is not held. It is H_DARK:
+ * the loader waits for a card, and a fourth hook
+ *   ky    the key task at 0x6017892a, where it takes a key or switch change from its queue
+ * keeps back the switch-on until our code is in, for HOLD_N passes at most, and not at all without a card (ky_wait).
  * IT FAILS OPEN as long as the processor runs: no stock signal is withheld. The wait (h_wait) ends by itself on the clock
  * (HOLD_US) and, apart from that, after HOLD_N passes, whatever the card, the heap or the loader do. With the card slot
  * empty it ends at once, and with a card that has no CORE.BIN about 0.1 s after the camera has mounted it. Once a wait
@@ -34,7 +40,7 @@
  * sl_task (SLOAD):
  *   1. waits until every section is in and its constructors have run (10 ms steps, 30 s at most);
  *   2. opens C:\OM3MOD\CORE.BIN, every 50 ms, until the hold ends or SL_NOFILE opens in a row failed on a mounted
- *      card (it has no such file);
+ *      card (it has no such file). With H_DARK it has no such limit in time, and opens only on a mounted card;
  *   3. reads its 32-byte header and checks it (below), takes one heap block for the body (16 KiB at most: the camera's
  *      largest heap block, camera-proven), reads the body, checks the sum of its 32-bit words;
  *   4. calls the body's entry (`calls`) with d0 = body length, d1 = body address, a1 = sl_info; when it returns, the
@@ -95,7 +101,11 @@
  .set HOLD_N, 300                  /* and its passes, 10 ms each */
  .set H_LOADER, 1                  /* h_st, bits: the loader task was made */
  .set H_OVER, 2                    /* the hold is over: our code is in, or this start stays stock */
- .set H_DONE, H_LOADER + H_OVER
+ .set H_DARK, 4                    /* the camera is awake with the switch off: our code goes in once a card is mounted */
+ .set H_GONE, 8                    /* live view's start went on without our code: h_ov makes this H_DARK or H_OVER */
+ .set KP_OLD, 0xa32da088           /* key port group 0 as the camera knows it: the key task stores a change after ky_hold */
+ .set KP_START, 0x47               /* its bits, 0 = on: the keys for EV_POWER, EV_2, EV_3, EV_7 */
+ .set KP_CARD, 0x10                /* and the card switch, 0 = a card is in */
 .ifdef EMU
  .set INWORD, SECBITS              /* (om-emu's sessions fill only the copied bits) */
 .else
@@ -120,23 +130,31 @@
  nop                               /* (the stock instruction, call ev_get,[],0, is 7 bytes) */
  nop
 
+ .section .hook_ky,"ax"
+ jmp ky_pop                        /* (the stock instruction: call kq_pop,[d2,d3,a2,a3],28) */
+
 /* ------------------------------------------------------------------ the hold region (kept through the switch-over) */
  .section .hold,"ax"
 /* h_live: the start-up task's live view call (from h_lv). */
 h_live:
+ clr d0
  call h_wait,[d2,d3,a2,a3],24
  call lv_start,[],4
  jmp lv_back
 /* h_ov: USTART4's look at OVL_DONE (it comes back here every 2 ms until that is set). */
 h_ov:
+ mov 1,d0
  call h_wait,[d2,d3,a2,a3],24
  movbu (OVL_DONE),d0
  jmp ov_back
-/* h_wait: `call h_wait,[d2,d3,a2,a3],24`: returns when the hold is over, at the latest HOLD_US after power-on or after
- * HOLD_N passes. Never two callers at once: USTART4 waits for live view (0x60215e42) before it gets to h_ov.
- * h_make is called only before there is a loader task, so before anything could write over the section-1 tail. A hold
- * that ended before section 6 was in gets its task at h_ov, for sl_crx. */
+/* h_wait: `call h_wait,[d2,d3,a2,a3],24`, d0 = 1 at the last hook (h_ov): returns when this start need not wait any
+ * more, at the latest HOLD_US after power-on or after HOLD_N passes. Never two callers at once: USTART4 waits for live
+ * view (0x60215e42) before it gets to h_ov. A wait that ends without our code is H_GONE at h_lv. The start's event is
+ * certain only at h_ov, which then waits no more and makes it H_DARK or H_OVER.
+ * h_make is called only before there is a loader task, so before anything could write over the section-1 tail. A wait
+ * that ended before section 6 was in gets its task at h_ov. */
 h_wait:
+ mov d0,d3
  mov HOLD_N,d2
 1:
  mov (h_st + UNC),d0
@@ -147,24 +165,77 @@ h_wait:
  mov (h_st + UNC),d0
  btst H_OVER,d0
  bne 9f
+ btst H_GONE + H_DARK,d0
+ bne 7f
  mov (OK_PIN),d0
  btst OK_BIT,d0
  beq 8f
  mov KEY_CARD,d0
  call key_state,[d2,d3,a2,a3],24
  cmp 0,d0
- bne 8f                            /* no card */
+ bne 7f                            /* no card */
  mov (USCLK),d0                    /* counts down from 0x7fffffff */
  cmp 0x7fffffff - HOLD_US,d0
- blt 8f
+ blt 7f
+ mov 10,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ add -1,d2
+ bne 1b
+7:
+ bset H_GONE,(h_st + UNC)
+ cmp 0,d3
+ beq 9f
+ mov (h_st + UNC),d0
+ btst H_DARK,d0
+ bne 9f                            /* (h_ov comes by every 2 ms) */
+ call ev_get,[],0
+ cmp EV_CARD,d0
+ beq 71f
+ cmp EV_COLD,d0
+ bne 8f
+71:
+ mov 1,d0                          /* first: a switch-on from here on waits in ky_wait for what this decides */
+ mov d0,(ky_dark + UNC)
+ call sw_on,[],4
+ cmp 0,d0
+ bne 8f
+ bset H_DARK,(h_st + UNC)
+ bra 9f
+8:
+ bset H_OVER,(h_st + UNC)
+9:
+ ret [d2,d3,a2,a3],24
+/* ky_hold: the key task has taken an entry (from ky_pop): (5,sp) the port group, (8,sp) its new value. */
+ky_hold:
+ movbu (8,sp),d0
+ movbu (5,sp),d1
+ call ky_wait,[d2,d3,a2,a3],24
+ clr d0
+ jmp ky_back
+/* ky_wait: `call ky_wait,[d2,d3,a2,a3],24`, d0 = the value, d1 = the group. If a key that starts the camera goes on with
+ * this change, returns when our code is in or this start is stock: after HOLD_N passes, or at once if no card was in
+ * before the change (the app has not been told of one, so nothing mounts it). */
+ky_wait:
+ cmp 0,d1
+ bne 9f
+ movbu (KP_OLD),d3
+ not d0
+ and d3,d0                         /* the keys that go on now: one that stays on, such as a lever, is no switch-on */
+ btst KP_START,d0
+ beq 9f
+ mov HOLD_N,d2
+1:
+ mov (h_st + UNC),d0
+ btst H_OVER,d0
+ bne 9f                            /* our code is in, or this card has none */
+ btst KP_CARD,d3
+ bne 8f                            /* no card */
  mov 10,d0
  call sdl_dly_tsk,[d2,a2,a3],16
  add -1,d2
  bne 1b
 8:
- mov (h_st + UNC),d0
- or H_OVER,d0
- mov d0,(h_st + UNC)
+ bset H_OVER,(h_st + UNC)
 9:
  ret [d2,d3,a2,a3],24
  .balign 4
@@ -183,9 +254,8 @@ h_lv:
  call wait_section,[d2],8
  jmp h_live
 /* ev_first: 0x60219e0f reads the start's event and looks at the power switch. EV_CARD and EV_COLD go straight to its
- * battery check and mount request, also with the switch off: a card can wake the camera before the switch is turned on, and
- * that start then goes on as a normal one. A start stock will not mount the card early for is not held. Uses d2, as
- * 0x60219e0f does. */
+ * battery check and mount request, also with the switch off: the camera may be switched on later in the same start.
+ * A start stock will not mount the card early for is not held. Uses d2, as 0x60219e0f does. */
 ev_first:
  call ev_get,[],0
  cmp EV_CARD,d0
@@ -206,20 +276,33 @@ ev_first:
  cmp 0,d0
  bne 9f
 4:
- bset H_OVER,(h_st + UNC)          /* in one step: h_make writes this word in another task */
+ bset H_OVER,(h_st + UNC)          /* in one step: other tasks write this word too */
 9:
  mov d2,d0
  jmp ev_back
 8:
  jmp ev_mount
+/* ky_pop: the key task's next entry. The key task runs from before section 4 is in, so this looks at a word of its own.
+ * Its priority (44) goes before the loader's and nothing in here sleeps, so it is never in here while the section-1 tail
+ * is written over. It sleeps only in ky_wait. */
+ky_pop:
+ call kq_pop,[d2,d3,a2,a3],28
+ extbu d0
+ cmp 0,d0
+ bne 1f                            /* no entry */
+ mov (ky_dark + UNC),d1
+ cmp 0,d1
+ bne 2f
+1:
+ jmp ky_back
+2:
+ jmp ky_hold
 /* h_make: `call h_make,[d2,d3,a2,a3],32`: the loader task, once section 6 (the heap) is in. */
 h_make:
  movbu (READY),d0
  btst 0x20,d0
  beq 9f
- mov (h_st + UNC),d0
- or H_LOADER,d0
- mov d0,(h_st + UNC)
+ bset H_LOADER,(h_st + UNC)
  call sl_hook,[d2,d3,a2,a3],32
 9:
  ret [d2,d3,a2,a3],32
@@ -298,6 +381,12 @@ sl_task:
  mov SL_TRIES,d2
  clr d3                            /* opens in a row with the card mounted before the open */
 5:
+ mov (h_st + UNC),d0
+ btst H_DARK,d0
+ bne 50f
+ btst H_GONE,d0
+ bne 54f                           /* live view is starting: h_ov decides first */
+50:
  mov (sl_try),d0
  inc d0
  mov d0,(sl_try)
@@ -313,6 +402,9 @@ sl_task:
  bne 53f
 52:
  clr d3                            /* not mounted: this open does not count */
+ mov (h_st + UNC),d0
+ btst H_DARK,d0
+ bne 54f                           /* and with no hold to end it can wait */
 53:
  mov sl_path,a0
  mov sl_mode,a1
@@ -321,8 +413,12 @@ sl_task:
  bne 6f
  cmp SL_NOFILE,d3
  bge 51f
+ mov (h_st + UNC),d0
+ btst H_DARK,d0
+ bne 54f
  add -1,d2
  beq 51f
+54:
  mov (h_st + UNC),d0
  btst H_OVER,d0
  bne 51f                           /* the start went on: this session is stock */
@@ -418,8 +514,7 @@ sl_task:
 sl_set:
  mov d0,(sl_st)
 sl_fin:                            /* every section in, the card looked at, our code not in: the hold ends */
- mov H_DONE,d0
- mov d0,(h_st + UNC)
+ bset H_OVER,(h_st + UNC)
  mov 1000,d0                       /* and once the camera is up, the crops without our code */
  call sdl_dly_tsk,[d2,a2,a3],16
  call sl_crx,[d2,d3,a2,a3],24
@@ -460,6 +555,9 @@ sl_crx:
 9:
  ret [d2,d3,a2,a3],24
 
+ .balign 4
+ky_dark:                           /* 1: ky_pop goes to ky_hold. Uncached only, as everything written in this tail */
+ .long 0
 sl_name:
  .asciz "SLOAD"
 sl_path:
@@ -496,6 +594,6 @@ sl_tid:
 sl_body:
  .long 0                           /* +40 the body's own word (it writes what it likes; the probe: 'PRB1') */
 sl_hst:
- .long h_st + UNC                  /* +44 the hold's word: the body writes the camera's code only under LOCK while it is */
-                                   /* H_LOADER alone, and sets it to H_DONE */
+ .long h_st + UNC                  /* +44 the hold's word: the body writes the camera's code only under LOCK, while it is */
+                                   /* H_LOADER alone or has H_DARK without H_OVER, and then sets H_OVER */
 sl4_end:

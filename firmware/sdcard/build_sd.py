@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Caduceus from the SD card: build the flashed loader (loader.s) into the official OM-3 1.1 firmware, and a card body.
 
-The firmware it makes is stock 1.1 plus loader.s only: its three start-up hooks (SITES), the loader task in the
-section-1 tail, the hold and the loader's state in the section-4 tail, and the main component's checksum. Nothing else
-of Caduceus is flashed. The card file CORE.BIN (header + a self-relocating body) is made from BODY (default probe.s).
+The firmware it makes is stock 1.1 plus loader.s only: its three start-up hooks and one in the key task (SITES), the loader
+task in the section-1 tail, the hold and the loader's state in the section-4 tail, and the main component's checksum.
+Nothing else of Caduceus is flashed. The card file CORE.BIN (header + a self-relocating body) is made from BODY (default probe.s).
 
 usage: build_sd.py --stock OLY_E_147_1100_0000_0000.BIN --toolchain BINUTILS_BUILD_DIR --out NEW_DIR [--body SRC]
 
@@ -30,7 +30,8 @@ EXT1 = (0x6031e920, 0x6031eff0)     # section-1 tail (FF from 0x6031e910, end 0x
 EXT4 = (0x60a8f100, 0x60a8f7f0)     # section-4 tail (FF from 0x60a8f088, end 0x60a8f800)
 SITES = {'.hook_lv': (0x60215b60, bytes.fromhex('cd3c050004')),     # the start-up task: call 0x6021609c,[],4 (live view)
          '.hook_ov': (0x6021920b, bytes.fromhex('fca852e52da3')),   # USTART4: movbu (0xa32de552),d0
-         '.hook_ev': (0x60219e22, bytes.fromhex('dd56e7f5ff0000'))}  # USTART3: call 0x60178578,[],0 (the start's event)
+         '.hook_ev': (0x60219e22, bytes.fromhex('dd56e7f5ff0000')),  # USTART3: call 0x60178578,[],0 (the start's event)
+         '.hook_ky': (0x6017892a, bytes.fromhex('cd1b05f01c'))}     # the key task: call 0x60178e45,[d2,d3,a2,a3],28 (next key change)
 SITE_EMU = (0x60415216, bytes.fromhex('cd2d01f024'))    # the shutter handler: call trig,[d2,d3,a2,a3],36
 FW = {                               # firmware 1.1 addresses (editor.ld's, camera-used, and loader.s's notes)
     'wait_section': 0x60045e52, 'lv_start': 0x6021609c, 'lv_back': 0x60215b65, 'ov_back': 0x60219211, 'trig': 0x60415343, 'trig_resume': 0x6041521b,
@@ -40,6 +41,7 @@ FW = {                               # firmware 1.1 addresses (editor.ld's, came
     'OS_FOPEN': 0x608d4d22, 'OS_FREAD': 0x608d4eb7, 'OS_FCLOSE': 0x608d4d2b, 'fwrite': 0x608d4da9,
     'OS_FSEEK': 0x608d4fb1, 'OS_FTELL': 0x608d4f47,
     'key_state': 0x601780e5, 'ev_get': 0x60178578, 'sw_on': 0x60219cd3, 'ev_back': 0x60219e29, 'ev_mount': 0x60219e5e,
+    'kq_pop': 0x60178e45, 'ky_back': 0x6017892f,
     'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69,   # editor.ld's (camera-used by v0.41)
     'ar_setv': 0x61085d05}           # editor.ld's: the setter (crop built-in, #204: loader.s sl_crx)
 FB_L1, FB_L2 = 0x10000000, 0x12345670
@@ -237,7 +239,7 @@ def main():
                crop_tables=[[f'{x:#x}', n] for x, n in crop_runs],
                crop_start_tables=[[f'{x:#x}', n] for x, n in start_runs],
                crop_start_code=[[f'{x:#x}', nb.hex()] for x, nb in start_code],
-               loader={k: hex(v) for k, v in sy.items() if k.startswith(('sl', 'ext', 'h_'))},
+               loader={k: hex(v) for k, v in sy.items() if k.startswith(('sl', 'ext', 'h_', 'ky_'))},
                loader_emu={k: hex(v) for k, v in images[True][1].items() if k.startswith(('sl_', 'h_'))})
     if card41:
         rep['caduceus_bin'] = {k: v for k, v in card41.items() if k != 'file'}

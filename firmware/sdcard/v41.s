@@ -27,6 +27,9 @@
  *
  * Linked at two bases by build_sd.py; entry at +0, `calls` with d0 = body length, d1 = body address, a1 = sl_info. */
  .am33_2
+ .set H_LOADER, 1                  /* loader.s h_st's bits */
+ .set H_OVER, 2
+ .set H_DARK, 4
  .set USCLK, 0x98900284
  .set UNC, 0x40000000
  .set CCR2, 0x98100008             /* CPU 0's second cache control word (the others' 0x400 / 0x800 / 0x1000 on) */
@@ -444,10 +447,15 @@ k_main:
  clr d0
  call LOCK,[d2],8
  mov d0,(k_tok)
- mov (k_li + 44),a0                /* the start-up still held for us (loader.s h_st)? If not, the camera runs as stock */
- mov (a0),d0                       /* already: never write its code then (#223) */
- cmp 1,d0
+ mov (k_li + 44),a0                /* the start-up still held for us, or the camera dark (loader.s h_st)? If not, it runs */
+ mov (a0),d0                       /* as stock already: never write its code then (#223) */
+ btst H_OVER,d0
+ bne 840f
+ btst H_DARK,d0
+ bne 841f
+ cmp H_LOADER,d0
  beq 841f
+840:
  mov (k_tok),d0
  call UNLOCK,[d2],8
  mov 7,d0
@@ -490,6 +498,7 @@ k_main:
  mov d0,(BC + 20)                  /* how long the lock was held */
  mov d0,(k_lock)
  STEP 12
+ call k_awake,[d2,a2,a3],16
  mov 2000,d0                       /* the camera's busy start first, then the start's line (with DEBUG.TXT on the card) */
  call sdl_dly_tsk,[d2,a2,a3],16
  clr d0
@@ -519,6 +528,7 @@ k_fail:
  call k_letgo,[],0                 /* before the log is written: the start-up does not wait for that */
  NOW d0
  mov d0,(k_t4)
+ call k_awake,[d2,a2,a3],16
  call k_logstart,[d2,d3,a2,a3],24
  call k_line,[d2,d3,a2,a3],24
  call k_wlog,[d2,d3,a2,a3],24
@@ -527,12 +537,28 @@ k_fail:
 k_ret:
  ret [d2,d3,a2,a3],40
 
-/* k_letgo: `call k_letgo,[],0`: the hold ends (loader.s h_st = H_DONE). Uses d0, a0. */
+/* k_letgo: `call k_letgo,[],0`: the hold ends (loader.s h_st H_OVER). Uses a0. */
 k_letgo:
  mov (k_li + 44),a0
- mov 3,d0
- mov d0,(a0)
+ bset H_OVER,(0,a0)
  retf [],0
+
+/* k_awake: `call k_awake,[d2,a2,a3],16`: a start that was H_DARK writes no log before the camera is switched on: it may
+ * power off at any time until then. */
+k_awake:
+ mov (k_li + 44),a0
+ mov (a0),d0
+ btst H_DARK,d0
+ beq 9f
+1:
+ call sw_on,[],4
+ cmp 0,d0
+ bne 9f
+ mov 200,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ bra 1b
+9:
+ ret [d2,a2,a3],16
 
 /* k_logstart: `call k_logstart,[d2,d3,a2,a3],24`: DEBUG.TXT on the card -> k_dbg 1 and SDLOAD.TXT read (the
  * log only with it: owner, 2026-12-12). After the switch-over or a failure, never before. Local (4) the file. */

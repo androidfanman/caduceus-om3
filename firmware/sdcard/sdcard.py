@@ -17,7 +17,7 @@ FWID = 0x01471100
 END_WORDS = (0x60045e94, 0x60045e9c)   # the boot loader's section 4 and section 6 end words (each a mov imm32's)
 EXT1 = (0x6031e920, 0x6031eff0)        # section-1 tail, as editor.ld (the loader's code is here)
 EXT4 = (0x60a8f100, 0x60a8f7f0)        # section-4 tail (the loader's record, sl_info)
-HOLD = (0x60a8f750, 0x60a8f7f0)        # its end: the loader's hold (loader.s .hold). The camera's start-up tasks sleep in
+HOLD = (0x60a8f600, 0x60a8f7f0)        # its end: the loader's hold (loader.s .hold). The camera's start-up tasks sleep in
                                        # it during the switch-over, so CADUCEUS.BIN never writes it: free in a release
 TAILS = [EXT1, EXT4, (0x607187a8, 0x60718800), (0x6081fe10, 0x60820000), (0x60adb5b0, 0x60adb800),
          (0x60f49590, 0x60f49800), (0x6164afd0, 0x6164b000), (0x617e45f0, 0x617e4800), (0x619a9670, 0x619a9800),
