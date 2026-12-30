@@ -22,8 +22,8 @@ Copy DCOLYMP and OM3MOD to the top of the SD card: that is the whole install.
 --sd (when the release folder has sd.json: from v0.42 each release holds both builds, and without --sd the wizard
 asks which; v0.41.1-sd, a folder of its own, makes only this): the SD card build instead. The firmware is the
 official one plus a small loader only (firmware/sdcard/loader.s); Caduceus itself comes from the card at each
-switch-on (OM3MOD/CORE.BIN, OM3MOD/CADUCEUS.BIN, both made here from the official file and the release's patch, and
-OM3MOD/SDFULL.BIN). It starts about a second and a half after switch-on. Without the card the camera runs as stock.
+switch-on (OM3MOD/CORE.BIN, OM3MOD/CADUCEUS.BIN, both made here from the official file and the release's patch).
+It starts about a second and a half after switch-on. Without the card the camera runs as stock.
 
 With no --stock, it looks for the official file next to this script, in the project folder and in Downloads, and
 otherwise asks OM's update server for it (the download is checked byte for byte like a local file).
@@ -64,11 +64,9 @@ firmware build.
 5. Switch the camera on. Caduceus starts from the card about a second and a half after switch-on: half-press the
    shutter once and your films load. (If you hold the shutter button while switching on, it starts when you let go.)
 
-Speed for safety: only a small loader is flashed. Caduceus itself is in OM3MOD (CORE.BIN, CADUCEUS.BIN, SDFULL.BIN)
-and is read at every switch-on. Without the card the camera runs as stock, and a crop (5:4, XPan, 21:9) set then goes
-to 4:3 (or take OM3MOD/SDFULL.BIN off the card: Caduceus is then only loaded and checked, not switched on; set
-Image Aspect to 4:3 first if a crop is set).
-Leave these files on the card. OM3MOD/SDLOAD.TXT is the loader's own log.
+Speed for safety: only a small loader is flashed. Caduceus itself is in OM3MOD (CORE.BIN, CADUCEUS.BIN) and
+is read at every switch-on. Without the card the camera runs as stock, and a crop (5:4, XPan, 21:9) set then goes
+to 4:3. Leave all the files of OM3MOD on the card. OM3MOD/SDLOAD.TXT is the loader's own log.
 
 The camera's original firmware is in the folder "Keep on your computer", next to this one. Use it to go back to stock.
 Full guide: https://androidfanman.github.io/caduceus-om3/pages/install/
@@ -287,7 +285,8 @@ def apply_sd(raw, patch, sd):
         raise Refuse('internal: CORE.BIN does not match the expected SHA-256')
     print('Making CADUCEUS.BIN (Caduceus for the card) ...')
     cad, _ = sdc.caduceus(stock, rel, cam, sd['caduceus_label'].encode('ascii'), fmt=sd.get('caduceus_format', 1),
-                          marks=[(int(a, 16), int(w, 16)) for a, w in sd.get('caduceus_marks', [])])
+                          marks=[(int(a, 16), int(w, 16)) for a, w in sd.get('caduceus_marks', [])],
+                          hold=tuple(int(a, 16) for a in sd['hold']) if 'hold' in sd else None)
     if sha(cad) != sd['caduceus_sha256']:
         raise Refuse('internal: CADUCEUS.BIN does not match the expected SHA-256')
     return pkg, core, cad
@@ -571,7 +570,8 @@ def main():
         (out / 'OM3MOD').mkdir(parents=True, exist_ok=True)
         (out / 'OM3MOD' / 'CORE.BIN').write_bytes(core)
         (out / 'OM3MOD' / 'CADUCEUS.BIN').write_bytes(cad)
-        (out / 'OM3MOD' / 'SDFULL.BIN').write_bytes(sdc_full_text())
+        if 'hold' not in sd:                       # up to v0.42.1
+            (out / 'OM3MOD' / 'SDFULL.BIN').write_bytes(sdc_full_text())
     (out / 'README.txt').write_text(CARD_README_SD if sd else CARD_README)
     (keep / 'README.txt').write_text(KEEP_README)
     (keep / 'VERSION.txt').write_text(f'{patch["name"]} {patch["version"]}' + (' (SD card build, beta)' if sd else '') + '\n')

@@ -1003,8 +1003,6 @@ rc_put:                           /* `call rc_put,[d2,d3,a2,a3],40`, a2 = P, d2 
  .balign 4
 rc_in:
  .long 0
-rc_d0:
- .long 0
 rc_n:
  .long 0
 rc_w:

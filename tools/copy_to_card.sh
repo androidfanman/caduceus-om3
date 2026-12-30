@@ -7,7 +7,7 @@
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n '2,6s/^# //p' "$0"; exit 2; }
 build=$1 sd=$2 drive=${3:-F}
-files=("$sd/CADUCEUS.BIN" "$sd/CORE.BIN" "$sd/SDFULL.BIN" "$build/GUIDES.BIN" "$build/CODE.BIN" ${4:+"$4"})
+files=("$sd/CADUCEUS.BIN" "$sd/CORE.BIN" "$build/GUIDES.BIN" "$build/CODE.BIN" ${4:+"$4"})
 sums=$(sha256sum "${files[@]}")
 list=$(while read -r sum path; do printf "@('%s','%s')," "$sum" "$(wslpath -w "$path")"; done <<<"$sums")
 [[ $drive =~ ^[A-Za-z]$ ]] && { root="$drive:\\"; eject=1; } || { root="$drive\\"; eject=0; }

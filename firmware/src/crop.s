@@ -667,14 +667,6 @@ cr_t35:                           /* built-in 5, cb8: the boxes' screen row */
  .asciz " boxes="
 cr_t36:                           /* built-in 6: photos tagged with their crop (cr_xmp) */
  .asciz " tagged="
-cr_t37:                           /* built-in, SD card build (cr_sdr): its decision, CR_SD* */
- .asciz " startup_check="
-cr_t38:
- .asciz " startup_aspect="
-cr_t39:
- .asciz " startup_sets="
-cr_t40:                           /* review (crombach: XPan stretched at an SD card start): when the check ran */
- .asciz " startup_ms="
 cr_t41:                           /* review (crombach: the label of the photo before): cr_lbs */
  .asciz " labels="
  .balign 2
@@ -726,18 +718,6 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
  LGD
  LGS cr_t36                       /* built-in 6 */
  mov (cr_xcn),d0
- LGD
- LGS cr_t37                       /* built-in, SD card build: the decision (cr_sdr), Image Aspect then, times set */
- movbu (cr_sdw),d0
- LGD
- LGS cr_t38
- movbu (cr_sda),d0
- LGD
- LGS cr_t39
- mov (cr_sdn),d0
- LGD
- LGS cr_t40
- mov (cr_sdt),d0
  LGD
  LGS cr_t41
  mov (cr_lbn),d0
@@ -2097,99 +2077,6 @@ cr_rowp:                          /* d0 = the ratio (extbu), d1 = 0 (the stock's
  .balign 4
 cr_rpn:                           /* boxes given 16:9's screen row at XPan / 21:9 this power-on (debug log) */
  .long 0
-/* ---- Crop built-in, the SD card build (2026-12-18, #204; owner: "Yes, do that"; review fixes 2026-12-19). The SD card
- * build flashes only the loader (and the crops' plain tables, build_sd.py crop.sd_tables); our code comes from the card
- * ~1.7 s after the start. A start-up with a crop saved runs without it: the AF module takes the crop unmapped (cr_afi
- * not in), the live view its ratio from the stock jump tables (7:6 / 6:5 for XPan / 21:9). cr_sdr, once per power-on,
- * puts Image Aspect back through the camera's own setter as the old restore did (cr_rst, camera-tested, v0.40 ..
- * v0.42-beta): the base, then the crop, so the camera sets live view and focus up again, with our code in. Whether the
- * start ran without our code: cr_sdl, 0 in the build, set to 1 only by CADUCEUS.BIN's word table (build_sd.py, the
- * SD card install; review: cr_afn, counting the AF module's reads, also counts on the SD card build once the card code
- * is in). Not before all ten sections are in (#124, as el_go / fnl_el), photo modes only (#53: no setting writes while
- * video live view starts), section 7 in (ar_setv, as cr_rst). Called from gx_map at each GUI state change (GUI task)
- * and from lg_pr at each shutter event, `call cr_sdr,[d2,d3,a2,a3],20`. The decision and Image Aspect then go to the
- * debug log (cr_sdw / cr_sda), and with a crop set, when the check ran, in ms after switch-on (cr_sdt; crombach's
- * review: XPan stretched at an SD card start, so a log tells how long the start ran without our code). */
- .set CR_SDNONE, 1                /* cr_sdw: no crop set */
- .set CR_SDFULL, 2                /*         a full firmware start (cr_sdl 0) */
- .set CR_SDSET, 3                 /*         an SD card start with a crop: set again */
-.section .ext12,"ax"
-cr_sdr:
- movbu (cr_sdd),d0
- cmp 0,d0
- bne 9f
- mov (SECBITS),d0                 /* #124: as el_go / fnl_el, nothing before all ten sections are in */
- and 0x3ff,d0
- cmp 0x3ff,d0
- bne 9f
- movbu (CR_A1),d2
- mov CR_SDNONE,d1
- cmp 5,d2
- bcs 8f                           /* no crop: nothing to do this power-on */
- cmp 8,d2
- bcc 8f
- mov (USCLK),d3                   /* review (stretched start): when the check ran, ms after switch-on (the */
- mov 0x7fffffff,d0                /* firmware's clock 0x60023c0d: 0x7fffffff minus the down-counter) */
- sub d3,d0
- call lg_ums,[],0                 /* d0 -> ms; uses d1, MDR */
- mov d0,(cr_sdt)
- mov CR_SDFULL,d1
- mov (cr_sdl),d0
- cmp 0,d0
- beq 8f                           /* not started from the card: a full firmware start */
- call cr_pho,[],0
- cmp 0,d0
- beq 9f                           /* not a photo mode: a later call tries again */
- mov 3,d1                         /* the base: 5:4 -> 4:3, XPan / 21:9 -> 16:9 */
- cmp 5,d2
- bne 1f
- mov 1,d1
-1:
- mov 1,d0
- movbu d0,(cr_sdd)                /* decided (before the setter: a state change it makes calls this again) */
- mov 269,d0
- mov (SEC_READY),d3               /* ar_setv is in section 7: not in yet, a later call tries again */
- and 0x40,d3
- beq 7f
- call ar_setv,[d2,a2],20
- mov 269,d0
- mov d2,d1                        /* then the crop */
- mov (SEC_READY),d3
- and 0x40,d3
- beq 9f
- call ar_setv,[d2,a2],20
- mov (cr_sdn),d0
- inc d0
- mov d0,(cr_sdn)
- movbu d2,(cr_sda)
- mov CR_SDSET,d0
- movbu d0,(cr_sdw)
- bra 9f
-7:
- clr d0
- movbu d0,(cr_sdd)
- bra 9f
-8:
- movbu d1,(cr_sdw)
- movbu d2,(cr_sda)
- mov 1,d0
- movbu d0,(cr_sdd)
-9:
- ret [d2,d3,a2,a3],20
- .balign 4
-cr_sdn:                           /* times set again this power-on (debug log) */
- .long 0
-cr_sdl:                           /* 1: started from the SD card (written by CADUCEUS.BIN's word table only) */
- .long 0
-cr_sdt:                           /* ms after switch-on when the check ran with a crop set (debug log) */
- .long 0
-cr_sdd:                           /* 1: decided this power-on */
- .byte 0
-cr_sdw:                           /* the decision (CR_SD*), 0 not yet */
- .byte 0
-cr_sda:                           /* Image Aspect at the decision */
- .byte 0
- .balign 4
 
 /* ---- Crop built-in 5, cb7 (2026-12-18, #204): the AF module's own read of Image Aspect. Camera cb5 / cb6 (owner): at
  * XPan / 21:9 the camera focused closer to the centre than the target, up / down and left / right, the further out

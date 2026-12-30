@@ -282,7 +282,7 @@ def poly_sites(m, o):
 RECORD_KEYS = {0x615adcc4: 0x1540, 0x615adcfc: 0x1541, 0x615add34: 0x1542, 0x615add6c: 0x1543}
 SHUTTER_CONTEXT = (0x604151fc, '5810fae0fffffac80001c80e5810fae0fffffac80101c9095c0c')
 EXT1 = (0x6031e920, 0x6031eff0)          # section-1 tail (FF from 0x6031e910, end 0x6031f000)
-EXT4 = (0x60a8f100, 0x60a8f7f0)
+EXT4 = (0x60a8f100, 0x60a8f750)          # section-4 tail. From here to 0x60a8f7f0: the SD loader's hold (sdcard/sdcard.py HOLD)
 EXT10 = (0x61aa4300, 0x61aa47f0)
 EXT8 = (0x617e45f0, 0x617e47f0)            # section-8 tail (FF from 0x617e45e0, end 0x617e4800)
 EXT11 = (0x60f49800, 0x60f59800)           # v0.23: section 6 extended by 64 KiB (loader end word 0x60045e9c raised; camera-proven GX2)
@@ -807,12 +807,11 @@ def build(defaults, testfile, out):
             struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
     assert sy['CV_PALT'] == PAL + 4 * rgbpics.TINT0 and sy['CV_TINT0'] == rgbpics.TINT0
     assert (sy['MXR'], sy['MXRS64']) == (rgbpics.MX_R, rgbpics.MX_RS64)
-    assert sy['CV_PAL0'] == 29 and sy['CV_PAL0'] + sy['CV_PALN'] == rgbpics.TINT0 + 2
     # The left column's blue (palette 62's entry 53, the only blue its pictures can show; om-emu) is 80% opaque in stock,
-    # so the picture behind showed through our cells' blue: opaque, the same color. filterrow.s cf_blue sends it.
-    assert sy['CF_BLUE'] == 53 and sy['CF_BLUEP'] == 0x614a67f0 + 4 * 53
-    assert struct.unpack_from('<I', m, o(sy['CF_BLUEP']))[0] == 0xcc3334ff
-    struct.pack_into('<I', m, o(sy['CF_BLUEP']), 0xff3334ff)
+    # so the picture behind showed through our cells' blue: opaque, the same color.
+    BLUE = 0x614a67f0 + 4 * 53
+    assert struct.unpack_from('<I', m, o(BLUE))[0] == 0xcc3334ff
+    struct.pack_into('<I', m, o(BLUE), 0xff3334ff)
     # wheel-hsl-view h3: the bars and row pages write their colours into the guide plane's palette (GUI layer 1, palette
     # 62: record 0x614a6bf0 -> 0x614a67f0) at run time (hvbars.s hv_sw, rowpages.s pg_spal), at entries 108..120, which nothing else uses
     # (0x01010101, not drawn; om-emu: made magenta they changed none of 21 stock screens). Nothing written here.
