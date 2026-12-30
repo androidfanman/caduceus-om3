@@ -93,14 +93,14 @@ def main():
             t.write_bytes(data)
             node(f'{emu}/bin/card.mjs', 'put', path, t, f'OM3MOD/{name}').check_returncode()
 
-    def boot(d, i, cin, tokens, extra=(), more_env=None, watch=None):
+    def boot(d, i, cin, tokens, extra=(), more_env=None, watch=None, image=b / 'main-emu.bin'):
         env = {**os.environ, 'OM_EMU_MODEL': 'E147', 'OM_WORKER_ENTRY': workers, 'CFLUSH_ANY': '1', 'NV_FILE': str(d / 'nv.bin'),
                'DUMPMEM': ','.join(f'{x:x}:{n:x}' for x, n in list(ranges) + list(extra)), 'DUMPOUT': str(d / f'mem{i}.bin'),
                **(more_env or {})}
         if watch:
             env['WATCH'] = ','.join(f'{a:x}' for a in watch)
         out = d / f'card{i}.omsd'
-        r = node(DRIVER, emu, b / 'main-emu.bin', cin, d / f'boot{i}.json', out, tokens, env=env)
+        r = node(DRIVER, emu, image, cin, d / f'boot{i}.json', out, tokens, env=env)
         (d / f'boot{i}.log').write_text(r.stdout + r.stderr)
         g = node(f'{emu}/bin/card.mjs', 'get', out, 'OM3MOD/SDLOAD.TXT', d / f'sdload{i}.txt')
         lines = (d / f'sdload{i}.txt').read_text().splitlines() if g.returncode == 0 else None
@@ -310,18 +310,54 @@ def main():
             e.append(f'SDLOAD.TXT: {lines}')
         return e + compare(mem, True, True, vars_ok=True)
 
-    @test('hooks-wait-for-a-page-being-drawn')
-    def _(d):                                   # #216: OK pressed right after power-on restarted the camera (camera)
+    def patched(d, site, old, src, **syms):
+        """the booted image with a jump at site (its five bytes are old) to src, put in zeros of the image -> its path"""
+        at = 0x600a14d8
+        (d / 'stub.s').write_text(' .text\n' + src)
+        for c in (['gas/as-new', '-o', d / 'stub.o', d / 'stub.s'],
+                  ['ld/ld-new', '-Ttext', hex(at), '-e', '0', *[f'--defsym={k}={x:#x}' for k, x in syms.items()],
+                   '-o', d / 'stub.elf', d / 'stub.o'],
+                  ['binutils/objcopy', '-O', 'binary', '-j', '.text', d / 'stub.elf', d / 'stub.bin']):
+            subprocess.run([Path(tc) / c[0], *map(str, c[1:])], check=True)
+        stub, im = (d / 'stub.bin').read_bytes(), bytearray(img)
+        assert not any(im[at - BASE:at - BASE + len(stub)]) and im[site - BASE:site - BASE + 5].hex() == old
+        im[at - BASE:at - BASE + len(stub)] = stub
+        im[site - BASE:site - BASE + 5] = b'\xdc' + struct.pack('<i', at - site)
+        (d / 'patched-emu.bin').write_bytes(im)
+        return d / 'patched-emu.bin'
+
+    def drawn_page(d, tokens='', want='GUI task 168;', **kw):
         # The GUI task stops in the middle of a page's drawing (its stack 1612 bytes deep, 704 in its main loop): OK
         # 120 ms after the half-press's release has it there when the hooks are due (100 to 140, om-emu v2026.12.28.2).
         card(d / 'c0.omsd', full_files(f41))
         rc, _, lines, mem = boot(d, 1, d / 'c0.omsd',
-                                 'wait kd:s1 ms:150 ku:s1 ms:120 kd:ok ms:30 ku:ok ms:3500 wait')
+                                 tokens + 'wait kd:s1 ms:150 ku:s1 ms:120 kd:ok ms:30 ku:ok ms:3500 wait', **kw)
         e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
-        if not lines or len(lines) != 1 or not one(lines[0], 'ms for the GUI (stack ', 'hooks in (locked '):
+        if not lines or len(lines) != 1 or not one(lines[0], 'ms for the GUI (stack ', want, 'hooks in (locked '):
             e.append(f'SDLOAD.TXT: {lines}')
         return e + [x for x in compare(mem, True, True, vars_ok=True) if x.startswith('record') and
                     not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]
+
+    @test('hooks-wait-for-a-page-being-drawn')
+    def _(d):                                   # #216: OK pressed right after power-on restarted the camera (camera)
+        return drawn_page(d)
+
+    @test('hooks-wait-for-a-page-with-another-gui-task-id')
+    def _(d):                                   # #223: the GUI task is 168 on some starts, 170 or 171 on others (camera)
+        # The kernel gives a new task the first free id. Here its search (0x60035331) takes 168 and 169 as in use.
+        im = patched(d, 0x60035331, 'f86510a500', ''' cmp 168,d2
+ beq 1f
+ cmp 169,d2
+ beq 1f
+ movhu (16,a1),d1
+ cmp 0,d1
+ bne 1f
+ jmp free
+1:
+ jmp in_use
+''', free=0x60035338, in_use=0x6003533c)
+        # (task 170's entry is the GUI's, 0x6119a095)
+        return drawn_page(d, f'expect:mem:97f00004+0*+cc*+{4 * 169:x}*+4c=95a01961 ', want='GUI task 170;', image=im)
 
     def films_files():
         return {**full_files(f41), 'LOOKS.BIN': (REPO / 'releases/v0.41-beta/LOOKS.BIN').read_bytes(),
@@ -382,6 +418,28 @@ def main():
         e = [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}']
         if len(l1) != 1 or 'start 1:' not in l1[0] or len(l2) != 2 or 'start 2:' not in l2[1]:
             e.append(f'SDLOAD.TXT: {l1} then {l2}')
+        return e
+
+    @test('an-sd-log-that-cannot-be-read-is-kept')
+    def _(d):                                   # #223: one failed read wiped the log, and the count began again (camera)
+        old = b'Caduceus SD, a start before' + b'x' * 1973 + b'\n'
+        # fread gives nothing for a read of the log's size (where it asks the card's task: the loader checks its first bytes)
+        im = patched(d, 0x608d4eeb, 'f83e04f81a', f''' cmp {len(old)},d3
+ bne 1f
+ clr d0
+ jmp done
+1:
+ mov a3,(4,a2)
+ mov d2,(8,a2)
+ jmp back
+''', back=0x608d4ef1, done=0x608d4f44)
+        card(d / 'c0.omsd', {**full_files(f41), 'SDLOAD.TXT': old})
+        rc, c1, l1, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} ms:9000 wait', image=im)
+        rc2, _, l2, _ = boot(d, 2, c1, f's1 {WAITS}')
+        e = [] if rc == rc2 == 0 else [f'exit {rc}, {rc2}']
+        text = old.decode().splitlines()
+        if l1 != text or not l2 or l2[:1] != text or len(l2) != 2 or 'start 2:' not in l2[1]:
+            e.append(f'SDLOAD.TXT: {str(l1)[:200]} then {str(l2)[-300:]}')
         return e
 
     @test('renamed-settings-are-found')

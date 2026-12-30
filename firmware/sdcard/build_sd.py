@@ -39,6 +39,7 @@ FW = {                               # firmware 1.1 addresses (editor.ld's, came
     'OS_FOPEN': 0x608d4d22, 'OS_FREAD': 0x608d4eb7, 'OS_FCLOSE': 0x608d4d2b, 'fwrite': 0x608d4da9,
     'OS_FSEEK': 0x608d4fb1, 'OS_FTELL': 0x608d4f47,
     'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69,   # editor.ld's (camera-used by v0.41)
+    'thread_rec': 0x60aee1c8,                                        # a thread handle's record (v41.s k_gidle)
     'ar_setv': 0x61085d05}           # editor.ld's: the setter (crop built-in, #204: loader.s sl_crx)
 FB_L1, FB_L2 = 0x10000000, 0x12345670
 MAGIC, ABI, FWID = 0x43334d4f, 0x00200001, 0x01471100

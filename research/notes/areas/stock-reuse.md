@@ -74,6 +74,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Image processor fill 0x604b0d41: `call ..,[d2,d3,a2,a3],136`, d0 bytes, d1 a 32-bit pattern, a0 / a1 destination. Same return, rule and speed. `bd_run` fills the Border's top and bottom with it. Camera-tested in the probe (same entry).
 - Their submitter 0x604b5b44: `call ..,[d2,d3,a2],56`, a0 the request, a1 0. It waits in 0x604b5937, and its slot allocator 0x604b0005 sleeps through 0x60031581. We do not call these. Analysis ([photo cost table](../2026-12-22-photo-pass-cost-table.md)).
 - Sleep `sdl_dly_tsk` 0x60031581: `call ..,[d2,a2,a3],16`, d0 ticks (about 1 ms each). Never with LOCK held: it does nothing with dispatch off. Camera-tested in the photo task and the log writer ([pauses](../2026-11-19-glow-shots-2-halation-gives-its-cpu-back.md), [waiting photo](../2026-12-23-second-halation-photo-waits-bloom-removed.md)).
+- A thread handle's record 0x60aee1c8: `call ..,[],0`, a0 the records (the word at 0x603692d8), d0 the handle. Returns a0, the record or 0, with the task id at +4 (CPU << 12 | id). Uses d0, d1. The GUI's thread object is at 0x62b7f898, the handle its first word. Never use a fixed task id: it differs between starts. Emulator ([GUI task id](../2026-12-29-sd-card-start-gui-task-id.md)).
 - CPU address to bus address 0x60070fd4: `call ..,[d2],4`, d0 in and out, uses d1. Analysis (same entry).
 
 ## Wheel view (command 13, CPU 1)

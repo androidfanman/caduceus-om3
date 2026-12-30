@@ -47,7 +47,10 @@
  .set K_GWAITMAX, 1000             /* the GUI task busy longer (ms): the hooks go in all the same */
  .set KCBS, 0x97f00004             /* the kernel's block of each CPU; +204 its task table (id 1 first) */
  .set CPUID, 0x8050
- .set GUI_TID, 168
+ .set GUI_THREAD, 0x62b7f898       /* -> the GUI's thread object, its first word the handle */
+ .set OS_THREADS, 0x603692d8       /* -> the camera's thread records. thread_rec: a0 = this, d0 a handle -> a0 its
+                                    * record or 0 (+4 CPU << 12 | task id). Uses d0, d1 */
+ .set TID_MASK, 0xfff
  .set GUI_ENTRY, 0x6119a095
  .set GUI_STATE_LAST, 0x603713bc   /* the GUI state after the last event */
  .set GUI_PM, 0x0418               /* Picture Mode */
@@ -492,7 +495,7 @@ k_main:
  mov d0,(k_tok)
  /* never while the GUI task is inside a page's drawing (a menu opened right after power-on): it would go on through
   * our hooks from the middle of the camera's own code. Looked at in the lock: it cannot start in between */
- call k_gidle,[],0
+ call k_gidle,[],4
  cmp 0,d0
  beq 84f
  mov (k_gwait),d0
@@ -748,10 +751,24 @@ k_wake:
 9:
  ret [d2,d3,a2,a3],80
 
-/* k_gidle: `call k_gidle,[],0` -> d0 0 = the GUI task waits in its main loop (or is not where it should be: no wait
- * for it), else its stack in use (kept in k_gdep). Task block: +12 state (4 waits), +14 for what (8 an event flag),
- * +24 its stack pointer, +76 entry, +84 stack size, +88 stack. Uses d1, a0. */
+/* k_gidle: `call k_gidle,[],4` -> d0 0 = the GUI task waits in its main loop (or is not where it should be: no wait
+ * for it), else its stack in use (kept in k_gdep). Task block: +12 state (4 waits), +14 for what (8 an event flag), +16 id,
+ * +24 its stack pointer, +76 entry, +84 stack size, +88 stack. The task's id differs between starts (camera: 168, 170, 171):
+ * the camera gives the first free one. Uses d1, a0. */
 k_gidle:
+ mov (GUI_THREAD),a0
+ cmp 0,a0
+ beq 8f
+ mov (a0),d0
+ mov (OS_THREADS),a0
+ cmp 0,a0
+ beq 8f
+ call thread_rec,[],0
+ cmp 0,a0
+ beq 8f
+ mov (4,a0),d1
+ and TID_MASK,d1
+ beq 8f
  mov (CPUID),d0
  asl2 d0
  mov KCBS,a0
@@ -759,12 +776,17 @@ k_gidle:
  mov (204,a0),a0
  cmp 0,a0
  beq 8f
- mov (4 * (GUI_TID - 1),a0),a0
+ add -1,d1
+ asl2 d1
+ mov (d1,a0),a0
  cmp 0,a0
  beq 8f
  mov (76,a0),d0
  cmp GUI_ENTRY,d0
  bne 8f
+ movhu (16,a0),d0
+ and TID_MASK,d0
+ mov d0,(k_gtid)
  mov (84,a0),d0
  mov (88,a0),d1
  add d1,d0
@@ -777,10 +799,10 @@ k_gidle:
  beq 8f
 7:
  mov d0,(k_gdep)
- retf [],0
+ ret [],4
 8:
  clr d0
- retf [],0
+ ret [],4
 
 /* k_mode: `call k_mode,[d2,d3,a2,a3],24`: once: OM3MOD/SDFULL.BIN on the card -> k_full 1. Local (4) the file. */
 k_mode:
@@ -1203,6 +1225,7 @@ k_rdlog:
  mov d2,(k_fsz)
  cmp 0,d2
  beq 31f
+ blt 3f                            /* no size: not read */
  cmp KB_BUF,d2
  bhi 31f
  mov (4,sp),a1
@@ -1270,6 +1293,13 @@ k_wlog:
  mov (k_dbg),d0                    /* no DEBUG.TXT: nothing written */
  cmp 0,d0
  beq 9f
+ mov (k_rok),d0                    /* the old text is there but was not read: left as it is, or it would be lost */
+ cmp 0,d0
+ bne 1f
+ mov (k_fsz),d0
+ cmp 0,d0
+ bne 9f
+1:
  mov k_plog,a0
  mov k_wmode,a1
  call OS_FOPEN,[],4
@@ -1408,6 +1438,14 @@ k_line:
  D
  S k_s18
 32:
+ mov (k_res),d0
+ cmp 0,d0
+ bne 33f
+ S k_s19                           /* the GUI task's id, 0: not found, so no wait for it */
+ mov (k_gtid),d0
+ D
+ S k_s20
+33:
  mov (k_res),d0                    /* the result's text */
  cmp 13,d0
  bls 3f
@@ -1655,6 +1693,8 @@ k_gwait:
  .long 0
 k_gdep:
  .long 0
+k_gtid:
+ .long 0
 k_fsz:
  .long 0
 k_t0:
@@ -1723,6 +1763,10 @@ k_s17:
  .asciz " ms for the GUI (stack "
 k_s18:
  .asciz "); "
+k_s19:
+ .asciz "GUI task "
+k_s20:
+ .asciz "; "
 k_crlf:
  .asciz " ms\r\n"
 k_eol:
