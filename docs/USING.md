@@ -108,6 +108,9 @@ classic split tone use both: for example blue shadows and orange highlights.
 **To start over:**
 
 - **Hold OK on a film** in the Picture Mode list: the film goes back to how it was built.
+- **Hold OK on the Color wheel row:** Hue, Saturation and Luminance go back, to the film's values or, without a
+  film, the factory ones. The rest of the profile stays.
+- **Hold OK on the Split toning row:** Shadows, Highlights and Balance go back the same way.
 - **Hold OK on COLOR n:** that COLOR goes back to the camera's factory settings.
 - **Hold OK on the Tone Curve row:** Tone, Red, Green and Blue all go back together, whichever of the four is open.
 

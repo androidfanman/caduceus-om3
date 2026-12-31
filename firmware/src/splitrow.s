@@ -12,9 +12,9 @@
  *   this row: Shadows / Highlights (5 / 6), stepped by INFO.
  * sp_case / sp_whl (the two rows' update cases) and hb_pu (every row) put the page on the row's side: sp_sync.
  * Storage is untouched: slot +55..+58, LOOKS / EDITS record +53..+56, as since v0.26 / v0.28.
- * The row's '*' and Reset guide: its tints against the film's as built (no film: any strength), sp_star / sp_isdef /
- * sp_def; the colour wheel row's '*' no longer counts the tints (ed_isdef). The held-OK reset is the wheel's own,
- * unchanged (the film as built, or the whole COLOR). */
+ * The row's '*' and Reset guide: its tints and Tone Balance against the film's as built (no film: any strength or
+ * balance), sp_star / sp_isdef / sp_def; the colour wheel row's '*' no longer counts the tints (ed_isdef). Held OK on
+ * either row resets that row's values alone (pg_rst). */
 .set C3D_UPD, 0x60b1ced8          /* the camera's display update (d0 = 1: no wheel); the test watches it */
  .globl C3D_UPD
 .section .ext15,"ax"
@@ -321,9 +321,9 @@ sp_isdef:
  mov 1,d0
  ret [d2,d3,a2],24
 
-/* sp_def: `call sp_def,[d3,a2,a3],16`, d0 = k -> d2 = 1 when COLOR k's Shadows and Highlights tints are its film's as
- * built (record +53..+56; a colour with strength 0 is no tint), without a film: both strengths 0. No settings block:
- * 1. Uses d0, d1, a0, a1. */
+/* sp_def: `call sp_def,[d3,a2,a3],16`, d0 = k -> d2 = 1 when COLOR k's Shadows and Highlights tints and Tone Balance
+ * are its film's as built (record +53..+56, +58; a colour with strength 0 is no tint), without a film: both strengths
+ * and the balance 0. No settings block: 1. Uses d0, d1, a0, a1. */
 sp_def:
  mov d0,d2
  PVAL 8f
@@ -360,9 +360,14 @@ sp_def:
  cmp d1,d0
  bne 7f
  cmp 0,d0
- beq 8f
+ beq 6f
  movbu (SLOT_HIGHLIGHT_COLOR,a3),d0
  movbu (2,a0),d1
+ cmp d1,d0
+ bne 7f
+6:
+ movbu (SLOT_TONE_BALANCE,a3),d0
+ movbu (5,a0),d1                  /* record +58 */
  cmp d1,d0
  bne 7f
  bra 8f
@@ -373,12 +378,170 @@ sp_def:
  movbu (SLOT_HIGHLIGHT_STRENGTH,a3),d0
  cmp 0,d0
  bne 7f
+ movbu (SLOT_TONE_BALANCE,a3),d0
+ cmp 0,d0
+ bne 7f
 8:
  mov 1,d2
  ret [d3,a2,a3],16
 7:
  clr d2
  ret [d3,a2,a3],16
+
+/* pg_hold <- jmp from lk_hold in ed_event's frame: held OK on a wheel page (0x903e, not the hidden Extras and Looks
+ * pages 3, 4) -> pg_rst. Else code block +88 (xb_lkh), without the block e_rst. */
+pg_hold:
+ movbu (24,sp),d0
+ cmp 0x3e,d0
+ bne 1f
+ cmp 3,d2
+ beq 1f
+ cmp 4,d2
+ bne pg_rst
+1:
+ call xp,[],0
+ beq 2f
+ add 88,a1
+ jmp (a1)
+2:
+ jmp e_rst
+
+/* pg_rst <- pg_hold, in ed_event's frame (a2 = P, a3 = the editor, d2 = the page, (12,sp) 2197 + k, (24,sp)
+ * 0x903e): held OK on the colour wheel row (pages 0..2) -> COLOR k's Saturation, Hue and Light; on the Split toning
+ * row (5, 6) -> its tints and Tone Balance. To the film's as built, without a film to the camera's own Saturation
+ * (the stock reset) and 0. Ends in e_lk (dirty, values re-read; returns d3 = 1). */
+pg_rst:
+ mov d2,d3                        /* the page */
+ mov (12,sp),d2
+ add -2197,d2                     /* k */
+ clr d0
+ mov d0,(pg_rec)
+ call fl_film,[],0
+ cmp 0,d0
+ blt 2f
+ mov d0,d2
+ mov (LPTR,a2),a0
+ call fl_has,[],0
+ cmp 0,d0
+ beq 1f
+ asl 6,d2                         /* film j's record */
+ add 32,d2
+ mov (LPTR,a2),a0
+ add a0,d2
+ mov d2,(pg_rec)
+1:
+ mov (12,sp),d2
+ add -2197,d2
+2:
+ asl 6,d2
+ add SLOT_BASE,d2
+ add a2,d2                        /* COLOR k's slot */
+ mov (pg_rec),d0
+ cmp 5,d3
+ bcs 4f
+ mov d2,a0
+ add SLOT_SHADOW_COLOR,a0
+ mov d0,a1
+ cmp 0,d0
+ beq 3f
+ add 53,a1
+3:
+ mov 4,d1
+ call pg_cp,[],0
+ mov d2,a0
+ add SLOT_TONE_BALANCE,a0
+ mov (pg_rec),a1
+ cmp 0,a1
+ beq 31f
+ add 58,a1
+31:
+ mov 1,d1
+ call pg_cp,[],0
+ bra 8f
+4:
+ mov d2,a0                        /* slot +0: Hue[12], Light[12] */
+ mov d0,a1
+ mov 24,d1
+ call pg_cp,[],0
+ mov d2,a0
+ mov 2,d1                         /* Hue / Light on with a film, as pf_put; off without */
+ cmp 0,a1
+ bne 41f
+ clr d1
+41:
+ movbu d1,(SLOT_FLAGS,a0)
+ movbu (AXIS,a2),d2
+ clr d0
+ movbu d0,(AXIS,a2)               /* Saturation is written on its own page */
+ mov (pg_rec),d0
+ cmp 0,d0
+ bne 5f
+ mov a3,a0
+ mov (24,sp),d0
+ mov (4,sp),d1
+ mov (8,sp),a1
+ calls stock_event                /* keeps d2/d3/a2/a3 */
+ bra 7f
+5:
+ clr d3                           /* sector 0..11 */
+6:
+ mov (12,sp),d0
+ add -2197,d0
+ mov 12,d1
+ mul d1,d0
+ add 928,d0
+ add d3,d0                        /* its id */
+ mov (pg_rec),a0
+ add d3,a0
+ movbu (24,a0),d1
+ extb d1
+ call pf_eq,[d2,d3,a2,a3],28      /* the camera's value already this one: no write */
+ cmp 0,a0
+ beq 61f
+ mov d0,(pg_id)
+ mov d1,(pg_val)
+ call facade,[],4
+ mov (a0),a2
+ mov (4,a2),a2                    /* SetValue(id, mode 0, value) */
+ mov (pg_val),a1
+ clr d1
+ mov (pg_id),d0
+ calls (a2)
+ mov (20,sp),a2
+61:
+ inc d3
+ cmp 12,d3
+ bne 6b
+7:
+ mov (20,sp),a2
+ movbu d2,(AXIS,a2)               /* back to the user's page */
+8:
+ mov 1,d0
+ movbu d0,(DIRTY,a2)              /* saved to the card on the next half-press */
+ mov 1,d3
+ jmp e_lk
+
+/* pg_cp: `call pg_cp,[],0`, d1 bytes from a1 to a0 (a1 = 0: zeros). Uses d0, d1, a0 (keeps a1 when 0). */
+pg_cp:
+ clr d0
+ cmp 0,a1
+ beq 1f
+ movbu (a1),d0
+ inc a1
+1:
+ movbu d0,(a0)
+ inc a0
+ add -1,d1
+ bne pg_cp
+ ret [],0
+
+ .balign 4
+pg_rec:                           /* pg_rst: the film's record, 0 none */
+ .long 0
+pg_id:
+ .long 0
+pg_val:
+ .long 0
 
  .balign 8
 sp_pay:                           /* the cell picture's stream (build.py) */

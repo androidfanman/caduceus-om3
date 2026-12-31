@@ -1,6 +1,6 @@
 ---
 area: tone-colour
-through: 2026-12-29
+through: 2026-12-30
 ---
 
 # Tone and color
@@ -10,6 +10,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 ## Now
 - The Tone Curve row is one curve through Blacks (slot +47), Shadows, Midtones, Highlights (the camera's 978 / 977 / 976 + 3k) and Whites (+48), each -7..+7 (camera-tested, [c7](../2026-11-22-five-point-curve-tests-5-to-7-camera-result.md)). INFO steps Tone, Red, Green, Blue (plan, [row order](../2026-12-12-picture-mode-rows-in-lightroom-order.md), code in curve5.inc).
 - OK held on Tone, Red, Green or Blue resets all four together, to the film's values or to 0 without a film. The guide shows on all four (camera-tested, [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md)).
+- OK held on the color wheel row resets Saturation, Hue and Luminance, on the Split toning row the tints and Tone Balance. The rest of the profile stays (camera-tested, [#294](../2026-12-30-294-held-ok-resets-one-row.md)).
 - The COLOR's own '*' and reset cover the whole curves record: curves, Color Mix, Channel Swap, filter, grain and Halation Radius (camera-tested, [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md)).
 - The RGB curves run in `st_run` with split toning's delta: five even points, step 48, photos only. Live view takes a change at the next half-press (camera-tested, [RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
 - Live view keeps the finished tone tables and the stock gamma stage copies them, so only a change costs a rebuild (emulator, [#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).

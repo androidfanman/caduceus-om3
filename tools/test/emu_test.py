@@ -821,6 +821,38 @@ SPLIT_ROW_FILM = lambda looks: (
     's1 wait wait ok wait ok wait' + ' right wait' * 7 + ' ' + PM_DOWN('Split toning') +
     f' {AXIS_IS(5)} {TINTS_ARE(looks[32 + 64 * 3 + 53:32 + 64 * 3 + 57].hex())} expect:noink:{SPLIT_STAR} '
     f'main+1 wait expect:ink:{SPLIT_STAR} poweroff')
+# #294: OK held on the colour wheel row or the Split toning row resets that row's values alone. COLOR 1: Contrast 1
+# (setting 908), a Saturation, Hue and Luminance step on the wheel row, a tint and a Tone Balance on the Split toning row.
+def WHEEL_AND_SPLIT(sat, hl, tints, bal, con):
+    return f'expect:val:928={sat} expect:p:32={hl} {TINTS_ARE(tints)} expect:p:65={bal} expect:val:908={con}'
+def CHANGE_WHEEL_AND_SPLIT():
+    return (f'{PM_OPEN} {PM_DOWN("Contrast")} main+1 wait {PM_MOVE("Contrast", "Color wheel")} main+1 wait info wait '
+            f'main+1 wait info wait main+1 wait down wait main+1 wait info wait main+1 wait ')
+HL_STEPPED = '01' + '00' * 11 + '01' + '00' * 11
+HL_ZERO = '00' * 24
+WHEEL_RESET_ONLY_WHEEL = (CHANGE_WHEEL_AND_SPLIT() + f'{WHEEL_AND_SPLIT(1, HL_STEPPED, "00ff0000", "01", 1)} up wait '
+                          f'hold:ok wait wait {WHEEL_AND_SPLIT(0, HL_ZERO, "00ff0000", "01", 1)} '
+                          f'expect:noink:{WHEEL_STAR} expect:ink:{SPLIT_STAR} poweroff')
+SPLIT_RESET_ONLY_SPLIT = (CHANGE_WHEEL_AND_SPLIT() + f'hold:ok wait wait '
+                          f'{WHEEL_AND_SPLIT(1, HL_STEPPED, "00000000", "00", 1)} expect:noink:{SPLIT_STAR} up wait '
+                          f'expect:ink:{WHEEL_STAR} poweroff')
+# Tone Balance alone shows the row's '*', and OK held puts it back.
+SPLIT_RESET_BALANCE = (f'{OPEN_SPLIT} info wait main+1 wait expect:p:65=01 expect:ink:{SPLIT_STAR} hold:ok wait wait '
+                       f'expect:p:65=00 expect:noink:{SPLIT_STAR} poweroff')
+# The same with a film (FILM 4 of the release's LOOKS.BIN): each row goes back to the film's values.
+def FILM_ROW_RESET(looks, row):
+    r = looks[32 + 64 * 3:32 + 64 * 4]
+    sat, hl, tints, bal = (r[24] ^ 0x80) - 0x80, r[:24].hex(), r[53:57].hex(), f'{r[58]:02x}'
+    pick = 's1 wait wait ok wait ok wait' + ' right wait' * 7
+    as_built = f'expect:val:928={sat} expect:p:32={hl} {TINTS_ARE(tints)} expect:p:65={bal}'
+    change = (f' {PM_DOWN("Color wheel")} main+1 wait info wait main+1 wait info wait main+1 wait down wait main+1 wait '
+              'info wait main+1 wait ')
+    wheel = f'expect:val:928={sat} expect:p:32={hl}'
+    split = f'{TINTS_ARE(tints)} expect:p:65={bal}'
+    if row == 'Color wheel':
+        return (f'{pick} {as_built}{change}up wait hold:ok wait wait {wheel} expect:noink:{WHEEL_STAR} '
+                f'expect:ink:{SPLIT_STAR} poweroff')
+    return f'{pick} {as_built}{change}hold:ok wait wait {split} expect:noink:{SPLIT_STAR} up wait expect:ink:{WHEEL_STAR} poweroff'
 SDESC_STOCK_SIZE = 4471
 SDESC_IS = lambda width, size: f'expect:mem:{SDESC + 2:x}={U16(width)} expect:mem:{SDESC + 12:x}={U32(size)}'
 WHEEL_SAT_GUIDES = (f'{OPEN_WHEEL} info wait {HBAR_IS(0, 0, 0, 0, 0)} {SDESC_IS(180, SDESC_STOCK_SIZE)} '
@@ -4208,6 +4240,15 @@ TESTS = {
     'bar-gradients-note-the-viewfinder-style': [
         Boot(f's1 wait wait {OPEN_WHEEL} expect:mem:{{hv_style}}=02000000 poweroff', env=(('DEVICE', 'evf'),)),
         Boot(f's1 wait wait {EVF_STYLE(1)} {OPEN_WHEEL} expect:mem:{{hv_style}}=01000000 poweroff', env=(('DEVICE', 'evf'),)),
+    ],
+    'color-wheel-reset-leaves-the-rest': [Boot(WHEEL_RESET_ONLY_WHEEL)],
+    'split-tone-reset-leaves-the-rest': [Boot(SPLIT_RESET_ONLY_SPLIT)],
+    'split-tone-balance-alone-resets': [Boot(SPLIT_RESET_BALANCE)],
+    'color-wheel-reset-goes-back-to-the-film': [
+        Boot(FILM_ROW_RESET(newest_looks().read_bytes(), 'Color wheel')),
+    ],
+    'split-tone-reset-goes-back-to-the-film': [
+        Boot(FILM_ROW_RESET(newest_looks().read_bytes(), 'Split toning')),
     ],
     'split-tone-row-opens-the-shadows-wheel': [
         Boot(SPLIT_ROW_OPENS),
