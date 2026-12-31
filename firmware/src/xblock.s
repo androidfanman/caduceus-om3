@@ -1512,7 +1512,8 @@ xb_own:
  * that look <- COLOR k now (pf_cap), P dirty (written at the next half-press), -> ed_event e_lk (children re-read,
  * cursor poked, returns d3 = 1). No look selected: nothing (e_ret, d3 = 1). Any other event (the whole-profile reset
  * 0xf881 on "COLOR n", where the axis byte may read 4): the look selection of COLOR k cleared, then e_rst (the reset;
- * d2 = the page). OK held on any other page: e_rst. */
+ * d2 = the page). OK held on any other page: e_rst. The colour wheel and Split toning pages never come here
+ * (lk_hold -> pg_rst). */
 xb_lkh:
  movbu (24,sp),d0
  cmp 0x81,d0                      /* 0xf881: OK held on "COLOR n" = the whole-profile reset: also no look selected */

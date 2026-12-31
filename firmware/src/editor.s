@@ -1181,9 +1181,10 @@ gd_set:
  ret [d2,a2],8
 
 /* ed_event <- COLOR1-4 editor records +36 (stock 0x61225d52; the router's catch-all, which handles the held-OK
- * reset 0x903e). CALLS: d0 event, d1 arg, a0 parent. Reset with a loaded table: the stock reset runs with the page
- * set to Saturation (so it resets the stock saturation), then the profile's Hue and Light are cleared, marked dirty
- * (saved on the next half-press), and the current page's children and screen refreshed. Locals as ed_info:
+ * reset 0x903e). CALLS: d0 event, d1 arg, a0 parent. On a wheel page only that row's values are reset (pg_rst,
+ * splitrow.s). On "COLOR n" with a loaded table: the stock reset runs with the page set to Saturation (so it resets
+ * the stock saturation), then the profile's slot is cleared, marked dirty (saved on the next half-press), and the
+ * current page's children and screen refreshed. Locals as ed_info:
  * (4) d1, (8) a1, (12) cursor id, (16) value, (20) P, (24) event (0x903e wheel / 0xf881 COLOR n item). Everything else: jmp stock, registers intact. */
 ed_event:
  cmp 0x903e,d0                    /* held OK on the wheel */
@@ -1913,7 +1914,7 @@ pf_eq:
  ret [d2,d3,a2,a3],28
 
 .section .ext1,"ax"
-/* lk_hold (v0.21) <- ed_event on the Looks page (axis 4), in its frame (a2 = P, a3 = parent, d2 = 4, (12,sp) cursor
+/* lk_hold (v0.21) <- ed_event's held OK (pg_hold); on the Looks page (axis 4), in its frame (a2 = P, a3 = parent, d2 = 4, (12,sp) cursor
  * id, (24,sp) event): code block +88 (xb_lkh) does it: OK held on the wheel with a look selected saves COLOR k into the
  * look (pf_cap, dirty, refresh: e_lk), no look: nothing (e_ret), OK held on "COLOR n" (0xf881): the reset (e_rst).
  * Without the code block: the reset. */
@@ -1934,12 +1935,7 @@ pf_dflt:
  ret [d2,a3],16
 
 lk_hold:
- call xp,[],0
- beq 7f
- add 88,a1
- jmp (a1)
-7:
- jmp e_rst
+ jmp pg_hold                      /* splitrow.s: the code block's +88, else e_rst */
 
 
  .section .ext5,"ax"
