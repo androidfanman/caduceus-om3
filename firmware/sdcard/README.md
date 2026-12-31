@@ -1,6 +1,6 @@
 # Caduceus from the SD card (work in progress)
 
-> **The start-up hold (#223, `feature/223-sd-start-up-hold`) is camera-tested, except for the loader's latest fix: starts after a card change came up without Caduceus, because taking the card out wakes the camera.** Test builds only.
+> **The start-up hold (#223, `feature/223-sd-start-up-hold`) is camera-tested.** Test builds only.
 > Status: `research/notes/2026-12-29-sd-build-start-up-hold-built.md`.
 
 The card version of Caduceus flashes only a small loader into the official OM-3 1.1 firmware; everything else is on

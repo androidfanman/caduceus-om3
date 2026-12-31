@@ -121,7 +121,7 @@ The hold puts the code in before live view and the GUI start, so these had nothi
   (the flashed build needs them), and `caduceus_marks` in `sdcard.py` and `patch.py` (v0.42 and v0.42.1 are rebuilt with them).
 - **Tests:** the emulator loads at the first half-press, with the GUI running. The tests of the removed repairs went with them.
 
-### Starts without Caduceus after a card change (fix not yet camera-tested)
+### Starts without Caduceus after a card change (fix camera-tested)
 Camera, 2026-12-30: with all files on the card, some starts came up as stock. It happened after the card was taken out and put back.
 Two failed starts were read over USB.
 
@@ -167,7 +167,9 @@ mount works when a card is in at the wake.
 **Cause: taking the card out wakes the camera.** The slot is empty then, so the hold ended at once and the start was stock for good.
 The camera stayed awake with the screen dark. The card put back and the switch-on went into that same start.
 
-**The fix** (emulator only so far). Such a start is `H_DARK` (`h_st` bit 4), decided at `h_ov`: the event is 0x1506 or 0x1000001, the
+**The fix. Camera-tested 2026-12-30, no issues** (loader `ccedaa67…`, `CORE.BIN` `5fe57b9c…`): card out and in, switched on after 10 s (10
+times), right away (5) and after a minute (2), a card put in with the switch on, battery changes, an empty slot, a card without Caduceus, a
+half-press at switch-on, video, and the OK-held update. Such a start is `H_DARK` (`h_st` bit 4), decided at `h_ov`: the event is 0x1506 or 0x1000001, the
 switch is off, and the hold ended without our code.
 - The loader waits for a card with no time limit, and loads as soon as one is mounted. Nothing is drawn yet.
 - `ky_pop`, a fourth hook, is in the key task at 0x6017892a, where it takes a change from its queue. The switch-on waits there until our
