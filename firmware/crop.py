@@ -515,8 +515,8 @@ def apply_ext15(m, o, sy, log=print):
 # start-up, flashed with the SD card loader, so a start with a crop saved finds them before the card code is in:
 # the AF init's point grids (without rows it logs 0x0f804001 and takes 4:3's grid) and the live view display set-up's
 # areas, three screens. Plain values indexed by Image Aspect, nothing of ours referred to. The rest of the crops (code
-# in section 6's extension, the lists and switches that refer to it) comes with the card code; crop.s cr_sdr sets
-# the crop again once it is in.
+# in section 6's extension, the lists and switches that refer to it) comes with the card code, in before live view
+# starts unless the hold ends first.
 SD_TABLES = ((0x60a3cd32, 12), (0x60a3cd5e, 12), (0x602ed132, 12), (0x602ed166, 12), (0x602ed19a, 12))
 
 
@@ -529,11 +529,12 @@ def sd_tables(stock, release, base=0x60021020):
     return list(SD_TABLES)
 
 
-# The SD card build's start-up (2026-12-20; owner: "Yes, build it"). The camera starts live view ~0.2 s after power-on
-# and the card code is in at ~1.2 s, so a start with XPan / 21:9 saved ran the stock idea of ids 6 / 7 (7:6 / 6:5) into
+# The SD card build's start-up (2026-12-20; owner: "Yes, build it"). Before the start-up hold (#223) live view started
+# ahead of the card code, so a start with XPan / 21:9 saved ran the stock idea of ids 6 / 7 (7:6 / 6:5) into
 # the crop's display area: a stretched picture, and setting Image Aspect again after the load did not make the camera
 # lay live view out again (camera, 2026-12-19). So the flashed loader image also carries what the stock code needs to
-# start live view at the crop itself, all of it confined to ids 6 / 7 (which the stock menus cannot pick):
+# start live view at the crop itself, all of it confined to ids 6 / 7 (which the stock menus cannot pick).
+# Still needed with the start-up hold: a start whose card code does not come in is stock, with the crop still saved:
 #   sd_start_runs(): the ids' rows of the size tables apply() rewrites (photo sizes, recorded sizes, the c3 tables,
 #     the rec-view arrays) and their entries of two jump tables that apply() points at other stock cases (RAW
 #     AspectFrame, the wide / tall split). Copied from the release image: plain values, the card code finds them as its

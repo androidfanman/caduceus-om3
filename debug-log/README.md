@@ -72,7 +72,6 @@ These numbers have a meaning of their own:
 | `photo-passes` | `max_at_photo` is the photo that took `max_ms`. `cpu_grain` counts the photos whose grain the slower fallback drew. `no_aspect` counts the Border and Halation passes that could not find the photo's aspect: such a photo has no border |
 | `halation-photos` | `waited` counts the photos that waited for the glow of another photo. `no_glow` counts the photos left without a glow: they waited 3 seconds, or they are High Res Shot photos |
 | `film-iso` | `code` 0 not looked for yet, 1 loaded, 2 no file, 3 to 5 could not be loaded, 6 made for another firmware. `file` 1 valid, 2 bad, 0 none |
-| `crop` | `startup_check` 1 no crop, 2 full firmware, 3 SD card build |
 
 Versions before this format write the same facts in sentences. Versions v0.27 to v0.29.5 write a shorter log about
 Caduceus's own state only.

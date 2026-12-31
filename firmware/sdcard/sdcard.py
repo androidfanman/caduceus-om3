@@ -1,9 +1,9 @@
 """Caduceus from the SD card: the card files made from firmware bytes, for build_sd.py (the build) and patch.py (each
 person's own computer, from their own copy of the official firmware). Pure Python 3.8+, no extra packages.
 
-A release publishes only this project's own bytes (releases/vX/sd.json): the loader (loader.s: a 5-byte hook and two
-section tails) and CORE.BIN with the first bytes of the firmware functions it checks left as zeros. The rest is made
-here from the official firmware and the release's own patch.json:
+A release publishes only this project's own bytes (releases/vX/sd.json): the loader (loader.s: two start-up hooks, two
+section tails and the hold) and CORE.BIN with the first bytes of the firmware functions it checks left as zeros.
+The rest is made here from the official firmware and the release's own patch.json:
   loader_main()  stock main block + the loader's runs = the SD build's flashed firmware (as the camera holds it)
   fill_core()    CORE.BIN with those function bytes copied from the stock main block, its sum again
   caduceus()     CADUCEUS.BIN: the release's main block (stock + patch.json) as blocks, tails and checked records
@@ -17,10 +17,13 @@ FWID = 0x01471100
 END_WORDS = (0x60045e94, 0x60045e9c)   # the boot loader's section 4 and section 6 end words (each a mov imm32's)
 EXT1 = (0x6031e920, 0x6031eff0)        # section-1 tail, as editor.ld (the loader's code is here)
 EXT4 = (0x60a8f100, 0x60a8f7f0)        # section-4 tail (the loader's record, sl_info)
+HOLD = (0x60a8f600, 0x60a8f7f0)        # its end: the loader's hold (loader.s .hold). The camera's start-up tasks sleep in
+                                       # it during the switch-over, so CADUCEUS.BIN never writes it: free in a release
 TAILS = [EXT1, EXT4, (0x607187a8, 0x60718800), (0x6081fe10, 0x60820000), (0x60adb5b0, 0x60adb800),
          (0x60f49590, 0x60f49800), (0x6164afd0, 0x6164b000), (0x617e45f0, 0x617e4800), (0x619a9670, 0x619a9800),
          (0x61aa4300, 0x61aa4800)]    # editor.ld's .ext1 .. .ext10, each to its section's loaded end
 CHUNK = 4096
+# The card code up to v0.42.1 puts the hooks in only with this file on the card. Later ones do not look for it.
 SDFULL_TEXT = b'Caduceus SD card build: full (hooks in). Remove this file for load only.\r\n'
 
 
@@ -87,15 +90,16 @@ def blank_core(core, ids_at, count):
     return bytes(c)
 
 
-def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=()):
+def caduceus(stock, rel, cam, label, fmt=1, marks=(), hold=None):
     """CADUCEUS.BIN (firmware/sdcard/v41.s): the release main block rel as blocks + a patch list over cam (stock +
     the loader, as the camera has it in memory; its hook site is one more record, back to what rel has there).
     Checks that cam + the file = rel byte for byte (all but the two end words, used only by the boot).
     fmt 1 (the v0.41 SD build as camera-tested 2026-12-12): the card code writes the records byte by byte.
     fmt 2: after the records' end mark, a word table: u32 n, n x {uncached address, word}: the tails' words, then
     each record's (its first word last), each word as it is in the finished image, for one aligned store each.
+    hold (from the start-up hold on, #223): the region (HOLD) left as the loader has it; the release has nothing there.
     marks (fmt 2 only): (address, word) pairs stored last, after the image equals rel: words that only a start from the
-    card has (crop built-in, #204: crop.s cr_sdl = 1, the card code's sign that it came from the card)."""
+    card has. Only v0.42 and v0.42.1 have them (sd.json caduceus_marks)."""
     o = lambda a: a - BASE
     u32 = lambda b, a: struct.unpack_from('<I', b, o(a))[0]
     blocks, skip = [], set()
@@ -104,8 +108,13 @@ def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=())
         assert hi > lo and u32(cam, w) == lo, hex(w)
         blocks.append((lo, hi))
         skip.update(range(o(w), o(w) + 4))
+    tails = list(TAILS)
+    if hold:
+        assert EXT4[0] < hold[0] < hold[1] == EXT4[1] and set(rel[o(hold[0]):o(hold[1])]) <= {0xff}, 'hold region not free'
+        rel = bytes(rel[:o(hold[0])]) + bytes(cam[o(hold[0]):o(hold[1])]) + bytes(rel[o(hold[1]):])
+        tails[1] = (EXT4[0], hold[0])
     recs = []                                  # (address, kind, new, expected)
-    for k, (lo, hi) in enumerate(TAILS):
+    for k, (lo, hi) in enumerate(tails):
         if k < 2:                              # .ext1 / .ext4: the loader's own, written whole
             recs.append((lo, 2, rel[o(lo):o(hi)], None))
             continue
@@ -113,18 +122,14 @@ def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=())
         d = diffs(cam, rel, o(lo), o(hi))
         if d:
             recs.append((lo, 2, rel[o(lo):d[-1] + 1], None))
-    out = sorted([(o(lo), o(hi)) for lo, hi in blocks] + [(o(lo), o(hi)) for lo, hi in TAILS])
+    out = sorted([(o(lo), o(hi)) for lo, hi in blocks] + [(o(lo), o(hi)) for lo, hi in tails])
     d, at = [], 0
     for lo, hi in out:
         d += diffs(cam, rel, at, lo)
         at = hi
     d += diffs(cam, rel, at)
-    skipped = []
     for a, b in runs_of([i for i in d if i not in skip], 4):
         new = rel[a:b + 1]
-        if skip_crossing_jumps and new[0] in (0xdc, 0xdd) and len(new) >= 5 and (a + BASE) // 16 != (a + BASE + 4) // 16:
-            skipped.append((a + BASE, len(new)))   # diagnostic only: a hook jump across a 16-byte cache line, left out
-            continue
         recs.append((a + BASE, 3, new, cam[a:b + 1]))
     pl = bytearray()
     for a, kind, new, exp in recs:
@@ -164,8 +169,7 @@ def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=())
             pl += words[-1]
     else:
         assert not marks, 'marks need fmt 2'
-    left = {i for a, n in skipped for i in range(a - BASE, a - BASE + n)}
-    bad = [i for i in diffs(sim, rel) if i not in skip and i not in left]
+    bad = [i for i in diffs(sim, rel) if i not in skip]
     assert not bad, [hex(i + BASE) for i in bad[:8]]
     tab = b''.join(struct.pack('<IIII', lo, hi - lo, wordsum(rel[o(lo):o(hi)]), 0) for lo, hi in blocks)
     data = b''.join(bytes(rel[o(lo):o(hi)]) for lo, hi in blocks)
@@ -177,5 +181,4 @@ def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=())
     assert len(hdr) == 64 and len(f) == total
     k3 = [r for r in recs if r[1] == 3]
     return f, dict(blocks=[f'{lo:#x}..{hi:#x}' for lo, hi in blocks], block_bytes=len(data), patch_list_bytes=len(pl),
-                   tails=sum(1 for r in recs if r[1] == 2), patches=len(k3), patch_bytes=sum(len(r[2]) for r in k3),
-                   skipped=[[f'{a:#x}', n] for a, n in skipped])
+                   tails=sum(1 for r in recs if r[1] == 2), patches=len(k3), patch_bytes=sum(len(r[2]) for r in k3))

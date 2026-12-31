@@ -54,28 +54,6 @@ cf_bw:
 9:
  ret [d2,d3,a2],16
 
-/* cf_blue: `call cf_blue,[d2,d3,a2,a3],20` (pm_color): once, the left column's opaque blue (build.py writes it to the
- * table) to the screen, as rgbcurves.inc cv_tset does for the curve layer: on the SD card build the camera can send the
- * palette before our code is in. Uses d0, d1, a0, a1, mdr. */
- .set CF_BLUE, 53
- .set CF_BLUEP, 0x614a67f0 + 4 * CF_BLUE
-cf_blue:
- movbu (cf_blued),d0
- cmp 0,d0
- bne 9f
- mov 1,d0
- movbu d0,(cf_blued)
- mov CF_BLUE,d0
- mov 1,d1
- mov hb_lobj,a0
- mov CF_BLUEP,a1
- calls gpi_setpal
-9:
- ret [d2,d3,a2,a3],20
-cf_blued:                         /* 1: the blue sent */
- .byte 0
- .balign 4
-
 /* cf_get <- sl_get (CALLS: d0 id, a0 facade, a1 out -> d0 0, (a1) value); else fl_get. */
 cf_get:
  mov d0,d1

@@ -2076,21 +2076,8 @@ cv_pic:
  * their copies 128 on) the page's (cv_tint, rgbpics.tint_argb: the RGB pages' colour, the Tone page's grey), in the
  * table and on the screen (GPISetPalette, as hb_spal), when they changed. Uses d0, d1, a0, a1. */
  .set CV_TINT0, 32
- .set CV_PAL0, 29                  /* 29, 30 blue, 32, 33 the graph's tints */
- .set CV_PALN, 5
  .set CV_PALT, CURVE_PALETTE + 4 * CV_TINT0
 cv_tset:
- mov (cv_palk),d0                 /* once: all our colors of this palette (CV_PAL0.., build.py) to the screen. The */
- cmp 0,d0                         /* camera sends the palette when the control panel or Picture Mode opens: on the SD */
- bne 2f                           /* card build that can be before our code is in (no blue) */
- mov 1,d0
- mov d0,(cv_palk)
- mov CV_PAL0,d0
- mov CV_PALN,d1
- mov cv_lobj,a0
- mov CURVE_PALETTE + 4 * CV_PAL0,a1
- calls gpi_setpal
-2:
  mov (cv_on),d0
  cmp 3,d0                         /* the Tone page: tints 3 */
  beq 1f
@@ -2122,8 +2109,6 @@ cv_tset:
  ret [d2,d3,a2,a3],20
  .balign 4
 cv_tk:                            /* the tints set, 0..3 (build.py sets red's) */
- .long 0
-cv_palk:                          /* 1: our colors of the palette sent */
  .long 0
 cv_lobj:                          /* the curve layer as GPISetPalette reads it: (72) -> the layer number (hb_lobj's) */
  .space 72

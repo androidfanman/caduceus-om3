@@ -231,7 +231,7 @@ def release_rebuild(build, stock, all_releases=False):
                     for n in ('OM3MOD/CORE.BIN', 'OM3MOD/CADUCEUS.BIN', 'OM3MOD/SDFULL.BIN'):
                         f = pathlib.Path(tmp) / 'SD card files' / n
                         h = hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None
-                        if h != sums.get(prefix + n):
+                        if h != sums.get(prefix + n):          # (SDFULL.BIN: releases to v0.42.1 only)
                             fails.append(f'{name}: patch.py made {n} {h}, SHA256SUMS says {sums.get(prefix + n)}')
             took = time.time() - t0
             print(f'  {name}: {"match" if got == want else "MISMATCH"} in {took:.1f} s')

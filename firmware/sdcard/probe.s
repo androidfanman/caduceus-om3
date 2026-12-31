@@ -5,8 +5,8 @@
  * line to OM3MOD/SDPROBE.TXT with the loader's own record of this start (sl_info), and returns (the loader's task
  * ends). sl_info's body word gets 'PRB1' (ran), 'PRBX' (another firmware) or 'PRBW' (the file could not be written).
  *
- * The line: "start N: hooks H, first at T0 ms (sections 0xSSS then); all sections at T1 ms; CORE.BIN opened at T2 ms
- * (try K); checked at T3 ms; this line at T4 ms; task id I; tasks too late X". Times are from power-on (the camera's
+ * The line: "start N: hook at T0 ms; all sections at T1 ms; CORE.BIN opened at T2 ms (try K); checked at T3 ms; this
+ * line at T4 ms; task id I". Times are from power-on (the camera's
  * microsecond counter), then "; file before S bytes, read R" (SDPROBE.TXT as this start found it). A file over PR_KEEP bytes starts again with this line. The text is built in one 8 KiB heap
  * block, freed at the end.
  *
@@ -134,7 +134,7 @@ pr_main:
  mov a0,(pr_buf)
  mov 0x31425250,d0                 /* 'PRB1' */
  mov (pr_info),a0
- mov d0,(52,a0)
+ mov d0,(40,a0)
  /* what is there already */
  clr d0
  mov d0,(pr_len)
@@ -198,35 +198,23 @@ pr_main:
  inc d0
  D
  S pr_t2
- mov (pr_info),a0
- mov (8,a0),d0
- D
- S pr_t3
- MS 16
- S pr_t4
- mov (pr_info),a0
- mov (12,a0),d0
- call pr_x,[d2,d3,a2],24
+ MS 8
  S pr_t5
- MS 20
+ MS 12
  S pr_t6
- MS 24
+ MS 16
  S pr_t7
  mov (pr_info),a0
- mov (32,a0),d0
+ mov (24,a0),d0
  D
  S pr_t8
- MS 28
+ MS 20
  S pr_t9
  NOW d0
  call pr_ms,[d2,d3,a2],32
  S pr_t10
  mov (pr_info),a0
- mov (44,a0),d0
- D
- S pr_t11
- mov (pr_info),a0
- mov (48,a0),d0
+ mov (36,a0),d0
  D
  S pr_t14
  mov (pr_ropn),d0
@@ -283,7 +271,7 @@ pr_main:
  mov 0x58425250,d0                 /* 'PRBX' */
 81:
  mov (pr_info),a0
- mov d0,(52,a0)
+ mov d0,(40,a0)
 9:
  ret [d2,d3,a2,a3],40
 
@@ -359,31 +347,6 @@ pr_nm:
  bne 1b
  ret [d2,d3,a2],24
 
-/* pr_x: `call pr_x,[d2,d3,a2],24`: d0's low 12 bits as 0xHHH */
-pr_x:
- mov (pr_wp),a1
- mov 48,d1
- movbu d1,(a1)
- mov 120,d1
- movbu d1,(1,a1)
- add 2,a1
- mov 8,d3
-1:
- mov d0,d1
- lsr d3,d1
- and 15,d1
- cmp 10,d1
- bcs 2f
- add 39,d1
-2:
- add 48,d1
- movbu d1,(a1)
- inc a1
- add -4,d3
- bge 1b
- mov a1,(pr_wp)
- ret [d2,d3,a2],24
-
  .balign 4
 pr_ids:                            /* {address, first 8 bytes in firmware 1.1}: build_sd.py fills the bytes */
  .long OS_FOPEN, 0, 0
@@ -419,13 +382,9 @@ pr_wmode:
 pr_t1:
  .asciz "Caduceus SD loader probe 1, start "
 pr_t2:
- .asciz ": hooks "
-pr_t3:
- .asciz ", first at "
-pr_t4:
- .asciz " ms (sections "
+ .asciz ": hook at "
 pr_t5:
- .asciz " then); all sections at "
+ .asciz " ms; all sections at "
 pr_t6:
  .asciz " ms; CORE.BIN opened at "
 pr_t7:
@@ -436,8 +395,6 @@ pr_t9:
  .asciz " ms; this line at "
 pr_t10:
  .asciz " ms; task id "
-pr_t11:
- .asciz "; tasks too late "
 pr_t14:
  .asciz "; old file opened "
 pr_t12:
