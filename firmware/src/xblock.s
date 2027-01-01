@@ -87,14 +87,23 @@ xb_nrel:
  movm (sp),[other]
  .endm
 
-/* xb_slot: `call xb_slot,[d2,d3],12` -> a1 = slot entry S of the effective COLOR1..4 profile, or 0. Uses d0, d1, a0. */
-xb_slot:
- mov KEY_COLOR_PROFILE,d0
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
+/* -> a1 = the slot entry of a COLOR's or film's look, or 0. Whose (#301, jobprofile.s):
+ *   xb_slot:  the profile that is on.            xb_slot_n: profile number d0.
+ *   xb_slot_j: the photo of job a0 (S).          xb_slot_c: the photo (or live view) of a request's context a0.
+ * `call xb_slot..,[d2,d3],12`. Clobbers d0, d1, a0. */
+xb_slot_n:
  call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ bra 1f
+xb_slot_j:
+ call jp_job,[d2,d3],12
+ bra 1f
+xb_slot_c:
+ mov (4,a0),a1
+ call jp_req,[d2,d3],12
+ bra 1f
+xb_slot:
+ call jp_on,[d2,d3],12
+1:
  cmp 5,d0
  bcc 9f
  mov d0,d2
@@ -178,7 +187,15 @@ xb_cap:
  mov (-4,a2),d0
  cmp 0x000b0000,d0                /* key bytes 0, 0, halfword 11: COLOR */
  bne 7f
- call xb_slot,[d2,d3],12
+ mov 37719,a1                     /* #301: the photo's own profile goes with its job (JOB_PROFILE, jobprofile.s) */
+ add a3,a1
+ movbu (a1),d0
+ mov d0,d1
+ asl 24,d1
+ mov (a2),a1
+ add a1,d1                        /* the camera leaves the byte 0 */
+ mov d1,(a2)
+ call xb_slot_n,[d2,d3],12
  cmp 0,a1
  beq 7f
  movbu (SLOT_GRAIN,a1),d0         /* #91: Grain on this COLOR -> its photo takes our grain texture (xb_wl): the editor's
@@ -312,7 +329,7 @@ xb_wt:
  mov mdr,d1
  add -8,sp
  mov d1,(4,sp)
- call xb_slot,[d2,d3],12
+ call xb_slot_c,[d2,d3],12
  mov 600,d0
  cmp 0,a1
  beq 8f
@@ -574,7 +591,8 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  clr d0
  mov d0,(16,sp)
  mov d0,(20,sp)
- call xb_slot,[d2,d3],12
+ mov (4,sp),a0
+ call xb_slot_j,[d2,d3],12
  cmp 0,a1
  beq 90f
  .if XB_HL
@@ -1052,7 +1070,8 @@ xb_wl:
  cmp 11,d0
  bne 9f
  mov d2,(JOB_GRAIN,a3)            /* and JOB_MONO: none */
- call xb_slot,[d2,d3],12
+ mov a3,a0
+ call xb_slot_j,[d2,d3],12
  cmp 0,a1
  beq 9f
  movbu (SLOT_GRAIN,a1),d3
@@ -2842,12 +2861,7 @@ xb_xmp:
  clr d3
  mov d3,(8,sp)                    /* name: none */
  mov d3,(12,sp)                   /* record: none */
- mov KEY_COLOR_PROFILE,d0
- clr d1
- mov 0,a0
- call getter,[d2,d3],12           /* the getter may use a2 / a3: P is fetched after it */
- extbu d0
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ call jp_on,[d2,d3],12            /* the getter may use a2 / a3: P is fetched after it */
  cmp 5,d0
  bcc 5f                           /* not COLOR 1..4 */
  mov d0,d2                        /* k */

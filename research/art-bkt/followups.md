@@ -7,3 +7,9 @@
   held between photos.
 - **Open:** one freeze at power-off after 10 brackets (fix3 build). Not seen again in 5 later power-offs (fix4). `CADDUMP.BIN`
   (`trace.s`, `caddump.py`) records what each task waits for.
+
+## A film's Hue and Luminance missing from photos (fixed on this branch, still on `main`)
+
+`slot_any` looked at the four COLOR slots and not at the film's (slot 4, since #298). `hl_go` asks it first, so a film's Hue
+and Luminance reached a photo only when some COLOR 1 to 4 also had Hue or Luminance set. Emulator only:
+`photo-takes-its-own-profiles-look`, case `film`. Not checked on a camera.

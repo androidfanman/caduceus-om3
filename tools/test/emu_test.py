@@ -6905,6 +6905,73 @@ def run_grainown(emu, build, out, card0):
     return GRAINOWN, errors
 
 
+# #301: with ART BKT a photo is developed while another profile is on. A made-up still job whose flags carry its own profile
+# (JOB_PROFILE, firmware/src/jobprofile.s), COLOR 1 on: every development step takes the photo's own look, whatever is on.
+JOBLOOK = 'photo-takes-its-own-profiles-look'
+JOBLOOK_MARK = 0x604b6d86                            # JOB_REQUEST: at +0 of a request made for a photo's job
+JOBLOOK_HUES = bytes(v & 255 for v in HL_LOOK)
+JOBLOOK_CURVES = bytes([0, 0, 2, 4, 2, 0, 1, 0, 253, 4, 2, 0, 0, 0, 249, 7, 249, 7, 1, 5, 7, 4, 9, 3, 0, 0])   # three curves, a mix
+JOBLOOK_FILM = 5                                     # FE_COLOR0: FILM 1's COLOR number; its slot is 4
+# name: (the slot with the look or None, the photo's profile, 0 = no number, a photo's job, the result: 'look' or 'plain')
+JOBLOOK_CASES = {'no-number': (0, 0, True, 'look'), 'none': (None, 0, True, 'plain'), 'color-1': (0, 1, True, 'look'),
+                 'color-2': (1, 2, True, 'look'), 'color-2-without': (0, 2, True, 'plain'), 'color-4': (3, 4, True, 'look'),
+                 'film': (4, JOBLOOK_FILM, True, 'look'), 'film-without': (0, JOBLOOK_FILM, True, 'plain'),
+                 'not-a-job': (0, 2, False, 'look')}
+
+
+def run_joblook(emu, build, out, card0):
+    """JOBLOOK_CASES through the camera's development function (mix, curves, split toning, Blacks / Whites), the Hue / Light
+    stage and the Soft Focus weight: the output is the look's or the plain one, byte for byte. Then xb_cap: the photo's own
+    profile and its own Glow in the job's flags."""
+    d = out / JOBLOOK
+    d.mkdir(parents=True, exist_ok=True)
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    at = lambda name: f"(W(P+{sym['XPTR']})+{xb[name] - 0x10000000:#x})"
+    live0, job = live_job(sym)
+    job += [['B+0x40e', '0010'], ['B+0x404', '=B+0x4880'], ['B+0x4880', '=B+0x4800'], ['B+0x4800', '00' * 32]]
+    def look(slot):
+        mem = [[f'P+{sym["LIDX"] + 4}', '01']]
+        for k in range(5):
+            on = k == slot
+            mem += [[f'P+{32 + 64 * k}', (JOBLOOK_HUES if on else bytes(24)).hex()], [f'P+{32 + 64 * k + 31}', '02' if on else '00'],
+                    [f'P+{32 + 64 * k + 33}', '02' if on else '00'], [f'P+{32 + 64 * k + 47}', '03fefb' if on else '000000'],
+                    [f'P+{32 + 64 * k + 55}', LIVE_SPLIT_A.hex() if on else '00000000'],
+                    [f'{live0}+{k * CV_ESZ}', (JOBLOOK_CURVES if on else bytes(CV_ESZ)).hex()]]
+        return mem
+    spec = []
+    for name, (slot, number, is_job, _) in JOBLOOK_CASES.items():
+        mem = job + look(slot) + [['B+0x400', f'={JOBLOOK_MARK if is_job else 0:#x}'], ['B+0x4813', f'{number:02x}']]
+        spec += [{'name': name, 'pc': 'B', 'regs': {'a0': 'B+0x200'}, 'max': 5000000, 'stop': ['B+7'], 'read': [['B+0x1000', 0x1800]],
+                  'mem': mem + [['B+0x23c', '=8']]},
+                 {'name': name + '/hue', 'pc': f'{sym["hl_pp_cb"]:#x}', 'regs': {'a2': 'B+0x200'}, 'max': 200000,
+                  'stop': [hex(sym['color_resume'])], 'read': [[f'B+0x1000+{HL_REC}', HL_REC_STEP * 12]], 'mem': mem},
+                 {'name': name + '/soft-focus', 'pc': 'B', 'regs': {'a0': 'B+0x200'}, 'max': 200000, 'stop': ['B+6'],
+                  'mem': mem + [['B', 'fcff'], ['B+2', f"={at('xb_wt')}-B"]]}]
+    for name, slot, number in (('flags/color-2', 1, 2), ('flags/color-2-without', 0, 2), ('flags/color-1', 0, 1)):
+        spec.append({'name': name, 'pc': 'B', 'regs': {'a3': 'B+0x5000-37600', 'a2': 'B+0x4810'}, 'max': 200000,
+                     'stop': [hex(sym['fx_tail']), hex(sym['fx_back'])], 'read': [['B+0x4810', 4]],
+                     'mem': job + look(slot) + [['B+0x5000', '00' * 0x400], ['B+0x5000-37600+37719', f'{number:02x}'], ['B+0x480c', '=0xb0000'],
+                                                ['B', 'dc'], ['B+1', f"={at('xb_cap')}-B"]]})
+    spec.append({'name': 'reset', 'pc': 'B', 'stop': ['B'], 'max': 1, 'mem': look(None) + [[f'P+{sym["LIDX"] + 4}', '00']]})
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return JOBLOOK, [res]
+    errors = [f"{o['name']}: did not return (out.json)" for o in spec if o['max'] > 1 and res[o['name']]['steps'] >= o['max']]
+    got = lambda name: [res[name]['mem'], res[name + '/hue']['mem'], int(res[name + '/soft-focus']['regs']['d0'], 16)]
+    want = {'look': got('no-number'), 'plain': got('none')}
+    for i, step in enumerate(('tone and mix', 'hue', 'Soft Focus weight')):
+        if want['look'][i] == want['plain'][i]:
+            errors.append(f'{step}: the look changes nothing, so the test shows nothing (out.json)')
+        for name, (_, _, _, kind) in JOBLOOK_CASES.items():
+            if got(name)[i] != want[kind][i]:
+                errors.append(f"{name}: {step} is not the {'photo\'s own look' if kind == 'look' else 'plain one'} (out.json)")
+    for name, flags in (('flags/color-2', 0x02000080), ('flags/color-2-without', 0x02000000), ('flags/color-1', 0x01000080)):
+        v = int.from_bytes(bytes.fromhex(res[name]['mem'][0]), 'little')
+        if v != flags:
+            errors.append(f'{name}: {v:#010x}, not {flags:#010x}')
+    return JOBLOOK, errors
+
+
 # #214: cr_bdc (the Border's area) on a made-up job and a 5184 x 3888 buffer, with the camera at XPan.
 PHOTOASPECT = 'border-area-takes-the-photos-own-aspect'
 PHOTOASPECT_CAMERA = 6                                    # Image Aspect: XPan
@@ -8261,7 +8328,7 @@ def run_vbtnold(emu, build, out, card0):
 
 DIRECT = {VBTNS: run_vbtns, VBTNOLD: run_vbtnold, MIXHALF: run_mixhalf, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, EDITFILM: run_editfilm, EDITSTAR: run_editstar, FEEV: run_feev, EDITNAME: run_editname, BKTTEXT: run_bkttext, BKTLOOK: run_bktlook, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, GRAINOWN: run_grainown, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, MIXMATH: run_mixmath, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, GRAINOWN: run_grainown, JOBLOOK: run_joblook, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, MIXMATH: run_mixmath, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
           CROPREAD: run_cropread, **{n: night_guard(n) for n in NIGHT_GUARDS}}
 

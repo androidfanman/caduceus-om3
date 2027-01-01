@@ -45,11 +45,8 @@ mx_go:
 1:
  call mx_photo,[],0               /* mix test 2 (owner: "Photos only"): video (recording, its live view) stays stock */
  mov d0,(8,sp)                    /* a photo mode (the matrix goes here at 8) */
- mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number (as st_run) */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ mov (96 + MXF,sp),a1             /* its request R */
+ call jp_req,[d2,d3],12           /* #301: the photo's own slot */
  cmp FL_FSLOT + 1,d0
  bcs 2f
  mov FL_FSLOT + 1,d0

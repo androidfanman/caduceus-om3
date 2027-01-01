@@ -1,7 +1,12 @@
 # ART BKT safety of every COLOR / FILM setting (#301, working table)
 
-From reading the source. "Emulator" and "Camera" stay empty until run. Every setting below reads the profile that is on, not
-the frame's (phase 3 fixes that): a wrong look, and a set-up and development that can disagree.
+From reading the source. "Emulator" and "Camera" stay empty until run.
+
+Whose profile: since `jobprofile.s` the photo's own profile number is in the top byte of its job's flags (S+16), and every
+development step (Color Mix, curves, Split Toning, Blacks / Whites, Hue / Luminance, Grain, Halation, Glow, Border) reads it
+there. Emulator: `photo-takes-its-own-profiles-look`. Stock tests those flags by single bits only, in 0x604b0000..0x604cd000.
+Still the profile that is on: WB shift, Sharpness, Noise Filter, Shading Comp. (read once for the whole shot) and the photo's
+text, code and XMP.
 
 | Setting | Photo code | State shared between photos | Risk found by reading | Emulator | Camera |
 |---|---|---|---|---|---|

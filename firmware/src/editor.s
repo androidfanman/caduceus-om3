@@ -1478,11 +1478,7 @@ t2:
  bne t2
  cmp 0,d1
  beq t9                           /* no getter call */
- mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12           /* keeps a2/a3 */
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ call jp_req,[d2,d3],12           /* #301: the photo's own slot (a1 = R); keeps a2/a3 */
  cmp 5,d0
  bcc t9
  asl 6,d0
@@ -7069,6 +7065,7 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
  .include "rowpages.s"            /* menu-order: the row pages (Halation, Film Grain, Corrections, Glow / Clarity), all values at once (ext11) */
  .include "hvbars.s"              /* hsl-swatches: the two bars' colours painted on Picture Mode's view (ext15, hook at 0x61050bbb) */
  .include "rowtitle.s"            /* #159: the row pages' titles drawn by the camera (DrawText at the picture draw's end; ext16) */
+ .include "jobprofile.s"           /* #301: whose look a photo takes */
  .include "trace.s"               /* #301: what each photo development did, kept over a restart */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */

@@ -78,12 +78,7 @@ ex_fill:
 12:
  cmp 11,d0
  bne 80f
- mov KEY_COLOR_PROFILE,d0
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ call jp_on,[d2,d3],12
  cmp 5,d0
  bcc 80f
  mov d0,d2                        /* COLOR k */

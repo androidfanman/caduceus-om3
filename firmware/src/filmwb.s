@@ -236,12 +236,8 @@ hl_go:
  call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
  cmp 0,d0
  beq 9f
- mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number (as capture population) */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ mov (4,a2),a1                    /* R */
+ call jp_req,[d2,d3],12           /* #301: the photo's own slot */
  cmp 5,d0
  bcc 9f                           /* not COLOR1..4 */
  mov d0,d1                        /* d1 = slot 0..3 */
@@ -642,12 +638,7 @@ fw_wbg:
 1:
  cmp 11,d0                        /* COLOR profiles only */
  bne 9f
- mov KEY_COLOR_PROFILE,d0
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ call jp_on,[d2,d3],12
  cmp 5,d0
  bcc 9f
  mov d0,d1                        /* slot 0..3 */
