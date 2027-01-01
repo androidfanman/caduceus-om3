@@ -7865,36 +7865,29 @@ def run_bkttext(emu, build, out, card0):
     d = out / BKTTEXT
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
-    later = f"{sym.get('bk_on', sym['ex_sok']):#x}"     # (a build without it: a byte that is not 0)
     desc, code = f'{BKT_REC}+{EDITNAME_DESC}', f'{BKT_REC}+{EDITNAME_CODE}'
     film = [[desc, b'FILM 6 Ektar 100'.ljust(32, b'\0').hex()], [code, b'om3.2.TEST'.ljust(117).hex()]]
     spec = [{'name': 'later frame', 'pc': f'{BKT_FRAME:#x}', 'stop': [f'{BKT_FRAME_ON:#x}'], 'max': 20000, 'mem': film,
              'regs': {'a2': BKT_REC, **{k: f'{v:#x}' for k, v in BKT_KEEP.items()}},
-             'read': [[desc, 32], [code, 117], [later, 1], [f'{BKT_HALF:#x}', 2]]},
+             'read': [[desc, 32], [code, 117], [f'{BKT_HALF:#x}', 2]]},
             {'name': 'next shot', 'pc': 'B', 'stop': ['B+7'], 'max': 400000, 'regs': {'a0': BKT_REC},
              'mem': [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'f014'], ['B+0x10', 'dc'], ['B+0x11', f"={sym['ex_fill']:#x}-(B+0x10)"]],
-             'read': [[desc, 32], [later, 1]]},
-            {'name': 'edit', 'pc': f'{EDITNAME_TEXT:#x}', 'stop': [f'{EDITNAME_ON:#x}'], 'max': 200000, 'regs': {'a3': BKT_REC},
-             'mem': [[later, '01'], ['SP+4', '=B'], ['B', '0100']], 'read': [[later, 1]]}]
+             'read': [[desc, 32]]}]
     res = run_ncall(emu, build, d, card0, f's1 wait wait {PICK_FILM_2} s1 wait wait ncall', spec)
     if isinstance(res, str):
         return BKTTEXT, [res]
     errors = bkt_steps(res, spec)
     if errors:
         return BKTTEXT, errors
-    text, photo_code, flag, half = (bytes.fromhex(x) for x in res['later frame']['mem'])
+    text, photo_code, half = (bytes.fromhex(x) for x in res['later frame']['mem'])
     regs = {k: int(v, 16) for k, v in res['later frame']['regs'].items()}
     if text.strip(b'\0') or photo_code.strip():
         errors.append(f'later frame: still {text!r} {photo_code[:12]!r}')
-    if flag != b'\1':
-        errors.append(f'later frame: not noted ({flag.hex()})')
     if regs['d0'] != int.from_bytes(half, 'little') or any(regs[k] != v for k, v in BKT_KEEP.items()):
         errors.append(f"later frame: registers changed: {res['later frame']['regs']}")
-    text, flag = (bytes.fromhex(x) for x in res['next shot']['mem'])
-    if not text.startswith(b'FILM 2 ') or flag != b'\0':
-        errors.append(f'next shot: {text!r}, flag {flag.hex()}, want FILM 2 and 00')
-    if res['edit']['mem'][0] != '00':
-        errors.append('edit: still taken for an ART BKT frame')
+    text = bytes.fromhex(res['next shot']['mem'][0])
+    if not text.startswith(b'FILM 2 '):
+        errors.append(f'next shot: {text!r}, want FILM 2')
     return BKTTEXT, errors
 
 
@@ -7902,15 +7895,28 @@ def run_bktlook(emu, build, out, card0):
     d = out / BKTLOOK
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
-    later, stock = sym.get('bk_on'), xmp_stock()
-    # (case, the shot has gone past its first frame, the photo's picture mode and COLOR number) -> cad:Film, None = no look,
-    # '0' = a look with no film (COLOR 2's, with Halation 4)
-    cases = (('first frame', 1, 11, 7, '3'), ('later frame', 1, 6, 0, None), ('later frame on COLOR 2', 1, 11, 2, '0'),
-             ('single photo', 0, 11, 7, '3'), ('edit of another profile', 0, 6, 0, '3'))
-    spec = [{'name': name, 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'], 'max': 400000, 'regs': {'d2': 'B+0x2000'},
-             'mem': [['B+0x2000', stock.hex()], [f"{sym['cr_xsp']:#x}", f'={BKT_REC}'], [f'{BKT_REC}+{BKT_MODE}', f'{mode:02x}'],
-                     [f'{BKT_REC}+37719', f'{number:02x}'], ['P+96+30', '04'], *([[f'{later:#x}', f'{on:02x}']] if later else [])],
-             'read': [['B+0x2000', XMP_LEN]], 'restore': [['P+96+30', '00']]} for name, on, mode, number, _ in cases]
+    stock = xmp_stock()
+    # (case, what came before, the record's picture mode and COLOR number) -> cad:Film, None = no look, '0' = a look with no film
+    # (COLOR 2's, with Halation 4). Before it: a shot, also the next one while the frame still waits to be saved; or an edit
+    # developed on a (picture mode, COLOR number), or with no develop. FILM 3 is on.
+    cases = (('first frame', 'shot', 11, 7, '3'), ('later frame', 'shot', 6, 0, None), ('later frame on COLOR 2', 'shot', 11, 2, '0'),
+             ('edit on COLOR 2', (11, 2), 11, 7, '0'), ('edit on FILM 3', (11, 7), 11, 2, '3'), ('edit on Natural', (1, 0), 11, 7, None),
+             ('edit with no develop', None, 6, 0, '3'), ('shot after an edit', 'shot', 11, 2, '0'))
+    spec = []
+    for name, before, mode, number, _ in cases:
+        if before == 'shot':
+            spec.append({'name': name + ': shot', 'pc': 'B', 'stop': ['B+7'], 'max': 400000, 'regs': {'a0': BKT_REC},
+                         'mem': [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'f014'], ['B+0x10', 'dc'], ['B+0x11', f"={sym['ex_fill']:#x}-(B+0x10)"]]})
+        else:
+            if before:
+                spec.append({'name': name + ': fill', 'pc': f'{EDITNAME_FILLED:#x}', 'stop': [f'{EDITNAME_MADE:#x}'], 'max': 2000, 'regs': {'a3': BKT_REC},
+                             'mem': [['SP+48', '=B'], ['B', '0100'], [f'{BKT_REC}+{BKT_MODE}', f'{before[0]:02x}'], [f'{BKT_REC}+37719', f'{before[1]:02x}']]})
+            spec.append({'name': name + ': text', 'pc': f'{EDITNAME_TEXT:#x}', 'stop': [f'{EDITNAME_ON:#x}'], 'max': 200000, 'regs': {'a3': BKT_REC},
+                         'mem': [['SP+4', '=B'], ['B', '0100']]})
+        spec.append({'name': name, 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'], 'max': 400000, 'regs': {'d2': 'B+0x2000'},
+                     'mem': [['B+0x2000', stock.hex()], [f"{sym['cr_xsp']:#x}", f'={BKT_REC}'], [f'{BKT_REC}+{BKT_MODE}', f'{mode:02x}'],
+                             [f'{BKT_REC}+37719', f'{number:02x}'], ['P+96+30', '04']],
+                     'read': [['B+0x2000', XMP_LEN]], 'restore': [['P+96+30', '00']]})
     res = run_ncall(emu, build, d, card0, f's1 wait wait {PICK_FILM_3} s1 wait wait ncall', spec)
     if isinstance(res, str):
         return BKTLOOK, [res]
@@ -8010,7 +8016,7 @@ def run_bktfilm(emu, build, out, card0):
                  'mem': [[f'{BKT_REC}+{BKT_MODE}', '0b'], [f'{BKT_REC}+37719', f'{number:02x}']],
                  'read': [[f'{BKT_REC}+{EDITNAME_DESC}', 32], [f'{BKT_REC}+{EDITNAME_CODE}', 117]]},
                 {'name': case + '/XMP', 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'], 'max': 400000, 'regs': {'d2': 'B+0x2000'},
-                 'mem': [['B+0x2000', stock.hex()], [f"{sym['cr_xsp']:#x}", f'={BKT_REC}'], [f"{sym['bk_on']:#x}", '01'],
+                 'mem': [['B+0x2000', stock.hex()], [f"{sym['cr_xsp']:#x}", f'={BKT_REC}'],
                          [f'{BKT_REC}+{BKT_MODE}', '0b'], [f'{BKT_REC}+37719', f'{number:02x}']], 'read': [['B+0x2000', XMP_LEN]]}]
     number = JOBLOOK_FILM + BKTFILM_J
     gone = {'pc': 'B', 'stop': ['B'], 'max': 1, 'mem': [[f'{sym["bs_tab"] + 0x40000000 + 160 * BKTFILM_J:#x}', '00' * 160]]}
@@ -8299,7 +8305,8 @@ def run_cropxmp(emu, build, out, card0):
     spec.append({'name': 'writer-developed-21-9-set-to-xpan', 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'],
                  'max': 400000,
                  'mem': [[f'{XMP_PACKET:#x}', xmp_stock().hex()], [DST, xmp_stock().hex()], [f'P+{sym["LIDX"]}', '00'],
-                         [f"{sym['ex_rk']:#x}", 'ffffffff'], [f'{live0:#x}', bytes(26).hex()], [f'{CROPXMP_A1:#x}', '06']],
+                         [f"{sym['ex_rk']:#x}", 'ffffffff'], [f'{live0:#x}', bytes(26).hex()], [f'{CROPXMP_A1:#x}', '06'],
+                         [f'{INFO}+{BKT_MODE}', '0b'], [f'{INFO}+37719', '01']],      # a photo on COLOR 1
                  'regs': {'a0': '0x11111111', 'd2': DST, 'd3': '0x44444444', 'a2': '0x55555555', 'a3': '0x66666666'},
                  'read': [[DST, XMP_LEN], [f'{XMP_PACKET:#x}', XMP_LEN]]})
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)

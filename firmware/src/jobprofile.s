@@ -117,21 +117,25 @@ jp_slot:
  mov 0,a0
  ret [d3,a2],12
 
-/* jp_save: `call jp_save,[d2,d3],12` -> d0 = the slot of the photo being saved, for its XMP. An ART BKT frame: by the
- * photo's own record (cr_xsp), as it may be saved after the next one starts. Else the profile that is on (a RAW edit's
- * record is its source photo's). Clobbers d1, a0, a1. */
+/* jp_save: `call jp_save,[d2,d3],12` -> d0 = the slot of the photo being saved, for its XMP. A photo: by its own record
+ * (cr_xsp), as the next shot may have started. An edit (en_save): by the profile it was developed on, as its record is its
+ * source photo's. Clobbers d1, a0, a1. */
  .global jp_save
 jp_save:
- movbu (bk_on),d0
+ movbu (en_save),d0
  cmp 0,d0
- beq 1f
+ bne 2f
  mov (cr_xsp),a0
  cmp 0,a0
- beq 1f
+ beq jp_on
  call jp_rec,[d3,a2],12
  ret [d2,d3],12
-1:
- jmp jp_on
+2:
+ cmp EN_ON,d0
+ beq jp_on
+ add -1,d0
+ call jp_n,[d3,a2],12
+ ret [d2,d3],12
 
 /* jp_own: `call jp_own,[],0`, a1 = a slot, d1 = KEY_SHARPNESS, KEY_NOISE_FILTER or KEY_SHADING_COMP -> Z clear and d0 = the
  * profile's own value, or Z set: it leaves the setting to the camera. Sharpness -5 is sent as -7 (fully off for any

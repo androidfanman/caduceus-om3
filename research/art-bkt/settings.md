@@ -17,9 +17,14 @@ Limits, one value per bracket, from the profile that is on:
   color gains from it (+37462) for each request it gets, not in the frame loop. From reading the code: not traced on a
   bracket. Every built-in film is on Auto, so this shows only when someone gave a profile its own mode. WB shift is per frame.
 
+Camera, film7 on the SD card build, RAW+JPEG, 58 photos in 11 brackets and 7 other saves: no restart, no warning in the log.
+Natural on with COLOR 1 to 4 (3 brackets of 5), FILM 4 on with FILM 2 and 3 (5 of 3), FILM 4 on with 2 Art Filters, COLOR 2, COLOR 4,
+FILM 2 and 3 (3 of 7). By eye, every frame had its own look and no frame another's: black and white on COLOR 1, grain only on
+COLOR 2 and COLOR 4, and the films' own names and codes. Not shot: a bracket with a COLOR on.
+
 | Setting | Photo code | State shared between photos | Risk found by reading | Emulator | Camera |
 |---|---|---|---|---|---|
-| Film Grain, Grain Size | `xb_wl`, `xb_tex`, `xb_dev`, `xb_sel2`, `xb_c1e` | `xb_fx1` per CPU; `TG_OWN` and the tile maker's variables while a texture is made; the 4-entry texture cache. The rest is in the job (`JOB_GRAIN`) | Was high: set-up and development shared state with no owner. Now low: two photos would have to make a texture at once. In the traces of 2 brackets only one CPU made them | `grain-photos-made-together-keep-their-own-texture` | No restart in 15 brackets with COLOR 1 to 4 (fix4) |
+| Film Grain, Grain Size | `xb_wl`, `xb_tex`, `xb_dev`, `xb_sel2`, `xb_c1e` | `xb_fx1` per CPU; `TG_OWN` and the tile maker's variables while a texture is made; the 4-entry texture cache. The rest is in the job (`JOB_GRAIN`) | Was high: set-up and development shared state with no owner. Now low: two photos would have to make a texture at once. In the traces of 2 brackets only one CPU made them | `grain-photos-made-together-keep-their-own-texture` | No restart in 15 brackets with COLOR 1 to 4 (fix4). Grain only on the grain profiles' frames in 6 brackets (film7) |
 | Grain's processing choice | `fd_dec` | none: it reads the photo's own record | Low | `grain-photo-with-drive-priority-takes-detail` | |
 | Halation, Halation Radius | `xb_gs`, then `hr_run` | `HR_WRK` and `hr_*`, locked by `hr_busy` | Medium. A second photo waits, 3 s at most, then has no glow. Time and order with many frames unknown | `photo-passes-get-their-own-photos-job`: its own profile's level | |
 | Glow / Clarity | `xb_cap` flag 0x80, `xb_wt` | none | Low. Stock's Soft Focus pass: stock memory use with many frames unknown | | |
@@ -32,7 +37,7 @@ Limits, one value per bracket, from the profile that is on:
 | WB shift, WB mode / Kelvin | `fw_wbg` | `jp_wb`, written at capture only | Low for a restart. WB shift per frame (`jp_frame`). WB mode / Kelvin: one for the shot | | |
 | Sharpness, Noise Filter, Shading Comp. | `xb_nr`, `jp_frame` | none | Low for a restart. Per frame, but Shading Comp. one for the shot | | |
 | Shading (vignette) | stock's own | not traced per frame | | | |
-| Photo text, code, XMP | `ex_*`, `xb_xmp` | `ex_blk`, `ex_txt`, `ex_code`, `ex_rk`, `xb_xrec` | Medium. One buffer for all photos: a frame can get another's text | | |
+| Photo text, code, XMP | `ex_*`, `xb_xmp` | `ex_blk`, `ex_txt`, `ex_code`, `ex_rk`, `xb_xrec` | Medium. One buffer for all photos: a frame can get another's text | `art-bkt-later-frames-get-their-own-look` | Names and codes right in 11 brackets (film7). XMP look wrong in 4 frames, fixed since (`followups.md`) |
 
 ART BKT takes every setting on this branch. The last two columns say what is proven, and a setting that fails on the
 camera comes out again.

@@ -41,8 +41,8 @@ ex_hook:                          /* jmp from 0x60457578 in the EXIF fill's fram
 /* ex_fill: `call ex_fill,[d2,d3,a2,a3],20`, a0 = the EXIF block */
 ex_fill:
  mov a0,(ex_blk)
- clr d0                           /* a new shot: its first frame has the profile that is on */
- movbu d0,(bk_on)
+ clr d0                           /* a photo is saved next, not an edit */
+ movbu d0,(en_save)
  mov (lg_np),d0                   /* dl8: photos this power-on, for the debug log (our RAM only) */
  inc d0
  mov d0,(lg_np)
@@ -200,15 +200,10 @@ ex_desc:
 /* ART BKT: the EXIF fill runs once per shot, so every frame had the first one's film name and photo code, and the settings
  * the camera reads once. Only the first frame has the profile that is on.
  * bk_text <- .hook_bktx (0x60548ca2, a2 = the record with frame k's own profile in, k > 0): the frame's own settings
- * (jp_frame), its text (bk_name) and bk_on for jp_save. Keeps d1, which stock goes on with. */
-bk_on:
- .byte 0                          /* 1 = the shot has gone past its first frame */
- .balign 4
+ * (jp_frame) and its text (bk_name). Keeps d1, which stock goes on with. */
 bk_text:
  add -8,sp                        /* (0) call slot, (4) d1 */
  mov d1,(4,sp)
- mov 1,d0
- movbu d0,(bk_on)
  mov a2,a0
  call jp_frame,[d2,d3,a2,a3],24
  mov a2,a0
@@ -257,6 +252,8 @@ bk_name:
  * en_fill <- .hook_enfill (0x618e60c6, the fill's end: a3 = the record, (48,sp) -> the kind of edit).
  * en_text <- .hook_entext (0x618e57c3, the copy's record a3 with the photo's description in, (4,sp) -> the kind): only
  * after a fill for the same kind, so a develop that was canceled does not name the next edit. */
+ .global en_save
+ .set EN_ON, 255                  /* an edit with no develop fill: the profile that is on */
 en_fill:
  movhu d0,(PR_LAST,a3)            /* stock's store, where the hook sits */
  mov (48,sp),a0
@@ -274,8 +271,8 @@ en_fill:
  jmp en_fill_on
 
 en_text:
- clr d1                           /* an edit, no ART BKT frame */
- movbu d1,(bk_on)
+ mov EN_ON,d1
+ movbu d1,(en_save)
  mov (4,sp),a0
  movhu (a0),d0
  movbu (en_set),d1
@@ -286,6 +283,9 @@ en_text:
  movhu (en_kind),d1
  cmp d1,d0
  bne 1f
+ movbu (en_color),d1
+ inc d1
+ movbu d1,(en_save)
  mov a3,a0
  call en_name,[d2,d3,a2,a3],20
 1:
@@ -579,6 +579,8 @@ ex_sok:
 en_set:                           /* 1: a develop fill waits for its copy's text; its COLOR number (0: not a COLOR), kind */
  .byte 0
 en_color:
+ .byte 0
+en_save:                          /* what jp_save goes by: 0 = the photo's record, EN_ON, else the edit's COLOR number + 1 */
  .byte 0
  .balign 2
 en_kind:
