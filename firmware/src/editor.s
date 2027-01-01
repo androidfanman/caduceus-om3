@@ -6534,8 +6534,6 @@ xm_g:                             /* section gate (tools/test/static_check.py, s
 .section .ext11,"ax"
 s_xmp:
  add -16,sp
- call bk_own,[],0                 /* an ART BKT frame on another profile: no look */
- bne 9f
  call xp,[],0
  beq 9f
  add 160,a1

@@ -173,8 +173,6 @@ xb_cap:
  clr d0
  movbu d0,(xb_ownf)
  .endif
- clr d0
- movbu d0,(FD_G)                  /* #91: not a photo with our grain unless a COLOR look with Grain below */
  mov 38249,a1                     /* #91: this photo's Low ISO Processing as the camera copied it (debug log) */
  add a3,a1
  movbu (a1),d0
@@ -198,13 +196,6 @@ xb_cap:
  call xb_slot_n,[d2,d3],12
  cmp 0,a1
  beq 7f
- movbu (SLOT_GRAIN,a1),d0         /* #91: Grain on this COLOR -> its photo takes our grain texture (xb_wl): the editor's
-                                     fd_dec gives it the Detail processing where the camera chose Drive Priority's */
- cmp 0,d0
- beq 33f
- mov 1,d0
- movbu d0,(FD_G)
-33:
  mov (a2),d1                      /* (data registers only: `movbu (d8,An),Am` misread on the camera) */
  .if XB_OWNOFF
  call xb_own,[],0                 /* v0.25: COLOR k's own Glow / Art Effect (no film) are not used: no row for them */
@@ -387,35 +378,8 @@ xb_nr:
  add 8,sp
  cmp 0,a1
  beq 9f
- cmp KEY_SHARPNESS,d1             /* v0.22 Sharpness (capture): slot +54 Sharp -5..+2 */
- bne 4f
- movbu (SLOT_SHARP,a1),d0
- extb d0
- cmp 2,d0
- ble 3f
- mov 2,d0
-3:
- cmp -5,d0
- bgt 6f
- mov -7,d0                        /* -5 = Off: below every class base, so the gain index is 0 */
- bra 6f
-4:
- cmp KEY_NOISE_FILTER,d1
- bne 5f
- movbu (SLOT_NOISE_FILTER,a1),d0  /* NR 1..4 */
- add -1,d0
- cmp 4,d0
- bcc 9f
- mov xb_nm,a1
- movbu (d0,a1),d0
- extb d0
- bra 6f
-5:
- movbu (SLOT_VIGFIX,a1),d0        /* v0.21 VigFix 1: Shading Comp. reads 0 (Off) */
- cmp 1,d0
- bne 9f
- clr d0
-6:
+ call jp_own,[],0                 /* the profile's own value (jobprofile.s) */
+ beq 9f
  mov d1,a1                        /* key */
  mov d2,d1
  mov d3,a0
@@ -2132,8 +2096,6 @@ xb_gl:                            /* Glow 1..5 -> w (Caduceus bloom LUT) */
  .hword 942, 881, 819, 748, 666
 xb_cl:                            /* Clarity 1..5 -> w > 1024 (unsharp mask, Caduceus) */
  .hword 1100, 1180, 1260, 1340, 1420
-xb_nm:                            /* NR 1 Std, 2 Low, 3 Off, 4 High (v0.23) -> the stills Noise Filter value (stock -2..+1) */
- .byte NF_STANDARD, NF_LOW, NF_OFF, NF_HIGH
 
 /* xb_wbc (v0.25 WB grid row): `calls` from wb_draw, d0 = A-B, d1 = G-M (-7..+7) -> a0 = the left cell's picture
  * stream (100 x 76, OSD type 11), d0 = its length, or d0 = 0 (then the firmware shows the camera's WB± picture).
@@ -2861,7 +2823,7 @@ xb_xmp:
  clr d3
  mov d3,(8,sp)                    /* name: none */
  mov d3,(12,sp)                   /* record: none */
- call jp_on,[d2,d3],12            /* the getter may use a2 / a3: P is fetched after it */
+ call jp_save,[d2,d3],12          /* may use a2 / a3: P is fetched after it */
  cmp 5,d0
  bcc 5f                           /* not COLOR 1..4 */
  mov d0,d2                        /* k */

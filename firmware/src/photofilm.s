@@ -197,10 +197,11 @@ ex_desc:
  bne 9b
  ret [d2,d3,a2,a3],20
 
-/* ART BKT: the EXIF fill runs once per shot, so every frame had the first one's film name and photo code. Only the first
- * frame has the profile that is on. The rest are ticks, and no COLOR or film can be ticked (#114).
- * bk_text <- .hook_bktx (0x60548ca2, a2 = the record with frame k's own profile in, k > 0): stock's blanks back, and bk_on
- * for bk_own. Keeps d1, which stock goes on with. */
+/* ART BKT: the EXIF fill runs once per shot, so every frame had the first one's film name and photo code, and the settings
+ * the camera reads once. Only the first frame has the profile that is on.
+ * bk_text <- .hook_bktx (0x60548ca2, a2 = the record with frame k's own profile in, k > 0): the frame's own settings
+ * (jp_frame), stock's blanks back (no name on a COLOR, as in a single photo), and bk_on for jp_save. Keeps d1, which stock
+ * goes on with. */
 bk_on:
  .byte 0                          /* 1 = the shot has gone past its first frame */
  .balign 4
@@ -210,26 +211,13 @@ bk_text:
  mov 1,d0
  movbu d0,(bk_on)
  mov a2,a0
+ call jp_frame,[d2,d3,a2,a3],24
+ mov a2,a0
  call ex_blank,[d2,d3,a2,a3],20
  mov (4,sp),d1
  add 8,sp
  movhu (BKT_HALF),d0              /* stock's own, where the hook sits */
  jmp bk_text_on
-
-/* bk_own: `call bk_own,[],0` -> Z clear when the photo being saved is an ART BKT frame on another profile than the one on:
- * its XMP gets no look. By the photo's own record (cr_xsp), as the first frame may be saved after the next one starts.
- * Uses d0, a0. */
-bk_own:
- movbu (bk_on),d0
- cmp 0,d0
- beq 9f
- mov (cr_xsp),a0
- cmp 0,a0
- beq 9f
- movbu (PR_MODE,a0),d0
- cmp FE_ENGINE_COLOR,d0
-9:
- retf [],0
 
 /* A RAW Data Edit copy names the film it was developed with, not its photo's. The source photo's record goes over the
  * copy's after the develop fill, so the profile is kept from the fill to the copy's text.

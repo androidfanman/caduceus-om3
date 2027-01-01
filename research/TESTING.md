@@ -126,7 +126,8 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `raw-edit-develops-each-profile-with-its-own-values` | The edit's develop fill gives each COLOR its own settings and each film its own record (#154) |
 | `c5-keeps-its-film-after-a-turn-to-c4` | C5's film stays on C5 after a turn to C4 and back (#203) |
 | `art-bkt-later-frames-name-no-film` | The frames of an ART BKT shot after the first, which has the film that is on, carry no film name or photo code. The next shot and an edit are not taken for one |
-| `art-bkt-later-frames-get-no-look` | Those frames' XMP gets no look. The first frame, a single photo and an edit keep it |
+| `art-bkt-later-frames-get-their-own-look` | Those frames' XMP gets the look of their own COLOR, none for the camera's profiles. The first frame, a single photo and an edit keep theirs (#301) |
+| `art-bkt-later-frames-take-their-own-settings` | Those frames' Sharpness, Noise Filter and WB shift are their own COLOR's, and the camera's settings for the camera's profiles (#301) |
 | `photo-color-kept-over-video` | COLOR 2 in photo, Muted picked in video: COLOR 2 is back with no half-press, and after a power-off in video (#203) |
 | `photo-film-back-after-a-pick-in-video` | A picture picked in video with no restart: FILM 6 is back in photo with its changes (#283) |
 | `photo-film-back-after-a-pick-in-video-and-a-restart` | The same over a restart, and after leaving the film and coming back to it (#283) |

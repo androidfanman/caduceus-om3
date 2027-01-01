@@ -5,8 +5,9 @@ From reading the source. "Emulator" and "Camera" stay empty until run.
 Whose profile: since `jobprofile.s` the photo's own profile number is in the top byte of its job's flags (S+16), and every
 development step (Color Mix, curves, Split Toning, Blacks / Whites, Hue / Luminance, Grain, Halation, Glow, Border) reads it
 there. Emulator: `photo-takes-its-own-profiles-look`. Stock tests those flags by single bits only, in 0x604b0000..0x604cd000.
-Still the profile that is on: WB shift, Sharpness, Noise Filter, Shading Comp. (read once for the whole shot) and the photo's
-text, code and XMP.
+The camera reads WB shift, Sharpness and Noise Filter once for the shot. `jp_frame` writes the frame's own into its record
+(emulator: `art-bkt-later-frames-take-their-own-settings`). The XMP look follows the record too.
+Limit: Shading Comp. is one value per bracket, the one of the profile that is on. The camera asks the lens for it at the exposure.
 
 | Setting | Photo code | State shared between photos | Risk found by reading | Emulator | Camera |
 |---|---|---|---|---|---|
@@ -20,8 +21,8 @@ text, code and XMP.
 | Split Toning, Tone Balance, RGB Curves | `st_run`, `cv_set` | `GS_DATA` per CPU, locked. Without the lock: `cv_pb`, not locked | Low to medium. Two photos in `cv_pb` at once could mix curves | | |
 | Blacks / Whites | `tone`, `tw_go` | `tw_tab` per CPU, locked | Low | | |
 | Color Mix, Channel Swap, Black and White | `mx_go` | only a counter (`mx_n`) | Low | | |
-| WB shift, WB mode / Kelvin | `fw_wbg` | none seen (settings read at capture) | Low for a restart. One value for the whole shot | | |
-| Sharpness, Noise Filter, Shading Comp. | `xb_nr` | none | Low for a restart. One value for the whole shot | | |
+| WB shift, WB mode / Kelvin | `fw_wbg` | `jp_wb`, written at capture only | Low for a restart. WB shift per frame (`jp_frame`). WB mode / Kelvin: one for the shot | | |
+| Sharpness, Noise Filter, Shading Comp. | `xb_nr`, `jp_frame` | none | Low for a restart. Per frame, but Shading Comp. one for the shot | | |
 | Shading (vignette) | stock's own | not traced per frame | | | |
 | Photo text, code, XMP | `ex_*`, `xb_xmp` | `ex_blk`, `ex_txt`, `ex_code`, `ex_rk`, `xb_xrec` | Medium. One buffer for all photos: a frame can get another's text | | |
 

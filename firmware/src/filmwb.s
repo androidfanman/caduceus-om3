@@ -610,6 +610,29 @@ fw_ued:
  mov d2,mdr
 fw_ueb:
  jmp sl_set0b
+/* fw_half: `call fw_half,[],0`, d2 = a WB fine-tune key -> d0 = 0 A-B, FW_GM G-M, -1 neither, flags set by it. */
+ .set FW_GM, 13
+ .set WB_CAPTURE, 0x60457980       /* the capture's own WB reads are from here .. + WB_CAPTURE_N */
+ .set WB_CAPTURE_N, 0x420
+fw_half:
+ clr d0
+ cmp KEY_WB_AB,d2
+ beq 2f
+ cmp KEY_WB_AUTO_AB,d2
+ beq 2f
+ cmp KEY_WB_AUTO_AB_2,d2
+ beq 2f
+ mov FW_GM,d0
+ cmp KEY_WB_GM,d2
+ beq 2f
+ cmp KEY_WB_AUTO_GM,d2
+ beq 2f
+ cmp KEY_WB_AUTO_GM_2,d2
+ beq 2f
+ mov -1,d0
+2:
+ cmp 0,d0
+ retf [],0
 /* fw_wbg <- jmp from wb_get (the capture's WB fine-tune reads, the getter's own frame: d0 key, d1 idx, a0 0; d2 / d3
  * saved by the site's call; section 6 in): the stock value; on a COLOR profile with the films in, the profile's slot
  * shift in its place (KEY_WB_AB and KEY_WB_AUTO_AB*; KEY_WB_GM and KEY_WB_AUTO_GM*), 0 when its shift is
@@ -618,6 +641,21 @@ fw_wbg:
  mov d0,d2                        /* key */
  call getter,[d2,d3],12           /* the stock value */
  mov d0,d3
+ call fw_half,[],0                /* #301: at a capture, kept for ART BKT's frames on the camera's own profiles (jp_frame) */
+ blt 1f
+ mov (12,sp),d1                   /* the return address */
+ add -WB_CAPTURE,d1
+ cmp WB_CAPTURE_N,d1
+ bcc 1f
+ cmp FW_GM,d0
+ bne 2f
+ movhu d3,(jp_wb + 2)
+ mov 1,d1
+ movbu d1,(jp_wbn)
+ bra 1f
+2:
+ movhu d3,(jp_wb)
+1:
  clr d1                           /* any slot: P valid? */
  mov 32,a0
  call slot_any,[d2,d3,a2],16
@@ -649,21 +687,8 @@ fw_wbg:
  asl 6,d1
  add d1,a0
  add 32,a0                        /* the slot */
- clr d0                           /* A-B */
- cmp KEY_WB_AB,d2
- beq 2f
- cmp KEY_WB_AUTO_AB,d2
- beq 2f
- cmp KEY_WB_AUTO_AB_2,d2
- beq 2f
- mov 13,d0                        /* G-M */
- cmp KEY_WB_GM,d2
- beq 2f
- cmp KEY_WB_AUTO_GM,d2
- beq 2f
- cmp KEY_WB_AUTO_GM_2,d2
- bne 9f
-2:
+ call fw_half,[],0
+ blt 9f
  call fw_sv,[],0
  mov d0,d3
 9:
