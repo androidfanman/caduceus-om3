@@ -38,6 +38,7 @@ medium words reused from `editor.ld`); the original keeps its own gate (`gate`) 
 
 **Room.** `.ext4` had 16 free bytes; the worker is 391 bytes. `nm_load`, `nm_pick` and `nm_path` (the `NAMES.BIN` loader)
 moved from `.ext4` to `.ext11`: they run only after `pr_gate`, when every section is loaded, so `NAMES.BIN` still works.
+(#203 removed this loader with the Looks page, its only user.)
 `.ext4` is now 1,564 of 1,776 bytes, `.ext11` 63,200 of 65,536.
 
 ## What was checked

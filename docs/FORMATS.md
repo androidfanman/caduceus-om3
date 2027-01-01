@@ -41,7 +41,7 @@ whole file otherwise), so LookLab's older exports leave them out; its v0.21 expo
 in `+42` instead (−2..+2, softer values as −2).
 
 The camera checks size, magic, CRC, version, selection range and every record byte's range; a file that fails is
-ignored and left alone (the Looks page is then hidden). From v0.29 the camera never writes this file.
+ignored and left alone. From v0.29 the camera never writes this file.
 Before v0.29, with no file, the camera started a neutral bank and wrote the file the first time a look was used,
 through `LOOKS.NEW`.
 
@@ -220,8 +220,8 @@ writes, `EDITS.BIN`, `BUNDLES.BIN` and the debug log stay separate.
 
 ## EDITS.BIN (1648 bytes, v0.24)
 
-Written by the camera only, before v0.29 (at the half-press save, when something changed). It holds the changes you make to each film and
-COLOR 1–4's own settings while a film sits on that COLOR. The films as built stay in `LOOKS.BIN`.
+Written by the camera only, before v0.29 (at the half-press save, when something changed). It holds the changes you make to each film.
+The films as built stay in `LOOKS.BIN`.
 
 | Offset | Size | Field |
 |---|---|---|
@@ -232,8 +232,9 @@ COLOR 1–4's own settings while a film sits on that COLOR. The films as built s
 | 16 | 24 × 68 | record r: 64 bytes in the `LOOKS.BIN` record format, then a u32 check |
 
 Records 0..19 = film j (the `LOOKS.BIN` record of the same number; its check is the CRC-32 of that `LOOKS.BIN`
-record when the changes were saved, so a film rebuilt in LookLab starts again as built). Records 20..23 =
-COLOR 1–4's own settings (check 0). A file that fails the size, magic or CRC check is ignored. Deleting it puts every
+record when the changes were saved, so a film rebuilt in LookLab starts again as built). In the camera's memory copy, byte 63 of a film's
+record is 1 when the film has no tick in Picture Mode Settings (#203). Records 20..23 = COLOR 1–4's own settings (check 0), written
+up to v0.42.1 while a film sat on that COLOR. Later firmware reads them once, to give the COLOR its settings back. A file that fails the size, magic or CRC check is ignored. Deleting it puts every
 film back as built.
 
 ## XMP fields (v2)
@@ -358,6 +359,9 @@ Labels, in order: NR, NR Std, NR Low, NR Off · Glow, Clarity, Glo/Cla · B, A, 
 Pin Hole, Art Off, W. Edge, Frame · Blacks, Whites. See `card/mklabels.py`.
 
 ## NAMES.BIN v1
+
+Read by v0.17 to v0.42.1. Later firmware does not read it: the page that showed these pictures is gone (#203).
+LookLab still writes it, for older firmware.
 
 Pictures of the look names, shown under the wheel on the Film page. Written by LookLab (`webapp/src/om3names.ts`: `namesBin`)
 together with `LOOKS.BIN`, in the camera's label style (`card/mkguides.py` metrics).

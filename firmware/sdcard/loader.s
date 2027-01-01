@@ -1,6 +1,6 @@
 /* Caduceus from the SD card: the flashed loader (feature/sd-card-loader, 2026-12-11). Everything flashed for the
- * card version of Caduceus is in this file: three start-up hooks and one in the key task, the loader task in the
- * section-1 tail, and the hold and the loader's state in the section-4 tail. Everything else lives on the card in
+ * card version of Caduceus is in this file: four start-up hooks, one in the key task and one at the power-off, the loader
+ * task in the section-1 tail, and the hold and the loader's state in the section-4 tail. Everything else lives on the card in
  * OM3MOD/CORE.BIN.
  *
  * The method is OMKit's (github.com/necrostaz/omkit, Stanislav Kuzmin, Apache-2.0, for the OM-5 Mark II): a start-up
@@ -22,6 +22,13 @@
  * the loader waits for a card, and a fourth hook
  *   ky    the key task at 0x6017892a, where it takes a key or switch change from its queue
  * keeps back the switch-on until our code is in, for HOLD_N passes at most, and not at all without a card (ky_wait).
+ * A start with an empty slot stays stock. Switched off, given a card and switched on again before the power is cut, the
+ * camera takes its power-off back and goes on with that same start (camera, 2026-12-31). So a fifth hook
+ *   of  the power-off's last step at 0x60066966, where stock takes it back
+ * restarts the camera instead (h_again), for a card put in during a start that is over without our code. That is a watchdog
+ * start, as after a crash, and those stay stock (ev_first), so that a crash cannot repeat itself. A sixth hook
+ *   rs  the start's event at 0x6017a5bc, where stock clears the word it keeps through a power-off
+ * finds h_again's mark in that word and gives the start the event it would have had (of_mark).
  * IT FAILS OPEN as long as the processor runs: no stock signal is withheld. The wait (h_wait) ends by itself on the clock
  * (HOLD_US) and, apart from that, after HOLD_N passes, whatever the card, the heap or the loader do. With the card slot
  * empty it ends at once, and with a card that has no CORE.BIN about 0.1 s after the camera has mounted it. Once a wait
@@ -94,6 +101,9 @@
                                    /* and the ones it does not, though the camera may go on to a normal start: */
  .set EV_CARD, 0x1506              /* a card was put in (KEY_CARD) */
  .set EV_COLD, 0x1000001           /* none: the first start with a battery */
+ .set EV_RESET, 0x1000002          /* the watchdog: after a crash, or our own restart (h_again) */
+ .set START_EVENT, 0xa32d9c98      /* where ev_get reads it */
+ .set AGAIN, 0x0cad0000            /* h_again's mark in the word stock keeps (kept_get), its low half the event */
  .set READY, 0xa32de58c            /* bit id - 1 once a section's constructors have run (0x60046064) */
  .set OVL_DONE, 0xa32de552         /* CPU 2: every section copied (read by USTART4) */
  .set UNC, 0x40000000              /* the uncached view */
@@ -106,6 +116,8 @@
  .set KP_OLD, 0xa32da088           /* key port group 0 as the camera knows it: the key task stores a change after ky_hold */
  .set KP_START, 0x47               /* its bits, 0 = on: the keys for EV_POWER, EV_2, EV_3, EV_7 */
  .set KP_CARD, 0x10                /* and the card switch, 0 = a card is in */
+ .set PWR_KEPT, 4                  /* what the power-off tells the drivers when it is taken back (its local at +12) */
+ .set CARD_REST, 100               /* ms for the card driver to finish before a restart */
 .ifdef EMU
  .set INWORD, SECBITS              /* (om-emu's sessions fill only the copied bits) */
 .else
@@ -132,6 +144,12 @@
 
  .section .hook_ky,"ax"
  jmp ky_pop                        /* (the stock instruction: call kq_pop,[d2,d3,a2,a3],28) */
+
+ .section .hook_of,"ax"
+ jmp h_again                       /* (the stock instructions: mov PWR_KEPT,d0; movhu d0,(12,sp)) */
+
+ .section .hook_rs,"ax"
+ call of_mark,[],4                 /* (the stock instruction: call kept_set,[],0, with d0 = 0) */
 
 /* ------------------------------------------------------------------ the hold region (kept through the switch-over) */
  .section .hold,"ax"
@@ -173,7 +191,11 @@ h_wait:
  mov KEY_CARD,d0
  call key_state,[d2,d3,a2,a3],24
  cmp 0,d0
- bne 7f                            /* no card */
+ beq 3f
+ mov 1,d0                          /* no card */
+ mov d0,(ky_empty + UNC)
+ bra 7f
+3:
  mov (USCLK),d0                    /* counts down from 0x7fffffff */
  cmp 0x7fffffff - HOLD_US,d0
  blt 7f
@@ -238,6 +260,44 @@ ky_wait:
  bset H_OVER,(h_st + UNC)
 9:
  ret [d2,d3,a2,a3],24
+/* h_again: the power-off (0x60066827) is about to be taken back: a key came on before the power was cut. Restarts the
+ * camera if this start is over without our code (once our code is in, this hook is gone), its slot was empty and a card
+ * is in now: the next start finds the card. Only for a key that also starts the camera (a2). One restart per card put in.
+ * Everything is saved by here, as for the power cut, and the card driver is told the same way. Keeps d2 and a2.
+ * The mark is safe in the kept word: stock's flash guard (0x600217b4) leaves a word in the same registers through the
+ * same restart, and nothing in the boot program writes this one. */
+h_again:
+ mov (h_st + UNC),d0
+ btst H_OVER,d0
+ beq 9f                            /* still waiting for a card (H_DARK) */
+ mov (ky_empty + UNC),d0
+ cmp 0,d0
+ beq 9f
+ mov KEY_CARD,d0
+ call key_state,[d2,d3,a2,a3],24
+ cmp 0,d0
+ bne 9f
+ mov a2,d0
+ cmp EV_POWER,d0
+ beq 1f
+ cmp EV_CARD,d0
+ beq 1f
+ cmp EV_3,d0
+ beq 1f
+ cmp EV_2,d0
+ bne 9f                            /* (stock cuts the power for EV_7) */
+1:
+ call card_off,[d2,d3],12
+ mov CARD_REST,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ mov a2,d0
+ or AGAIN,d0
+ call kept_set,[],0
+ call restart,[],4                 /* never comes back */
+9:
+ mov PWR_KEPT,d0
+ movhu d0,(12,sp)
+ jmp of_back
  .balign 4
 h_st:
  .long 0
@@ -282,14 +342,40 @@ ev_first:
  jmp ev_back
 8:
  jmp ev_mount
-/* ky_pop: the key task's next entry. The key task runs from before section 4 is in, so this looks at a word of its own.
- * Its priority (44) goes before the loader's and nothing in here sleeps, so it is never in here while the section-1 tail
- * is written over. It sleeps only in ky_wait. */
+/* of_mark: `call of_mark,[],4`: the start's event has been found. After h_again's restart it is the key h_again saw. Then
+ * clears the kept word, as stock does here. */
+of_mark:
+ mov (START_EVENT),d0
+ cmp EV_RESET,d0
+ bne 9f
+ call kept_get,[],0
+ mov d0,d1
+ and 0xffff0000,d1                 /* not an address */
+ cmp AGAIN,d1
+ bne 9f
+ exthu d0
+ mov d0,(START_EVENT)
+9:
+ clr d0
+ call kept_set,[],0
+ ret [],4
+/* ky_pop: the key task's next entry. Notes a card taken out (ky_empty). The key task runs from before section 4 is in,
+ * so this looks at a word of its own. Its priority (44) goes before the loader's and nothing in here sleeps, so it is
+ * never in here while the section-1 tail is written over. It sleeps only in ky_wait. */
 ky_pop:
  call kq_pop,[d2,d3,a2,a3],28
  extbu d0
  cmp 0,d0
  bne 1f                            /* no entry */
+ movbu (5,sp),d1                   /* the port group */
+ cmp 0,d1
+ bne 3f
+ movbu (8,sp),d1                   /* its new value */
+ btst KP_CARD,d1
+ beq 3f
+ mov 1,d1
+ mov d1,(ky_empty + UNC)
+3:
  mov (ky_dark + UNC),d1
  cmp 0,d1
  bne 2f
@@ -557,6 +643,8 @@ sl_crx:
 
  .balign 4
 ky_dark:                           /* 1: ky_pop goes to ky_hold. Uncached only, as everything written in this tail */
+ .long 0
+ky_empty:                          /* 1: the card slot was empty in this start (h_wait, ky_pop). Uncached only */
  .long 0
 sl_name:
  .asciz "SLOAD"

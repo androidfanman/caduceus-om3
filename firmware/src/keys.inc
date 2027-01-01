@@ -20,13 +20,20 @@
 
  .set SID_CUSTOM_WB_KELVIN, 107
  .set SID_PICTURE_MODE, 111
+ .set SID_PICTURE_MODE_504, 504   /* #203: stored in the picture mode's row format too (the RAW and JPEG edits' lists) */
+ .set SID_PICTURE_MODE_505, 505
  .set SID_FN_LEVER_STILLS, 534    /* the Fn lever's function */
  .set SID_FN_LEVER_MOVIE, 1326
- .set SID_MODE_FAMILY, 897        /* the active family: one of the four ids below */
+ .set SID_MODE_FAMILY, 897        /* the active family: 898 or one of the four ids below */
+ .set SID_STANDARD_MODE, 898      /* the standard family (Natural, Vivid ...): its last choice */
  .set SID_ART_MODE, 899
  .set SID_CRT_MODE, 900
+ .set SID_COLOR_1_SHOWN, 1072     /* COLOR 1's tick in Picture Mode Settings; COLOR 2..4: + 1..3 */
  .set SID_COLOR_MODE, 901         /* its value: COLOR 1-4, or our films FV0 + j */
  .set SID_MONO_MODE, 988
+ .set SID_COLOR_NUMBER, 903       /* the COLOR number in use, 1..4 (#203: a film's 5..24) */
+ .set SID_LAST_COLOR, 1111        /* #203: the last COLOR number, one stored slot for every shooting mode */
+ .set SID_STORED_PM, 2149         /* #203: the picture mode as stored, one for all modes (in no mode's list) */
  .set SID_MODE_DIAL_DONE, 1440    /* written last in every mode-dial change */
  .set SID_WB_MODE_STILLS, 1578
  .set SID_WB_MODE_MOVIE, 1579

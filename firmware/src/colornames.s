@@ -107,7 +107,13 @@ cn_sv:                            /* <- facade +4 (SetValue, CALLS: d0 id, d1 mo
  clr d0
  rets
 1:
+ add -FLT,d0
+ cmp NF,d0
+ bcs 5f
+ add FLT,d0
  jmp hzc_wsv                      /* the level colour rows, peaking from the menu, Lowest S/S, then si_sv */
+5:
+ jmp fl_tick                      /* Picture Mode Settings: a film's tick (filmnative.s) */
 
 cn_ld:                            /* call cn_ld,[d2,d3,a2,a3],20: the record into cn_ram, once */
  movbu (cn_ok),d0
@@ -624,15 +630,9 @@ cn_can:                           /* call cn_can,[d2,d3,a2,a3],20 -> d0 k + 1, 0
  beq 9f
  mov d0,d2
  add -1,d2
- PVAL 2f
- call fl_film,[],0                /* a film that is there on this COLOR keeps its own name (as fl_tt) */
- cmp 0,d0
- blt 2f
- mov (LPTR,a2),a0
- call fl_has,[],0
- cmp 0,d0
- bne 1f
-2:
+ call fo_ks,[],12                 /* a film keeps its own name */
+ cmp FL_FSLOT,d2
+ beq 1f
  mov d2,d0
  inc d0
  bra 9f

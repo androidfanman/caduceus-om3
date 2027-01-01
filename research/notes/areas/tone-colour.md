@@ -48,7 +48,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 | Exact models of the curves and the mix | `research/rgbcurves/model.py`, `research/colourmix/model.py` | emulator | [RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
 
 ## Rules and dead ends
-- Photo and video share COLOR 1-4's settings. In video a COLOR can hold its own settings while the P group's film belongs on it: `CM_VF` marks it, and nothing may save that COLOR into the film ([#283](../2026-12-29-films-kept-out-of-video.md)).
+- Films hold no COLOR, and video lists no COLOR. `CM_VF` only marks what an earlier release left ([films with their own values](../2026-12-31-films-with-their-own-values-and-ticks.md)).
 - `call` writes the return address at (0,sp). A function that calls another needs a frame of at least 4 for it. This slip broke the strips, the save and the first CURVES.BIN build ([WB grid](../2026-11-08-wb-grid-again-and-a-blacks-whites-grid.md), [v1](../2026-11-15-v0-30-test-9-curves-bin-each-film-s-built-in.md)).
 - Pack and checksum the curves record before LOCK, and only copy inside it. Packing inside held interrupts off for 212,851 instructions ([RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
 - No curve step of 96: the camera froze on that build, cause not proven ([RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).

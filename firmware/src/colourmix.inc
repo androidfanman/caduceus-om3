@@ -51,12 +51,12 @@ mx_go:
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
- add -1,d0
- cmp 4,d0
+ call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ cmp FL_FSLOT + 1,d0
  bcs 2f
- mov 4,d0
+ mov FL_FSLOT + 1,d0
 2:
- mov d0,(28,sp)                   /* k, 4 = none of COLOR 1-4 */
+ mov d0,(28,sp)                   /* the slot, 5 = none */
  mov (8,sp),d1
  cmp 0,d1
  bne 2f
@@ -70,7 +70,7 @@ mx_go:
  cmp 0,d0
  beq 80f                          /* video: no mix */
  mov (28,sp),d0
- cmp 4,d0
+ cmp FL_FSLOT + 1,d0
  bcc 80f
  call mx_lk,[],4                  /* a0 = COLOR k's six values */
  mov a0,a1
@@ -296,14 +296,14 @@ lv_ref:
  asl 16,d2
  add -LV_VIDEO,d0
  mov d0,(4,sp)
- cmp 4,d0
+ cmp FL_FSLOT + 1,d0
  beq 3f
  clr d0
  mov d0,(8,sp)
  bra 2f
 1:
  mov 1,d2
- cmp 4,d0
+ cmp FL_FSLOT + 1,d0
  beq 3f                           /* not COLOR 1-4: nothing of ours */
  add 8,a1
  call gs_look,[d2,d3,a2,a3],20
@@ -422,6 +422,7 @@ mx_star:
  add -1,d0
  cmp 4,d0
  bcc 9f
+ call fe_k4,[],12                 /* #203: its slot, a film's 4 */
  mov 1,d1                         /* v0.30 test 9: the mix against the film's built-in (off without CURVES.BIN) */
  call ck_star,[d3,a2,a3],16
 9:
@@ -513,7 +514,7 @@ cv_zx:
  * wheel's center (y up), and the chosen color -> hv_mxs, which CPU 1 reads (hv_mx). Uses d0, d1, a0, a1, MDR. */
 mx_pub:
  mov (cv_k),d0
- cmp 4,d0
+ cmp FL_FSLOT + 1,d0
  bcs 1f
  clr d0
 1:

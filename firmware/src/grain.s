@@ -1779,20 +1779,13 @@ gs_ga:
  mov a1,d0
  sub a2,d0
  add -32,d0
- cmp 256,d0
+ cmp 64 * (FL_FSLOT + 1),d0
  bcc 9f
  btst 63,d0
  bne 9f
  lsr 6,d0                         /* k */
- mov d0,d1
- asl 4,d1
- mov d0,d2
- asl 3,d2
- add d2,d1
- add d0,d1
- add d0,d1                        /* 26 k (CV_ESZ) */
- mov cv_ram + CV_LV + 25,a0
- add d1,a0
+ call cv_lk,[],0
+ add 25,a0
 9:
  ret [d2,d3,a2],16
 
@@ -1910,7 +1903,7 @@ gs_row:
  mov (12,sp),a1
  ret [d2,d3,a2,a3],40
 
-/* gs_def: `call gs_def,[d2,d3,a2,a3],28` (fl_isdef: the row's '*' and Reset guide), d0 = GSB + k or SZB + k, a2 = P
+/* gs_def: `call gs_def,[d2,d3,a2,a3],32` (fl_isdef: the row's '*' and Reset guide), d0 = GSB + k or SZB + k, a2 = P
  * -> d0 1 when the row is as built: Film Grain = its film's level as a strength (no film: Off), Grain Size =
  * Medium; card grain: both as the film's level and its G from CURVES.BIN give them (gs_dc); else 0. Locals (4) 0 Film
  * Grain / 1 Grain Size, (8) k, (12) the film's level, then its strength | size << 3. In .ext11 (card grain: .ext12 is
@@ -1926,8 +1919,9 @@ gs_def:
  mov 1,d1
 1:
  mov d1,(4,sp)
- mov d0,(8,sp)
  mov d0,d2
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
+ mov d2,(8,sp)
  call fl_film,[],0                /* d0 = film j, or -1 */
  clr d1                           /* no film: Off */
  cmp 0,d0
@@ -1972,10 +1966,10 @@ gs_def:
  and d1,d0
  bne 8f
  mov 1,d0
- ret [d2,d3,a2,a3],28
+ ret [d2,d3,a2,a3],32
 8:
  clr d0
- ret [d2,d3,a2,a3],28
+ ret [d2,d3,a2,a3],32
 .section .ext12,"ax"
 
 /* gs_zk: `call gs_zk,[d2],8`, d0 = k: COLOR k's G <- 0 (e_rst, the whole-profile reset: the level is 0 by then);

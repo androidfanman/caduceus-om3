@@ -155,10 +155,7 @@ gs_look:
  mov d0,d1
  asl 6,d1
  add d1,a2
- mov CV_ESZ,d1
- mul d1,d0
- mov cv_ram + CV_LV,a0
- add d0,a0
+ call cv_lk,[],0
  mov (SLOT_BASE + SLOT_TONE_BALANCE - 1,a2),d0
  lsr 8,d0
  and 0xff,d0

@@ -116,9 +116,9 @@ st_run:
  clr d1
  mov 0,a0
  call getter,[d2,d3],12           /* keeps a2/a3 */
+ call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
  mov (88,sp),a2
- add -1,d0
- cmp 4,d0
+ cmp 5,d0
  bcc s9
  mov d0,(96,sp)                   /* rgb-curves: k */
  mov d0,(60,sp)                   /* k for gs_put ((96) is cv_set's mask later) */
@@ -282,6 +282,16 @@ st_k:                             /* K per strength step, R G B, for the wheel's
  cmp 7,d3
  bcc \miss
  .endm
+/* TONE_SLOT: d0 = 64k + colour -> d0 = 64k, d2 = the colour; COLOR 1's while a film is on: slot 4's (fo_ws). */
+ .macro TONE_SLOT
+ mov d0,d2
+ add -4,sp
+ call fo_ws,[],12
+ add 4,sp
+ mov d2,d0
+ and 0x1c0,d0
+ and 63,d2
+ .endm
 /* TONEV: d2 = sector id - 928 (12k + colour), a2 = P, d3 = axis -> d0 = the value shown, s - 5 (-5..5 on the camera's
  * dial = strength 0..10; another colour: -5, its 0). Uses d2, d3, a2. */
  .macro TONEV
@@ -293,6 +303,8 @@ st_k:                             /* K per strength step, R G B, for the wheel's
  add 64,d0
  bra 71b
 72:
+ add d2,d0                        /* #203: COLOR 1's ids while a film is on: slot 4 */
+ TONE_SLOT
  add d0,a2
  add -5,d3
  add d3,a2
@@ -408,6 +420,8 @@ tn_set:
  add 64,d0
  bra 1b
 2:
+ add d2,d0                        /* #203: COLOR 1's ids while a film is on: slot 4 */
+ TONE_SLOT
  add -5,d3
  add d3,d0
  add d3,d0                        /* 64k + 2 (axis - 5) */
@@ -464,8 +478,11 @@ tg_ptr:                           /* TONES.BIN heap copy (checked), 0 = none */
 tg_path:
  .asciz "C:\\OM3MOD\\TONES.BIN"
 .balign 2
-/* fl_mk2: ub_pfl's `call fl_mk2,[d2,d3,a2,a3],80` (a2 = P): TONES.BIN, then fl_mk in the same frame. */
+/* fl_mk2: ub_pfl's `call fl_mk2,[d2,d3,a2,a3],80` (a2 = P): fe_on, TONES.BIN, then fl_mk in the same frame. */
 fl_mk2:
+ mov 1,d0
+ movbu d0,(fe_on)                 /* #203: the lists may ask which films are there */
+ call fe_erl,[d2,a2],12           /* #155: the RAW / JPEG edits' lists with the films */
  call tg_load,[d2,d3,a2,a3],28
  jmp fl_mk
 /* tg_load: `call tg_load,[d2,d3,a2,a3],28`. Locals (4) handle, (8) buffer. Stores: tg_ptr, the heap buffer. */

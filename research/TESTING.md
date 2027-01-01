@@ -96,7 +96,7 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `new-film-set-made-again-in-a-custom-mode` | A new film set taken in P: C1 (assigned on the old set, Save Settings: Reset) shows the new set's film with no '*' at the next turn, and again at the turn after a power-off (#86) |
 | `new-film-set-made-again-in-p` | A new film set taken in P: P keeps its selection, its COLORs are made from the new films with no '*', also after a power-off (#86) |
 | `new-film-set-taken-in-video-made-again-in-photo` | A new film set taken in video, then off: the next power-on in P and the turn to C1 make their films from the new set, no '*' (#86) |
-| `new-film-set-keeps-changes-to-films-it-left` | A new set that changes only films 19 and 20: FILM 2 on COLOR 1 keeps its Contrast change and its '*' (#86, what stays) |
+| `new-film-set-keeps-changes-to-films-it-left` | A new set that changes only films 19 and 20: FILM 2 keeps its Contrast change and its '*' (#86, what stays) |
 | `film-wb-mode-and-kelvin-set-on-pick` | A film with Custom WB 3200 K, picked: the camera's Kelvin (107, 1632) and the log's WB line say 3200 K (v0.28 film WB, kept as it was by #88) |
 | `film-wb-shift-stays-in-the-film` | Separate WB shifts (2026-11-21): three films picked in turn (Custom WB A3 M2, Shade G4, Auto B5): each shift is in the film's slot and the camera's own stills and video fine-tunes stay 0 (v0.40.1..beta3 wrote the film's into the camera's) |
 | `photo-wb-reads-take-the-film-shift-in-place-of-the-cameras` | The photo's WB reads through `wb_get`: at the standard modes the camera's own A1; on FILM 3 its B5 in place of it (not A1 + B5); on a film with no shift 0; the standard modes again A1 |
@@ -113,27 +113,34 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `wb-star-before-the-first-half-press` | Films from camera memory at the power-on, FILM 3 changed by a step before any half-press: the '*' is on the shooting screen and the panel at once, and the log's `WB star` line gives both shifts and the answer (#208) |
 | `wb-star-of-the-camera-modes-not-on-a-film` | The camera's own A1: no '*' on FILM 3's panel, one on Natural's panel and on Auto only in its WB menu (#208) |
 | `wb-star-none-on-natural-after-films` | Natural with its own shifts at 0, straight after three films with a shift: no '*' (#208) |
-| `wb-star-on-the-video-panel-as-stock` | In video the panel keeps the camera's own '*' with an unchanged film on COLOR 1 (#208) |
+| `wb-star-on-the-video-panel-as-stock` | In video the panel keeps the camera's own '*' with an unchanged film picked in photo (#208) |
 | `picture-mode-row-shows-the-panel-wb-shift` | After that change, Picture Mode opened with no half-press between: COLOR 1's slot holds A4 (#88) |
 | `new-film-set-sets-the-film-wb` | A new set that changes the film on screen (3200 K -> 5000 K, new shift): the camera gets the new film's Kelvin and shift at once; after a power-off, leaving the film gives no '*' (#88, a v0.40 bug) |
 | `video-boot-after-photo-boot` | A video boot after a photo boot does no film or custom-mode work (#53) |
-| `video-picture-mode-lists-color-1-to-4` | FILM 6 on in photo: Picture Mode in video lists COLOR 1-4 only, with COLOR 2's own settings; the photo list still goes on with the films (#283) |
-| `slow-quick-picture-mode-lists-color-1-to-4` | The same with the switch at S&Q (#283) |
-| `video-panel-dial-steps-color-1-to-4` | In video the control panel's dial steps COLOR 2, 3, 4, 1, 2 and never a film (#283) |
-| `photo-film-back-after-a-color-in-video` | A COLOR picked in video with no restart: FILM 6 is back in photo with the owner's changes (#283) |
-| `photo-film-back-after-a-color-in-video-and-a-restart` | The same over a restart, and after leaving the film and coming back to it (#283) |
+| `video-picture-mode-lists-the-standard-pictures` | FILM 6 on in photo: Picture Mode in video is on Natural and lists the camera's standard pictures, no COLOR; the photo list still goes on with the films (#203) |
+| `slow-quick-picture-mode-lists-the-standard-pictures` | The same with the switch at S&Q (#203) |
+| `video-panel-dial-steps-the-standard-pictures` | In video the control panel's dial steps the standard pictures, never a COLOR or a film (#203) |
+| `creative-dial-on-color-in-video-is-standard` | The switch to video and S&Q, and a dial turn to COLOR there, give Natural at once; photo has COLOR 1 back (#203) |
+| `raw-and-jpeg-edit-offer-the-films` | The films are in the RAW and JPEG edits' lists, labels and stored rows (#155) |
+| `raw-and-jpeg-edit-ask-for-a-films-star` | The edits' '*' check asks for a change on COLOR 1 to 4 and the films, not on a standard picture (#155) |
+| `raw-edit-develops-each-profile-with-its-own-values` | The edit's develop fill gives each COLOR its own settings and each film its own record (#154) |
+| `c5-keeps-its-film-after-a-turn-to-c4` | C5's film stays on C5 after a turn to C4 and back (#203) |
+| `art-bkt-later-frames-name-no-film` | The frames of an ART BKT shot after the first, which has the film that is on, carry no film name or photo code. The next shot and an edit are not taken for one |
+| `art-bkt-later-frames-get-no-look` | Those frames' XMP gets no look. The first frame, a single photo and an edit keep it |
+| `photo-color-kept-over-video` | COLOR 2 in photo, Muted picked in video: COLOR 2 is back with no half-press, and after a power-off in video (#203) |
+| `photo-film-back-after-a-pick-in-video` | A picture picked in video with no restart: FILM 6 is back in photo with its changes (#283) |
+| `photo-film-back-after-a-pick-in-video-and-a-restart` | The same over a restart, and after leaving the film and coming back to it (#283) |
 | `photo-film-kept-when-video-opens-picture-mode-again` | Picture Mode opened five times in video over two power-ons, also right after switch-on: the film keeps its own changes (#283) |
 | `photo-film-kept-when-power-is-lost-in-video` | No power-off after the list opened, after a pick there, or back at the shooting screen: the film and its changes are there (#283) |
-| `video-color-mix-stays-out-of-the-photo-film` | Color Mix set on COLOR 2 in video stays COLOR 2's and is not in FILM 6 (#283) |
 | `video-switch-and-half-press-write-no-film` | None of our film writers runs at the switch to video or at a half-press there, before and after a pick (#53, #283) |
-| `custom-mode-films-back-after-a-color-in-video` | A COLOR picked in video on P and on C1: FILM 1 is back on C1 and FILM 6 on P (#283) |
+| `custom-mode-films-back-after-a-pick-in-video` | A picture picked in video on P and on C1: FILM 1 is back on C1 and FILM 6 on P (#283) |
 | `video-custom-mode-assign-keeps-the-photo-films` | Movie tab > Custom Mode > C1 > Assign > Set in video: photo C1 keeps FILM 1 and its Fn lever set (#285) |
 | `slow-quick-custom-mode-assign-keeps-the-photo-films` | The same with the switch at S&Q (#285) |
 | `video-custom-mode-reset-keeps-the-photo-films` | The same with Assign > Reset in video (#285) |
 | `video-custom-mode-recall-keeps-the-photo-film` | Recall of the video C1, then photo with no restart: P keeps FILM 6 (#285) |
 | `photo-custom-mode-reset-empties-its-films` | Assign > Reset in the photo menu still empties photo C1 (#285) |
-| `creative-dial-film-kept-after-a-color-in-video` | The dial position on COLOR keeps its photo film, not the COLOR picked in video (#283) |
-| `photo-film-white-balance-back-after-a-color-in-video` | A film with its own WB (3200 K) has it again after video, with no '*' (#283) |
+| `creative-dial-film-kept-after-a-pick-in-video` | The dial position on COLOR keeps its photo film, not the picture picked in video (#283) |
+| `photo-film-white-balance-back-after-a-pick-in-video` | A film with its own WB (3200 K) has it again after video, with no '*' (#283) |
 | `debug-log-written-at-releases-only` | Three half-presses: the debug log is written at the three releases only, not at the half-presses (v0.30.3; the burst rule needs photos: camera-only) |
 | `debug-log-card-write-off-the-shutter-task` | Three half-presses with `DEBUG.TXT`: `CADLOG.TXT` is opened by the log's own writer task, never inside `lg_write` and never in the shutter's task (HLS_EVENT), `lg_write` opens no file but `DEBUG.TXT`, and the log still says three writes (#85; the shot timing on a busy card is camera-only) |
 | `debug-log-times-the-shutter-events-and-writes` | Three half-presses with `DEBUG.TXT`: the log's `shot-timing` and `log-writes` lines are there, every logged shutter event is timed (`lg_ptm`) in the shutter's task after `lg_write`, and every background `CADLOG.TXT` write is timed in the writer's task (glow-shots-1; the times themselves are camera-only: om-emu's counter barely moves and it takes no photos) |
@@ -161,7 +168,7 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `color-name-and-custom-mode-names-stay-apart` | COLOR names: naming COLOR 1 leaves C1's name, and naming C1 leaves COLOR 1's |
 | `color-name-menu-key-cancels` | COLOR names: MENU in the keyboard keeps nothing |
 | `color-name-deleted-gives-the-cameras-title` | COLOR names: a deleted name gives "Color Profile 1" back |
-| `color-name-gives-way-to-a-film` | COLOR names: a film on COLOR 1 shows its own name |
+| `color-name-gives-way-to-a-film` | COLOR names: a picked film shows its own name |
 | `color-name-waits-for-the-cameras-own-save` | COLOR names: End during the camera's own save of its settings: the name is kept at the next shooting-screen update |
 | `color-name-info-on-the-color-row` | COLOR names: INFO on Picture Mode's COLOR row opens the keyboard, End comes back with the new name shown |
 | `color-name-info-menu-key-cancels` | COLOR names: MENU in that keyboard keeps nothing and comes back to Picture Mode |
@@ -171,7 +178,7 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `color-name-info-power-switch-leaves` | COLOR names: the power switch with that keyboard up reaches the shutdown screen |
 | `color-name-delete-without-the-keyboard-is-the-cameras` | COLOR names: with no keyboard up, Delete in Picture Mode still goes to the camera's handler |
 | `color-name-info-end-held-resets-nothing` | COLOR names: OK held on that keyboard's End does not reset the COLOR profile |
-| `color-name-info-only-without-a-film` | COLOR names: INFO on another row, or with a film on the COLOR, opens no keyboard; no "Name [INFO]" hint with a film |
+| `color-name-info-only-without-a-film` | COLOR names: INFO on another row, or on a film, opens no keyboard; no "Name [INFO]" hint on a film |
 | `color-name-hint-has-the-cameras-key` | COLOR names: the "Name [INFO]" hint has the camera's 60 px key and no box |
 | `noise-filter-row-follows-the-camera-setting` | A COLOR profile without a film, its Noise Filter on Camera: the Noise Filter row has no '*' with the camera's own Noise Filter on Standard or on Off, and gets one when Standard is chosen while the camera is on Off (v0.30 test 13) |
 | `curves-file-kept-in-camera` | v0.30 `CURVES.BIN`: taken at the first half-press, a film picked shows its values, kept over a boot with no file, the same file again changes nothing |

@@ -17,7 +17,6 @@
  * section-order). The two lists that section-2 records point to live in sections 1 / 2. (Until step 1 the two
  * store-write hooks in section 1 went through cr_g1 / cr_g2, which checked the camera's own ready bit for section 6,
  * SEC_READY, first.) */
- .set SEC_READY, 0xa32de58c       /* bit id - 1: section id is in (set at 0x60046064) */
 .section .ext2,"ax"
 cr_vlist:                         /* validator list of 269 (stock 1,3,2,4,9 at 0x60616696; record 0x6061b670, section 2) */
  .byte 1, 3, 2, 4, 9, 5, 6, 7
@@ -807,6 +806,37 @@ cr_gm:
 /* cr_gx <- jmp from bl_tail (its frame: no calls; it returns through the stack, so mdr is free): a2 = bl_r (5 + 3 line
  * rects {x0, y0, x1, y1}), a3 = bl_q (the picture's x0, x1, y0, y1). -> jmp bl_cgb with bl_q = the strip. */
 cr_gx:
+ add -4,sp                        /* bl_tail's frame has no free word: calls writes its return word at (0,sp) */
+ calls cr_strp
+ add 4,sp
+ mov (cr_pw),d0
+ cmp 0,d0
+ beq 8f
+ mov (cr_ph),d0
+ cmp 0,d0
+ beq 8f
+ clr d3                           /* each line rect that is not empty */
+4:
+ mov a2,a0
+ add d3,a0
+ mov (a0),d0
+ mov (4,a0),d1
+ or d1,d0
+ beq 7f
+ CRMAP 0, cr_px, cr_pw, cr_sx, cr_sw
+ CRMAP 2, cr_py, cr_ph, cr_sy, cr_sh
+ CRMAP 4, cr_px, cr_pw, cr_sx, cr_sw
+ CRMAP 6, cr_py, cr_ph, cr_sy, cr_sh
+7:
+ add 8,d3
+ cmp 64,d3
+ bcs 4b
+8:
+ jmp bl_cgb
+
+/* cr_strp <- calls from cr_gx and bz_rect (borderlive.s): with a crop set, a3 -> the picture's place (u16 x0, x1, y0, y1),
+ * which becomes the strip's. Both stay in cr_px .. cr_sh. Keeps a1 / a2 / a3. */
+cr_strp:
  movhu (0,a3),d0
  mov d0,(cr_px)
  movhu (2,a3),d1
@@ -871,29 +901,6 @@ cr_gx:
  mov (cr_py),d1
  add d1,d0
  mov d0,(cr_sy)
- mov (cr_pw),d0
- cmp 0,d0
- beq 8f
- mov (cr_ph),d0
- cmp 0,d0
- beq 8f
- clr d3                           /* each line rect that is not empty */
-4:
- mov a2,a0
- add d3,a0
- mov (a0),d0
- mov (4,a0),d1
- or d1,d0
- beq 7f
- CRMAP 0, cr_px, cr_pw, cr_sx, cr_sw
- CRMAP 2, cr_py, cr_ph, cr_sy, cr_sh
- CRMAP 4, cr_px, cr_pw, cr_sx, cr_sw
- CRMAP 6, cr_py, cr_ph, cr_sy, cr_sh
-7:
- add 8,d3
- cmp 64,d3
- bcs 4b
-8:
  mov (cr_sx),d0                   /* the strip -> bl_q */
  movhu d0,(0,a3)
  mov (cr_sw),d1
@@ -904,7 +911,7 @@ cr_gx:
  mov (cr_sh),d1
  add d1,d0
  movhu d0,(6,a3)
- jmp bl_cgb
+ rets
 
 /* ---- Crop round 3: the AF target (camera, round 2: still not drawn at XPan; camera, round 3: drawn and moved).
  * (A copy of the AF driver's live view pair at 0x60882acd was mapped too; the round 3 camera log showed it never ran,

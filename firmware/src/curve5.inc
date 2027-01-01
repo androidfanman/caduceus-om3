@@ -42,10 +42,11 @@ b5_rd:
  mov d1,(16,sp)
  mov SID_PICTURE_MODE,d0
  call sget,[],4
- call fl_k,[],0
- mov d0,(b5_fk)
+ call fl_slot,[],0
+ mov d0,(b5_fk)                   /* #203: the slot, a film's 4 */
  cmp 0,d0
  blt 9f
+ and 3,d0                         /* k: a film's settings through COLOR 1's ids */
  mov d0,d3
  add d0,d0
  add d0,d3                        /* 3k */
@@ -212,7 +213,6 @@ b5_ev:
 b5_bw:                            /* d2 = 79 Blacks / 80 Whites, d3 = the change */
  B5P 9f
  mov (cv_k),d1
- and 3,d1
  asl 6,d1
  add d1,a0
  add d2,a0
@@ -252,7 +252,6 @@ b5_vbw:                           /* d1 = 2 Blacks, 0 Whites */
  mov d1,d3
  clr d0
  B5P 9f
- and 3,d2
  asl 6,d2
  add d2,a0
  movbu (SLOT_BASE + SLOT_BLACKS,a0),d0
@@ -322,7 +321,6 @@ b5_zk:
  call b5_frec,[d2,d3,a2],16
  mov a0,a1
  B5P 9f
- and 3,d2
  asl 6,d2
  add d2,a0
  clr d0
@@ -428,6 +426,7 @@ b5_star:
  mov d2,(b5_sd2)                  /* menu-order: the RGB curves too (ck_star) */
  mov (12,sp),d0
  add -1,d0
+ call fe_k4,[],12                 /* #203: its slot, a film's 4 */
  clr d1
  call ck_star,[d3,a2,a3],16
  cmp 0,d2
@@ -443,8 +442,7 @@ b5_star:
  * Blacks / Whites go to b5_bk / b5_wh for b5_map (menu-order: drawn as the camera applies them, not as end points). cv_draw doubles the step for this page (2 CV_STEP: +-7 = +-16 %, about the camera's own curve's bend).
  * Then cv_draw's locals: (4) k, (44) the record, (8) colour 0, (12) no selected point -> cvd_go. */
 b5_dr:
- mov (b5_fk),d0                   /* the film of the row */
- and 3,d0
+ mov (b5_fk),d0                   /* the slot of the row (a film or COLOR there: b5_rd) */
  mov d0,(4,sp)
  mov b5_rec,a1
  clr d1
@@ -750,7 +748,6 @@ t5_chg:
  cmp 0,d0
  bne 9f
  mov (cv_k),d0
- and 3,d0
  call b5_frec,[d2,d3,a2],16
  clr d2                           /* 0..2: Sh, Mid, Hi against record +44.. */
 1:

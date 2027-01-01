@@ -41,6 +41,8 @@
  .set DS_KTAB, 0x612f3100         /* key events: 259 x {event, key, phase (0 the press), group mask, code} */
  .set DS_KN, 259
  .set DS_KCALL, 0x61084dc4        /* the key handler's call of the dispatcher (its return address): a real press */
+ .set SS_EDIT, 12                 /* GUI_STATE's group with the stock name SS_EDIT */
+ .set WIZARD_MENU, 0x0203         /* GUI_STATE in playback's OK menu and RAW Edit, which opens from it: group 3, child 2 */
  .set DS_DEB, 250000              /* one toggle per 250 ms */
  .set DS_TF1, 0x612f2788          /* the dial-job tables: front / rear, position 1 / 2 (12 B {mode, code, setting}) */
  .set DS_TR1, 0x612f2800
@@ -134,7 +136,7 @@ ds_val:                            /* jmp from .hook_dsv: d0 = the button's func
 /* ds_key: `call ds_key,[d2,d3],12`, d0 = the dispatcher's caller, a1 = the function's own last-press word (USCLK).
  * -> d0 1 = a press (phase 0 of the event in ds_ev) from the key handler, 250 ms or more after the last one; 2 = a
  * press event from another caller, which only asks; 0 = a release, a hold or a repeat. Writes (a1) when the key handler
- * sent the press. Uses d1, a0. Shared by Dial Swap and Night Mode (night.s ni_press). */
+ * sent the press. A press on an edit screen (WIZARD_MENU, SS_EDIT) counts as none. Uses d1, a0. Shared by Dial Swap and Night Mode (night.s ni_press). */
 ds_key:
  mov d0,d3
  mov (ds_ev),d1
@@ -157,6 +159,12 @@ ds_key:
  mov 2,d0
  ret [d2,d3],12
 4:
+ movhu (GUI_STATE),d0             /* RAW Edit has its own use for the buttons (REC redraws the preview) */
+ cmp WIZARD_MENU,d0
+ beq 9f
+ extbu d0
+ cmp SS_EDIT,d0
+ beq 9f
  mov (USCLK),d0                   /* counts down */
  mov (a1),d1
  mov d0,(a1)

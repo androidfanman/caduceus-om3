@@ -12,7 +12,7 @@ code is our own, written for the OM-3. Thanks to OMKit.
 
 | File | What |
 |---|---|
-| `loader.s` | Everything flashed: the three start-up hooks, the hook in the key task, the hold, the loader task, its state (`sl_info`). CORE.BIN's format is in its header. |
+| `loader.s` | Everything flashed: the four start-up hooks, the hooks in the key task and at the power-off, the hold, the loader task, its state (`sl_info`). CORE.BIN's format is in its header. |
 | `probe.s` | Step 1's card body: writes one line per start to `OM3MOD/SDPROBE.TXT`, changes nothing in the camera. |
 | `build_sd.py` | Stock firmware file in; `E1479999.BIN` (stock + loader), `main-emu.bin` (for om-emu), `CORE.BIN` out. |
 

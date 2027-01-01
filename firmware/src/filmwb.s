@@ -38,7 +38,7 @@ fw_chg:                           /* 1: fl_set saw a change (fw_keep) and applie
 /* fw_keep: `call fw_keep,[d2,d3,a2,a3],48` from fl_set (inside the manager's 901 call), a2 = P, d0 = k (the COLOR
  * picked), d1 = its new look n, d2 = its look before -> d0 1 when the look or the picture mode changes, else 0 (the
  * camera writes 901 again at each half-press). On a change from COLOR 1-4, the camera's WB first goes into the slot of
- * the COLOR being left (then fl_sw saves a film being left on COLOR k with it). Locals (4) k, (8) changed, (12) 64 x
+ * the COLOR being left (then fo_sw saves a film being left with it). Locals (4) k, (8) changed, (12) 64 x
  * the COLOR left, (16) mode code, (20) Kelvin v, (24) P (locals stay below the 16 B of saved registers at the
  * frame's top). Stores: that slot's +34..+37, P+DIRTY. */
 fw_keep:
@@ -52,15 +52,10 @@ fw_keep:
  mov d3,(8,sp)
  mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode now (keeps d2, d3) */
- mov fl_cvt,a0
- clr d1
-2:
- movbu (d1,a0),d2
- cmp d2,d0
- beq 3f
- inc d1
- cmp 4,d1
- bne 2b
+ call fl_slot,[],0                /* the slot: COLOR k's, a film's 4 */
+ mov d0,d1
+ cmp 0,d1
+ bge 3f
  mov 1,d0                         /* not on COLOR 1-4 now: a change, nothing to keep */
  ret [d2,d3,a2,a3],48
 3:
@@ -131,7 +126,7 @@ fw_keep:
  movbu d0,(DIRTY,a2)
  ret [d2,d3,a2,a3],48
 /* fw_apply: `call fw_apply,[d2,d3,a2,a3],32` from fl_set after a change, a2 = P, d0 = k, a0 inner, a1 mode: COLOR k's
- * slot (the new look, put there by fl_sw) -> the camera's WB through the settings manager (as pf_put): Kelvin first
+ * slot -> the camera's WB through the settings manager: Kelvin first
  * for CWB, then the mode; none -> Auto. (The slot's A-B / G-M stay in the slot: separate WB shifts.) Locals (4) a0, (8) a1, (12) k, then the mode. */
 fw_apply:
  mov a0,(4,sp)
@@ -197,7 +192,7 @@ fw_apply:
 
 /* #88 (v0.40.1) put a film's WB Compensation into the camera's own stills fine-tune so the super control panel showed
  * it, and #99's fixes swapped it with the camera modes' own; both are gone (2026-11-21, "separate WB shifts" below).
- * Kept from them: fw_cur, fw_nf (a new film set's film on screen gets its WB mode and Kelvin, fw_apply). */
+ * Kept from them: fw_cur. */
 .section .ext13,"ax"
  .balign 2
  .macro FWCL r                    /* -7..7 kept, else 0 (as wb_get skipped a slot value out of range) */
@@ -209,44 +204,13 @@ fw_apply:
  clr \r
 96:
  .endm
-/* fw_cur: `call fw_cur,[d2,d3,a2,a3],20` -> d0 = the COLOR (0..3) the camera is on (setting 111 in fl_cvt), -1 when
+/* fw_cur: `call fw_cur,[d2,d3,a2,a3],20` -> d0 = the COLOR (0..3) the camera is on (setting 111, fl_k), -1 when
  * on none of them. */
 fw_cur:
  mov SID_PICTURE_MODE,d0
  call sget,[],4
- mov fl_cvt,a0
- clr d2
-1:
- movbu (d2,a0),d1
- cmp d1,d0
- beq 2f
- inc d2
- cmp 4,d2
- bne 1b
- mov -1,d2
-2:
- mov d2,d0
+ call fl_slot,[],0                /* the slot: COLOR k's, a film's 4 */
  ret [d2,d3,a2,a3],20
-/* fw_nf: `call fw_nf,[d2,d3,a2,a3],24` from nf_post after it made COLORs from a new film set, d0 = those COLORs (bit
- * k), a2 = P (rc_go): when the camera is on one of them, that film's WB to the camera (fw_apply: mode, Kelvin and now
- * the shift), handle rc_in, mode 0 as rc_put. Before: the old film's WB stayed, and leaving the film stored it into the
- * new film with a '*' (om-emu, 2026-11-19). Local (4) the COLORs. */
-fw_nf:
- mov d0,(4,sp)
- call fw_cur,[d2,d3,a2,a3],20
- cmp 0,d0
- blt 9f
- mov (4,sp),d1
- mov d0,d2
- mov 1,d3
- asl d2,d3
- and d3,d1
- beq 9f
- mov (rc_in),a0
- mov 0,a1
- call fw_apply,[d2,d3,a2,a3],32
-9:
- ret [d2,d3,a2,a3],24
 /* ------------------------------------------------------------------ separate WB shifts (2026-11-21), in place of #88's
  * and #99's swapping. Owner: a film's WB shift and the camera's own are two things, each there at once when you are on
  * it, each changed at once, no half-press between. #88 (v0.40.1) made a film's shift the camera's own fine-tune so the
@@ -277,8 +241,8 @@ hl_go:
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
- add -1,d0
- cmp 4,d0
+ call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ cmp 5,d0
  bcc 9f                           /* not COLOR1..4 */
  mov d0,d1                        /* d1 = slot 0..3 */
  movhu (STATE),d0                 /* P, valid since slot_any: STATE and the header change only before publish */
@@ -683,8 +647,8 @@ fw_wbg:
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
- add -1,d0
- cmp 4,d0
+ call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ cmp 5,d0
  bcc 9f
  mov d0,d1                        /* slot 0..3 */
  movhu (STATE),d0                 /* P, valid since slot_any */

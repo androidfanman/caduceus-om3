@@ -182,7 +182,8 @@ switch is off, and the hold ended without our code.
 - The card code writes its log only after the switch-on, because the camera may power off before it.
 
 Not covered: a card without Caduceus put in first and swapped for one with it before the switch-on, and a card and the switch in the
-same reading of the port. Both start as stock.
+same reading of the port. Both start as stock. The first is covered at the next power-off by
+[a card put in at the power-off](2026-12-31-sd-build-card-put-in-at-the-power-off.md) (emulator).
 
 **Also changed: one failed open is not enough.** The first failed start took one failed open for "no such file". An open now counts
 only when, before it, the driver saw a card (u16 0xa31ff5b4 = 1), no mount ran (u16 0xa33c507c bit 0) and the mounted bit was set.

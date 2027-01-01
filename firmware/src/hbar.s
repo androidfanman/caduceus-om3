@@ -230,7 +230,9 @@ hb_rd:
  bcc 9f
 2:
  movbu d2,(hb_val+4)              /* the slice */
- movbu (EDK,a2),d0                /* k: the slot P + 32 + 64k, the colour's h at +slice, l at +12 + slice */
+ movbu (EDK,a2),d0
+ call fe_k4,[],12                 /* #203: its slot, a film's 4 */
+                                  /* the slot P + 32 + 64k, the colour's h at +slice, l at +12 + slice */
  mov d0,d1
  asl 6,d0
  add d2,d0
@@ -267,14 +269,18 @@ hb_rd:
  mov (20,sp),d3
  or d0,d3
  mov d3,(20,sp)
- mov d1,d0                        /* s: the camera's setting 928 + 12k + slice, read as the wheel's drawing reads it */
+ cmp FL_FSLOT,d1                  /* s: the camera's setting 928 + 12k + slice; a film's own stands for COLOR 1's (fo_get) */
+ bne 3f
+ clr d1
+3:
+ mov d1,d0
  asl2 d0
  mov d0,d3
  add d0,d0
  add d3,d0                        /* 12k */
  add d2,d0
  add 928,d0
- call aget,[],4
+ call sget,[],4
  call hb_clamp,[],0
  movbu d0,(hb_val+1)
  add 5,d0

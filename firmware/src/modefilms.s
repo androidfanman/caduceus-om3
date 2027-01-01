@@ -115,13 +115,10 @@ lv_rec:
 /* ---- Custom modes keep their own films (v0.30-dev k2, #41, owner 2026-11-14: "film saved with Assign"). Assign
  * (Shooting menu 1 > Custom Mode > Cn > Assign > Set) calls the facade's entry 18 (vtable word 0x60e574bc, stock
  * 0x60b8764c) with d0 = n - 1 (C1..C5 = 0..4), d1 = 0 (om-emu, menu 0x611a93be; the movie tab's Custom Mode menu
- * passes the same d0 and d1 = 1, #285: cm_rec leaves that one alone); cm_asg notes the films in use then
- * (P+LIDX, one look per COLOR) for that custom mode. At each mode-dial change (rc_go, after the camera's own swap) the
- * mode's code (the settings object's byte +24, behind the manager's handle: P 1, A 2, C1..C5 53..57) picks the group;
- * on a group change P / A / S / M / B's films are kept when leaving them, and the new group's come back: a custom mode
- * its Assign films, P / A / S / M / B theirs (a custom mode's changes are forgotten, the camera's "Save Settings:
- * Reset"; "Keep" is not followed yet). A film switch here is fl_sw's own (its no-capture reset flag: the camera's
- * settings already hold the new mode's, so nothing is captured into the film being left). Kept in M's free tail at
+ * passes the same d0 and d1 = 1, #285: cm_rec leaves that one alone); cm_asg notes the picture mode then, film or
+ * COLOR, for that custom mode. At each mode-dial change (rc_go, after the camera's own swap) the mode's code (the
+ * settings object's byte +24, behind the manager's handle: P 1, A 2, C1..C5 53..57) picks the group; on a group change
+ * P / A / S / M / B's picture mode is kept when leaving them, and the new group's comes back. Kept in M's free tail at
  * +0x3B000 ('OM3C', CRC), written as ub_put writes its block. The first GUI event after the films are in looks once,
  * so a dial moved while the camera was off is handled then (not at start-up: STATE is 0 until the first half-press). */
  .set CM_C, 0x6295b700            /* M image + 0x3B000 */
@@ -129,16 +126,17 @@ lv_rec:
  .set CM_MAGIC, 0x43334d4f        /* "OM3C" */
  .set CM_LEN, 48                  /* +0 magic, +4 u16 2, +6 u16 len, +8 crc(12..), +12 flags (bit n: Cn+1 set, bit 7: P
                                    * group's films kept), +13 last group (0..4 C1..C5, 5 P group, 0xff none), +14 the P
-                                   * group's choice, +16 the P group's 4 looks, +20 C1..C5's 4 looks each, +40 C1..C5's
-                                   * choice. A choice (k3) = the picture mode's 901 value: FV0 + j for film j, else
+                                   * group's choice, +16 and +20 not used (an earlier release's looks), +40 C1..C5's
+                                   * choice. A choice (k3) = the picture mode's 901 value: FV0 + j for film j (v2: CM_OLD_FV0 + j), else
                                    * COLOR k's own picture mode (54, 55, 56, 64); 0 = not COLOR 1..4 (left alone) */
- .set CM_VER, 2                   /* k3: v1 records (k2, no choice) are not read */
+ .set CM_VER, 3                   /* k3: v1 records (k2, no choice) are not read; #203: v3, films' choices 66 + j */
+ .set CM_VER2, 2                  /* v2: films' choices CM_OLD_FV0 + j, made v3 as they are read */
+ .set CM_OLD_FV0, 100
  .set CM_FL, 12
  .set CM_LAST, 13
  .set CM_PM, 14
- .set CM_P, 16
- .set CM_S, 20
  .set CM_SPM, 40
+ .set CM_VF, 45                   /* bit k: an earlier release took the P group's film off COLOR k in video (#283) */
 
 cm_asg:                           /* facade entry 18 (Assign), entered by `calls`: d0 slot, d1 0 photo Set, 1 video / S&Q Set,
                                    * a0 the facade */
@@ -209,14 +207,6 @@ cm_rec:                           /* `call cm_rec,[d2,d3,a2,a3],20`: d0 = slot 0
  asl d2,d1
  or d1,d0
  movbu d0,(cm_ram + CM_FL)
- mov d2,d0
- asl2 d0
- mov cm_ram + CM_S,a0
- add d0,a0
- mov a2,a1
- add LIDX,a1
- mov 4,d1
- call ub_cpy,[],0
  call cm_val,[d2,d3,a2,a3],20     /* k3: the picture mode chosen, too */
  mov cm_ram + CM_SPM,a0
  movbu d0,(d2,a0)
@@ -242,8 +232,6 @@ cm_go:                            /* `call cm_go,[d2,d3,a2,a3],24` from rc_go, a
  movbu d0,(cm_first)              /* 0: the first look */
  mov 1,d0
  movbu d0,(cm_init)
- mov (cm_sw),d0
- mov d0,(cm_sw0)
  clr d0
  movbu d0,(cm_pmw)
  call cm_gnow,[],0
@@ -323,44 +311,34 @@ cm_go:                            /* `call cm_go,[d2,d3,a2,a3],24` from rc_go, a
  or 0x80,d0
 98:
  movbu d0,(2,a0)
- mov (cm_sw),d0
- mov (cm_sw0),d1
- sub d1,d0
- movbu (cm_pmw),d1
- or d1,d0
+ movbu (cm_pmw),d0
  movbu d0,(3,a0)
  movbu (rc_ti),d0
  inc d0
  movbu d0,(rc_ti)
  ret [d2,d3,a2,a3],24
 
-/* cm_src (k6): `call cm_src,[d2,d3,a2],16`, d0 = a group -> a3 = its kept 4 looks (0: none), d1 = its choice. */
+/* cm_src (k6): `call cm_src,[d2,d3,a2],16`, d0 = a group (cm_gnow's 0..5) -> a3 = 1 when a picture mode is kept
+ * for it (0: none), d1 = that picture mode. */
 cm_src:
- movbu (cm_ram + CM_FL),d1
- mov 0,a3
- cmp 5,d0
- bne 1f
- btst 0x80,d1
- beq 9f
- mov cm_ram + CM_P,a3
- movbu (cm_ram + CM_PM),d1
- ret [d2,d3,a2],16
-1:
- cmp 5,d0
- bcc 9f
- mov 1,d2
- asl d0,d2
- and d2,d1
- beq 9f
  mov d0,d2
- asl2 d0
- mov cm_ram + CM_S,a3
- add d0,a3
+ mov 1,d3                         /* its flag: bit n (Cn+1), bit 7 the P group */
+ asl d0,d3
  mov cm_ram + CM_SPM,a0
- movbu (d2,a0),d1
- ret [d2,d3,a2],16
-9:
+ add d0,a0
+ cmp 5,d0
+ bcs 1f
+ mov 0x80,d3
+ mov cm_ram + CM_PM,a0
+1:
+ mov 0,a3
  clr d1
+ movbu (cm_ram + CM_FL),d0
+ and d3,d0
+ beq 9f
+ mov 1,a3
+ movbu (a0),d1
+9:
  ret [d2,d3,a2],16
 
 /* cm_hold (k6): `call cm_hold,[d2,d3,a2,a3],20`, d0 = a group -> d0 = 1 when it keeps its changes: P / A / S / M /
@@ -385,26 +363,20 @@ cm_hold:
  mov 1,d0
  ret [d2,d3,a2,a3],20
 
-/* cm_save (k6): `call cm_save,[d2,d3,a2,a3],20`, d0 = a group, a2 = P: its kept looks <- P+LIDX, its choice <- cm_gpm,
- * its flag set -> d0 = 1 when anything changed. */
+/* cm_save (k6): `call cm_save,[d2,d3,a2,a3],20`, d0 = a group: its picture mode <- cm_gpm, its flag set -> d0 = 1 when
+ * anything changed. */
 cm_save:
  clr d3
  cmp 5,d0
  bne 1f
- mov cm_ram + CM_P,a3
  mov cm_ram + CM_PM,a1
  mov 0x80,d2
  bra 2f
 1:
- mov d0,d2
- asl2 d0
- mov cm_ram + CM_S,a3
- add d0,a3
  mov cm_ram + CM_SPM,a1
- add d2,a1
- mov 1,d0
- asl d2,d0
- mov d0,d2
+ add d0,a1
+ mov 1,d2
+ asl d0,d2
 2:
  movbu (cm_ram + CM_FL),d0
  mov d0,d1
@@ -421,102 +393,26 @@ cm_save:
  movbu d0,(a1)
  mov 1,d3
 4:
- clr d2
-5:
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d0
- movbu (d2,a3),d1
- cmp d0,d1
- beq 6f
- movbu d0,(d2,a3)
- mov 1,d3
-6:
- inc d2
- cmp 4,d2
- bcs 5b
  mov d3,d0
  ret [d2,d3,a2,a3],20
 
-/* cm_load (k6, k3..k5's switch): `call cm_load,[d2,d3,a2,a3],24`, a2 = P, a3 = 4 looks, d1 = their choice: each
- * COLOR whose look differs switches with fl_sw's no-capture flag; then the choice's picture mode through the manager
- * when it differs or a film switched (the camera redraws), then the Creative Dial position's memory (dm_rec). cm_gpm =
- * the choice after. Local (4) the choice. */
+/* cm_load (k6): `call cm_load,[d2,d3,a2,a3],24`, a2 = P, d1 = the picture mode kept for the group: through the manager when
+ * the camera's differs (the camera recalls its own, a film's too; it differs for a group last kept by an earlier
+ * release), then the Creative Dial position's memory (dm_rec). cm_gpm = the picture mode after. Local (4) it. */
 cm_load:
  mov d1,(4,sp)
- clr d2
-7:
- movbu (d2,a3),d3
- extb d3
- cmp 0,d3
- blt 8f
- cmp 5,d3
- bgt 8f
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d0
- extb d0
- cmp d3,d0
- beq 8f
- movbu d3,(LIDX,a0)               /* what the wheel and readout show */
- movbu (ss_tm),d0                 /* p1: a trusted set: the camera already holds its values; only our slot */
- cmp 0,d0
- beq 81f
- call ss_lib,[d2,d3,a2,a3],20
- bra 82f
-81:
- mov (TORG,a2),a0
- add TWO,a0
- mov 1,d0
- movbu d0,(TW_LEN + 1,a0)         /* fl_sw: no capture (the camera's settings now are the new mode's) */
- clr d0
- mov (rc_in),a0
- mov 0,a1
- call fl_sw,[d2,d3,a2,a3],40
-82:
- mov 1,d0
- movbu d0,(DIRTY,a2)              /* the selection saved at the next half-press */
- mov (cm_sw),d0
- inc d0
- mov d0,(cm_sw)
-8:
- inc d2
- cmp 4,d2
- bcs 7b
- mov (4,sp),d1
  cmp 0,d1
  bne 91f
- call cm_val,[d2,d3,a2,a3],20     /* no choice kept: the one now */
+ call cm_val,[d2,d3,a2,a3],20     /* none kept: the one now */
  movbu d0,(cm_gpm)
  ret [d2,d3,a2,a3],24
 91:
  movbu d1,(cm_gpm)
- mov d1,d0                        /* -> COLOR k's own picture mode */
- cmp FV0,d0
- blt 93f
- add -FV0,d0
- clr d2
-94:
- cmp 5,d0
- bcs 95f
- add -5,d0
- inc d2
- bra 94b
-95:
- mov fl_cvt,a0
- add d2,a0
- movbu (a0),d0
-93:
- mov d0,d3
+ mov d1,d3
  mov SID_PICTURE_MODE,d0
  call sget,[],4
  cmp d3,d0
- bne 96f
- mov (cm_sw),d0
- mov (cm_sw0),d1
- cmp d1,d0
  beq 97f
-96:
  mov SID_COLOR_MODE,d0
  mov d3,d1
  mov (rc_in),a0
@@ -559,8 +455,7 @@ dm_know:
 9:
  ret [d2],8
 
-/* cm_val: `call cm_val,[d2,d3,a2,a3],20`, a2 = P -> d0 = the choice now (FV0 + j for a film on the picture mode's
- * COLOR k, else COLOR k's picture mode; 0 when the picture mode is not COLOR 1..4). */
+/* cm_val: `call cm_val,[d2,d3,a2,a3],20` -> d0 = the picture mode now when it is COLOR 1..4 or a film, else 0. */
 cm_val:
  mov SID_PICTURE_MODE,d0
  call sget,[],4
@@ -568,28 +463,23 @@ cm_val:
  call fl_k,[],0
  cmp 0,d0
  blt 8f
- mov d0,d2
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d1
- extb d1
- cmp 1,d1
- blt 7f
- cmp 5,d1
- bgt 7f
- mov d2,d0
- asl2 d0
- add d2,d0
- add d1,d0
- add FV0 - 1,d0
- ret [d2,d3,a2,a3],20
-7:
  mov d3,d0
  ret [d2,d3,a2,a3],20
 8:
  clr d0
  ret [d2,d3,a2,a3],20
 
+/* cm_fv: `call cm_fv,[],0`, a0 = a choice in cm_ram: a v2 film choice CM_OLD_FV0 + j -> FV0 + j. Uses d0, d1. */
+cm_fv:
+ movbu (a0),d0
+ mov d0,d1
+ add -CM_OLD_FV0,d1
+ cmp NF,d1
+ bcc 9f
+ add FV0,d1
+ movbu d1,(a0)
+9:
+ retf [],0
 cm_ld:                            /* `call cm_ld,[d2,d3,a2,a3],20`: the record into cm_ram, once per power-on */
  movbu (cm_ok),d0
  cmp 0,d0
@@ -602,7 +492,10 @@ cm_ld:                            /* `call cm_ld,[d2,d3,a2,a3],20`: the record i
  bne 8f
  movhu (4,a3),d0
  cmp CM_VER,d0
+ beq 1f
+ cmp CM_VER2,d0
  bne 8f
+1:
  movhu (6,a3),d0
  cmp CM_LEN,d0
  bne 8f
@@ -619,6 +512,15 @@ cm_ld:                            /* `call cm_ld,[d2,d3,a2,a3],20`: the record i
  mov a3,a1
  mov CM_LEN,d1
  call ub_cpy,[],0
+ mov cm_ram + CM_PM,a0            /* #203: a v2 record's films (written as v3 with the next change) */
+ call cm_fv,[],0
+ mov cm_ram + CM_SPM,a0
+ mov 5,d2
+2:
+ call cm_fv,[],0
+ inc a0
+ add -1,d2
+ bne 2b
  mov 1,d0
  movbu d0,(cm_v0)
  bra 9f
@@ -680,8 +582,6 @@ cm_wr:                            /* `call cm_wr,[d2,d3,a2,a3],20`: cm_ram -> M 
  .balign 4
 cm_na:
  .long 0
-cm_sw:
- .long 0
 cm_nw:
  .long 0
 cm_ram:
@@ -705,10 +605,8 @@ rc_busy:
 rc_ti:
  .byte 0
  .balign 4
-cm_sw0:
- .long 0
 rc_tr:                            /* k4: the last 8 cm_go runs {shutter events & 255, code, group | 0x80 first look,
-                                   * films switched | 0x80 picture mode written} */
+                                   * 0x80 picture mode written} */
  .space 32
  .balign 4
 cm_pms:
@@ -877,16 +775,15 @@ cm_gnow:
 /* ---- Per-mode settings, p1 (feature/per-mode-settings, owner 2026-11-14: "Every setting in each custom mode should be
  * independant of the other custom modes and the apsm modes"). The camera already keeps COLOR 1..4's 18 settings per
  * set (P / A / S / M / B one set, C1..C5 one each; om-emu, stock firmware) with its own Save Settings: Reset / Hold.
- * Our rows live in COLOR k's slot (P+32+64k), one copy only. p1 gives each set its own copy of the four slots (and the
- * looks they belong to), swapped in RAM at the dial change, and stops putting the films' shared records over the
- * camera's own values (rc_put) when the camera holds them for the set. Sets: 0..4 C1..C5, 5 P group. A set is
- * "trusted" (the camera's values belong to its films) for P and for a custom mode with films of its own (Assign);
- * a custom mode without (never assigned through us, or after Assign > Reset) is put back as before every time it is
- * entered (after Assign > Reset: the films as built, neutral rows). Video / S&Q (mode code 10): no film work (rc_go).
+ * Our rows live in COLOR k's slot (P+32+64k) and a film's values in its EDITS record, one copy only. Each set gets its
+ * own copy of COLOR 1..4's slots and of the EDITS image, swapped in RAM at the dial change. Slot 4, the film on, follows
+ * the EDITS image (fo_sync). Sets: 0..4 C1..C5, 5 P group. A custom mode never assigned through us, or after Assign >
+ * Reset, is put back as before every time it is entered (after Assign > Reset: the films as built, neutral rows).
+ * Video / S&Q (mode code 10): no film work (rc_go).
  * Record 'OM3S' in M's free tail at +0x3D000 (the films block is at +0x3A000, 'OM3C' at +0x3B000, other branches use
  * +0x3C000): +0 magic, +4 u16 1, +6 u16 len, +8 CRC-32 of 12.., +12 sets kept (bit n), +13 sets to build from the films
- * after Assign > Reset (bit n), +14 zero, +16 6 sets x 332 B {+0 looks[4] (#86: + 0x40 NF_MK when a new film set
- * changed that look's film since the set kept it, newfilms.s), +4 slots[256], +260 the camera's 18
+ * after Assign > Reset (bit n), +14 zero, +16 6 sets x 332 B {+0 the films an earlier release loaded into COLOR 1..4
+ * (0 now; ss_mig gives them back), +4 slots[256], +260 the camera's 18
  * settings x 4 when the set was made (Assign, or its first entry; only for the Reset check below), +332 the set's own
  * film changes (an EDITS image: every film's and COLOR k's own saved changes; owner 2026-11-15: Assign copies every
  * setting, and nothing done in another mode, edits or a film reset, changes a custom mode's copy)}. */
@@ -894,52 +791,9 @@ cm_gnow:
  .set SS_U, 0xa295d700
  .set SS_MAGIC, 0x53334d4f        /* "OM3S" */
  .set SS_VER, 1
- .set SS_SZ, 332 + TW_LEN         /* + the set's own film changes (an EDITS image, 1648 B) */
+ .set SS_ED, 332                  /* a set's EDITS image */
+ .set SS_SZ, SS_ED + TW_LEN         /* + the set's own film changes (an EDITS image, 1648 B) */
  .set SS_LEN, 16 + 6 * SS_SZ      /* 11896: ends at M + 0x3FE78 */
-
-/* rc_rec: `call rc_rec,[d2,d3,a2],20`, a2 = P, d2 = k, d3 = look 1..5 -> a3 = that film's record: its saved changes
- * when valid and made from this build of the film, else the film as built (as built always while rc_ab). rc_put's
- * own choice before p1. Uses d0, d1, a0, a1. Local (4) the saved record. */
-rc_rec:
- mov d2,d0                        /* r = 5k + look - 1 */
- asl2 d0
- add d2,d0
- add d3,d0
- add -1,d0
- mov d0,d1
- asl 6,d1
- add 32,d1
- mov (LPTR,a2),a3
- add d1,a3                        /* the film as built */
- movbu (rc_ab),d1
- cmp 0,d1
- bne 8f
- mov (TORG,a2),a1
- add TWO,a1
- mov 1,d1
- asl d0,d1
- mov (12,a1),d3
- and d1,d3
- beq 8f                           /* no saved changes: as built */
- mov d0,d1                        /* the saved record: TWO + 16 + 68 r, its check at +64 */
- asl 6,d1
- asl2 d0
- add d0,d1
- add 16,d1
- add d1,a1
- mov a1,(4,sp)
- mov a3,a0                        /* only changes made from this build of the film (fl_sw's test) */
- mov -1,d0
- mov 64,d1
- call sd_crc,[d2,d3],12
- not d0
- mov (4,sp),a1
- mov (64,a1),d1
- cmp d0,d1
- bne 8f
- mov a1,a3
-8:
- ret [d2,d3,a2],20
 
 /* ss_slot: `call ss_slot,[d2,d3,a2,a3],20`, a2 = P, d2 = k, a3 = a record (0 = neutral): COLOR k's slot <- the record,
  * as pf_put1 fills it, without the camera's 18 settings (no settings-manager call). */
@@ -979,17 +833,6 @@ ss_slot:
  movbu (7,a0),d0
  or 2,d0
  movbu d0,(7,a0)                  /* +31 flags: H/L on */
- ret [d2,d3,a2,a3],20
-
-/* ss_lib: `call ss_lib,[d2,d3,a2,a3],20`, a2 = P, d2 = k, d3 = look 0..5: COLOR k's slot <- that film's record
- * (rc_rec), or neutral for look 0. No settings-manager call. */
-ss_lib:
- mov 0,a3
- cmp 0,d3
- beq 1f
- call rc_rec,[d2,d3,a2],20
-1:
- call ss_slot,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],20
 
 /* ss_ld: `call ss_ld,[d2,d3,a2,a3],20`: the record into ss_ram, once per power-on (none valid: all zero). */
@@ -1165,35 +1008,23 @@ ss_cc:
  bne 1b
  ret [d2],8
 
-/* ss_id: `call ss_id,[],0`, d2 = k, d3 = i 0..17 -> d0 = COLOR k's camera setting i (pf_ids). Uses d0, d1, a0. */
-ss_id:
- mov pf_ids,a0
- mov d3,d0
- asl2 d0
- add d0,a0
- movbu (2,a0),d1
- mul d2,d1
- movhu (a0),d0
- add d1,d0
- ret [],0
-
-/* ss_put: `call ss_put,[d2,d3,a2,a3],32`, a2 = P, d0 = a set, d1 = 1: also note the camera's 18 settings x 4 now.
- * The set <- P+LIDX and the four slots; kept bit set; ss_dirty when anything changed. Locals (4) set, (8) flag,
- * (12) its base. */
+/* ss_put: `call ss_put,[d2,d3,a2,a3],24`, a2 = P, d0 = a set: the film in slot 4 keeps its Extras (fo_cap), then the set <-
+ * P+LIDX, COLOR 1..4's slots, the film changes in use and the curves; kept bit set; ss_dirty when anything changed.
+ * Locals (4) set, (8) its base. */
 ss_put:
  mov d0,(4,sp)
- mov d1,(8,sp)
  call ss_ld,[d2,d3,a2,a3],20
+ call fo_cap,[d2,d3,a2,a3],24
  clr d0
  movbu d0,(ss_chg)
  mov (4,sp),d0
  call ss_base,[],0
- mov a0,(12,sp)
+ mov a0,(8,sp)
  mov a2,a1
  add LIDX,a1
  mov 4,d1
  call ss_cc,[d2],8
- mov (12,sp),a0
+ mov (8,sp),a0
  add 4,a0
  mov a2,a1
  add 32,a1
@@ -1203,45 +1034,13 @@ ss_put:
  cmp 0,a1
  beq 4f
  add TWO,a1
- mov (12,sp),a0
- add 332,a0
+ mov (8,sp),a0
+ add SS_ED,a0
  mov TW_LEN,d1
  call ss_cc,[d2],8
 4:
  mov (4,sp),d0                    /* rgb-curves: the set's curves */
  call cv_sput,[d2,d3,a2,a3],20
- mov (8,sp),d0
- cmp 0,d0
- beq 5f
- clr d2
-1:
- clr d3
-2:
- call ss_id,[],0
- call sget,[],4                   /* d0 = the camera's value now (keeps d2, d3, a2, a3) */
- and 255,d0
- mov (12,sp),a0
- add 260,a0
- mov d2,d1
- asl 4,d1
- add d1,a0
- add d2,a0
- add d2,a0                        /* + 18 k */
- add d3,a0
- movbu (a0),d1
- cmp d0,d1
- beq 3f
- movbu d0,(a0)
- mov 1,d0
- movbu d0,(ss_chg)
-3:
- inc d3
- cmp 18,d3
- bcs 2b
- inc d2
- cmp 4,d2
- bcs 1b
-5:
  mov (4,sp),d0
  mov 1,d1
  asl d0,d1
@@ -1262,11 +1061,10 @@ ss_put:
  inc d0
  mov d0,(ss_np)
 7:
- ret [d2,d3,a2,a3],32
+ ret [d2,d3,a2,a3],24
 
-/* ss_get: `call ss_get,[d2,d3,a2,a3],24`, a2 = P, d0 = a set -> d1 1 when it is kept (else d0 = d1 = 0); then each
- * COLOR k whose look now (P+LIDX) is the set's gets the set's slot; d0 = those COLORs (bit k). Locals (4) set,
- * (8) its base. */
+/* ss_get: `call ss_get,[d2,d3,a2,a3],24`, a2 = P, d0 = a set -> d1 = 1 when it is kept: COLOR 1..4's slots, curves and
+ * P+LIDX <- the set's; else d1 = 0. Locals (4) set, (8) its base. */
 ss_get:
  mov d0,(4,sp)
  call ss_ld,[d2,d3,a2,a3],20
@@ -1276,111 +1074,111 @@ ss_get:
  movbu (ss_ram + 12),d0
  and d1,d0
  bne 1f
- clr d0
  clr d1
  ret [d2,d3,a2,a3],24
 1:
  mov (4,sp),d0
  call ss_base,[],0
  mov a0,(8,sp)
- clr d2
- clr d3
-2:
- mov (8,sp),a0
- movbu (d2,a0),d0
- mov a2,a1
- add d2,a1
- movbu (LIDX,a1),d1
- cmp d0,d1
- bne 3f
- mov d2,d0
- asl 6,d0
- mov (8,sp),a1
+ mov a0,a1
+ mov (a1),d0
+ mov d0,(LIDX,a2)
  add 4,a1
- add d0,a1
  mov a2,a0
  add 32,a0
- add d0,a0
- mov 64,d1
+ mov 256,d1
  call ub_cpy,[],0
- mov (4,sp),d0                    /* rgb-curves: and its curves */
+ clr d2
+2:
+ mov (4,sp),d0                    /* rgb-curves: and their curves */
  call cv_sget,[d2,d3,a2,a3],20
- mov 1,d0
- asl d2,d0
- or d0,d3
+ inc d2
+ cmp 4,d2
+ bcs 2b
  mov (ss_ng),d0
  inc d0
  mov d0,(ss_ng)
-3:
- inc d2
- cmp 4,d2
- bcs 2b
- mov d3,d0
  mov 1,d1
  ret [d2,d3,a2,a3],24
 
-/* ss_chk: `call ss_chk,[d2,d3,a2,a3],36`, d0 = a custom mode on Reset, d1 = its COLORs put back: each of their 18
- * camera settings now against the values noted when the set was made; a difference counts in ss_nm, the last in
- * ss_ml (set << 24 | k << 16 | id). Diagnostic only (CADLOG). Locals (4) set, (8) COLORs, (12) base, (16) id. */
-ss_chk:
- mov d0,(4,sp)
- mov d1,(8,sp)
- call ss_base,[],0
- mov a0,(12,sp)
+/* ss_real: `call ss_real,[],0` -> d0 = 1 when the camera has recalled the settings of the group now (cm_grp): a custom
+ * mode's come with its code after a power-on (#173); P / A / S / M's code stays 0 for as long as the dial stays (camera
+ * logs), their settings are there from the start. Uses d0, d1. */
+ss_real:
+ movbu (cm_grp),d0
+ cmp 5,d0
+ beq 1f
+ movbu (cm_code),d0
+ cmp 0xc0,d0
+ bcs 1f
+ clr d0
+ ret [],0
+1:
+ mov 1,d0
+ ret [],0
+
+/* ss_mig (#203): `call ss_mig,[d2,d3,a2,a3],24`, a2 = P, entering a group whose COLOR settings the camera holds: each COLOR
+ * k an earlier release loaded a film into (P+LIDX+k 1..5: film 5k + n - 1) gives it back (fl_mig): the film's changes to
+ * its record, COLOR k's own settings to COLOR k. A film the new set changed (NF_MK), or one video had taken off already
+ * (CM_VF, #283, the P group's): not kept into its record. Not before a custom mode's real code (ss_real); rc_go looks
+ * again. d0 = 1 when one did. A custom mode on Reset comes back with the film
+ * each time until it is assigned again, so its set keeps the numbers. */
+ss_mig:
+ clr d3
+ mov (LIDX,a2),d0
+ cmp 0,d0
+ beq 9f
+ call ss_real,[],0
+ cmp 0,d0
+ beq 9f
  clr d2
 1:
- mov (8,sp),d0
+ mov a2,a0
+ add d2,a0
+ movbu (LIDX,a0),d0
+ cmp 0,d0
+ beq 4f
+ add -1,d0
+ cmp 5,d0
+ bcc 2f
+ mov d2,d1                        /* film j = 5k + n - 1 */
+ asl2 d1
+ add d2,d1
+ add d1,d0
+ movbu (cm_grp),d1
+ cmp 5,d1
+ bne 3f
  mov 1,d1
  asl d2,d1
- and d1,d0
- beq 5f
- clr d3
-2:
- call ss_id,[],0
- mov d0,(16,sp)
- call sget,[],4
- and 255,d0
- mov (12,sp),a0
- add 260,a0
- mov d2,d1
- asl 4,d1
- add d1,a0
- add d2,a0
- add d2,a0
- add d3,a0
- movbu (a0),d1
- cmp d0,d1
+ movbu (cm_ram + CM_VF),d3
+ and d1,d3
  beq 3f
- mov (ss_nm),d0
- inc d0
- mov d0,(ss_nm)
- mov (4,sp),d0
- asl 8,d0
- or d2,d0
- asl 16,d0
- mov (16,sp),d1
- or d1,d0
- mov d0,(ss_ml)
+2:
+ mov -1,d0
 3:
- inc d3
- cmp 18,d3
- bcs 2b
-5:
+ call fl_mig,[d2,d3,a2,a3],40
+ mov 1,d3
+4:
  inc d2
  cmp 4,d2
  bcs 1b
- ret [d2,d3,a2,a3],36
-
-/* ss_pre: `call ss_pre,[d2,d3,a2,a3],24` from rc_go before cm_go, a2 = P: photo or not, Recall or not; the set the
- * slots belong to (ss_cur) is kept when leaving it, if the camera's values belong to it and it holds its changes
- * (P group always, a custom mode on Hold); ss_tm = the set entered is trusted (cm_load then switches films without the
- * camera's 18 settings). Photo only (rc_go). */
-ss_pre:
+ movbu (cm_grp),d0
+ cmp 5,d0
+ bne 9f
+ movbu (cm_ram + CM_VF),d0
+ cmp 0,d0
+ beq 9f
  clr d0
- movbu d0,(ss_tm)
- movbu d0,(rc_ab)
- mov 0x0f,d0
- movbu d0,(ss_mask)
+ movbu d0,(cm_ram + CM_VF)
+ call cm_wr,[d2,d3,a2,a3],20
+9:
+ mov d3,d0
+ ret [d2,d3,a2,a3],24
+
+/* ss_pre: `call ss_pre,[d2,d3,a2,a3],24` from rc_go before cm_go, a2 = P: photo or not, Recall or not; the set in use
+ * (ss_cur) is kept when leaving it, if the camera's values belong to it and it holds its changes (P group always, a
+ * custom mode on Hold); then the film changes of a trusted set entered. Photo only (rc_go). */
+ss_pre:
  mov 0xff,d0
  movbu d0,(ss_fn)
  call cm_ld,[d2,d3,a2,a3],20
@@ -1409,129 +1207,126 @@ ss_pre:
  call cm_hold,[d2,d3,a2,a3],20
  cmp 0,d0
  beq 5f
- mov d3,d0                        /* leaving a set that holds: its slots and looks now (our slots are not swapped by */
- clr d1                           /* the camera, and cm_go has not switched the films yet) */
- call ss_put,[d2,d3,a2,a3],32
+ mov d3,d0                        /* leaving a set that holds: our slots and film changes are not swapped by the camera */
+ call ss_put,[d2,d3,a2,a3],24
 5:
  mov d2,d0
  call ss_trust,[],0
- movbu d0,(ss_tm)
  cmp 0,d0
  beq 9f
  cmp d2,d3
  beq 9f
- mov d2,d0                        /* entering another trusted set: its own film changes before cm_go switches films */
+ mov d2,d0                        /* entering another trusted set: its own film changes */
  call ss_ed,[d2,d3,a2,a3],20
 9:
  ret [d2,d3,a2,a3],24
 
-/* ss_post: `call ss_post,[d2,d3,a2,a3],24` from rc_go after cm_go, a2 = P: ss_mask = the COLORs rc_put still puts
- * back (0x0f = all, as before p1). Photo, a set change: trusted -> the set's slots where its looks are the films now
- * (first time for the set: the set made from what is shown now), nothing put back; a custom mode on Reset is checked
- * against its noted camera values (CADLOG). Untrusted custom mode: as before; after Assign > Reset its films as built
- * and neutral rows (rc_ab). The same set again (P <-> A, a GUI retry): nothing. Recall: as before, then the custom
- * mode's slots, kept when the mode now holds. Photo only (rc_go). */
+/* ss_post: `call ss_post,[d2,d3,a2,a3],24` from rc_go after cm_go, a2 = P -> d0 = 1 when a set came in. A set change:
+ * trusted -> the set's slots, and its COLORs' own settings back from an earlier release (ss_mig); the first time for the
+ * set, or after ss_mig, it is kept when it holds. Untrusted custom mode: the slots stay; after Assign > Reset the films as
+ * built and neutral slots. The same set again (P <-> A, a GUI retry): nothing. Recall: the custom mode's slots, kept when
+ * the mode now holds. Photo only (rc_go). */
 ss_post:
+ movbu (cm_grp),d2
  movbu (ss_fn),d0
  cmp 0xff,d0
  beq 3f
  call ss_get,[d2,d3,a2,a3],24
- movbu (cm_grp),d0
- mov d0,d2
- movbu d0,(ss_cur)
+ call ss_mig,[d2,d3,a2,a3],24
+ movbu d2,(ss_cur)
+ mov d2,d0
  call ss_trust,[],0
  cmp 0,d0
- beq 9f
- mov d2,d0
- call cm_hold,[d2,d3,a2,a3],20
- cmp 0,d0
- beq 9f
- mov d2,d0
- clr d1
- call ss_put,[d2,d3,a2,a3],32
+ bne 5f
  bra 9f
 3:
- movbu (cm_grp),d0
- mov d0,d2
  movbu (ss_cur),d1
- cmp d1,d0
+ cmp d1,d2
  bne 4f
  clr d0
- movbu d0,(ss_mask)
- bra 9f
+ ret [d2,d3,a2,a3],24
 4:
  movbu d2,(ss_cur)
- movbu (ss_tm),d0
+ mov d2,d0
+ call ss_trust,[],0
  cmp 0,d0
  beq 6f
- clr d0
- movbu d0,(ss_mask)
  mov (ss_ntr),d0
  inc d0
  mov d0,(ss_ntr)
  mov d2,d0
  call ss_get,[d2,d3,a2,a3],24
- cmp 0,d1
- bne 5f
- mov d2,d0                        /* the set's first time: made from what it shows now */
- mov 1,d1
- call ss_put,[d2,d3,a2,a3],32
- mov (ss_nl),d0
+ mov d1,d3
+ call ss_mig,[d2,d3,a2,a3],24
+ cmp 0,d3
+ bne 41f
+ mov (ss_nl),d0                   /* the set's first time: made from what it shows now */
  inc d0
  mov d0,(ss_nl)
- bra 9f
+ bra 51f
+41:
+ cmp 0,d0
+ beq 9f
 5:
- mov d0,d3
- cmp 5,d2
- bcc 9f
  mov d2,d0
  call cm_hold,[d2,d3,a2,a3],20
  cmp 0,d0
- bne 9f
+ beq 9f
+51:
  mov d2,d0
- mov d3,d1
- call ss_chk,[d2,d3,a2,a3],36
- bra 9f
+ call ss_put,[d2,d3,a2,a3],24
+9:
+ mov 1,d0
+ ret [d2,d3,a2,a3],24
 6:
- movbu (ss_ram + 13),d0
+ movbu (ss_ram + 13),d3
  mov 1,d1
  asl d2,d1
- and d1,d0
- beq 9f
- mov 1,d0
- movbu d0,(rc_ab)
+ and d1,d3
+ beq 61f
  mov (ss_nab),d0
  inc d0
  mov d0,(ss_nab)
  mov (TORG,a2),a0                 /* the films as built: no saved changes in use while in it */
- cmp 0,a0
- beq 70f
  add TWO,a0
  clr d0
  mov d0,(12,a0)
+ movbu d0,(LIDX + FL_FSLOT,a2)
  mov 1,d0
  movbu d0,(TW_LEN,a0)
  movbu d0,(DIRTY,a2)
-70:
- clr d2
+61:
+ clr d2                           /* the slots: neutral, or a COLOR's own where an earlier release had a film on it (its
+                                   * camera settings are this custom mode's, as the camera recalled them) */
 7:
+ mov 0,a3
+ cmp 0,d3
+ bne 71f
  mov a2,a0
  add d2,a0
- movbu (LIDX,a0),d3
- extb d3
- cmp 1,d3
- blt 71f
- cmp 5,d3
- ble 72f
+ movbu (LIDX,a0),d0
+ cmp 0,d0
+ beq 72f
+ mov (TORG,a2),a0
+ mov (TWO + 12,a0),d0
+ mov 1 << 20,d1
+ asl d2,d1
+ and d1,d0
+ beq 71f
+ mov d2,d0
+ add 20,d0
+ call ed_rcp,[],0
 71:
- clr d3
+ call ss_slot,[d2,d3,a2,a3],20
+ mov a2,a0
+ add d2,a0
+ clr d0
+ movbu d0,(LIDX,a0)
 72:
- call ss_lib,[d2,d3,a2,a3],20
  inc d2
  cmp 4,d2
  bcs 7b
-9:
- ret [d2,d3,a2,a3],24
+ bra 9b
 
 /* ss_hp: `call ss_hp,[d2,d3,a2,a3],20` from cm_hp (a set that holds, its films just kept), d2 = the set, a2 = P:
  * photo, the slots belong to it and it is trusted -> its slots and looks kept (written when changed). */
@@ -1542,13 +1337,13 @@ ss_hp:
  movbu (ss_cur),d0
  cmp d2,d0
  bne 9f
+ss_hpv:                           /* ss_pm's entry: the checks above are done */
  mov d2,d0
  call ss_trust,[],0
  cmp 0,d0
  beq 9f
  mov d2,d0
- clr d1
- call ss_put,[d2,d3,a2,a3],32
+ call ss_put,[d2,d3,a2,a3],24
  call ss_wr,[d2,d3,a2,a3],20
 9:
  ret [d2,d3,a2,a3],20
@@ -1569,7 +1364,7 @@ ss_ed:
  mov d2,d0
  call ss_base,[],0
  mov a0,a1
- add 332,a1
+ add SS_ED,a1
  mov a3,a0
  add TWO,a0
  mov TW_LEN,d1
@@ -1578,6 +1373,8 @@ ss_ed:
  call cv_sed,[d2,d3,a2,a3],20
  mov a3,a0
  add TWO,a0
+ clr d0
+ movbu d0,(LIDX + FL_FSLOT,a2)    /* slot 4: from the set's film changes (fo_sync) */
  mov 1,d0
  movbu d0,(TW_LEN,a0)             /* EDITS image to save */
  movbu d0,(DIRTY,a2)
@@ -1589,16 +1386,23 @@ ss_ed:
 
 /* ss_pm: `call ss_pm,[d2,d3,a2,a3],20` from pm_save after the films block was written (leaving Picture Mode, GUI
  * task), a2 = P: the set now keeps its slots and film changes when it holds (as at a half-press), so a power-off
- * without a half-press finds them at the next start. Not before the first look, not while rc_go runs. */
+ * without a half-press finds them at the next start. Not before a set is in, not while rc_go runs. In video, where a
+ * COLOR's Extras can be changed too, the last photo group's set: else the next photo look put the old ones back. RAM and
+ * M only, no camera setting written (#53). */
 ss_pm:
- movbu (cm_init),d0
+ call ss_photo,[],0
  cmp 0,d0
- beq 9f
+ bne 1f
+ call cm_ld,[d2,d3,a2,a3],20      /* video: the slots are still the last photo group's */
+ movbu (cm_ram + CM_LAST),d2
+ bra 3f
+1:
  call cm_gnow,[],0
  mov d0,d2
- movbu (ss_cur),d1
+ movbu (ss_cur),d1                /* 0xff until a set is in: el_pre's at start-up, else the first look's */
  cmp d2,d1
  bne 9f
+3:
  mov d2,d0
  call cm_hold,[d2,d3,a2,a3],20
  cmp 0,d0
@@ -1617,7 +1421,7 @@ ss_pm:
  movbu d0,(rc_busy)
  mov d3,d0
  call UNLOCK,[d2],8
- call ss_hp,[d2,d3,a2,a3],20
+ call ss_hpv,[d2,d3,a2,a3],20
  clr d0
  movbu d0,(rc_busy)
 9:
@@ -1628,8 +1432,7 @@ ss_pm:
  * from the films at its next entry. */
 ss_asg:
  mov d0,d2
- mov 1,d1
- call ss_put,[d2,d3,a2,a3],32
+ call ss_put,[d2,d3,a2,a3],24
  mov 1,d1
  asl d2,d1
  not d1
@@ -1673,11 +1476,7 @@ ss_nw:
  .long 0
 ss_nab:
  .long 0
-ss_nm:
- .long 0
 ss_ne:
- .long 0
-ss_ml:
  .long 0
 ss_ok:
  .byte 0
@@ -1689,14 +1488,8 @@ ss_dirty:
  .byte 0
 ss_chg:
  .byte 0
-ss_tm:
- .byte 0
-ss_mask:
- .byte 0x0f
 ss_ph:
  .byte 0
 ss_fn:
  .byte 0xff
-rc_ab:
- .byte 0
  .balign 2

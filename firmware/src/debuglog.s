@@ -64,7 +64,7 @@
  .set CI_MBTN, 35
  .set CI_DIAL, 46
  .set KST_W, 26                   /* dl8: key words of STARTUP, CUSTOM MODES, BUTTONS */
- .set KCM_W, 40
+ .set KCM_W, 36
  .set KBT_W, 42                   /* lg_cv[CI_BTN .. CI_DIAL + 15] */
 lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call ed_trig; jmp trig_resume` there */
  mov (USCLK),d0                   /* glow-shots-1: when our code at this shutter event starts (lg_ptm) */
@@ -159,27 +159,15 @@ lg_write:                         /* frame 40: (0) call slot, (4) handle */
  movbu (lg_rel),d0
  movbu d0,(40,a3)
  mov (4,a3),d0
- call fl_k,[],0                   /* dl5 (camera dl3: a film reads as its COLOR, 54): COLOR k, and its look n -> */
- movbu d0,(11,a3)                 /* +11 k (255 = not a COLOR), +10 film 5k + n (1..20, 0 = none), as fl_get */
+ call fl_slot,[],0                /* COLOR k or a film -> +11 its slot (4 a film's, 255 neither), +10 the film's */
+ movbu d0,(11,a3)                 /* number 1..20, 0 = none */
  clr d1
- movbu d1,(10,a3)
- cmp 0,d0
- blt 13f
- PVAL 13f
- mov a2,a0
- add d0,a0
- movbu (LIDX,a0),d1
- extb d1
- cmp 1,d1
- blt 13f
- cmp 5,d1
- bgt 13f
- mov d0,d2
- asl2 d2
- add d0,d2
- add d1,d2
- movbu d2,(10,a3)
+ cmp FL_FSLOT,d0
+ bne 13f
+ mov (4,a3),d1
+ add 1 - FE_PM0,d1
 13:
+ movbu d1,(10,a3)
  movbu (lg_dty),d0
  movbu d0,(8,a3)
  mov 255,d0
@@ -869,9 +857,6 @@ lg_top:
  LGS lg_k3
  mov (GPTR,a2),d0
  LGY
- LGS lg_k6
- mov (NPTR,a2),d0
- LGY
  bra 7f
 5:
  LGS lg_miss
@@ -1026,7 +1011,7 @@ lg_wsw:
  .balign 4
 
 /* lg_now: `call lg_now,[d2,d3,a2,a3],24`: NOW: the shooting mode (and a custom mode's Save Settings), the picture mode
- * and its film, the film on each COLOR, the films with changes (fl_fch: the camera's '*'), the editor. */
+ * (a film by its name), the films with changes (fl_fch: the camera's '*'), the editor. */
 lg_now:
  LGS lg_w0
  call lg_mode,[],0
@@ -1062,6 +1047,15 @@ lg_now:
  mov SID_PICTURE_MODE,d0
  call sget,[],4
  mov d0,d2
+ add -FV0,d0                      /* a film: "FILM n" and its name, on no COLOR */
+ cmp NF,d0
+ bcc 3f
+ call lg_kj,[d2,d3],12
+ cmp 0,d0
+ bge 5f
+ bra 4f
+3:
+ mov d2,d0
  call fl_k,[],0
  mov d0,d3
  cmp 0,d3
@@ -1070,9 +1064,6 @@ lg_now:
  mov d3,d0
  inc d0
  LGD
- mov lg_cm,a3
- mov d3,d0
- call lg_kf,[d2,d3,a3],16
  bra 5f
 4:
  LGS lg_pmn
@@ -1094,24 +1085,6 @@ lg_now:
  LGS lg_w8                        /* no films */
  bra 8f
 6:
- clr d2                           /* COLOR 1..4 */
-7:
- LGS lg_w9
- mov d2,d0
- inc d0
- LGD
- LGS lg_w9b
- mov 0,a3
- mov d2,d0
- call lg_kf,[d2,d3,a3],16
- cmp 0,d0
- bge 71f
- LGS lg_none
-71:
- LGS lg_qt
- inc d2
- cmp 4,d2
- bcs 7b
  LGS lg_wb                        /* the films with changes (lg_chg) */
  clr d2
  clr d3
@@ -1196,12 +1169,6 @@ lg_svt:
  LGS lg_x9
  movbu (ss_dirty),d0
  LGY
- LGS lg_xa
- mov (rc_n),d0
- LGD
- LGS lg_xb
- mov (rc_w),d0
- LGD
  LGS lg_xc
  movbu (rc_pend),d0
  LGY
@@ -1231,7 +1198,6 @@ cm_txt:
  cmp 5,d2
  bne 2f
  LGS lg_dash
- mov cm_ram + CM_P,a3
  mov cm_ram + CM_PM,a2
  bra 3f
 2:
@@ -1241,10 +1207,6 @@ cm_txt:
  add d0,a0
  mov (a0),d0
  call lg_rh,[d2,d3],12
- mov d2,d0
- asl2 d0
- mov cm_ram + CM_S,a3
- add d0,a3
  mov cm_ram + CM_SPM,a2
  add d2,a2
 3:
@@ -1268,20 +1230,7 @@ cm_txt:
  LGS lg_dash
  bra 6f
 4:
- clr d3
-5:
- cmp 0,d3
- beq 51f
- LGS lg_sp
-51:
- mov a3,a0
- add d3,a0
- movbu (a0),d1
- mov d3,d0
- call lg_lk,[d2,d3],12
- inc d3
- cmp 4,d3
- bcs 5b
+ LGS lg_kept
  LGS cm_s3d
  movbu (a2),d0
  call lg_ch,[d2,d3],12
@@ -1338,9 +1287,6 @@ cm_txt:
  LGS cm_sc                        /* counters */
  mov (cm_na),d0
  LGD
- LGS cm_sd
- mov (cm_sw),d0
- LGD
  LGS cm_se
  mov (cm_pms),d0
  LGD
@@ -1363,27 +1309,7 @@ cm_txt:
  mov (ss_ne),d0
  LGD
  call nf_txt,[d2,d3],12           /* #86: new film sets (newfilms.s) */
- LGS ss_s12
- mov (ss_nm),d0
- LGD
- mov (ss_nm),d0
- cmp 0,d0
- beq 9f
- LGS ss_s13                       /* ss_ml: set << 24 | k << 16 | id */
- mov (ss_ml),d0
- lsr 24,d0
- call lg_gn,[d2,d3],12
- LGS ss_s15
- mov (ss_ml),d0
- lsr 16,d0
- and 255,d0
- inc d0
- LGD
- LGS ss_s16
- mov (ss_ml),d0
- and 0xffff,d0
- LGD
-9:                                /* rc_tr: the last 8 cm_go runs, newest first */
+                                  /* rc_tr: the last 8 cm_go runs, newest first */
  clr d2
 10:
  movbu (rc_ti),d0
@@ -1435,10 +1361,6 @@ cm_txt:
  beq 13f
  LGS cm_sj
 13:
- LGS cm_sd
- movbu (3,a3),d0
- and 0x7f,d0
- LGD
  movbu (3,a3),d0
  btst 0x80,d0
  beq 19f
@@ -1814,11 +1736,6 @@ lg_sum:
  beq 27f
  LGF lg_la6
 27:
- mov (ss_nm),d0
- cmp 0,d0
- beq 28f
- LGF lg_la7
-28:
  cmp 0,d3
  bne 29f
  mov (lg_ft + 20 * LG_NF - 8),d0   /* the last file's found word: 0 until lg_chk is through */
@@ -2132,7 +2049,7 @@ lg_dl:
 lg_pic:
  mov a0,d2
  movbu (11,a0),d0
- cmp 4,d0
+ cmp FL_FSLOT + 1,d0
  bcc 3f
  movbu (10,a0),d3
  cmp 0,d3
@@ -2618,7 +2535,7 @@ lg_btc:                           /* `call lg_btc,[d2,d3,a2,a3],24`: BUTTONS (lg
  ret [d2,d3,a2,a3],24
 
 /* lg_kstb: `call lg_kstb,[d2,d3,a2,a3],24`: STARTUP's inputs -> lg_key (KST_W words): STATE, P's LOOKS / EDITS /
- * code block / guide pictures / NAMES pointers, tg_ptr, the films block's state, each card file's {found, CRC}. */
+ * code block / guide pictures pointers, tg_ptr, the films block's state, each card file's {found, CRC}. */
 lg_kstb:
  mov lg_key,a3
  movhu (STATE),d0
@@ -2640,8 +2557,6 @@ lg_kstb:
  mov d0,(12,a3)
  mov (GPTR,a2),d0
  mov d0,(16,a3)
- mov (NPTR,a2),d0
- mov d0,(20,a3)
 1:
  mov (tg_ptr),d0
  mov d0,(24,a3)
@@ -2708,29 +2623,21 @@ lg_kcmb:
  mov d0,(a1)
  mov (cm_na),d0
  mov d0,(4,a1)
- mov (cm_sw),d0
- mov d0,(8,a1)
  mov (cm_pms),d0
- mov d0,(12,a1)
+ mov d0,(8,a1)
  mov (ss_ntr),d0
- mov d0,(16,a1)
+ mov d0,(12,a1)
  mov (ss_nl),d0
- mov d0,(20,a1)
+ mov d0,(16,a1)
  mov (ss_ng),d0
- mov d0,(24,a1)
+ mov d0,(20,a1)
  mov (ss_np),d0
- mov d0,(28,a1)
+ mov d0,(24,a1)
  mov (ss_nab),d0
- mov d0,(32,a1)
+ mov d0,(28,a1)
  mov (ss_ne),d0
- mov d0,(36,a1)
- mov (ss_nm),d0
- mov d0,(40,a1)
- mov (ss_ml),d0
- mov d0,(44,a1)
- clr d0                           /* v0.30 test 12: was our first #54 fix's count (rc_turn), replaced by PR #59 */
- mov d0,(48,a1)
- add 52,a1
+ mov d0,(32,a1)
+ add 36,a1
  mov rc_tr,a0
  mov 8,d1
  call lg_kw,[],0
@@ -2767,7 +2674,8 @@ lg_gsn:
  call lg_s,[],0
 4:
  inc d3
- cmp 4,d3
+ call lg_sn,[],4
+ cmp d0,d3
  bcs 1b
 9:
  LGS lg_qt
@@ -2803,12 +2711,13 @@ lg_ckn:
  call lg_nth,[],0
  call lg_s,[],0
  inc d2
- cmp 4,d2
+ call lg_sn,[],4
+ cmp d0,d2
  bcs 1b
  LGS lg_qt
  call lg_new,[],0                 /* the picture mode's COLOR */
  movbu (11,a3),d2
- cmp 4,d2
+ cmp FL_FSLOT + 1,d2
  bcc 9f
  LGS lg_q1
  mov d2,d0
@@ -3147,31 +3056,6 @@ lg_rh:
 9:
  ret [d2,d3],12
 
-/* lg_lk: `call lg_lk,[d2,d3],12`: d0 = COLOR k, d1 = a look (LIDX: 1..5 film 5k + n, 0 its own) -> the film's number,
- * "own", or "-". */
-lg_lk:
- extb d1
- cmp 0,d1
- bne 1f
- LGS lg_own
- bra 9f
-1:
- cmp 1,d1
- blt 2f
- cmp 5,d1
- bgt 2f
- mov d0,d2
- asl2 d2
- add d0,d2
- add d1,d2
- mov d2,d0
- LGD
- bra 9f
-2:
- LGS lg_dash
-9:
- ret [d2,d3],12
-
 /* lg_ch: `call lg_ch,[d2,d3],12`: d0 = a group's choice (OM3C: the 901 value, FV0 + j film j, 54 / 55 / 56 / 64
  * COLOR k's own, 0 none) -> "FILM n", "COLOR k", "-" (else the number). */
 lg_ch:
@@ -3208,34 +3092,15 @@ lg_ch:
 9:
  ret [d2,d3],12
 
-/* lg_kf: `call lg_kf,[d2,d3,a3],16`: d0 = COLOR k, a2 = P or 0, a3 = a string to put first (0: none) -> when COLOR k
- * holds a film (LIDX 1..5): a3's string, "FILM n" and its name (LOOKS +1312 + 16 j); d0 = the film j, else -1. */
-lg_kf:
- mov d0,d2
- mov -1,d3
+/* lg_kj: `call lg_kj,[d2,d3],12`: d0 = film j, a2 = P or 0 -> "FILM n" and its name (LOOKS +1312 + 16 j); d0 = j,
+ * else -1 (no films). */
+lg_kj:
+ mov d0,d3
  cmp 0,a2
- beq 9f
+ beq 8f
  mov (LPTR,a2),d0
  cmp 0,d0
- beq 9f
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d1
- extb d1
- cmp 1,d1
- blt 9f
- cmp 5,d1
- bgt 9f
- mov d2,d3
- asl2 d3
- add d2,d3
- add d1,d3
- add -1,d3                        /* j = 5k + n - 1 */
- cmp 0,a3
- beq 1f
- mov a3,a0
- call lg_s,[],0
-1:
+ beq 8f
  LGS lg_film0
  mov d3,d0
  inc d0
@@ -3276,68 +3141,44 @@ lg_kf:
  mov a1,(lg_cur)
 9:
  mov d3,d0
- ret [d2,d3,a3],16
+ ret [d2,d3],12
+8:
+ mov -1,d0
+ ret [d2,d3],12
 
 /* lg_chg: `call lg_chg,[d2,d3,a2,a3],24`, a2 = P (films in), d0 = film j -> d0 1 when it is changed from how it was
- * built, as fl_fch (the camera's '*'): a film on its COLOR k -> fl_live (the camera's values now), else lg_fc (its
- * saved changes). fl_live reads the camera's 18 settings (up to ~11k instructions when nothing differs), so one COLOR
- * per write is asked again (k = lg_w & 3) and the others give their last answer for the same film (at most 3 events
- * old); a film newly on a COLOR is asked at once. */
+ * built, as fl_fch (the camera's '*'): the film in slot 4 -> fl_fch, else lg_fc (its saved changes). */
 lg_chg:
- mov d0,a3
- clr d2
+ mov d0,d2
  mov d0,d1
-1:
- cmp 5,d1
- bcs 2f
- add -5,d1
- inc d2
- bra 1b
-2:
- inc d1                           /* n; d2 = k */
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d0
- extb d0
+ inc d1
+ movbu (LIDX + FL_FSLOT,a2),d0
  cmp d1,d0
- bne 5f
- movbu (UI_PSW),d0                /* #283: in video a COLOR may hold its own settings: the film's saved changes */
- cmp 2,d0
- beq 3f
-5:
- mov a3,d0
+ beq 1f
+ mov d2,d0
  call lg_fc,[d2,d3],12
  ret [d2,d3,a2,a3],24
-3:
- mov lg_lv,a0
- add d2,a0
- movbu (a0),d0
- mov a3,d1
- inc d1
- cmp d1,d0
- bne 4f
- mov (lg_w),d0
- and 3,d0
- cmp d2,d0
- beq 4f
- mov lg_lr,a0
- add d2,a0
- movbu (a0),d0
- ret [d2,d3,a2,a3],24
-4:
- call fl_live,[d2,d3,a2,a3],24
- mov lg_lr,a0
- add d2,a0
- movbu d0,(a0)
- mov lg_lv,a0
- add d2,a0
- mov a3,d1
- inc d1
- movbu d1,(a0)
+1:
+ mov d2,d0
+ call fl_fch,[d2,d3,a2,a3],28
  ret [d2,d3,a2,a3],24
 
+/* lg_sn: `call lg_sn,[],4` -> d0 = how many slots the per-COLOR lines list: COLOR 1-4's, and slot 4 when it holds a
+ * film. Clobbers d1, a1. */
+lg_sn:
+ mov 4,d0
+ call ck_p,[],0
+ cmp 0,a1
+ beq 9f
+ movbu (LIDX + FL_FSLOT,a1),d1
+ cmp 0,d1
+ beq 9f
+ inc d0
+9:
+ ret [],4
+
 /* lg_fc: `call lg_fc,[d2,d3],12`, a2 = P, d0 = film j -> d0 1 when its saved changes (EDITS record j, valid) differ
- * from the film as built in bytes 0..62: fl_fch's own test for a film not on its COLOR, by words when aligned. */
+ * from the film as built in bytes 0..62: fl_fch's own test for a film not in slot 4, by words when aligned. */
 lg_fc:
  mov (TORG,a2),a1
  cmp 0,a1
@@ -3589,7 +3430,7 @@ lg_ns:                            /* dl2: saves at shutter events (edits waiting
  .long 0
 lg_cur:
  .long 0
-lg_lim:                           /* dl8: where lg_s / lg_d / lg_nl / lg_tab / lg_h / lg_kf stop (lg_bend, or lg_tl's) */
+lg_lim:                           /* dl8: where lg_s / lg_d / lg_nl / lg_tab / lg_h / lg_kj stop (lg_bend, or lg_tl's) */
  .long 0
 lg_np:                            /* dl8: photos this power-on (ex_fill, once per photo's EXIF) */
  .long 0
@@ -3599,10 +3440,6 @@ lg_ls:                            /* dl2: where the line began (lg_nl), for lg_t
  .long 0
 lg_dg:
  .space 12
-lg_lv:                            /* dl2: per COLOR k, the film j + 1 that lg_lr[k] answers for (0: none yet) */
- .space 4
-lg_lr:                            /* dl2: per COLOR k, fl_live's last answer */
- .space 4
 lg_on:
  .byte 0
 lg_dty:
@@ -3704,7 +3541,7 @@ lg_ring:                          /* 32 x 48 B {u32 number, u32 picture mode, u8
  .space 32 * 48
 lg_buf:
  .space 9216                       /* v0.30 test 10: 8192 -> 9216 (curves / CURVES.BIN / #54 lines) */
-lg_bend:                          /* lg_s / lg_d / lg_kf / lg_h / lg_nl / lg_tab write nothing once at lg_bend; one
+lg_bend:                          /* lg_s / lg_d / lg_kj / lg_h / lg_nl / lg_tab write nothing once at lg_bend; one
                                    * begun before it may run on, at most 117 B (lg_s's longest string) */
  .space 256
 lg_pon:
@@ -3796,8 +3633,6 @@ lg_k2:
  .asciz " guides_code="
 lg_k3:
  .asciz " guide_pictures="
-lg_k6:
- .asciz " names="
 lg_f0:
  .asciz "C:\\OM3MOD\\GUIDES.BIN"
 lg_f1:
@@ -3880,10 +3715,6 @@ lg_w7:
  .asciz " dial="
 lg_w8:
  .asciz "\r\nfilms: loaded=no"
-lg_w9:
- .asciz "\r\ncolor"
-lg_w9b:
- .asciz ": film=\""
 lg_wb:
  .asciz "\r\nfilms-changed: films=\""
 lg_none:
@@ -3914,12 +3745,8 @@ lg_x8:
  .asciz "\r\nper-mode-record: writes="
 lg_x9:
  .asciz " waiting="
-lg_xa:
- .asciz "\r\nfilms-put-back: count="
-lg_xb:
- .asciz " settings_written="
 lg_xc:
- .asciz " waiting="
+ .asciz "\r\nmode-change-wait: waiting="
 cm_s1:
  .asciz "\r\n\r\n[CUSTOM MODES]\r\nrecords: custom_valid="
 cm_s2:
@@ -3954,8 +3781,6 @@ lg_qt:
  .asciz "\""
 lg_eq:
  .asciz "=\""
-lg_own:
- .asciz "own"
 cm_s8:
  .asciz "\r\ngroup-now: name="
 cm_s9:
@@ -3970,8 +3795,6 @@ cm_sbb:
  .asciz " switch="
 cm_sc:
  .asciz "\r\ncustom-modes: assigns="
-cm_sd:
- .asciz " films_switched="
 cm_se:
  .asciz " pictures_set="
 ss_s6:
@@ -3986,14 +3809,6 @@ ss_s11:
  .asciz " from_films="
 ss_s14:
  .asciz " changes_swapped="
-ss_s12:
- .asciz "\r\nreset-mismatch: count="
-ss_s13:
- .asciz " last_set="
-ss_s15:
- .asciz " color="
-ss_s16:
- .asciz " setting="
 cm_sg:
  .asciz "\r\nmode-change: after_event="
 cm_sh:
@@ -4120,8 +3935,6 @@ lg_la5:
  .asciz "\r\nWARN per-mode: record not written yet"
 lg_la6:
  .asciz "\r\nWARN films: waiting to be put back"
-lg_la7:
- .asciz "\r\nWARN custom-modes: a Reset custom mode's values differ"
 lg_la8:
  .asciz "\r\nOK no warnings"
 lg_la9:

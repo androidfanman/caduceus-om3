@@ -240,6 +240,9 @@ sp_all:
  movbu (AXIS,a2),d0
  cmp 6,d0
  bne 3f
+ mov d3,d2
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
+ mov d2,d3
  movhu (hb_item),d0               /* menu-order: on the row pages their rear dial value (rowpages.s) */
  MO_ROW d0, 5f
  jmp mo_set
@@ -326,6 +329,7 @@ sp_isdef:
  * and the balance 0. No settings block: 1. Uses d0, d1, a0, a1. */
 sp_def:
  mov d0,d2
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
  PVAL 8f
  mov d2,d0
  asl 6,d0
@@ -388,17 +392,26 @@ sp_def:
  clr d2
  ret [d3,a2,a3],16
 
-/* pg_hold <- jmp from lk_hold in ed_event's frame: held OK on a wheel page (0x903e, not the hidden Extras and Looks
- * pages 3, 4) -> pg_rst. Else code block +88 (xb_lkh), without the block e_rst. */
+/* pg_hold <- jmp from lk_hold in ed_event's frame: held OK on a wheel page (0x903e, not the hidden Extras page
+ * 3) -> pg_rst. Else a film as built (fo_rst), a COLOR through code block +88 (xb_lkh), without the block e_rst. */
 pg_hold:
  movbu (24,sp),d0
  cmp 0x3e,d0
  bne 1f
  cmp 3,d2
- beq 1f
- cmp 4,d2
  bne pg_rst
 1:
+ call fo_rst,[d2,d3,a2,a3],20     /* #203: a film: as built */
+ cmp 0,d0
+ beq 3f
+ mov 1,d3
+ movbu (24,sp),d0
+ cmp 0x3e,d0
+ bne 4f
+ jmp e_lk                         /* on the wheel: its values re-read */
+4:
+ jmp e_ret
+3:
  call xp,[],0
  beq 2f
  add 88,a1
@@ -414,6 +427,7 @@ pg_rst:
  mov d2,d3                        /* the page */
  mov (12,sp),d2
  add -2197,d2                     /* k */
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
  clr d0
  mov d0,(pg_rec)
  call fl_film,[],0
@@ -432,6 +446,7 @@ pg_rst:
 1:
  mov (12,sp),d2
  add -2197,d2
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
 2:
  asl 6,d2
  add SLOT_BASE,d2
@@ -464,7 +479,7 @@ pg_rst:
  mov 24,d1
  call pg_cp,[],0
  mov d2,a0
- mov 2,d1                         /* Hue / Light on with a film, as pf_put; off without */
+ mov 2,d1                         /* Hue / Light on with a film, off without */
  cmp 0,a1
  bne 41f
  clr d1

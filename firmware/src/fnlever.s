@@ -52,7 +52,7 @@
  jmp fnl_g                         /* stock 0x6108c7a4: mov d2,(0x62b7f7d8) (6 bytes) */
  .byte 0xcb
 
-.section .ext1,"ax"
+.section .ext13,"ax"                /* #203: out of section 1's tail; the hook is in section 7, after section 6 */
 fnl_g:                             /* jmp from .hook_fl, in changeLeverSwitch's frame (d0, d1, a0, a1 free: written next) */
  mov d2,(FL_FN)                   /* the stock instruction */
  mov (SEC_READY),d0               /* section 6 (and so section 4's .ext16) ready? Else the stock path only */

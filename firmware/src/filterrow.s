@@ -207,7 +207,10 @@ cf_draw:
 cf_def:
  exthu d0
  add -CFB,d0
- mov d0,d3
+ mov d0,d2
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
+ mov d2,d3
+ mov d2,d0
  asl 6,d0
  add 32,d0
  mov a2,a1

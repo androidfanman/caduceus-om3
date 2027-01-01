@@ -10,7 +10,7 @@
  * Not yet: power-on (the start-up path sets 897 without the facade), MONO targets, the Control Panel setting. */
 .section .ext12,"ax"
 sx_set:                           /* from sl_set (entered as the manager: d0 id, d1 value, a0, a1; frame 68) */
- mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on), for rc_put */
+ mov a0,(rc_in)                   /* v0.30-dev k1 (#41): the manager's own handle (one per power-on) */
  jmp fnl_sx                       /* #31 (fnlever.s): Drive / Subject Detection noted, in this frame; back at fnl_sxb */
 fnl_sxb:
  cmp SID_MODE_DIAL_DONE,d0        /* k2: 1440 closes every mode-dial change (om-emu: ... 682, [162], 2188, 1440, */
@@ -53,6 +53,9 @@ fnl_sxb:
  cmp d2,d0
  bne 04f                          /* a live dial turn not yet looked at (rc_go waits for the code, #54): the camera
                                    * sets the new mode's picture mode, which is not the group's choice */
+ movbu (UI_PSW),d2                /* photos only (#283): a COLOR picked in video is not the group's choice */
+ cmp 2,d2
+ bne 03f
  movbu d1,(cm_gpm)
  bra 03f
 04:
@@ -92,8 +95,10 @@ fnl_sxb:
  cmp 0,d1
  bne 41f
 40:
- mov SID_MODE_FAMILY,d0           /* stock, with the family back in d1 */
- mov (a3),d1
+ mov (a3),d1                      /* stock, with the family back in d1 */
+ cmp SID_COLOR_MODE,d1
+ beq 44f
+ mov SID_MODE_FAMILY,d0
  jmp sl_set0
 41:                               /* v0.27 dr3 (owner): each position -> a mode (its own / CRT / ART / COLOR / MONO);
                                    * a position on COLOR keeps its own COLOR choice (dm_turn) */
@@ -118,7 +123,7 @@ fnl_sxb:
 43:
  movbu (UI_PSW),d0
  cmp 2,d0
- bne 44f                          /* #283: video: the COLOR the camera was on, no choice of ours */
+ bne 44f                          /* video: no COLOR */
  cmp 0,d1
  beq 44f                          /* COLOR, nothing remembered yet: as it is */
  cmp d2,d3                        /* k5 (#41): its choice comes back only when the Creative Dial really moved: 897 is */
@@ -140,9 +145,14 @@ fnl_sxb:
 45:
  mov d1,d3
  bra 55f
-44:
+44:                               /* COLOR as it is, in photos only: video and S&Q take the standard family (Natural */
+ mov SID_COLOR_MODE,d1            /* and so on, its own last choice), so no COLOR or film setting reaches a video. The */
+ movbu (UI_PSW),d0                /* camera's dial handler writes 897 at the start and at each turn of the photo / */
+ cmp 2,d0                         /* video switch, which brings COLOR back in photos */
+ beq 46f
+ mov SID_STANDARD_MODE,d1
+46:
  mov SID_MODE_FAMILY,d0
- mov SID_COLOR_MODE,d1
  jmp sl_set0
 55:
  add -12,sp                       /* (0) call slot, (4) a0, (8) a1 */
@@ -167,6 +177,23 @@ fnl_sxb:
  add FV0 - 11,d3                  /* FILM n = code - 10 -> FV0 + n - 1 */
  mov d3,d1
  jmp fl_set
+/* dm_vid: `call dm_vid,[],4` from gx_map at each GUI state change (GUI task, the dial handler's): in video and S&Q with
+ * the family still on COLOR, writes it again as the dial handler does, and sx_set makes it the standard family. On the
+ * flashed build the handler's own writes come here first, so there is nothing to do. An SD card build can get in after
+ * them. Clobbers d0, d1, a0, a1. */
+dm_vid:
+ movbu (UI_PSW),d1
+ cmp 2,d1
+ beq 9f
+ mov SID_MODE_FAMILY,d0
+ call ar_getv,[d2,a2],24
+ cmp SID_COLOR_MODE,d0
+ bne 9f
+ mov d0,d1
+ mov SID_MODE_FAMILY,d0
+ call ar_setv,[d2,a2],20
+9:
+ ret [],4
 /* dm_turn: `call dm_turn,[d2,d3,a2,a3],24`, d2 = the position the dial is on now (0..3: CRT, ART, COLOR, MONO) ->
  * d0 = its mode (0..3), d1 = the COLOR choice it keeps (dm_map code, 0 none). Reads only: no setting is written here
  * (dr4 on the camera: writing settings from the power-on path made the start slow and once froze it). The choices are
@@ -234,17 +261,17 @@ dm_rec:                           /* frame 36: (4) a0, (8) a1 of the SetValue, (
  bcc 9f
  mov d1,d2                        /* the value -> a dm_map code */
  mov d1,d0
- call fl_k,[],0
- cmp 0,d0
- blt 1f
- add 1,d0
+ add -FV0,d0
+ cmp 20,d0
+ bcc 1f
+ add 11,d0                        /* a film's first (#203: fl_k gives a film's COLOR too) */
  bra 2f
 1:
  mov d2,d0
- add -FV0,d0
- cmp 20,d0
- bcc 9f
- add 11,d0
+ call fl_k,[],0
+ cmp 0,d0
+ blt 9f
+ add 1,d0
 2:
  mov d0,d2                        /* code */
  call dm_mode,[d2,d3],12          /* (d3 = the position) */
