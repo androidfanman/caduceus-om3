@@ -2,7 +2,7 @@ import shutil, sys, tempfile, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "firmware"))
-from provenance import source_digest, source_files
+from provenance import SOURCE_FILES, source_digest, source_files
 
 REPO = Path(__file__).resolve().parents[2]
 CHANGED_FILE = Path('firmware') / 'VERSION'
@@ -28,6 +28,13 @@ class SourceDigest(unittest.TestCase):
         with open(self.tmp / CHANGED_FILE, 'ab') as f:
             f.write(b'x')
         self.assertNotEqual(before, source_digest(self.tmp))
+
+    def test_changes_with_each_shared_file(self):
+        for name in SOURCE_FILES:
+            before = source_digest(self.tmp)
+            with open(self.tmp / name, 'ab') as f:
+                f.write(b'x')
+            self.assertNotEqual(before, source_digest(self.tmp), name)
 
     def test_ignores_pycache(self):
         before = source_digest(self.tmp)

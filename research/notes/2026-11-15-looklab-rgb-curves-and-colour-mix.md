@@ -16,7 +16,7 @@ seq: 90
   camera-style grid, drag a point or use its slider; Reset.
 - Not in `LOOKS.BIN` or the photo code (the camera does not read curves from the card yet): the panel says to set the
   same numbers on the camera's RGB row.
-- **Colour mix (2026-11-15, after mix test 6 camera-tested):** `curves.ts` `mixMatrix` = research/colourmix/model.py
+- **Colour mix (2026-11-15, after mix test 6 camera-tested):** `curves.ts` `mixMatrix` = research/sl-steps/color_mix.py
   (vitest against its five cases); looks keep `mix: [h R, s R, h G, s G, h B, s B]` (-7..7; absent = none). The preview
   applies it in the WB step, in linear light after the WB gains (the camera: ours x its colour matrix, before the gamma
   stage), so greys stay grey. Editor: a "Color Mix" panel before RGB curves: R / G / B (shared with the RGB panel, as the

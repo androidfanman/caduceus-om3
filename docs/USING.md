@@ -67,7 +67,7 @@ The rows under Picture Mode change the film (or the COLOR) you're on, straight a
 | **Tone Curve** (Highlight & Shadow) | A five-point tone curve, then a curve for each of red, green and blue. It opens on **Tone**, the five-point curve: the front dial picks a point, from black to white (Blacks, Shadows, Midtones, Highlights, Whites), and the rear dial moves it (−7 to +7). On Blacks and Whites plus lifts the blacks or brightens the whites, minus deepens or softens them. **INFO** steps on to **Red**, **Green** and **Blue**, which work the same way, and back to Tone; the colour curves are for photos only. Up to v0.41.1 the red, green and blue curves had their own **RGB** row, and INFO stepped the five-point curve through Sh / Hi, Mid and Blk / Wht pages. |
 | **Color wheel (HSL)** | The colour wheel: change each colour's saturation, hue and brightness, and split toning (see below). |
 | **Split toning** | From v0.41: its own row. A bar for the tint's colour, **Shadows**, **Balance** and **Highlights**; **INFO** steps them. Shadows and Highlights each tint the dark or the bright parts toward one colour (front dial: the colour, rear dial: the strength, 0 to 10, 0 = off). On **Balance** the rear dial moves where the two meet (−5 to +5). |
-| **Color Mix** | Red, green and blue as dots on a color wheel: the rear dial makes the chosen colour stronger or weaker (Sat), the front dial turns it toward its neighbour (Hue), −7 to +7; **INFO** steps from red to blue to green, clockwise round the wheel. Greys stay grey. Photos only. Up to v0.42-beta the page showed the dots on a plain ring, and INFO stepped red, green, blue. |
+| **Color Mix** | Red, green and blue as dots on a color wheel: the rear dial makes the chosen colour stronger or weaker (Sat), the front dial turns it toward its neighbour (Hue), −10 to +10; **INFO** steps from red to blue to green, clockwise round the wheel. Greys stay grey. Photos only. One step is 10 units of Lightroom's Calibration sliders, so +5 here is +50 there. Up to v0.42.1 the range was −7 to +7 in other steps: your own mixes are converted once after the update and can look slightly different if they were strong. Up to v0.42.1 the front dial also moved the dot the other way round; now it goes the way the color wheel's marker does. Up to v0.42-beta the page showed the dots on a plain ring, and INFO stepped red, green, blue. |
 | **Color Channels** | Called Channel Swap from v0.41 to v0.42-beta. Off, B&W, R-G, G-B, R-B, GBR or BRG. B&W makes the film black and white. The others swap the camera's colour channels before the film's Color Mix, for false-colour looks such as infrared film (with R-G, green leaves turn red). Photos only. See [Color Channels](#color-channels). |
 | **Color Filter** | Only while Color Channels is on B&W: the camera's own Color Filter page, None or one of eight colours, each with a level. |
 | **WB Compensation** | Shifts the colour balance: A–B (amber to blue) and G–M (green to magenta), −7 to +7. It is the camera's own WB compensation for the film's white balance mode, so the super control panel's White Balance screen shows the same value. Press **OK** to open the camera's own grid; **MENU** or **OK** brings you back. |
@@ -173,7 +173,7 @@ The [LookLab](https://androidfanman.github.io/caduceus-om3/looklab/) is a web pa
 computer, with a preview. It starts with the same 20 film sims.
 
 1. Make or change your films in LookLab.
-2. Under **Export › Firmware on the camera** choose **v0.42 or later (one FILMS.BIN)**.
+2. Under **Export › Firmware on the camera** choose **v0.43 or later**.
 3. **Save to card** (Chrome or Edge): it writes `OM3MOD/FILMS.BIN`, your films with their names, curves, grain,
    Halation Radius, Color Channels, and ISOs in one file. (Or download the card folder and copy it to the card.) Then
    switch on and half-press once.
@@ -255,7 +255,7 @@ A mode that doesn't allow the film's ISO (the camera refuses it) keeps its own u
 
 The ISO is chosen for each film in LookLab and saved to the card with the films (in `FILMS.BIN` from v0.41,
 `FILMISO.BIN` before); the code is `CODE.BIN` from the release (`ISOLOCK.BIN` up to v0.41-beta9). Without them the camera works as before. In LookLab,
-pick the ISO in the film's Film ISO row and choose "v0.42 or later" under Export › Firmware on the camera.
+pick the ISO in the film's Film ISO row and choose "v0.43 or later" under Export › Firmware on the camera.
 
 ## The Fn lever keeps Drive and Subject Detection (from v0.41)
 

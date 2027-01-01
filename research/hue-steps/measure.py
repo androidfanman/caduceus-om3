@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+sys.path.append(str(Path(__file__).resolve().parents[1] / 'sl-steps'))
+from color_space import angle, chroma, lab
 
 SECTORS = ['Yellow', 'Orange', 'Orange-red', 'Red', 'Magenta', 'Violet', 'Blue', 'Blue-cyan', 'Cyan', 'Green-cyan',
            'Green', 'Yellow-green']
@@ -36,12 +38,12 @@ def patches(path, scale=4):
     full = np.asarray(Image.open(path).convert('RGB'), float) / 255
     small = full[::scale, ::scale]
     mask = small.max(2) > 0.12
-    lab, n = ndimage.label(mask)
-    objs = ndimage.find_objects(lab)
+    labels, n = ndimage.label(mask)
+    objs = ndimage.find_objects(labels)
     boxes = []
     for i, sl in enumerate(objs):
         h, w = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
-        area = (lab[sl] == i + 1).sum()
+        area = (labels[sl] == i + 1).sum()
         if h > 8 and w > 8 and 0.7 < w / h < 1.4 and area > 0.85 * h * w:
             boxes.append((sl[0].start, sl[0].stop, sl[1].start, sl[1].stop, h * w))
     med = np.median([b[4] for b in boxes])
@@ -77,18 +79,8 @@ def patches(path, scale=4):
     return out
 
 
-def ycc_angle(rgb):
-    r, g, b = rgb
-    cb = -0.168736 * r - 0.331264 * g + 0.5 * b; cr = 0.5 * r - 0.418688 * g - 0.081312 * b
-    return np.degrees(np.arctan2(cr, cb)) % 360, np.hypot(cb, cr)
-
-
-def lab(rgb):
-    x = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-    M = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
-    X, Y, Z = M @ x / np.array([0.95047, 1, 1.08883])
-    f = lambda t: np.where(t > 0.008856, np.cbrt(t), 7.787 * t + 16 / 116)
-    L, a, b = 116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))
+def lch(rgb):
+    L, a, b = lab(rgb[None])[0]
     return L, np.hypot(a, b), np.degrees(np.arctan2(b, a)) % 360
 
 
@@ -126,8 +118,8 @@ def main():
             kind, th = layout(r, c)
             if kind == 3 or (r, c) not in base:
                 continue
-            a0, c0 = ycc_angle(base[(r, c)]); a1, c1 = ycc_angle(rgb)
-            L0, C0, H0 = lab(base[(r, c)]); L1, C1, H1 = lab(rgb)
+            a0, c0 = angle(base[(r, c)]), chroma(base[(r, c)]); a1, c1 = angle(rgb), chroma(rgb)
+            L0, C0, H0 = lch(base[(r, c)]); L1, C1, H1 = lch(rgb)
             rows.append(dict(row=r, col=c, kind=kind, target_hue=th, ycc0=float(a0), dycc=float(dang(a0, a1)),
                              chroma0=float(c0), lab_h0=float(H0), dlab_h=float(dang(H0, H1)), dC=float(C1 - C0),
                              dL=float(L1 - L0)))

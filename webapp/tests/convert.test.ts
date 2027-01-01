@@ -6,7 +6,7 @@ import { lightroomCalibration, renderColours } from '../src/camcolour';
 import { toAdobeStandard } from '../src/lrprofile';
 import { blankLook } from '../src/pack';
 import { lrPreset } from '../src/presetexport';
-import { blankFitLook, cubeApply, decodeAdobeB85, fitLook, hsvToRgb, lab, lightroomExtras, lightroomProfileName, lightroomTable, lightroomTransform, looksLikeLog, parseCube, parseLightroom, renderSamples, rgbToHsv, testColours, type RGB, type Transform } from '../src/convert';
+import { calibrationMix, blankFitLook, cubeApply, decodeAdobeB85, fitLook, hsvToRgb, lab, lightroomExtras, lightroomProfileName, lightroomTable, lightroomTransform, looksLikeLog, parseCube, parseLightroom, renderSamples, rgbToHsv, testColours, type RGB, type Transform } from '../src/convert';
 
 /** A .cube text of `tf` at size n. */
 function makeCube(tf: Transform, n = 17, title = 'Test warm'): string {
@@ -193,7 +193,18 @@ describe('Lightroom\'s Calibration sliders (#236)', () => {
     const r = await fitLook(lightroomTransform(preset({ BlueHue: -60, BlueSaturation: 30 })), 'Teal');
     expect(r.quality).toBe('close');
     expect(r.after).toBeLessThan(r.before / 3);
-    expect(r.look.mix![4]).toBeLessThan(-3);                                // blue's hue toward green
+    expect(r.look.color_mix![4]).toBeLessThan(-3);                                // blue's hue toward green
+  });
+  it('keeps the preset\'s own Calibration as the Color Mix, a tenth of each slider (#270)', async () => {
+    const p = preset({ RedHue: 50, RedSaturation: -30, GreenHue: 80, GreenSaturation: 20, BlueHue: -100, BlueSaturation: 100 });
+    const mix = calibrationMix(p)!;
+    expect(mix).toEqual([5, -3, 8, 2, -10, 10]);
+    const r = await fitLook(lightroomTransform(p), 'Strong', undefined, { mix });
+    expect(r.look.color_mix).toEqual(mix);
+    expect(r.after).toBeLessThan(1);
+    expect(r.look.sat.concat(r.look.hue, r.look.light).every((v) => v === 0)).toBe(true);
+    expect(calibrationMix(preset({ Contrast2012: 20 }))).toBeUndefined();
+    expect(calibrationMix(preset({ RedHue: 4, BlueHue: 150 }))).toEqual([0, 0, 0, 0, 10, 0]);
   });
 });
 
@@ -201,15 +212,17 @@ describe('RGB curves and Color Mix in the fit (v0.30)', () => {
   // each channel bent on its own, black and white kept: warm mid-tones with neutral whites, which WB can't do
   const bent: Transform = ([r, g, b]) => [r ** 0.8, g, b ** 1.25];
   it('fits a grade that bends each channel with the RGB curves', async () => {
-    // A WB shift alone gets part of the way (1.70): the fit must not stop there (#209).
     const r = await fitLook(bent, 'Bent');
     expect(r.look.rgb).toBeDefined();
     expect(Math.max(...r.look.rgb!.r, ...r.look.rgb!.b.map((x) => -x))).toBeGreaterThan(0);   // red up or blue down
-    expect(r.after).toBeLessThanOrEqual(1.21);
     expect(r.after).toBeLessThan(r.before * 0.5);
     const off = await fitLook(bent, 'Bent', undefined, { curves: false });   // older firmware: as before, no curves or mix
-    expect(off.look.rgb).toBeUndefined(); expect(off.look.mix).toBeUndefined();
+    expect(off.look.rgb).toBeUndefined(); expect(off.look.color_mix).toBeUndefined();
     expect(r.after).toBeLessThanOrEqual(off.after);
+  });
+  it('does not stop at a WB shift where the curves do better (#209)', async () => {
+    const r = await fitLook(([r, g, b]) => [r ** 0.9, g, b ** 1.25], 'Bent');   // 1.88 without the start from the RGB curves alone
+    expect(r.after).toBeLessThan(1.2);
   });
   it('fits a grade that needs no WB shift', async () => {
     const r = await fitLook(([r, g, b]) => [0.05 + 0.9 * r, 0.05 + 0.9 * g, 0.05 + 0.9 * b], 'Faded');

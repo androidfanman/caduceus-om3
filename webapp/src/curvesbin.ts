@@ -6,10 +6,14 @@
 // Size and Halation Radius as the camera keeps them; older firmware refuses v2, so it is written only for fw 41.
 // v2 byte 19 (Channel Swap, firmware v0.41): the film's Color Channels value (curves.ts; 0 = Off; 6..10 black and white need v0.42-beta, above 10 v0.42). Firmware up to v0.41-beta9 refuses
 // a file with it set, so it is nonzero only for a film that has a swap.
+// v3 (firmware v0.43): v2 with the Color Mix -10..10 in Lightroom's steps. In v1 and v2 it is -7..7 in the older ones
+// (mixsteps.ts): converted both ways here, and by the camera when it reads an older file.
 import { crc32 } from './format';
 import { profilesBin, grainStrength, setGrainStrength, GRAIN_FROM_LEVEL, OM3, type Bank } from './om3';
 import type { Look } from './pack';
-import { parseSwap, swapBeforeLevels, type RgbCurves } from './curves';
+import { MIX_MAX, parseMix, parseSwap, swapBeforeLevels, type RgbCurves } from './curves';
+import { mixForOld, mixFromOld } from './mixsteps';
+import { filmOf } from './om3films';
 
 export const CURVES_LEN = 432, CURVES_COUNT = 20;
 const ZERO5 = [0, 0, 0, 0, 0], ZERO6 = [0, 0, 0, 0, 0, 0];
@@ -26,21 +30,28 @@ export function grainByte(l: Look): number {
   return g;
 }
 
+/** A look's Color Mix for firmware up to v0.42: a film's own as it was graded, else the nearest. */
+function olderMix(l: Look): number[] {
+  const f = filmOf(l);
+  return f?.mix && String(f.color_mix) === String(l.color_mix) ? f.mix : mixForOld(l.color_mix!).mix;
+}
+
 /** CURVES.BIN for `bank` (COLOR k, look v at 5k + v, as LOOKS.BIN), checked against `looksBin` (the LOOKS.BIN written
  *  with it). `grain`: v2, with each film's Film Grain strength, Grain Size and Halation Radius (firmware v0.41-b6 and
- *  later; older firmware refuses the whole file). `levels`: every Color Filter and level (firmware v0.42). */
-export function curvesBin(looksBin: Uint8Array, bank: Bank, grain = false, levels = false): Uint8Array {
+ *  later; older firmware refuses the whole file). `levels`: every Color Filter and level (firmware v0.42). `mix10`: v3
+ *  (firmware v0.43); else the Color Mix in the older steps. */
+export function curvesBin(looksBin: Uint8Array, bank: Bank, grain = false, levels = false, mix10 = false): Uint8Array {
   if (looksBin.length !== 1632 || String.fromCharCode(...looksBin.subarray(0, 4)) !== 'OM3P') throw new Error('CURVES.BIN needs a v1 LOOKS.BIN');
   const out = new Uint8Array(CURVES_LEN), dv = new DataView(out.buffer);
   out.set([0x4f, 0x4d, 0x33, 0x4b]);                       // 'OM3K'
-  dv.setUint16(4, grain ? 2 : 1, true); dv.setUint16(6, CURVES_LEN, true); dv.setUint16(12, CURVES_COUNT, true);
+  dv.setUint16(4, mix10 ? 3 : grain ? 2 : 1, true); dv.setUint16(6, CURVES_LEN, true); dv.setUint16(12, CURVES_COUNT, true);
   const looks = bank.flat();
   for (let j = 0; j < CURVES_COUNT; j++) {
     const e = 32 + 20 * j, l = looks[j];
     dv.setUint32(e, crc32(looksBin.subarray(32 + 64 * j, 96 + 64 * j)), true);
     const nib = [...(l?.rgb?.r ?? ZERO5), ...(l?.rgb?.g ?? ZERO5), ...(l?.rgb?.b ?? ZERO5)].map((x) => v7(x) & 15).concat([0]);
     for (let i = 0; i < 8; i++) out[e + 4 + i] = nib[2 * i] | (nib[2 * i + 1] << 4);
-    (l?.mix ?? ZERO6).forEach((x, i) => dv.setInt8(e + 12 + i, v7(x)));
+    (l?.color_mix ? (mix10 ? l.color_mix : olderMix(l)) : ZERO6).forEach((x, i) => dv.setInt8(e + 12 + i, x));
     if (grain && l) out[e + 18] = grainByte(l);
     if (grain && l?.swap) out[e + 19] = levels ? l.swap : swapBeforeLevels(l.swap);
   }
@@ -49,13 +60,13 @@ export function curvesBin(looksBin: Uint8Array, bank: Bank, grain = false, level
 }
 
 /** True when any look of the bank has RGB curves or a colour mix (else CURVES.BIN would be all zero values). */
-export const bankHasCurves = (bank: Bank) => bank.flat().some((l) => !!l && (!!l.rgb || !!l.mix?.some((x) => x) || !!l.swap));
+export const bankHasCurves = (bank: Bank) => bank.flat().some((l) => !!l && (!!l.rgb || !!l.color_mix || !!l.swap));
 
 /** One CURVES.BIN entry's values: the film's RGB curves (5 points each) and colour mix (hue, strength for R, G, B);
  *  from a v2 file also its G byte (grainByte). */
 export interface CurvesEntry { rgb: RgbCurves; mix: number[]; g?: number; swap?: number }
 
-/** Read a CURVES.BIN v1 or v2 (as the camera checks it, docs/FORMATS.md): entries keyed by their check, the CRC-32 of
+/** Read a CURVES.BIN v1, v2 or v3 (as the camera checks it, docs/FORMATS.md): entries keyed by their check, the CRC-32 of
  *  the LOOKS.BIN record they were made for. Throws on a file the camera would refuse. */
 export function readCurvesBin(b: Uint8Array): Map<number, CurvesEntry> {
   const bad = (why: string) => new Error(`not a CURVES.BIN the camera would take (${why})`);
@@ -63,9 +74,10 @@ export function readCurvesBin(b: Uint8Array): Map<number, CurvesEntry> {
   if (String.fromCharCode(...b.subarray(0, 4)) !== 'OM3K') throw bad('wrong start');
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const ver = dv.getUint16(4, true);
-  if ((ver !== 1 && ver !== 2) || dv.getUint16(6, true) !== CURVES_LEN || dv.getUint16(12, true) !== CURVES_COUNT) throw bad('wrong version, length or count');
+  if ((ver < 1 || ver > 3) || dv.getUint16(6, true) !== CURVES_LEN || dv.getUint16(12, true) !== CURVES_COUNT) throw bad('wrong version, length or count');
   if (dv.getUint32(8, true) !== crc32(b.subarray(12))) throw bad('damaged: its check sum is wrong');
   if (b.subarray(14, 32).some((x) => x)) throw bad('unused bytes not zero');
+  const top = ver === 3 ? MIX_MAX : 7;
   const out = new Map<number, CurvesEntry>();
   for (let j = 0; j < CURVES_COUNT; j++) {
     const e = 32 + 20 * j, nib: number[] = [];
@@ -75,8 +87,8 @@ export function readCurvesBin(b: Uint8Array): Map<number, CurvesEntry> {
     if (b[e + 19] && !parseSwap(b[e + 19])) throw bad(`entry ${j + 1}: Channel Swap out of range`);
     if (g && (!(g & 0x80) || (g & 7) > 5 || ((g >> 3) & 3) > 2)) throw bad(`entry ${j + 1}: grain out of range`);
     const v = nib.slice(0, 15).map((x) => (x > 7 ? x - 16 : x)), mix = [...b.subarray(e + 12, e + 18)].map((x) => (x > 127 ? x - 256 : x));
-    if (v.some((x) => x < -7) || mix.some((x) => x < -7 || x > 7)) throw bad(`entry ${j + 1}: a value out of range`);
-    out.set(dv.getUint32(e, true), { rgb: { r: v.slice(0, 5), g: v.slice(5, 10), b: v.slice(10, 15) }, mix, ...(ver === 2 ? { g, swap: b[e + 19] } : {}) });
+    if (v.some((x) => x < -7) || mix.some((x) => Math.abs(x) > top)) throw bad(`entry ${j + 1}: a value out of range`);
+    out.set(dv.getUint32(e, true), { rgb: { r: v.slice(0, 5), g: v.slice(5, 10), b: v.slice(10, 15) }, mix: (ver === 3 ? parseMix(mix) : mixFromOld(mix)) ?? ZERO6, ...(ver >= 2 ? { g, swap: b[e + 19] } : {}) });
   }
   return out;
 }
@@ -110,7 +122,7 @@ export function applyCurvesBin(bank: Bank, entries: Map<number, CurvesEntry>): {
     if (!en) return;
     matched++;
     if ([...en.rgb.r, ...en.rgb.g, ...en.rgb.b].some((x) => x)) l.rgb = { r: en.rgb.r.slice(), g: en.rgb.g.slice(), b: en.rgb.b.slice() }; else delete l.rgb;
-    if (en.mix.some((x) => x)) l.mix = en.mix.slice(); else delete l.mix;
+    if (en.mix.some((x) => x)) l.color_mix = en.mix.slice(); else delete l.color_mix;
     if (en.g !== undefined) applyGrainByte(l, en.g);
     if (en.swap) l.swap = en.swap; else if (en.swap !== undefined) delete l.swap;
   }));

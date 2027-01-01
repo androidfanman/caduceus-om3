@@ -13,7 +13,7 @@ the curves themselves are drawn by the firmware at run time (cv_draw) on the cur
   menu-order: the pages' titled guides, the curve pages' graph, mixtables(): the Mix page's direction
   tables (editor's colourmix.inc); mixwheel(): its wheel's tables (hvbars.s mw_gen).
 usage: rgbpics.py [--preview PNG]     (build.py imports streams())"""
-import argparse, os, sys
+import argparse, math, os, sys
 import numpy as np
 from PIL import Image
 
@@ -21,6 +21,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mkicons
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'card'))
 import mkguides
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'research', 'sl-steps'))
+import color_mix
+import color_space
 
 RED, GREEN, BLUE, WHITE, EDGE = 122, 40, 53, 10, 7   # test 2: blue 53 (105 / 125 do not show blue: camera, om-emu)
 
@@ -209,6 +212,26 @@ def small_label(t, fill, cap=17, maxw=30):
     return a
 
 
+# "10" in the header's value, which stock draws one digit at a time: sizes measured on the stock digits beside it, not
+# copied. (digit, left edge, width, dx, dy)
+TEN_W, TEN = 28, (('1', 4, 7, 0.9, 0.3), ('0', 14, 12, 0.9, 0.3))
+
+
+def ten():
+    """-> "10", 24 rows tall on rows 3..26 of 30 as the stock digits are, white with their dark line and faint one"""
+    from scipy import ndimage
+    cov = np.zeros((30, TEN_W))
+    for ch, x, w, dx, dy in TEN:
+        cov[3:27, x:x + w] = _shape(ch, w, 24, dx, dy)
+    img = np.zeros(cov.shape, dtype=np.uint8)
+    img[cov > 0.3] = 11
+    img[cov > 0.55] = WHITE
+    e = ndimage.distance_transform_edt(img == 0)
+    img[(e > 0) & (e < 1.5)] = EDGE
+    img[(e >= 1.5) & (e < 2.3)] = 9
+    return img
+
+
 def name_label(t, fill, cap=24):
     """colour menu (test 7, spec section 4): the colour in its colour in the header's middle slot (the camera's "Mid"
     label place, a 50 px box), ink inside 2..47. The letter is as tall as the values' digits
@@ -301,9 +324,9 @@ def pictures():
            [('graph', rgb_graph())] + \
            [('guide ' + n, titled('Curves', guide5(n))) for n in ('Red', 'Green', 'Blue')] + \
            [('Mix guide ' + n, titled('Color Mix', guide5(n))) for n in ('Red', 'Green', 'Blue')] + \
-           [('Mix clear', np.zeros((GRAPH_W, GRAPH_W), dtype=np.uint8))]
+           [('Mix clear', np.zeros((GRAPH_W, GRAPH_W), dtype=np.uint8)), ('ten', ten())]
     # 16 the Tone page's guide, 17 the curve pages' graph, 18..20 the RGB pages' guides, 21..23 the Mix
-    # page's (menu-order: each names its page's color, as "Tone"), 24 the Mix page's clear graph
+    # page's (menu-order: each names its page's color, as "Tone"), 24 the Mix page's clear graph, 25 "10"
 
 
 def streams():
@@ -315,11 +338,11 @@ def streams():
 
 
 MX_ANG = (30, 150, -90)      # the Mix page's dots: red, green, blue where the camera's color wheel has them (y up)
-MX_DEG = 7                    # degrees a hue step, counterclockwise: red toward yellow, green toward cyan, blue toward purple
-MX_R, MX_RS64 = 87, 467       # a dot's radius at strength 0, a strength step x 64: keep in sync with colourmix.inc MXR, MXRS64
+MX_DEG = 5                    # degrees a hue step, counterclockwise: red toward yellow, green toward cyan, blue toward purple
+MX_R, MX_RS64 = 87, 327       # a dot's radius at strength 0, a strength step x 64: keep in sync with colourmix.inc MXR, MXRS64
 MX_SIZE = 320                 # the wheel's picture, square
 MX_GREY = 219                 # the gradient's gray, and its full colors' brightest channel
-MX_SAT = (0.05, 0.62)         # the color's part at strength -7 and +7, the rest is gray: about the camera's color wheel's
+MX_SAT = (0.05, 0.62)         # the color's part at saturation -10 and +10, the rest is gray: about the camera's color wheel's
 MX_ALPHA = (34, 128, 86)      # the gradient's alpha at the center, further out, and from which radius: the camera's color wheel's
 MX_MARK = (4, 0.75)           # a start mark: a ring's radius and half its line, in pixels, drawn as a divider is
 # the camera's color wheel's look: 12 flat sides, an opaque rim, a soft shadow, thin gray lines
@@ -329,12 +352,15 @@ MX_DIV = (1, 100, 0.86)       # a divider: half its width in pixels, its gray, h
 
 def mix_hue(j, h):
     """The full color of the hue Color Mix gives a muted color j at hue h: colourmix.inc's matrix on linear light."""
-    main, rest = 0.6, 0.19    # the matrix clips neither at hue -7..+7
+    main, rest = 0.6, 0.21    # the matrix clips neither at hue -10..+10
+    muted, at = [main if c == j else rest for c in range(3)], [0] * 6
+    lo = min(math.floor(h), color_mix.MAX - 1)
     lin = [0.0] * 3
-    lin[j] = main
-    lin[(j + 1) % 3] = rest + h * 8 / 256 * (main - rest)
-    lin[(j + 2) % 3] = rest - h * 8 / 256 * (main - rest)
-    c = [1.055 * v ** (1 / 2.4) - 0.055 for v in lin]
+    for step, part in ((lo, 1 - (h - lo)), (lo + 1, h - lo)):     # between two steps: between their colors
+        at[2 * j] = step
+        for c, row in enumerate(color_mix.matrix(at)):
+            lin[c] += part * sum(a * b for a, b in zip(row, muted)) / 256
+    c = color_space.encode(np.array(lin))
     hi, lo = max(c), min(c)
     return [round(MX_GREY * (v - lo) / (hi - lo)) for v in c]
 
@@ -352,8 +378,6 @@ def mixwheel():
     line's word (what it leaves uncovered, its gray, its share of the full hue): mw_rim from MW_RIM out, mw_div by the
     distance from a divider, both in 1/8 pixels, mw_mark by the distance from a start mark's middle, squared, in pixels,
     and mw_edge from MW_EDGE out in 1/8 pixels (the alpha, and the color's part in it, of 256: the rest is shadow)."""
-    import math
-
     def cover(v):
         return min(1.0, max(0.0, v + 0.5))
 
@@ -379,9 +403,9 @@ def mixwheel():
     for i in range(512):
         deg = (i * 360 / 512 + 30) % 360                   # from the start of red's third
         j, d = int(deg // 120), deg % 120 - 60
-        r, g, b = mix_hue(j, max(-7, min(7, d / MX_DEG)))
+        r, g, b = mix_hue(j, max(-color_mix.MAX, min(color_mix.MAX, d / MX_DEG)))
         hue.append(f' .byte {b}, {g}, {r}')
-    inner, outer = (round(16 * (MX_R + s * MX_RS64 / 64)) for s in (-7, 7))
+    inner, outer = (round(16 * (MX_R + s * MX_RS64 / 64)) for s in (-color_mix.MAX, color_mix.MAX))
     sat0, sat1 = (round(256 * s) for s in MX_SAT)
     half = MX_SIZE - 1                                      # half pixels from the middle to the last pixel's
     marks = [(round(2 * MX_R * math.cos(math.radians(a))), round(2 * MX_R * math.sin(math.radians(a)))) for a in MX_ANG]
@@ -401,11 +425,18 @@ def mixwheel():
         [f' .byte {round(math.atan(i / 256) * 256 / math.pi)}' for i in range(257)] + [' .balign 4']
 
 
+def mixnumbers():
+    """-> mixnum.inc's lines and mixmat.inc's: the Color Mix's numbers (research/sl-steps/color_mix.py) for mx_mat and mx_new."""
+    n, rows = color_mix.N, lambda m: ', '.join(str(x) for r in m for x in r)
+    return ([f' .set MX_MAX, {n["max"]}', f' .set MX_SHIFT, {n["shift"]}', f' .set MX_HUE, {n["hue"]}', f' .set MX_SAT, {n["sat"]}',
+             f' .set MX_MAPSH, {n["map_shift"]}'],
+            ['mx_scene:', f' .long {rows(n["scene"])}', 'mx_back:', f' .long {rows(n["back"])}', 'mx_map:', f' .short {rows(n["old_to_new"])}'])
+
+
 def mixtables():
-    import math
-    ux = [round(1024 * math.cos(math.radians(MX_ANG[j] + MX_DEG * h))) for j in range(3) for h in range(-7, 8)]
-    uy = [round(1024 * math.sin(math.radians(MX_ANG[j] + MX_DEG * h))) for j in range(3) for h in range(-7, 8)]
-    assert len(ux) == 45
+    ux = [round(1024 * math.cos(math.radians(MX_ANG[j] + MX_DEG * h))) for j in range(3) for h in range(-color_mix.MAX, color_mix.MAX + 1)]
+    uy = [round(1024 * math.sin(math.radians(MX_ANG[j] + MX_DEG * h))) for j in range(3) for h in range(-color_mix.MAX, color_mix.MAX + 1)]
+    assert len(ux) == 3 * 21       # mx_pub's 21 a color
     return [' .balign 4', 'mx_ux:', ' .short ' + ', '.join(map(str, ux)), 'mx_uy:', ' .short ' + ', '.join(map(str, uy)),
             ' .balign 4']
 

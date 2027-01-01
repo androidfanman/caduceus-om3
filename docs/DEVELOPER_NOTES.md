@@ -943,3 +943,13 @@ Includes the v0.23 Picture Mode rows (never released alone). Full trail: `resear
   at switch-on, and video works with a crop set and after a start with a crop saved.
 - `build.py` `CPU3_HOOKS`: hooks in code CPU 3 runs must sit inside one 16-byte cache line (the SD card build writes
   them while CPU 3 runs and empties only CPU 0's instruction cache); `.hook_csf` moved to 0x610427a0 for it.
+
+## Color Mix in Lightroom's Calibration steps (#270, feature/color-mix-lightroom-steps, SD card build camera-tested)
+- -10..+10, one step = 10 units of a Calibration slider. `mx_mat` (`colourmix.inc`, `.ext15`) builds the matrix in `mx_go`'s place.
+  Its numbers come from `research/sl-steps/color_mix.py`, which also writes LookLab's `color_mix.json`.
+- Older values (camera record, `CURVES.BIN` v1 / v2, photo codes, XMP v1 / v2, LookLab looks) are converted once: `mx_new` on the
+  camera, `webapp/src/mixsteps.ts` in LookLab. Formats: `docs/FORMATS.md`, `docs/PHOTO_CODE.md`.
+- The front dial's Hue steps are turned round (`mx_ev`), so the dot goes the way the color wheel's cursor does (camera-tested).
+- LookLab's curve from JPEG values to light is fitted again on 16 RAW Data Edit copies (`research/sl-steps/wb_shift.py`). The camera's
+  matrix keeps the older curve's numbers (`research/notes/2026-12-31-light-curve-fitted-again-on-raw-copies.md`).
+- Details: `research/notes/2026-12-31-color-mix-in-lightroom-calibration-steps.md`.

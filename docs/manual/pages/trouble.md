@@ -17,7 +17,7 @@
 |Problem|What to do|
 |---|
 |{{i:Films, missing}}There are no films after COLOR 4|Put in a card with **OM3MOD/FILMS.BIN** and half-press the shutter button once. Then check the version: Setup Menu {{arrow}} **6. Reset/Clock/Language/Others** {{arrow}} **Firmware Version** must have a line for Caduceus. Take off a flash or other accessory first, because the line needs room on the page|
-|New films from LookLab do not appear|Half-press once with that card in the camera. In LookLab, check that **Firmware on the camera** is **v0.42 or later**|
+|New films from LookLab do not appear|Half-press once with that card in the camera. In LookLab, check that **Firmware on the camera** is **v0.43 or later**|
 |My changes are gone|The camera saves them when you go back to shooting and when you switch it off. Do not take the battery out before that. In a custom mode, set **Save Settings** to [Hold]. {{see:custom}}|
 |My own films were replaced|The card holds a **FILMS.BIN** with other films. Load your films from your LookLab backup, and save them to the card again|
 |I cannot see grain or Halation|Live view does not show them. Take a photo and enlarge it in playback|

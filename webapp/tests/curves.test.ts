@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { curveDelta, mixMatrix, parseCurves, parseMix } from '../src/curves';
-import { blankLook } from '../src/pack';
+import { MIX_OFF, mixForOld, mixFromOld, oldMixMatrix } from '../src/mixsteps';
+import fixture from './color-mix.fixture.json';
+import { blankLook, parseLook } from '../src/pack';
+import { exportLook } from '../src/om3';
+import { lightroomCalibration, renderColours } from '../src/camcolour';
 import { renderLook } from '../src/preview';
-import { bendSplit } from '../src/split';
+import { SPLIT_K, bendSplit } from '../src/split';
 
 // research/rgbcurves/model.py (feature/rgb-curves, test 4; Catmull-Rom since menu-order) d_at at these inputs, for these 5-point curves
 const TS = [0, 1, 512, 1024, 1500, 2048, 2600, 3072, 3600, 4000, 4095];
@@ -14,6 +19,14 @@ const CASES: Record<string, [number[], number[]]> = {
   zig: [[-7, 7, -7, 7, -7], [-336, -336, 84, 336, 35, -336, 39, 336, 70, -268, -336]],
   sc: [[0, -3, 0, 3, 0], [0, -1, -90, -144, -97, 0, 96, 144, 87, 14, 0]],
 };
+
+describe('split toning', () => {
+  it("has the firmware's strength for each tint", () => {
+    const source = readFileSync(new URL('../../firmware/src/splittone.s', import.meta.url), 'utf8').split('\nst_k:')[1];
+    const rows = [...source.matchAll(/^ \.byte (-?\d+),(-?\d+),(-?\d+)/gm)].slice(0, 12).map((m) => m.slice(1, 4).map(Number));
+    expect(SPLIT_K).toEqual(rows);
+  });
+});
 
 describe('RGB curves', () => {
   it('match the firmware model bit for bit', () => {
@@ -34,8 +47,8 @@ describe('RGB curves', () => {
   });
 });
 
-// research/colourmix/model.py (feature/rgb-curves, test 6): the matrix (s16, 256 = 1.0) for these settings
-const MIX: [number[], number[][]][] = [
+// The matrix (s16, 256 = 1.0) of firmware up to v0.42 for these settings
+const OLD_MIX: [number[], number[][]][] = [
   [[0, 0, 0, 0, 0, 0], [[256, 0, 0], [0, 256, 0], [0, 0, 256]]],
   [[3, 0, 0, 0, 0, 0], [[256, 0, 0], [24, 232, 0], [-24, 0, 280]]],
   [[0, 5, 0, 0, 0, 0], [[256, 0, 0], [-40, 296, 0], [-40, 0, 296]]],
@@ -43,19 +56,48 @@ const MIX: [number[], number[][]][] = [
   [[7, 7, 7, 7, 7, 7], [[368, -112, 0], [0, 368, -112], [-112, 0, 368]]],
 ];
 describe('Colour mix', () => {
-  it('matches the firmware model', () => {
-    for (const [v, want] of MIX) expect(mixMatrix(v).map((r) => r.map((x) => Math.round(x * 256) + 0))).toEqual(want);
+  const whole = (m: number[][]) => m.map((r) => r.map((x) => Math.round(x * 256) + 0));
+  it('matches the firmware model bit for bit (research/sl-steps/color_mix.py)', () => {
+    for (const [v, want] of fixture.matrix as [number[], number[][]][]) expect(mixMatrix(v).map((r) => r.map((x) => x * 256 + 0)), String(v)).toEqual(want);
+    for (const [v, want] of OLD_MIX) expect(whole(oldMixMatrix(v))).toEqual(want);
+  });
+  it('a value of 10 is a Lightroom Calibration slider at 100', () => {
+    ['RedHue', 'RedSaturation', 'GreenHue', 'GreenSaturation', 'BlueHue', 'BlueSaturation'].forEach((slider, i) => {
+      for (const sign of [-1, 1]) {
+        const v = [0, 0, 0, 0, 0, 0]; v[i] = 10 * sign;
+        const l = { ...blankLook('colour', 't'), color_mix: v }, want = lightroomCalibration((k) => (k === slider ? 100 * sign : 0), 'natural')!;
+        for (const c of [[0.5, 0.5, 0.5], [0.6, 0.5, 0.45], [0.4, 0.5, 0.6]] as [number, number, number][]) {
+          const got = renderColours(l, Float32Array.from(c)), none = renderColours(blankLook('colour', 't'), Float32Array.from(c));
+          want(c).forEach((x, k) => expect(Math.abs(x - c[k] - got[k] + none[k]), `${slider} ${10 * sign}`).toBeLessThan(0.004));
+        }
+      }
+    });
+  });
+  it('converts older values, and back for older firmware, as the model does', () => {
+    for (const [v, want] of fixture.convert) expect(mixFromOld(v), String(v)).toEqual(want);
+    for (const [v, want] of fixture.back) expect(mixForOld(v).mix, String(v)).toEqual(want);
+    expect(mixForOld([0, 2, 0, -2, 1, 0]).off).toBeLessThan(MIX_OFF);
+    expect(mixForOld([10, 10, 0, 0, 0, 0]).off).toBeGreaterThan(MIX_OFF);
+  });
+  it('converts a saved look once: the field and the schema tell the steps', () => {
+    const old = { ...exportLook(blankLook('colour', 't')), mix: [3, -1, 0, 4, -5, 2] }, look = parseLook(old);
+    expect(look.color_mix).toEqual(mixFromOld([3, -1, 0, 4, -5, 2]));
+    expect(parseLook(JSON.parse(JSON.stringify(look))).color_mix).toEqual(look.color_mix);
+    const again = JSON.parse(JSON.stringify(exportLook(look)));
+    expect(again.schema).toBe('caduceus-om3-look/2');
+    expect(parseLook(again).color_mix).toEqual(look.color_mix);
+    expect(exportLook(blankLook('colour', 't')).schema).toBe('caduceus-om3-look/1');
   });
   it('parses only valid mixes, flat ones drop out', () => {
-    expect(parseMix([0, 1, 0, 0, 0, -7])).toEqual([0, 1, 0, 0, 0, -7]);
+    expect(parseMix([0, 1, 0, 0, 0, -10])).toEqual([0, 1, 0, 0, 0, -10]);
     expect(parseMix([0, 0, 0, 0, 0, 0])).toBeUndefined();
-    expect(parseMix([0, 8, 0, 0, 0, 0])).toBeUndefined();
+    expect(parseMix([0, 11, 0, 0, 0, 0])).toBeUndefined();
     expect(parseMix([1, 2, 3])).toBeUndefined();
   });
   it('keeps greys grey and moves colours in the preview', () => {
     const src: any = { width: 2, height: 1, data: new Uint8ClampedArray([128, 128, 128, 255, 200, 40, 40, 255]) };
     const dst: any = { width: 2, height: 1, data: new Uint8ClampedArray(8) };
-    const l = blankLook('colour', 't'); l.mix = [7, 0, 0, 0, 0, 0];      // red toward yellow
+    const l = blankLook('colour', 't'); l.color_mix = [7, 0, 0, 0, 0, 0];      // red toward yellow
     renderLook(src, dst, l, { advice: true, camera: 'om3' });
     expect(Math.abs(dst.data[0] - dst.data[1]) + Math.abs(dst.data[1] - dst.data[2])).toBeLessThanOrEqual(1);
     const ref: any = { width: 2, height: 1, data: new Uint8ClampedArray(8) };

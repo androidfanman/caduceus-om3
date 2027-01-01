@@ -303,6 +303,7 @@ TUNED_SHARP = {'Gold 200': -1}
 # (R 5 points, G 5 points, B 5 points, mix [hue R, sat R, hue G, sat G, hue B, sat B]), -7..7. Fitted on top of GRADED
 # to the films' colour-chart reference (Kodachrome 64 / CineStill 800T: the mix only, to reference-photo statistics);
 # research/NOTES.md "LookLab: RGB curves and colour mix". Not in LOOKS.BIN: the camera's films don't carry them yet.
+MIX_LEFT = .8    # the most a film may differ from its grade after the conversion below (CIEDE2000, a mean)
 CURVES_MIX = {
     'Pro 400H': ([0, -3, 0, 0, 0], [0, -1, 1, 0, 0], [0, -1, 0, -1, 0], [0, 0, 0, -1, 0, 0]),   # #205, 2026-12-23
     'Pro 160S': ([1, -1, -3, -2, -1], [0, -1, 2, 1, -1], [-1, 2, 1, 1, 0], [0, 0, -2, -2, 1, 0]),
@@ -397,6 +398,15 @@ if not RECIPES:
     for f in out:
         if any(f['hue']):
             f['hue_flat'] = list(f['hue']); f['hue'] = hue_to_even(f['hue'])
+# Color Mix in Lightroom's steps (firmware v0.43 on): CURVES_MIX / OWNER keep the numbers the films were graded with, -7..7
+# in the steps of firmware up to v0.42; `color_mix` is the nearest in the new ones, `mix` stays for the older files.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'research', 'sl-steps'))
+import color_mix
+if not RECIPES:
+    for f in out:
+        if f.get('mix'):
+            f['color_mix'], left = color_mix.convert(f['mix'])
+            assert left < MIX_LEFT, (f['name'], left)
 names = [f['name'] for f in out]
 assert len(set(names)) == len(names), 'duplicate names'
 assert all(k in names and -4 <= v <= 2 for k, v in SHARP.items()), 'SHARP: unknown film or out of range'

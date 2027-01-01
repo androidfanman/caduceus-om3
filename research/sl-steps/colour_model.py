@@ -7,7 +7,9 @@ and the measured patch colours in data/*.json (collect_patches.py makes them fro
   colour_model.py areas                                   each camera colour's area, peak and strength at +5
   colour_model.py camera hue.Magenta=5 sat.Violet=-2      what these camera steps do, by hue angle
   colour_model.py lightroom hue.orange=40 sat.red=-20     what these Lightroom sliders do, per chart colour
-  colour_model.py export [OUT.json]                       the numbers LookLab uses (webapp/src/data/measured_colour.json)
+  colour_model.py mix hue.red=5 sat.blue=-3               what these Color Mix steps do, by hue angle, and their matrix
+  colour_model.py export [OUT.json]                       the numbers LookLab uses (webapp/src/data/measured_colour.json), and
+                                                          with no OUT.json the Color Mix's too (color_mix.py)
   colour_model.py check                                   the model's error on the measured photos
 
 LookLab turns films into Lightroom sliders and back with these numbers (webapp/src/camcolour.ts).
@@ -25,7 +27,9 @@ colours and Lightroom bands add up; straight lines between Lightroom's 12 chart 
 import functools, json, re, sys
 from pathlib import Path
 import numpy as np
-from sector_edges import LENGTH, NAMES, SAT_GAIN, SAT_STEP, START, angle, deg, place
+import color_mix
+from color_space import angle, chroma, lstar, rgb_of, ycc
+from sector_edges import LENGTH, NAMES, SAT_GAIN, SAT_STEP, START, deg, place
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -38,6 +42,7 @@ SLOTS = range(12)
 MAX_STEP = 5                 # the camera's settings go -5..+5
 TAB_ZERO, TAB_COLS = 7, 16   # hue_tab: step 0's column, halfwords per colour
 LUM_COLS = 15                # hl_lut: lightness raw for steps -7..+7
+PRIMARIES = ['red', 'green', 'blue']
 BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta']
 VALUES = [v for v in range(-100, 101, 20) if v]
 LR_COLOURS = 12              # lightroom.json: the chart's colours come first, then grey and white
@@ -50,19 +55,8 @@ def wrap(d):
     return (np.asarray(d) + 180) % 360 - 180
 
 
-def chroma(rgb):
-    r, g, b = rgb
-    return float(np.hypot(-.1687 * r - .3313 * g + .5 * b, .5 * r - .4187 * g - .0813 * b))
-
-
-def lstar(rgb):
-    v = np.asarray(rgb, float)
-    y = np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4) @ [.2126, .7152, .0722]
-    return float(116 * np.cbrt(y) - 16 if y > .008856 else 903.3 * y)
-
-
-CHANGE = {'hue': lambda a, b: float(wrap(angle(b) - angle(a))), 'sat': lambda a, b: chroma(b) / chroma(a) - 1,
-          'lum': lambda a, b: lstar(b) - lstar(a)}
+CHANGE = {'hue': lambda a, b: float(wrap(angle(b) - angle(a))), 'sat': lambda a, b: float(chroma(b) / chroma(a)) - 1,
+          'lum': lambda a, b: float(lstar(b) - lstar(a))}
 
 
 # --- the camera -------------------------------------------------------------------------------------------------------
@@ -167,10 +161,6 @@ def hue_full():
     return fit('hue')[1]
 
 
-def ycc_luma(rgb):
-    return float(np.dot(rgb, [.299, .587, .114]))
-
-
 def luma_readings():
     """(axis, slots' summed raw, chroma before, change of Y) per unclipped patch of the FITTED photos. The camera keeps Y
     for Hue and Saturation; Lightness adds to it in proportion to raw x chroma."""
@@ -191,7 +181,7 @@ def luma_of(copies, base):
             a, b = base[p[0], p[1]], p[2:]
             raw = float(weights([angle(a)])[0] @ np.array(c['raw'][axis]))
             if raw and min(*a, *b) > CLIPPED and max(*a, *b) < 1 - CLIPPED:
-                out.append((axis, raw, chroma(a), ycc_luma(b) - ycc_luma(a)))
+                out.append((axis, raw, chroma(a), float(ycc(b)[0] - ycc(a)[0])))
     return out
 
 
@@ -299,6 +289,33 @@ def lightroom_strength():
     return out
 
 
+# --- Color Mix (color_mix.py): a 3 x 3 in light, before the 12 colours ------------------------------------------------
+
+MIX_Y, MIX_CHROMA = .5, .2   # the colours mix_change looks at
+
+
+def mix_values(hue=None, sat=None):
+    """{'red': 5} for each axis -> the six values as the camera stores them."""
+    return [(d or {}).get(p, 0) for p in PRIMARIES for d in (hue, sat)]
+
+
+def mixed(values, rgb):
+    """JPEG colours (0..1, rows) after the Color Mix, through the camera's own curve to light and back."""
+    curve = json.loads((DATA / 'wb_light.json').read_text())['curve']
+    x = np.linspace(0, 1, len(curve))
+    light = np.interp(rgb, x, curve) @ np.array(color_mix.matrix(values)).T / 256
+    return np.interp(np.clip(light, 0, 1), curve, x)
+
+
+def mix_change(values, angles):
+    """{axis: the change at each angle}, in the units of AXES, on colours of Y MIX_Y and chroma MIX_CHROMA."""
+    a = np.radians(np.asarray(angles, float))
+    cb, cr = MIX_CHROMA * np.cos(a), MIX_CHROMA * np.sin(a)
+    before = rgb_of(MIX_Y, cb, cr)
+    after = mixed(values, before)
+    return {x: np.array([CHANGE[x](p, q) for p, q in zip(before, after)]) for x in AXES}
+
+
 # --- command line -----------------------------------------------------------------------------------------------------
 
 def parse(args, names, limit):
@@ -330,6 +347,16 @@ def show_camera(want):
         for a, c in zip(grid, camera_change(axis, [named.get(n, 0) for n in NAMES], grid)):
             if round(abs(c), DIGITS[axis]):
                 print(f'  angle {a:3}: {c:+.{DIGITS[axis]}f}')
+
+
+def show_mix(want):
+    if 'lum' in want:
+        sys.exit('Color Mix has hue and sat only')
+    values, grid = mix_values(**want), range(0, 360, 30)
+    print('matrix (256 = 1.0):', color_mix.matrix(values))
+    print('angle  hue deg   sat x  lum L*')
+    for a, h, c, l in zip(grid, *mix_change(values, grid).values()):
+        print(f'{a:5} {h:+8.1f} {1 + c:7.2f} {l:+7.1f}')
 
 
 def show_lightroom(want):
@@ -366,6 +393,8 @@ def export(path=ROOT / 'webapp/src/data/measured_colour.json'):
                           'sliders': {x: [{y: [num(row, y) for row in tables[x, b, y]] for y in AXES} for b in BANDS] for x in AXES},
                           'calibration': calibration.numbers()}}
     Path(path).write_text(json.dumps(data, separators=(',', ':')) + '\n')
+    if Path(path) == color_mix.MEASURED:                     # its numbers come from this file
+        color_mix.write()
 
 
 def errors(name, axis, peak=None):
@@ -383,6 +412,10 @@ def show_check():
               f'{rms(err):.2f} RMS, {np.abs(err).max():.2f} at worst {UNIT[axis]} (peak mid-area instead: {rms(mid):.2f})')
 
 
+    print('Color Mix, whole numbers against the exact matrix:', end=' ')
+    color_mix.check()
+
+
 def main():
     cmd, args = (sys.argv[1:2] or [''])[0], sys.argv[2:]
     if cmd == 'areas':
@@ -391,6 +424,8 @@ def main():
         show_camera(parse(args, NAMES, MAX_STEP))
     elif cmd == 'lightroom':
         show_lightroom(parse(args, BANDS, 100))
+    elif cmd == 'mix':
+        show_mix(parse(args, PRIMARIES, color_mix.MAX))
     elif cmd == 'export' and len(args) < 2:
         export(*args)
     elif cmd == 'check':

@@ -2446,5 +2446,93 @@
     "blackAndWhite": false
    }
   }
- ]
+ ],
+ "om32Mix10": {
+  "note": "Made with firmware/photocode.py encode2: Color Mix in the steps of firmware v0.43, to 10.",
+  "code": "om3.2.ARAAEQABHxAAIxDwDw_-8A_wAAIAADEQABPwAAAAAAAQ48UAAAAAAAB5B5cAALxg",
+  "bytes": [
+   0,
+   1,
+   1,
+   0,
+   0,
+   0,
+   1,
+   1,
+   0,
+   0,
+   0,
+   1,
+   1,
+   -1,
+   1,
+   0,
+   0,
+   0,
+   2,
+   3,
+   1,
+   0,
+   -1,
+   0,
+   0,
+   -1,
+   0,
+   -1,
+   -1,
+   -2,
+   -1,
+   0,
+   0,
+   -1,
+   -1,
+   0,
+   0,
+   0,
+   0,
+   2,
+   0,
+   0,
+   0,
+   0,
+   3,
+   1,
+   1,
+   0,
+   0,
+   0,
+   1,
+   3,
+   -1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "expect": {
+   "colourMix": {
+    "red": {
+     "hue": 10,
+     "strength": -10
+    },
+    "green": {
+     "hue": 0,
+     "strength": 8
+    },
+    "blue": {
+     "hue": -9,
+     "strength": 7
+    }
+   },
+   "colourMixMax": 10,
+   "channelSwap": "Off"
+  }
+ }
 }

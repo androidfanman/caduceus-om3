@@ -5,7 +5,7 @@ Per UI colour (slot 0 Yellow .. 11 Yellow-green): START and LENGTH of its hue ar
 Saturation step is worth: SAT_STEP (Saturation +, Saturation -) x SAT_GAIN / 256 / 5. All from the 12 records at
 0x606ba608 (28 bytes) and the pointer table at 0x606d413c, as the colour builder 0x60518381 reads them.
 usage: sector_edges.py [DECODED_MAIN_BLOCK]   (prints the areas; with the decoded block, compares every constant)"""
-import math, struct, sys
+import struct, sys
 
 CIRCLE = 32768
 NAMES = ['Yellow', 'Orange', 'Orange-red', 'Red', 'Magenta', 'Violet', 'Blue', 'Blue-cyan', 'Cyan', 'Green-cyan',
@@ -21,12 +21,6 @@ MAIN_BASE, RECORDS, RECORD_SIZE, STEP_POINTERS = 0x60021020, 0x606ba608, 28, 0x6
 
 def deg(v):
     return v * 360 / CIRCLE
-
-
-def angle(rgb):
-    """Hue as the angle in the JPEG's Cb / Cr plane, degrees."""
-    r, g, b = rgb
-    return math.degrees(math.atan2(.5 * r - .4187 * g - .0813 * b, -.1687 * r - .3313 * g + .5 * b)) % 360
 
 
 def place(slot, a):

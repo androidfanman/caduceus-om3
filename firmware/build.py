@@ -502,6 +502,8 @@ def build(defaults, testfile, out):
     (out / 'rgbpics2.inc').write_text('\n'.join(rg2) + '\n')
     (out / 'mixwheel.inc').write_text('\n'.join(rgbpics.mixwheel()) + '\n')   # color mix: its wheel's shapes and colors
     (out / 'mixtab.inc').write_text('\n'.join(rgbpics.mixtables()) + '\n')   # colour mix: the Mix page's tables
+    for name, lines in zip(('mixnum.inc', 'mixmat.inc'), rgbpics.mixnumbers()):    # color mix: the matrix's numbers
+        (out / name).write_text('\n'.join(lines) + '\n')
     import gridlines                          # #104 framing-lines-3: the Cross / Ticks list pictures (.ext16)
     (out / 'fgpics.inc').write_text(gridlines.pics_inc())
     pay = mkicons.peak_picture()                 # peaking from the menu: "PEAK" (peakhooks.s pk_pay)
@@ -1586,7 +1588,7 @@ def xmp_include():
     fills); a list of n numbers is kind 16 + n."""
     j = json.loads((ROOT / 'docs' / 'xmp-fields.json').read_text())
     pre, ns, rlen = j['prefix'], j['namespace'], j['record']
-    assert pre == 'cad' and j['version'] == 2 and rlen == 88 and '"' not in ns and '\\' not in ns   # the block spells ` cad:`
+    assert pre == 'cad' and j['version'] == 3 and rlen == 88 and '"' not in ns and '\\' not in ns   # the block spells ` cad:`
     KIND = dict(const=1, look=2, film=3, num=4, half=6, wbmode=7, wbkelvin=8)     # xblock.s xb_xfmt; list: 16 + count
     s = f' xmlns:{pre}="{ns}"'
     q = lambda t: t.replace(chr(34), chr(92) + chr(34))

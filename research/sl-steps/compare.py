@@ -8,7 +8,8 @@ usage: compare.py WANTED.jpg GOT.jpg [--film NAME [RECIPES.json] | --preset FILE
 import subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
-from photos import blocks, de2000, even, lab
+from color_space import de2000, lab
+from photos import blocks, even
 
 WEBAPP = Path(__file__).resolve().parents[2] / 'webapp'
 EVEN, DARK = 20, 40                      # levels

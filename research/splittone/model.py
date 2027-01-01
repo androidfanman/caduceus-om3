@@ -16,8 +16,12 @@ Black and white stay put, the curve stays rising (|K| <= 127 -> slope change <= 
 usage: python3 model.py [MAIN.decoded.bin] [preview.png]   (default $OM3_MAIN). Prints the grey tints of example
 looks; with a PNG path also draws a grey ramp + colour strips for them (needs Pillow).
 """
-import math, os, sys
+import importlib.util, math, os, pathlib, sys
 import numpy as np
+
+_spec = importlib.util.spec_from_file_location('rgb_curves', pathlib.Path(__file__).resolve().parents[1] / 'rgbcurves/model.py')
+rgb_curves = importlib.util.module_from_spec(_spec)          # under its own name: several models here are a model.py
+_spec.loader.exec_module(rgb_curves)
 
 BASE, BASE_CURVE = 0x60021020, 0x6066c04c          # picture-mode curve object (column 0)
 CHROMA = [0, 2, 4, 6, 8, 10]                       # strength 0..5 -> grey tint at the weight peak, 8-bit Cb/Cr units
@@ -46,21 +50,28 @@ def strength(code):
     checks) -> strength 0..10: v >= 0 -> 2v (a v0.26 value keeps its strength), v < 0 -> -2v - 1 (the odd steps)."""
     return 2 * code if code >= 0 else -2 * code - 1
 
-def bend28(curve, ks, kh, balance=0):
-    """v0.28 (firmware st_run, bit-exact in om-emu): half the v0.26 step (>> 9), and the Tone Balance b (-5..+5) moves
-    the hand-over point c = 2048 - 256 b: the weights are taken at u (= t when b = 0), u = t * 2048 / c below c and
-    2048 + (t - c) * 2047 / (4095 - c) above (16.16 factors, as the camera). + = the highlight colour covers more.
-    ks, kh: st_k[colour] x strength (t2: 0..10, see strength()) per channel; 10 at >> 9 = v0.26's 5 at >> 8. Each of the camera's two table parts (256 + 64 entries) is
-    kept rising on its own (running max); here one 256-entry curve."""
-    c = 2048 - 256 * max(-5, min(5, balance)); f1 = 134217728 // c; f2 = 134152192 // (4095 - c)
+def tables(table, ks, kh, balance=0, curves=((), (), ())):
+    """What v0.28's st_run makes of one stock table: its R, G and B tables (bit-exact in om-emu). Half the v0.26 step
+    (>> 9), and the Tone Balance b (-5..+5) moves the hand-over point c = 2048 - 256 b: the weights are taken at u (= t
+    when b = 0), u = t * 2048 / c below c and 2048 + (t - c) * 2047 / (4095 - c) above (16.16 factors, as the camera).
+    + = the highlight colour covers more. ks, kh: st_k[colour] x strength (t2: 0..10, see strength()) per channel; 10 at
+    >> 9 = v0.26's 5 at >> 8. Each channel's RGB curve (research/rgbcurves/model.py) is added in the same pass. Each of
+    the camera's two table parts (256 + 64 entries) is kept rising on its own (running max)."""
+    c = 2048 - 256 * max(-5, min(5, balance))
+    f1, f2 = 134217728 // c, 134152192 // (4095 - c)
     out = []
     for ch in range(3):
-        res, mx = [], 0
-        for t in (int(x) for x in curve):
-            u = (t * f1) >> 16 if t < c else (((t - c) * f2) >> 16) + 2048
-            sv = 4095 - u; ws = ((u * sv >> 12) * sv) >> 12; wh = ((u * u >> 12) * sv) >> 12
-            v = max(mx, max(0, min(4095, t + ((ks[ch] * ws + kh[ch] * wh) >> 9)))); mx = v; res.append(v)
-        out.append(np.array(res))
+        p = rgb_curves.prm(curves[ch]) if any(curves[ch]) else None
+        for part in (table[:256], table[256:]):
+            mx = 0
+            for t in map(int, part):
+                u = (t * f1) >> 16 if t < c else (((t - c) * f2) >> 16) + 2048
+                s = 4095 - u
+                d = (ks[ch] * (((u * s >> 12) * s) >> 12) + kh[ch] * (((u * u >> 12) * s) >> 12)) >> 9
+                if p:
+                    d += rgb_curves.d_at(p, t)
+                mx = max(mx, max(0, min(4095, t + d)))
+                out.append(mx)
     return out
 
 def ycc(r, g, b):

@@ -402,13 +402,13 @@ ex_cd1:
  mov ex_nb + 32,a1
  movbu d1,(12,a1)
  cmp 6,d0                         /* photo-code-4: byte 45 = the Color Channels value 0..5 (black and white: 6 + */
- bcs 5f                           /* its filter byte, the slot's +1); bytes 46 / 47 stay 0 (spare) */
+ bcs 5f                           /* its filter byte, the slot's +1) */
  movbu (1,a0),d1
  call sw_flt,[],0
  add d1,d0
 5:
  movbu d0,(13,a1)
- mov ex_nb + 44,a3
+ mov ex_nb + 41,a3
 3:
  movbu (a0),d0
  and 15,d0
@@ -421,6 +421,7 @@ ex_cd1:
  inc a1
  cmp a3,a1
  bne 3b
+ call ex_mix,[d2,d3,a2,a3],20     /* the mix, and bytes 46, 47 */
  mov (ex_rk),d0
  cmp d2,d0
  bne 1f
@@ -570,6 +571,53 @@ ex_rec:                           /* COLOR k's settings at the last half-press (
  .space 64
 ex_out:                           /* the record as coded (ex_cd1) */
  .space 64
+
+/* ex_mix: `call ex_mix,[d2,d3,a2,a3],20`, a0 = a mix's six values, a1 = the code's byte 41: the values cut to -7..+7, one
+ * nibble each, then (byte 46) bit 7 = Lightroom's steps and in its bits 5..0 and byte 47's 7..2 what each value has past 7,
+ * 2 bits a value, the first at the top (docs/FORMATS.md, "Photo code"). Uses d0, d1, a0, a1. */
+ex_mix:
+ mov a0,a2
+ mov a1,a3
+ mov a0,a1
+ add 6,a1
+ clr d2                           /* the nibbles */
+ clr d3                           /* past 7 */
+1:
+ asl 4,d2
+ asl2 d3
+ movbu (a2),d0
+ extb d0
+ mov d0,d1
+ cmp 0,d1
+ bge 2f
+ not d1
+ inc d1
+2:
+ add -7,d1
+ ble 4f
+ or d1,d3
+ cmp 0,d0
+ mov 7,d0
+ bge 4f
+ mov -7,d0
+4:
+ and 15,d0
+ or d0,d2
+ inc a2
+ cmp a1,a2
+ bne 1b
+ movbu d2,(2,a3)
+ lsr 8,d2
+ movbu d2,(1,a3)
+ lsr 8,d2
+ movbu d2,(a3)
+ mov d3,d0
+ lsr 6,d0
+ or 0x80,d0
+ movbu d0,(5,a3)
+ asl2 d3
+ movbu d3,(6,a3)
+ ret [d2,d3,a2,a3],20
 
 /* ex_live: `call ex_live,[d2,d3,a2,a3],48` at each half-press (the first: sd_load; then lg_pr after the editor's save),
  * in the HLS_EVENT task only (the gate of pr_gate / lg_write; the settings getter is safe there, not in the capture:

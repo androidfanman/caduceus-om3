@@ -19,11 +19,13 @@ rows hb_gid[0]), then per field its text part (hb_tx) and its slider part (gradi
 caret table hb_mk). hbar.s does exactly what stream() does.
 
 usage: mkhbar.py OUT.inc [--preview PNG]"""
-import argparse, colorsys, json, struct
+import argparse, colorsys, json, struct, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
+sys.path.append(str(Path(__file__).resolve().parents[1] / 'research/sl-steps'))
+from color_space import rgb_of, ycc
 
 W, H = 409, 64                        # #175 (owner, 2026-12-15: "Shorter bars"): to just left of the camera's "Reset
                                       # [OK Hold]" guide, which the camera draws over the picture (rear x 604, viewfinder
@@ -85,7 +87,7 @@ def hsv(h, s=1.0, v=1.0):
 
 def _ycc(c):
     r, g, b = colorsys.hsv_to_rgb(HUE[c] / 360, BASE_S, BASE_V)
-    return (0.299 * r + 0.587 * g + 0.114 * b, -0.168736 * r - 0.331264 * g + 0.5 * b, 0.5 * r - 0.418688 * g - 0.081312 * b)
+    return ycc((r, g, b))
 
 
 def hue_sat(c, h, s):
@@ -94,7 +96,7 @@ def hue_sat(c, h, s):
     a = np.radians(CAMERA['step']['hue'][h + 5][c] * min(1, np.hypot(cb, cr) / CAMERA['hueFull']))
     m = min(3, max(0, 1 + CAMERA['step']['sat'][s + 5][c]))
     cb, cr = m * (cb * np.cos(a) - cr * np.sin(a)), m * (cb * np.sin(a) + cr * np.cos(a))
-    return [255 * (y + 1.402 * cr), 255 * (y - 0.344136 * cb - 0.714136 * cr), 255 * (y + 1.772 * cb)]
+    return 255 * rgb_of(y, cb, cr)
 
 
 def lum(c, l):

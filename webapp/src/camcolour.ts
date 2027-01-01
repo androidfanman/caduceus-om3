@@ -6,27 +6,26 @@
 // area, full at its peak, straight lines between. Overlapping colours add up.
 import measured from './data/measured_colour.json';
 import { CHANNELS, mixIsFlat, mixMatrix, withSwap } from './curves';
+import { blueOf, brightness, cbOf, clamp, clamp01, crOf, dec, greenOf, redOf, yOf, type RGB as Rgb } from './lab';
+import { apply, inverse, mul, primaryShift } from './matrix';
 import type { Look } from './pack';
 import { OM3_CAL, hueStepsNow, om3ContrastCurve, type HueSteps } from './preview';
 import { bendSplit } from './split';
 import { previewToneLut } from './tone';
 
-export type Rgb = [number, number, number];
+export type { Rgb };
 const CAM = measured.camera, LR = measured.lightroom;
 const STEP0 = 5;                                       // the step tables run -5..+5
-const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
-const clamp01 = (x: number) => clamp(x, 0, 1);
 const mod360 = (x: number) => ((x % 360) + 360) % 360;
 export const turn = (from: number, to: number) => mod360(to - from + 180) - 180;
 
-const dec = (x: number) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
-const lumaOf = ([r, g, b]: Rgb) => 0.299 * r + 0.587 * g + 0.114 * b;
-const cbcr = ([r, g, b]: Rgb) => [-0.168736 * r - 0.331264 * g + 0.5 * b, 0.5 * r - 0.418688 * g - 0.081312 * b];
-const toRgb = (y: number, cb: number, cr: number): Rgb => [y + 1.402 * cr, y - 0.344136 * cb - 0.714136 * cr, y + 1.772 * cb];
+const lumaOf = (c: Rgb) => yOf(...c);
+const cbcr = (c: Rgb): [number, number] => [cbOf(...c), crOf(...c)];
+const toRgb = (y: number, cb: number, cr: number): Rgb => [redOf(y, cr), greenOf(y, cb, cr), blueOf(y, cb)];
 export const angleOf = (c: Rgb) => { const [cb, cr] = cbcr(c); return mod360((Math.atan2(cr, cb) * 180) / Math.PI); };
 export const chromaOf = (c: Rgb) => Math.hypot(...cbcr(c));
 export const lstar = (c: Rgb) => {
-  const y = 0.2126 * dec(c[0]) + 0.7152 * dec(c[1]) + 0.0722 * dec(c[2]);
+  const y = brightness(dec(c[0]), dec(c[1]), dec(c[2]));
   return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
 };
 
@@ -104,16 +103,10 @@ export function fromLight(l: number): number {
   while (lo < SEGMENTS - 1 && CURVE[lo + 1] <= x) lo++;
   return (lo + (x - CURVE[lo]) / (CURVE[lo + 1] - CURVE[lo])) / SEGMENTS;
 }
-const mul = (a: number[][], b: number[][]) => a.map((r) => [0, 1, 2].map((c) => r[0] * b[0][c] + r[1] * b[1][c] + r[2] * b[2][c]));
-function inverse(m: number[][]): number[][] {
-  const co = (r: number, c: number) => m[(r + 1) % 3][(c + 1) % 3] * m[(r + 2) % 3][(c + 2) % 3] - m[(r + 1) % 3][(c + 2) % 3] * m[(r + 2) % 3][(c + 1) % 3];
-  const det = [0, 1, 2].reduce((t, c) => t + m[0][c] * co(0, c), 0);
-  return [0, 1, 2].map((r) => [0, 1, 2].map((c) => co(c, r) / det));
-}
 const FROM_SENSOR = CAM.light.matrix, TO_SENSOR = inverse(FROM_SENSOR);
 
 /** The look's colour mix and Channel Swap (3 x 3 in light), or null. */
-const matrixOf = (look: Look) => withSwap(mixIsFlat(look.mix) ? null : mixMatrix(look.mix!), look.swap);
+const matrixOf = (look: Look) => withSwap(mixIsFlat(look.color_mix) ? null : mixMatrix(look.color_mix!), look.swap);
 /** The WB shift as a 3 x 3 in light: the camera changes the sensor's red and blue, before its colour matrix. */
 function wbMatrix(look: Look): number[][] | null {
   const ab = look.wb?.a_b ?? 0, gm = look.wb?.g_m ?? 0, step = CAM.light.wbStep;
@@ -127,15 +120,13 @@ export function lightMatrix(look: Look): number[][] | null {
 }
 /** A 3 x 3 in light; clipped to 0..1 as the camera. */
 function develop(c: Rgb, m: number[][] | null): Rgb {
-  if (!m) return c;
-  const [r, g, b] = c.map(toLight);
-  return m.map((x) => fromLight(x[0] * r + x[1] * g + x[2] * b)) as Rgb;
+  return m ? apply(m, c.map(toLight)).map(fromLight) as Rgb : c;
 }
 
 /** One colour after the look's colour mix, Channel Swap and 12 colours (no tone, no tints). Not clipped. */
 export function mixAndHsl(look: Look, c: Rgb): Rgb {
   const a = develop(c, matrixOf(look));
-  return engine(look, lumaOf(a), ...(cbcr(a) as [number, number]));
+  return engine(look, lumaOf(a), ...cbcr(a));
 }
 
 /** Colours (n x 3 values, 0..1) as the camera's JPEG has them with this look, from the JPEG without one: WB shift, Color
@@ -267,21 +258,14 @@ export function lightroomHsl(look: Look): { hsl: LrHsl; before: number; after: n
 }
 
 // ---------------------------------------------------------------- Lightroom's six Calibration sliders
-const PRIMARIES = ['Red', 'Green', 'Blue'] as const, IDENTITY = [0, 1, 2].map((r) => [0, 1, 2].map((c) => +(r === c)));
-/** All Hue or all Saturation sliders as one 3 x 3 (each row adds up to 1): Hue moves a primary's light towards the next
- *  primary, Saturation takes it from the other two. The same form as Color Mix (curves.ts mixMatrix). */
-function primaryShift(values: number[], next: number, prev: number): number[][] {
-  const m = IDENTITY.map((r) => [...r]);
-  values.forEach((v, j) => { m[(j + 1) % 3][j] += next * v; m[(j + 2) % 3][j] += prev * v; });
-  return m.map((r, i) => { const off = r.reduce((t, x) => t + x, 0) - 1; return r.map((x, c) => (c === i ? x - off : x)); });
-}
+const PRIMARIES = ['Red', 'Green', 'Blue'] as const;
 /** What Lightroom's Calibration sliders (RedHue .. BlueSaturation, -100..100) do to one color of a finished picture on the
- *  given profile, or null when all are 0. Measured (research/sl-steps/calibration.py): a 3 x 3 in the scene's light. */
+ *  given profile, or null when all are 0. The Color Mix has the same form (curves.ts mixMatrix). Measured (research/sl-steps/calibration.py): a 3 x 3 in the scene's light. */
 export function lightroomCalibration(value: (slider: string) => number, profile: 'natural' | 'standard'): ((c: Rgb) => Rgb) | null {
   const [hue, sat] = ['Hue', 'Saturation'].map((k) => PRIMARIES.map((p) => clamp(value(p + k), -100, 100) / 100));
   if (![...hue, ...sat].some(Boolean)) return null;
-  const at = LR.calibration, scene = at.scene[profile];
-  const m = mul(inverse(scene), mul(mul(primaryShift(sat, -at.sat, -at.sat), primaryShift(hue, at.hue, -at.hue)), scene));
+  const at = LR.calibration, scene = at.scene[profile], by = (v: number[], k: number) => v.map((x) => x * k);   // all Hue first, then all Saturation
+  const m = mul(inverse(scene), mul(mul(primaryShift(by(sat, -at.sat), by(sat, -at.sat)), primaryShift(by(hue, at.hue), by(hue, -at.hue))), scene));
   return (c) => develop(c, m);
 }
 

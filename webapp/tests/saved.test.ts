@@ -35,7 +35,7 @@ describe('saved film sims', () => {
   it('round-trips through storage, curves and mix included; broken or missing storage gives none', () => {
     const l = look('Test look', 3);
     l.rgb = { r: [1, 1, 2, 2, 3], g: [0, 0, 0, 0, 0], b: [0, -1, 0, 1, 1] };
-    l.mix = [1, 1, -2, -3, 2, -1];
+    l.color_mix = [1, 1, -2, -3, 2, -1];
     const back = readSaved(writeSaved(putSaved([], l).looks));
     expect(back).toHaveLength(1);
     expect(back[0]).toEqual(savedCopy(l));

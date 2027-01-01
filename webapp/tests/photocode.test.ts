@@ -52,6 +52,8 @@ describe('om3.1 photo code', () => {
   });
 });
 
+import { mixFromOld } from '../src/mixsteps';
+
 // om3.2 (2026-11-24): the code alone in the photo. Written by the firmware (om-emu, test
 // photo-code-om32-carries-every-picture-mode-row; the curves, mix and grain are that test's made-up values).
 const CAM32 = 'om3.2.ARAAEQABHxAAIxDwDw_-8A_wAAIAADEQABPwAAAAAAAQ48UAYKCQAgc_BLKU';
@@ -62,39 +64,39 @@ describe('om3.2 photo code', () => {
     const l = lookFromPhotoCode(CAM32);
     expect(l.name).toBe('From photo');
     expect(l.rgb).toEqual({ r: [1, -2, 3, -4, 5], g: [0, 6, 0, -6, 0], b: [-7, 0, 2, 0, 7] });
-    expect(l.mix).toEqual([3, -1, 0, 4, -5, 2]);
+    expect(l.color_mix).toEqual(mixFromOld([3, -1, 0, 4, -5, 2]));   // a code of firmware up to v0.42
     expect(l.film_grain).toBe(3); expect(l.grain_strength).toBe(4); expect(l.grain_size).toBe(3);
   });
   it('a film as built: its built-in curves and mix, no grain given', () => {
     const l = lookFromPhotoCode(BUILT32);
     expect(l.rgb).toEqual({ r: [0, 1, 0, -1, 0], g: [2, 0, 0, 0, -2], b: [0, 0, -3, 0, 0] });
-    expect(l.mix).toEqual([-2, 5, 1, 0, 0, -6]);
+    expect(l.color_mix).toEqual(mixFromOld([-2, 5, 1, 0, 0, -6]));
     expect(l.grain_strength).toBeUndefined(); expect(l.grain_size).toBeUndefined();
   });
   it('its first 64 values read as the om3.1 code of the same film', () => {
     const old = 'om3.1.' + CAM32.slice(6, 49);
     expect(Array.from(recordFromPhotoCode(CAM32))).toEqual(Array.from(recordFromPhotoCode(old)));
-    expect({ ...lookFromPhotoCode(CAM32), rgb: undefined, mix: undefined, grain_strength: undefined, grain_size: undefined })
+    expect({ ...lookFromPhotoCode(CAM32), rgb: undefined, color_mix: undefined, grain_strength: undefined, grain_size: undefined })
       .toEqual({ ...lookFromPhotoCode(old), grain_strength: undefined });
   });
   it('takes the name from "FILM n Name" before the code (a JPEG\'s ImageDescription)', () => {
     expect(lookFromPhotoCode('FILM 2 Portra 160 ' + CAM32).name).toBe('Portra 160');
   });
   it('a longer code is read for the bytes known; a cut one is refused', () => {
-    expect(lookFromPhotoCode(CAM32 + 'AAAA').mix).toEqual([3, -1, 0, 4, -5, 2]);
+    expect(lookFromPhotoCode(CAM32 + 'AAAA').color_mix).toEqual(mixFromOld([3, -1, 0, 4, -5, 2]));
     expect(() => lookFromPhotoCode(CAM32.slice(0, -3))).toThrow();
   });
   it('Share writes om3.2 and reads it back', async () => {
     const { photoCodeOf, setGrainStrength } = await import('../src/om3');
     const { blankLook } = await import('../src/pack');
-    const l = { ...blankLook('colour', 'Made up'), rgb: { r: [0, 0, 1, 0, 0], g: [-7, 0, 0, 0, 7], b: [2, -2, 2, -2, 2] }, mix: [1, 0, -3, 0, 7, -7] };
+    const l = { ...blankLook('colour', 'Made up'), rgb: { r: [0, 0, 1, 0, 0], g: [-7, 0, 0, 0, 7], b: [2, -2, 2, -2, 2] }, color_mix: [1, 0, -8, 9, 10, -10] };
     setGrainStrength(l, 1); l.grain_size = 1;
     const code = photoCodeOf(l);
     expect(code).toMatch(/^om3\.2\.[A-Za-z0-9_-]{64}$/);
     const back = lookFromPhotoCode(code);
-    for (const k of ['rgb', 'mix', 'film_grain', 'grain_strength', 'grain_size'] as const) expect(back[k]).toEqual(l[k]);
+    for (const k of ['rgb', 'color_mix', 'film_grain', 'grain_strength', 'grain_size'] as const) expect(back[k]).toEqual(l[k]);
     const plain = lookFromPhotoCode(photoCodeOf(blankLook('colour', 'Plain')));
-    expect(plain.rgb).toBeUndefined(); expect(plain.mix).toBeUndefined(); expect(plain.film_grain).toBeUndefined();
+    expect(plain.rgb).toBeUndefined(); expect(plain.color_mix).toBeUndefined(); expect(plain.film_grain).toBeUndefined();
     expect(plain.swap).toBeUndefined();
   });
   // Channel Swap (2026-12-14): 64 characters, byte 45 = the row's value. Written by the firmware in om-emu (test

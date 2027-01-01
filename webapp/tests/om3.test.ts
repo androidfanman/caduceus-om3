@@ -271,7 +271,7 @@ describe('look format version and minimum firmware (2026-11-09)', () => {
     const l = { ...base(), wb: { a_b: 7, g_m: 0 } };
     expect(FW_NAME[minFw(parseLook({ ...exportLook(l), min_fw: '0.20' }))]).toBe('0.26.1');
     expect(() => parseLook(JSON.parse(JSON.stringify(l)))).not.toThrow();
-    expect(() => parseLook({ ...exportLook(l), schema: 'caduceus-om3-look/2' })).toThrow(/newer version/);
+    expect(() => parseLook({ ...exportLook(l), schema: 'caduceus-om3-look/3' })).toThrow(/newer version/);
     expect(() => parseLook({ ...exportLook(l), schema: 'something-else' })).toThrow(/unknown format/);
   });
 });

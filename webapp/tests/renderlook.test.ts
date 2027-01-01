@@ -1,4 +1,5 @@
-// The preview's renderer gives the same picture as before it was made faster (the fixture was made by the older one).
+// The preview's renderer gives the same picture as before it was made faster (the fixture was made by the older one, "color" and
+// "black and white" again with the light curve of 2026-12-31).
 import { describe, expect, it } from 'vitest';
 import { blankProfile } from '../src/om3';
 import type { Look } from '../src/pack';

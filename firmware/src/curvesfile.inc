@@ -21,19 +21,22 @@
  *   strength, as the slot's G byte +25), ck_bi[j] +24. G is a third part that follows the built-in: flag bit 2 (bit 6:
  *   the flags know bit 2; flags from older firmware learn it from G, 0 = follows). An edit on the Film Grain, Grain
  *   Size or Halation Radius row makes it the user's own (ck_gst); the whole-profile reset makes it follow (gs_zk ->
- *   ck_zx). The rows' '*' / Reset guide (gs_def, rz_def) and the film's '*' compare with it. v1 files: G 0, as before. */
+ *   ck_zx). The rows' '*' / Reset guide (gs_def, rz_def) and the film's '*' compare with it. v1 files: G 0, as before.
+ * - v3 (#270): v2 with the mix in Lightroom's steps, -10..+10. ck_mk converts a v1 / v2 file's (mx_new); the copy in M
+ *   stays as the card had it. */
  .set CK_C, 0x6295c520            /* M image 0x62920700 + 0x3BE20 */
  .set CK_U, 0xa295c520
  .set CK_LEN, 432
  .set CK_MAGIC, 0x4b334d4f        /* "OM3K" */
+ .set CK_VMIX, 3                  /* the version whose mix is in today's steps (-10..+10) */
  .set CK_BSZ, 26                  /* a film's built-in: its 18 curve values (as a slot), its 6 mix values, then (card
                                      grain) its G, then its Channel Swap 0..5 */
 
 .section .ext11,"ax"
 
 /* ck_valid: `call ck_valid,[d2,d3,a2,a3],20`, a0 = a 432-byte image (4-aligned) -> d0 1 when it is a valid CURVES.BIN:
- * magic, version 1 or 2, length 432, count 20, zero bytes zero, CRC, every nibble -7..+7 (not 8) and the 16th 0, every
- * mix value -7..+7; byte 18 zero in v1, in v2 0 or a G (bit 7, strength 0..5, size 0..2). Uses d0, d1, a0, a1. */
+ * magic, version 1 to 3, length 432, count 20, zero bytes zero, CRC, every nibble -7..+7 (not 8) and the 16th 0, every
+ * mix value -7..+7, in v3 -10..+10; byte 18 zero in v1, later 0 or a G (bit 7, strength 0..5, size 0..2). Uses d0, d1, a0, a1. */
 ck_valid:
  mov a0,a2
  mov (a2),d0
@@ -43,6 +46,8 @@ ck_valid:
  cmp 0x01b00001,d0
  beq 0f
  cmp 0x01b00002,d0
+ beq 0f
+ cmp 0x01b00000 + CK_VMIX,d0
  bne 8f
 0:
  movhu (12,a2),d0
@@ -88,10 +93,19 @@ ck_valid:
 4:
  movbu (d2,a3),d0                 /* the mix +12..+17 */
  extb d0
- cmp -7,d0
- blt 8f
- cmp 7,d0
- bgt 8f
+ cmp 0,d0
+ bge 1f
+ not d0
+ inc d0
+1:
+ cmp 8,d0
+ bcs 1f
+ movbu (4,a2),d1
+ cmp CK_VMIX,d1
+ bne 8f
+ cmp MX_MAX + 1,d0
+ bcc 8f
+1:
  inc d2
  cmp 18,d2
  bcs 4b
@@ -199,6 +213,17 @@ ck_mk:
  add 12,a1
  mov 6,d1
  call ck_cpb,[],0
+ mov (4,sp),a1                    /* v1, v2: in the older steps */
+ movbu (4,a1),d0
+ cmp CK_VMIX,d0
+ beq 7f
+ mov a0,d3
+ add -6,a0
+ call mx_new,[d2,d3,a2,a3],28
+ mov d3,a0
+7:
+ mov a3,a1
+ add 18,a1
  movbu (a1),d0                    /* card grain: then the entry's G (0 in v1) */
  movbu d0,(a0)
  movbu (1,a1),d0                  /* Channel Swap: then its Channel Swap (0 in v1) */

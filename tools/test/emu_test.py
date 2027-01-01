@@ -10,7 +10,7 @@ stock firmware (--stock, else $OM3_STOCK, else $OM3_WORK/stock). --repeat N runs
 --without BUILD_DIR (needs --only) runs those tests on a build without the fix and exits 1 if any passes.
 Exit 0 when every test passes, 1 otherwise.
 """
-import argparse, base64, concurrent.futures, datetime, functools, importlib.util, json, math, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
+import argparse, base64, concurrent.futures, datetime, functools, importlib.util, json, math, os, pathlib, random, re, shutil, struct, subprocess, sys, tempfile, zlib
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -25,9 +25,9 @@ import mkfilms  # noqa: E402   FILMS.BIN, the films' card files in one
 import build as fwbuild  # noqa: E402
 import log_format  # noqa: E402
 import warm_pool  # noqa: E402
-_spec = importlib.util.spec_from_file_location('curves_model', REPO / 'research/rgbcurves/model.py')
-curves_model = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(curves_model)
+_spec = importlib.util.spec_from_file_location('split_model', REPO / 'research/splittone/model.py')
+split_model = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(split_model)
 
 DRIVER = REPO / 'tools/emulator/session_ed1.mjs'
 DEBUG_TXT = REPO / 'debug-log/DEBUG.TXT'
@@ -899,20 +899,21 @@ OPEN_MIX = f's1 wait wait ok wait ok wait {PM_DOWN("Color Mix")}'
 # CPU 1 draws our dots on the Color Mix page's wheel (hvbars.s hv_mx), which om-emu does not run: it shows the camera's
 # own wheel. These check what CPU 0 hands it in hv_mxs. That is 1 on the page, the chosen color, then each dot's x, y
 # from the center, y up. The numbers are kept apart
-# from rgbpics.py's on purpose. A hue step is 7 degrees. The radius is 87 + 467 / 64 a strength step. Our own layer must
+# from rgbpics.py's on purpose. A hue step is 5 degrees. The radius is 87 + 327 / 64 a strength step. Our own layer must
 # be clear over the wheel: the camera's own wheel shows, with the same luma as on the Color wheel page.
 def MIX_DOTS(chosen, *mix):
     """hv_mxs for the chosen color (0..2) and hue, strength of red, green, blue."""
     out = [1, chosen]
     for j, start in enumerate((30, 150, -90)):
-        a, r = math.radians(start + 7 * mix[2 * j]), 87 + (mix[2 * j + 1] * 467 >> 6)
+        a, r = math.radians(start + 5 * mix[2 * j]), 87 + (mix[2 * j + 1] * 327 >> 6)
         out += [round(1024 * f(a)) * r >> 10 for f in (math.cos, math.sin)]
     return f'expect:mem:{{hv_mxs}}={"".join((v & 0xffffffff).to_bytes(4, "little").hex() for v in out)}'
 MIX_DOTS_OFF = 'expect:mem:{hv_mxs}=00000000'
-MIX_DOTS_FOLLOW = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} sub-1 wait {MIX_DOTS(0, 1, 0, 0, 0, 0, 0)} '
+MIX_DOTS_FOLLOW = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} sub+1 wait {MIX_DOTS(0, 1, 0, 0, 0, 0, 0)} '
                    f'main+1 wait {MIX_DOTS(0, 1, 1, 0, 0, 0, 0)} info wait {MIX_DOTS(2, 1, 1, 0, 0, 0, 0)} '
-                   f'{"main-1 wait " * 7}{MIX_DOTS(2, 1, 1, 0, 0, 0, -7)} info wait {"sub+1 wait " * 7}'
-                   f'{MIX_DOTS(1, 1, 1, -7, 0, 0, -7)} info wait {MIX_DOTS(0, 1, 1, -7, 0, 0, -7)} poweroff')
+                   f'{"main-1 wait " * 10}{MIX_DOTS(2, 1, 1, 0, 0, 0, -10)} main-1 wait {MIX_DOTS(2, 1, 1, 0, 0, 0, -10)} '
+                   f'info wait {"sub-1 wait " * 10}{MIX_DOTS(1, 1, 1, -10, 0, 0, -10)} sub-1 wait {MIX_DOTS(1, 1, 1, -10, 0, 0, -10)} '
+                   f'info wait {MIX_DOTS(0, 1, 1, -10, 0, 0, -10)} poweroff')
 MIX_DOTS_LEAVE = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} up wait {MIX_DOTS_OFF} down wait {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} '
                   f'down wait {MIX_DOTS_OFF} up wait menu wait {MIX_DOTS_OFF} poweroff')
 MIX_LAYER_CLEAR = f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} ' + ' '.join(f'expect:pxy:{x},{y},{v - 5},{v + 5}' for x, y, v in (
@@ -928,6 +929,20 @@ LETTER_ALONE = ('expect:ink:684,113,704,114 expect:ink:684,135,704,136 expect:no
                 'expect:noink:640,141,775,145 expect:noink:708,85,775,145')
 MIX_LETTER = f'{OPEN_MIX} {LETTER_ALONE} info wait {LETTER_ALONE} main+1 wait sub+1 wait {LETTER_ALONE} poweroff'
 CURVES_LETTER = HS_ROW + f'expect:noink:640,85,775,146 {HS_TO_RGB} {LETTER_ALONE} poweroff'
+# #270: the header's numbers 8, 9 and "10", which the camera's own header (0..7) has no value for. "10" reaches further right
+# than a digit: these boxes are right of a digit, left (Sat) and right (Hue).
+TEN_SAT, TEN_HUE = '613,113,621,136', '847,113,855,136'
+MIX_TO_10 = (f'{OPEN_MIX} {"main+1 wait " * 7}fhash:a main+1 wait fhash:b expect:fdiff:a:b main+1 wait fhash:c expect:fdiff:b:c '
+             f'expect:noink:{TEN_SAT} main+1 wait expect:ink:{TEN_SAT} main-1 wait fhash:d expect:fsame:c:d main-1 wait fhash:e '
+             f'expect:fsame:b:e {"sub-1 wait " * 9}expect:noink:{TEN_HUE} sub-1 wait expect:ink:{TEN_HUE} info wait '
+             f'expect:noink:{TEN_HUE} poweroff')
+# The header draws a digit again only when its number changes, and Mix's 8 has another number's name (6, mx_val). So the
+# Tone page's 6 and Mix's 8, both on the left, must each be right again after a visit to the other page.
+LEFT_DIGIT = '590,110,625,140'
+MIX_TONE_DIGITS = (f'{HS_ROW}{TONE_ON} {"main+1 wait " * 6}fhash:tone:{LEFT_DIGIT} {PM_MOVE("Highlight & Shadow", "Color Mix")} '
+                   f'{"main+1 wait " * 8}fhash:mix:{LEFT_DIGIT} expect:fdiff:tone:mix {PM_MOVE("Color Mix", "Highlight & Shadow")} '
+                   f'{TONE_ON} fhash:tone2:{LEFT_DIGIT} expect:fsame:tone:tone2 {PM_MOVE("Highlight & Shadow", "Color Mix")} '
+                   f'fhash:mix2:{LEFT_DIGIT} expect:fsame:mix:mix2 poweroff')
 PANEL_MODE = 2191
 PANEL_STEP_WRITE = lambda dial: (f'{dial}+1 wait fhash:a mids:{{manager}} {dial}+1 wait expect:mids:{PANEL_MODE} '
                                  f'fhash:b expect:fdiff:a:b {dial}-1 wait fhash:c expect:fsame:a:c')
@@ -1112,6 +1127,8 @@ def crc_fix(rest):
     return struct.pack('<I', zlib.crc32(rest)) + rest
 
 
+# A mix of firmware up to v0.42 and the same in Lightroom's steps (research/sl-steps/color_mix.py, mapped())
+MIX_OLD, MIX_NOW = (3, -1, 0, 4, -5, 2), (3, -3, 1, 8, -4, -1)
 # v0.30 test 9: CURVES.BIN (each film's built-in curves and mix, docs/FORMATS.md), made from the newest release's
 # LOOKS.BIN. Film 1 (COLOR 1, look 2: PICK_FILM_2) gets values; B changes them; BAD has a wrong CRC.
 FIXTURES = {
@@ -1123,6 +1140,9 @@ FIXTURES = {
     'CURVES_F1': lambda looks, names: mkcurves.build(looks, {names[0]: {'r': [0, 1, 3, 0, -1], 'g': [-1, 0, 2, 0, -2],
                                                                    'b': [-2, 1, 3, 0, -2], 'mix': [-1, -2, 3, 0, -2, 0],
                                                                    'grain': 0x89}}),
+    # #270: FILM 2 with a mix in the older steps (a file for firmware up to v0.42) and one in Lightroom's, at its ends
+    'CURVES_MIX_OLD': lambda looks, names: mkcurves.build(looks, {names[1]: {'mix': list(MIX_OLD)}}, version=2),
+    'CURVES_MIX_10': lambda looks, names: mkcurves.build(looks, {names[1]: {'mix': [10, -10, -10, 10, 8, -9]}}),
     'CURVES_BAD': lambda looks, names: (lambda b: b[:40] + bytes([b[40] ^ 1]) + b[41:])(FIXTURES['CURVES_A'](looks, names)),
     # #125: a valid file made for other films (each LOOKS record's last byte changed before its check): matches none
     'CURVES_NONE': lambda looks, names: mkcurves.build(
@@ -1362,7 +1382,7 @@ def FILM_EDIT_PER_MODE(looks):
 _EXTRAS_OF = lambda slot, hal, bord: f'expect:p:{62 + slot}={hal} expect:p:{82 + slot}={bord}'
 _MIX_OF = lambda at, v: f'expect:mem:{{cv_ram}}+{CV_LIVE + at + 0x12:x}={v}'
 FILM_EXTRAS_STAY = (
-    f's1 wait wait {PICK_FILM_2} s1 wait wait ok wait ok wait {PM_DOWN("Color Mix")} sub+3 wait '
+    f's1 wait wait {PICK_FILM_2} s1 wait wait ok wait ok wait {PM_DOWN("Color Mix")} sub-3 wait '
     f'{PM_MOVE("Color Mix", "Halation")} main+1 wait {PM_MOVE("Halation", "Border")} main+1 wait menu wait wait s1 wait wait '
     f'{_EXTRAS_OF(0, "00", "00")} {_EXTRAS_OF(FSLOT, "01", "01")} {_MIX_OF(0, "00")} {_MIX_OF(CV_FILM_2, "fd")} '
     f'{_PICK("left wait " * 5)}s1 wait wait {PM_IS(54)} {_EXTRAS_OF(0, "00", "00")} {_MIX_OF(0, "00")} '
@@ -4037,6 +4057,14 @@ TESTS = {
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
              expect=[*ck_line('yes', 'the same', 20, 1, 1)]),
     ],
+    # #270: the mix of an older CURVES.BIN in today's steps on the Mix page; the film still follows the file (no '*')
+    'curves-file-older-color-mix-in-todays-steps': [
+        Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_MIX_OLD'},
+             expect=[FILM_2_LINE, NO_STAR_LINE, *ck_line('yes', 'taken', 20, 1, 1)]),
+        Boot(f'{OPEN_MIX} {MIX_DOTS(0, *MIX_NOW)} menu wait menu wait s1 wait wait poweroff',
+             expect=[NO_STAR_LINE, *ck_line('yes', 'the same', 20, 1, 1)]),
+        Boot(f'{OPEN_MIX} {MIX_DOTS(0, 10, -10, -10, 10, 8, -9)} poweroff', card={'CURVES.BIN': 'CURVES_MIX_10'}),
+    ],
     'curves-file-new-values-follow-edits-stay': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_A'},
              expect=[*ck_line('yes', 'taken', 20, 1, 1)]),
@@ -4195,6 +4223,12 @@ TESTS = {
     ],
     'mix-page-guide-names-the-colour': [
         Boot(MIX_GUIDE_COLOUR),
+    ],
+    'mix-page-header-shows-8-9-and-10': [
+        Boot(MIX_TO_10),
+    ],
+    'mix-page-digit-right-after-the-tone-page': [
+        Boot(MIX_TONE_DIGITS),
     ],
     'mix-page-letter-alone-in-the-header': [
         Boot(MIX_LETTER),
@@ -5196,32 +5230,6 @@ def run_border(emu, build, out, card):
     if r.returncode == 0:
         return BORDER, []
     return BORDER, [l for l in r.stdout.splitlines() if l.startswith('DIFF')] or [f'emu_check.py exit {r.returncode} (check.log)']
-def tone_strength(code):
-    """a stored strength code -5..5 -> strength 0..10 (st_run; research/splittone/model.py strength)"""
-    return 2 * code if code >= 0 else -2 * code - 1
-
-
-def look_model(table, ks, kh, balance, curves):
-    """st_run's R, G, B tables from one stock table: split toning (research/splittone/model.py bend28), plus each
-    channel's curve delta (research/rgbcurves/model.py), then the clamp and each part's running max."""
-    c = 2048 - 256 * balance
-    f1, f2 = 134217728 // c, 134152192 // (4095 - c)
-    out = []
-    for ch in range(3):
-        p = curves_model.prm(curves[ch]) if any(curves[ch]) else None
-        for part in (table[:256], table[256:]):
-            mx = 0
-            for t in part:
-                u = (t * f1) >> 16 if t < c else (((t - c) * f2) >> 16) + 2048
-                s = 4095 - u
-                d = (ks[ch] * (((u * s >> 12) * s) >> 12) + kh[ch] * (((u * u >> 12) * s) >> 12)) >> 9
-                if p:
-                    d += curves_model.d_at(p, t)
-                mx = max(mx, max(0, min(4095, t + d)))
-                out.append(mx)
-    return out
-
-
 def run_ncall(emu, build, d, card0, tokens, spec, timeout=BOOT_TIMEOUT_S):
     """One boot of the driver in d: tokens ending in ncall, which runs spec's calls -> {name: result}, or an error."""
     (d / 'spec.json').write_text(json.dumps(spec))
@@ -5249,9 +5257,9 @@ def run_photocode(emu, build, out, card0):
     hx = lambda vals: bytes(v & 255 for v in vals).hex()
     six = lambda five: [five[0], 0, *five[1:]]               # a slot's curve: 6 values, the second unused
     set_c = {'r': [1, -2, 3, -4, 5], 'g': [0, 6, 0, -6, 0], 'b': [-7, 0, 2, 0, 7]}
-    set_m = [3, -1, 0, 4, -5, 2]
+    set_m = [3, -8, 0, 9, -7, 10]
     blt_c = {'r': [0, 1, 0, -1, 0], 'g': [2, 0, 0, 0, -2], 'b': [0, 0, -3, 0, 0]}
-    blt_m = [-2, 5, 1, 0, 0, -6]
+    blt_m = [-10, 5, 8, 0, 0, -6]
     slot = lambda c, m: [*six(c['r']), *six(c['g']), *six(c['b']), *m]
     live0 = sym['cv_ram'] + CV_LIVE + CV_FILM_2        # FILM 2's curves record
     def case(name, mem):
@@ -5280,9 +5288,9 @@ def run_photocode(emu, build, out, card0):
         code = text.strip()
         rec, got = photocode.decode(code), photocode.extras(code)
         if o['name'] == 'as-set':
-            want = {'curves': set_c, 'mix': set_m, 'grain': 4, 'size': 'Coarse', 'swap': 0}
+            want = {'curves': set_c, 'mix': set_m, 'mix_max': 10, 'grain': 4, 'size': 'Coarse', 'swap': 0}
         else:
-            want = {'curves': blt_c, 'mix': blt_m, 'grain': photocode.LEVEL_STRENGTH[min(rec[51], 3)], 'size': 'Medium', 'swap': 0}
+            want = {'curves': blt_c, 'mix': blt_m, 'mix_max': 10, 'grain': photocode.LEVEL_STRENGTH[min(rec[51], 3)], 'size': 'Medium', 'swap': 0}
             g = photocode._body2(code)[44]       # card grain: the film's G (its level here is Off, so readers skip it)
             if g != 0xa1 or (rec[63] >> 2) & 3 != 1:
                 errors.append(f'as-built: G {g:#x}, radius {(rec[63] >> 2) & 3}: not the film\'s 0xa1, Tight ({code})')
@@ -5301,7 +5309,7 @@ def run_photoswap(emu, build, out, card0):
     """ex_fill on a scratch EXIF block, FILM 2 on (as run_photocode): byte 45 of the om3.2 code is the
     Channel Swap row's value. As set (ex_rk 4): FILM 2's flags byte (its curves record +24: bit 7, the swap in bits 3..5) and,
     for black and white (6), the filter byte in the slot's +1 (the filter, | (level XOR 2) << 4). As built (ex_rk -1): the film's built-in (ck_bi +25 the swap
-    or 6, +1 the filter). Bytes 46 / 47 are 0, and the rest of the code is the same as without a swap."""
+    or 6, +1 the filter). Bytes 46 / 47 only say that the mix, here all 0, is in Lightroom's steps (0x80, 0), and the rest of the code is the same as without a swap."""
     import photocode
     d = out / PHOTOSWAP
     d.mkdir(parents=True, exist_ok=True)
@@ -5343,8 +5351,8 @@ def run_photoswap(emu, build, out, card0):
         b = photocode._body2(code)
         if b[45] != want[o['name']] or photocode.extras(code)['swap'] != want[o['name']]:
             errors.append(f"{o['name']}: byte 45 is {b[45]}, not {want[o['name']]} ({code})")
-        if b[46] or b[47]:
-            errors.append(f"{o['name']}: the spare bytes 46 / 47 are {b[46]}, {b[47]}, not 0 ({code})")
+        if (b[46], b[47]) != (0x80, 0):
+            errors.append(f"{o['name']}: bytes 46 / 47 are {b[46]}, {b[47]}, not 0x80, 0 ({code})")
         kind = o['name'].split('-')[0]                    # the 64 values do not move with the swap
         if first.setdefault(kind, b[:32]) != b[:32]:
             errors.append(f"{o['name']}: the first 64 values differ from {kind}-off's ({code})")
@@ -5438,10 +5446,10 @@ def run_mixwheel(emu, build, out, card0):
     steps = np.linspace(-60, 60, 241)
     for j, middle in enumerate(rp.MX_ANG):
         off = (deg - middle + 180) % 360 - 180
-        hues = np.array([rp.mix_hue(j, max(-7, min(7, v / rp.MX_DEG))) for v in steps])
+        hues = np.array([rp.mix_hue(j, max(-10, min(10, v / rp.MX_DEG))) for v in steps])
         for c in range(3):
             color[..., c] = np.where(abs(off) <= 60, np.interp(off, steps, hues[:, c]), color[..., c])
-    reach, (sat0, sat1) = 7 * rp.MX_RS64 / 64, rp.MX_SAT
+    reach, (sat0, sat1) = 10 * rp.MX_RS64 / 64, rp.MX_SAT
     rim = color * sat1 + rp.MX_GREY * (1 - sat1)
     sat = np.maximum(sat0, sat0 + (sat1 - sat0) * (r - rp.MX_R + reach) / (2 * reach))[..., None]
     color = color * sat + rp.MX_GREY * (1 - sat)
@@ -5815,7 +5823,7 @@ u16s = lambda h: list(struct.unpack(f'<{len(h) // 4}H', bytes.fromhex(h)))
 
 def run_engine(emu, build, out, card0):
     """The look engine in om-emu, called on a fake COLOR job: the camera's RGB stage, then our tone hook (st_run).
-    The tables must match look_model, and sd_crc zlib's CRC-32."""
+    The tables must match split_model.tables, and sd_crc zlib's CRC-32."""
     d = out / ENGINE
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
@@ -5835,9 +5843,9 @@ def run_engine(emu, build, out, card0):
     for name, (slot, balance, curves) in ENGINE_CASES.items():
         before, after = u16s(res[name + ':stage']['mem'][0]), u16s(res[name]['mem'][0])
         st_k = [b - 256 if b > 127 else b for b in bytes.fromhex(res[name]['mem'][1])]
-        k = [[st_k[3 * col + ch] * tone_strength(code - 256 if code > 127 else code) if col < 12 else 0
+        k = [[st_k[3 * col + ch] * split_model.strength(code - 256 if code > 127 else code) if col < 12 else 0
               for ch in range(3)] for col, code in (slot[0:2], slot[2:4])]
-        want = look_model(before[:TABLE_ENTRIES], *k, balance, curves)
+        want = split_model.tables(before[:TABLE_ENTRIES], *k, balance, curves)
         if after != want:
             bad = next(i for i in range(len(want)) if after[i] != want[i])
             errors.append(f'{name}: table entry {bad} is {after[bad]}, the model says {want[bad]} (out.json)')
@@ -5954,11 +5962,14 @@ def run_clarity(emu, build, out, card0):
     return CLARITY, errors
 
 
-# (setting or None for each, pass) -> most instructions, uncached loads, uncached stores of one development pass: about
+# (setting or None for each other one, pass) -> most instructions, uncached loads, uncached stores of one development pass: about
 # 3 % over the counts of 2026-12-19 (research/perf/emu_perf.py). A higher cost needs a reason, not just a new number.
+# color-mix, all (2026-12-31, #270): Lightroom's matrix is a product of three with the mix's two, ~700 more a pass with a mix.
 COST_BUDGET = {('none', 'same'): (3120, 186, 113), ('none', 'rebuild'): (14180, 228, 1174),
                (None, 'same'): (3860, 186, 137), (None, 'same2'): (3860, 186, 137),
-               (None, 'rebuild'): (16240, 244, 1332), (None, 'first'): (87900, 1094, 2324)}
+               (None, 'rebuild'): (16240, 244, 1332), (None, 'first'): (87900, 1094, 2324),
+               **{(mix, p): (4670, 186, 137) for mix in ('color-mix', 'all') for p in ('same', 'same2')},
+               **{(mix, 'rebuild'): (17060, 244, 1332) for mix in ('color-mix', 'all')}}
 COST_STACK = 364                                 # bytes, the stock's own deepest
 
 
@@ -5983,10 +5994,10 @@ def run_cost(emu, build, out, card0):
             continue
         c, tables = r['cost'], r['mem'][0]
         got = (r['steps'], c['read'], c['write'])
-        for key in ((setting, pas), (None, pas)):
-            for what, n, most in zip(('instructions', 'uncached loads', 'uncached stores'), got, COST_BUDGET.get(key, ())):
-                if n > most:
-                    errors.append(f'{name}: {n} {what}, the budget is {most} (out.json)')
+        budget = COST_BUDGET.get((setting, pas), COST_BUDGET.get((None, pas), ()))
+        for what, n, most in zip(('instructions', 'uncached loads', 'uncached stores'), got, budget):
+            if n > most:
+                errors.append(f'{name}: {n} {what}, the budget is {most} (out.json)')
         if c['flush'] or c['lock']:
             errors.append(f'{name}: {c["flush"]} FLUSH, {c["lock"]} LOCK calls, want none (out.json)')
         if c['stack'] > COST_STACK:
@@ -6295,9 +6306,9 @@ def look_pokes(look, k, live0):
 
 def look_tables(base, look, st_k):
     slot, balance, curves = look
-    k = [[st_k[3 * col + ch] * tone_strength(s8(code)) if col < 12 else 0 for ch in range(3)]
+    k = [[st_k[3 * col + ch] * split_model.strength(s8(code)) if col < 12 else 0 for ch in range(3)]
          for col, code in (slot[0:2], slot[2:4])]
-    return look_model(base, *k, balance, curves)
+    return split_model.tables(base, *k, balance, curves)
 
 
 def run_livetone(emu, build, out, card0):
@@ -7087,6 +7098,102 @@ def run_swbw(emu, build, out, card0):
     return SWBW, errors
 
 
+MIXMATH = 'color-mix-matrix-and-older-values-as-the-model'
+CV_M = 0x6295b800                                # 'OM3R' in M, the curves record (rgbcurves.inc CV_C)
+CURVE_SLOTS, CV_MARK = 196, 13
+CK_M = 0x6295c520                                # CURVES.BIN's copy in M (curvesfile.inc CK_C)
+
+
+def curves_record(slots, gen, marked):
+    """The record 'OM3R' as the firmware packs it: each slot's 18 curve values two to a byte, then its 8 bytes. marked: value
+    13 is 1, the mix is in Lightroom's steps (firmware v0.43)."""
+    body = b''
+    for s in slots:
+        v = [x & 15 for x in s[:18]]
+        v[CV_MARK] = int(marked)
+        body += bytes(v[i] | v[i + 1] << 4 for i in range(0, 18, 2)) + bytes(x & 255 for x in s[18:])
+    tail = struct.pack('<I', gen) + body
+    return struct.pack('<4sHHI', b'OM3R', 2, 12 + len(tail), zlib.crc32(tail)) + tail
+
+
+def run_mixmath(emu, build, out, card0):
+    """Color Mix in Lightroom's steps (#270), each routine called directly, against research/sl-steps/color_mix.py: mx_mat's
+    matrix at the ends and in between; mx_new's values for older ones; ck_valid's range by version (v3: 10, older: 7); the
+    photo code's ex_mix; and the curves record: one without the mark is converted as it loads, packed again it has the
+    mark, and loads again as it was."""
+    from rgbpics import color_mix as model
+    import photocode
+    d = out / MIXMATH
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    hx = lambda vals: bytes(v & 255 for v in vals).hex()
+    s8 = lambda b: [x - 256 if x > 127 else x for x in b]
+    rng = random.Random(3)
+
+    def some(top, n):
+        ends = [[top * sign * (i == k) for k in range(6)] for i in range(6) for sign in (-1, 1)]
+        return [[0] * 6, [top] * 6, [-top] * 6, *ends, *([rng.randint(-top, top) for _ in range(6)] for _ in range(n))]
+    keep = {'d2': '0x11111111', 'd3': '0x22222222', 'a2': '0x33333333', 'a3': '0x44444444'}
+    call = lambda fn, tail: [['B', 'dd'], ['B+1', f'={sym[fn]:#x}-B'], ['B+5', tail]]
+
+    def ask(name, fn, tail, regs, mem=(), read=(), most=5000):
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': most, 'mem': [*call(fn, tail), *mem], 'regs': {**keep, **regs},
+                'read': list(read)}
+    mats, olds, codes = some(model.MAX, 185), some(model.OLD_MAX, 60), some(model.MAX, 30)
+    at = {'a0': 'B+0x100', 'a1': 'B+0x140'}
+    spec = [ask(f'matrix {v}', 'mx_mat', 'f080', at, [['B+0x100', hx(v)]], [['B+0x140', 18]]) for v in mats]
+    spec += [ask(f'older {v}', 'mx_new', 'f01c', at, [['B+0x100', hx(v)]], [['B+0x100', 6]]) for v in olds]
+    spec += [ask(f'code {v}', 'ex_mix', 'f014', at, [['B+0x100', hx(v)]], [['B+0x140', 7]]) for v in codes]
+    files = {(1, 7): 1, (1, 8): 0, (2, -7): 1, (2, -8): 0, (3, 10): 1, (3, -10): 1, (3, 11): 0, (3, -11): 0, (3, -128): 0, (4, 1): 0}
+    for (version, value), _ in files.items():
+        f = bytearray(432)
+        struct.pack_into('<4sHH', f, 0, b'OM3K', version, 432)
+        struct.pack_into('<H', f, 12, 20)
+        struct.pack_into('<b', f, 32 + 20 * 19 + 17, value)               # the last value of the last film
+        struct.pack_into('<I', f, 8, zlib.crc32(f[12:]))
+        spec.append(ask(f'file v{version} {value}', 'ck_valid', 'f014', at, [['B+0x100', f.hex()]], most=100000))
+    slots = []
+    for i in range(CURVE_SLOTS):
+        v = [rng.randint(-7, 7) for _ in range(18)]
+        v[1] = v[7] = v[13] = 0
+        slots.append([*v, *rng.choice(olds), 0x80, 0])
+    gen = 0x1234
+    load = [[f'{CK_M:#x}', '00000000'], [f'{sym["cv_ok"]:#x}', '00'], [f'{sym["ub_ok0"]:#x}', '01'], [f'{sym["ub_gen0"]:#x}', f'={gen}']]
+    ram, size = sym['cv_ram'] + 16, 26 * CURVE_SLOTS
+    record = curves_record(slots, gen, False)
+    now = [[*s[:18], *model.mapped(s[18:24], model.N['old_to_new'], model.MAX), *s[24:]] for s in slots]
+    marked = curves_record(now, gen, True)
+    spec += [ask('load', 'cv_load', 'f014', {}, [*load, [f'{CV_M:#x}', record.hex()]], [[ram, size]], 3000000),
+             ask('pack', 'cv_pk', 'c00c', {'a0': 'B+0x100', 'a1': ram}, (), [['B+0x100', 17 * CURVE_SLOTS]], 300000),
+             ask('load again', 'cv_load', 'f014', {}, [*load, [f'{CV_M:#x}', marked.hex()]], [[ram, size]], 3000000)]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return MIXMATH, [res]
+    errors = [f'{x["name"]}: did not return (out.json)' for x in spec if res[x['name']]['steps'] >= x['max']]
+    errors += [f'{n}: d2 / d3 / a2 / a3 not kept' for n, r in res.items() if any(r['regs'][k] != v[2:] for k, v in keep.items())]
+    got = lambda name: bytes.fromhex(res[name]['mem'][0])
+
+    def same(name, have, want):
+        if have != want:
+            errors.append(f'{name}: {have}, not {want}')
+    for v in mats:
+        same(f'matrix {v}', list(struct.unpack('<9h', got(f'matrix {v}'))), sum(model.matrix(v), []))
+    for v in olds:
+        same(f'older {v}', s8(got(f'older {v}')), model.mapped(v, model.N['old_to_new'], model.MAX))
+    for v in codes:
+        code = base64.urlsafe_b64decode(photocode.encode2(bytes(64), None, v)[len(photocode.PREFIX2):])
+        same(f'code {v}', got(f'code {v}').hex(), (code[41:44] + got(f'code {v}')[3:5] + code[46:48]).hex())
+    for (version, value), want in files.items():
+        same(f'file v{version} with {value}: taken', int(res[f'file v{version} {value}']['regs']['d0'], 16), want)
+    for name, want in (('load', now), ('load again', now)):
+        have = s8(got(name))
+        bad = next((i for i in range(CURVE_SLOTS) if have[26 * i:26 * i + 24] != want[i][:24]), None)
+        if bad is not None:
+            errors.append(f'{name}: slot {bad} is {have[26 * bad:26 * bad + 24]}, not {want[bad][:24]}')
+    same('pack', got('pack').hex() == marked[16:].hex(), True)
+    return MIXMATH, errors
+
+
 # Black and white: Halation glows grey. COLOR 1 set to B&W on the row, then rz_effx (the code block's RZ_EFF) on
 # COLOR 1's slot gives radius 0 | 4 (bit 10 of hl_sel's strength word) and 0 after the row is back to Off. What that bit
 # does to the glow: HALATIONTWO.
@@ -7219,7 +7326,7 @@ def run_xmphook(emu, build, out, card0):
     packet) gets the look, the camera's own packet (XMP_PACKET) is left alone. A picked film (FILM 3) gives Film, its name and the record's
     fields; own settings give Film 0 and no name; an awkward name is made safe; the film WB comes from the half-press record (ex_rec)
     when it holds this COLOR. a0 = d2 + 2301 as the writer returns it, d2, d3, a2, a3 and sp come back; with section 6 not ready (the
-    gate) nothing changes. v2 (Version 2, Body OM-3): the profile's curves slot now (COLOR 1's live[0], the film's ed[2]) gives the curves' 5 points (its spare
+    gate) nothing changes. v3 (Version 3, Body OM-3): the profile's curves slot now (COLOR 1's live[0], the film's ed[2]) gives the curves' 5 points (its spare
     value 1 not read), the colour mix, the Channel Swap (a black and white one with its filter) and the grain byte's strength and
     size (or the level's, with none given; 0 and Medium when the record's Grain level is 0, as in the cases before them)."""
     d = out / XMPHOOK
@@ -7233,7 +7340,7 @@ def run_xmphook(emu, build, out, card0):
     # rgbcurves.inc: live[k] at cv_ram + CV_LV (16) + 26 k, then ed[j]; 18 curve values, 6 mix, flags, G
     live = {0: sym['cv_ram'] + 16, 3: sym['cv_ram'] + 16 + 26 * (4 + 2)}
     # v2 slots: curves R, G, B (6 values each; value 1 spare), mix, flags (bit 7 set, bits 3..5 the swap 0..5 or 6 B&W), grain byte G
-    SLOT_A = bytes(v & 255 for v in [1, 4, 2, 3, -1, -7, 0, 0, 0, 0, 0, 5, -3, 0, 1, 1, 1, 1, 1, -2, 3, -4, 5, -6]) + bytes([0x80 | 4 << 3, 0x80 | 2 << 3 | 4])
+    SLOT_A = bytes(v & 255 for v in [1, 4, 2, 3, -1, -7, 0, 0, 0, 0, 0, 5, -3, 0, 1, 1, 1, 1, 10, -2, 3, -10, 8, -6]) + bytes([0x80 | 4 << 3, 0x80 | 2 << 3 | 4])
     SLOT_B = bytes([0, 3] + [0] * 22) + bytes([0x80 | 6 << 3, 0])
     SLOT_C = bytes([0, 7 | 3 << 4]) + SLOT_B[2:]
     def case(name, lidx, nm, rk=-1, wb=None, gate=True, slot=bytes(26), lvl=None):
@@ -7291,12 +7398,12 @@ def run_xmphook(emu, build, out, card0):
             continue
         text, f = xmp_fields(pkt)
         flat = {'RgbR': '0,0,0,0,0', 'RgbG': '0,0,0,0,0', 'RgbB': '0,0,0,0,0', 'Mix': '0,0,0,0,0,0', 'ChannelSwap': '0'}
-        want = {'film': {'Version': '2', 'Body': 'OM-3', 'Film': '3', 'Look': 'Portra 400', **flat, 'Grain': '0', 'GrainStrength': '0', 'GrainSize': '2'},
-                'own-settings': {'Film': '0', 'Version': '2', 'Body': 'OM-3', **flat},
+        want = {'film': {'Version': '3', 'Body': 'OM-3', 'Film': '3', 'Look': 'Portra 400', **flat, 'Grain': '0', 'GrainStrength': '0', 'GrainSize': '2'},
+                'own-settings': {'Film': '0', 'Version': '3', 'Body': 'OM-3', **flat},
                 'awkward-name': {'Film': '3', 'Look': 'A_B__x__'},
                 'film-wb-from-the-half-press-record': {'Film': '0', 'FilmWbMode': '12', 'FilmWbKelvin': '5400'},
                 'film-wb-from-the-slot-when-no-record': {'Film': '0', 'FilmWbMode': '0'},
-                'curves-mix-swap-grain': {'Film': '3', 'RgbR': '1,2,3,-1,-7', 'RgbG': '0,0,0,0,5', 'RgbB': '-3,1,1,1,1', 'Mix': '1,-2,3,-4,5,-6',
+                'curves-mix-swap-grain': {'Film': '3', 'RgbR': '1,2,3,-1,-7', 'RgbG': '0,0,0,0,5', 'RgbB': '-3,1,1,1,1', 'Mix': '10,-2,3,-10,8,-6',
                                           'ChannelSwap': '4', 'Grain': '2', 'GrainStrength': '4', 'GrainSize': '3'},
                 'black-and-white-red': {'Film': '0', 'RgbR': '0,0,0,0,0', 'ChannelSwap': '9', 'Grain': '3', 'GrainStrength': '5', 'GrainSize': '2'},
                 'black-and-white-blue-1': {'Film': '0', 'ChannelSwap': '61'}}[n]
@@ -8091,7 +8198,7 @@ def run_vbtnold(emu, build, out, card0):
 
 DIRECT = {VBTNS: run_vbtns, VBTNOLD: run_vbtnold, MIXHALF: run_mixhalf, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, EDITFILM: run_editfilm, EDITSTAR: run_editstar, FEEV: run_feev, EDITNAME: run_editname, BKTTEXT: run_bkttext, BKTLOOK: run_bktlook, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, MIXMATH: run_mixmath, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
           CROPREAD: run_cropread, **{n: night_guard(n) for n in NIGHT_GUARDS}}
 

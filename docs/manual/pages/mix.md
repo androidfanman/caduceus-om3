@@ -11,12 +11,13 @@
 ~ 4 **INFO** steps from Red to Blue to Green
 
 = Color (INFO) | [Red], [Blue], [Green] | [Red] | The color to change.
-= Sat | [-7] to [+7] | [0] | Plus is stronger, minus is weaker.
-= Hue | [-7] to [+7] | [0] | Turns the color toward its neighbor.
+= Sat | [-10] to [+10] | [0] | Plus is stronger, minus is weaker.
+= Hue | [-10] to [+10] | [0] | Turns the color toward its neighbor.
 
 {{pics:mix-a=Original|mix-b=Red: Sat +3, Hue +4}}
 cap: Preview made with LookLab.
 
+?? One step is 10 units of Lightroom's Calibration sliders: +5 here is +50 there.
 ?? All 20 films use Color Mix, so you may see values here before you change anything.
 ?? With Color Channels on B&W, Color Mix makes single colors lighter or darker in the grays. {{see:color-channels}}
 !! Color Mix is for photos only.

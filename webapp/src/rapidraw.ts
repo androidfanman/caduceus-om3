@@ -17,6 +17,7 @@
 //   Mono looks -> Monochrome on, with the look's colour filter.
 // Not mapped: noise reduction (a camera setting), Art Effects.
 import { type Look, type Pack } from './pack';
+import { brightness, clamp, dec, hsvToRgb, rgbToHsv } from './lab';
 import { CURVE_X, mixAndHsl, tintCurves, toneCurve } from './camcolour';
 import { isBwSwap } from './curves';
 
@@ -37,20 +38,7 @@ const MONO_FILTER: Record<string, { hue: number; strength: number }> = {   // Ra
   yellow: { hue: 55, strength: 60 }, green: { hue: 120, strength: 70 }, blue: { hue: 225, strength: 80 },
 };
 
-const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
-const dec = (x: number) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
-const luma = (r: number, g: number, b: number) => 0.2126 * dec(r) + 0.7152 * dec(g) + 0.0722 * dec(b);
-
-export function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
-  const f = (n: number) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
-  return [f(5), f(3), f(1)];
-}
-export function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-  let h = 0;
-  if (d > 1e-9) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [(h * 60 + 360) % 360, mx > 0 ? d / mx : 0, mx];
-}
+const luma = (r: number, g: number, b: number) => brightness(dec(r), dec(g), dec(b));
 
 /** RapidRAW band weights at hue h (normalised, as in the shader). */
 function bandWeights(h: number): number[] {
@@ -92,7 +80,7 @@ export function hslFor(look: Look): Hsl {
   const A: number[][] = [], th: number[] = [], ts: number[] = [], tl: number[] = [];
   for (let h = 0; h < 360; h += 2) {
     const src = hsvToRgb(h, SAMPLE_S, SAMPLE_V), out = mixAndHsl(look, src).map((v) => clamp(v, 0, 1)) as [number, number, number];
-    const [ho, so] = rgbToHsv(...out);
+    const [ho, so] = rgbToHsv(out);
     A.push(bandWeights(h));
     th.push((((ho - h + 540) % 360) - 180) / RR_HUE_DEG);
     ts.push((so / SAMPLE_S - 1) * 100);

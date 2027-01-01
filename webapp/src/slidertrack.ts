@@ -22,7 +22,7 @@ function swatch(s: number): RGB {
   return [redOf(y, r), greenOf(y, b, r), blueOf(y, b)].map(clamp01) as RGB;
 }
 /** A look with nothing but the 12 colors' settings. */
-const only = (l: Look, hue: number[], sat: number[], light: number[]): Look => ({ ...l, kind: 'colour', hue, sat, light, mix: undefined, swap: undefined });
+const only = (l: Look, hue: number[], sat: number[], light: number[]): Look => ({ ...l, kind: 'colour', hue, sat, light, color_mix: undefined, swap: undefined });
 const at = (v: number[], s: number, x: number) => v.map((old, i) => (i === s ? x : old));
 
 /** Color s at each value (-5..+5) of one of its sliders; its other two stay as the look has them. */

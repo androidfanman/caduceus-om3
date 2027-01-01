@@ -31,13 +31,18 @@ A longer code (more groups of 4 characters) may come: read the bytes you know. d
 om3.2 with Channel Swap (2026-12-14, owner: extend om3.2, no new version): 64 characters = 48 bytes. Byte 45 = the
 Color Channels value: 0 Off, 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 B&W, 7 to 14 B&W with a Color Filter: Yellow, Orange,
 Red, Green, Yellow-Green, Magenta, Blue, Cyan, and for B&W bits 4..5 the filter's level (0 Off to 3) XOR 2, so the
-camera's own level +2 adds nothing. Bytes 46 / 47 spare (0). A 60-character code (v0.41 .. v0.41.1) has no Channel Swap:
+camera's own level +2 adds nothing. Bytes 46 / 47 spare (0), until the new Color Mix. A 60-character code (v0.41 .. v0.41.1) has no Channel Swap:
 Off. (With a B&W choice the spare curve value 1 holds the filter byte's low 4 bits: still not to be read.)
+om3.2 with the new Color Mix (v0.43): -10..+10, a step being 10 on Lightroom's Calibration sliders (hue and saturation of
+R, G, B). Byte 46's bit 7 is set; values 18..23 hold the mix cut to -7..+7, and the 12 bits after it (byte 46 bits 5..0,
+then byte 47 bits 7..2) how far each value is past 7, 2 bits a value in the same order. Bit clear (older firmware): -7..+7
+in the older steps (research/sl-steps/color_mix.py convert()).
 """
 import base64
 
 PREFIX = 'om3.1.'
 PREFIX2 = 'om3.2.'
+MIX_NEW = 0x80                    # byte 46: the mix is -10..+10
 POINTS = [0, 2, 3, 4, 5]          # om3.2: a curve's 5 points among its 6 values
 GRAIN_SIZES = ['Fine', 'Medium', 'Coarse']
 SWAPS = ['Off', 'R-G', 'G-B', 'R-B', 'GBR', 'BRG', 'B&W', 'B&W Yellow', 'B&W Orange', 'B&W Red', 'B&W Green', 'B&W Yellow-Green',
@@ -63,12 +68,18 @@ def encode2(rec: bytes, curves=None, mix=None, grain=None, size='Medium', swap=0
     """om3.2. rec: the 64 values; curves: {'r': 5 values, 'g': ..., 'b': ...} (missing = flat); mix: 6 values; grain:
     the Film Grain strength 1..5, or None for not given (then size is not written either); swap: the Channel Swap
     value (swap_ok). 64 characters."""
-    nib = [b & 15 for b in rec[:64]] + [0] * 18 + [v & 15 for v in (mix or [0] * 6)]
+    mix = list(mix or [0] * 6)
+    assert all(abs(v) <= 10 for v in mix), mix
+    past = 0
+    for v in mix:
+        past = past << 2 | max(0, abs(v) - 7)
+    tail = [MIX_NEW | past >> 6, (past & 63) << 2]
+    nib = [b & 15 for b in rec[:64]] + [0] * 18 + [max(-7, min(7, v)) & 15 for v in mix]
     for k, c in enumerate('rgb'):
         for p, v in zip(POINTS, (curves or {}).get(c, [0] * 5)):
             nib[64 + 6 * k + p] = v & 15
     g = 0 if grain is None else 0x80 | GRAIN_SIZES.index(size) << 3 | grain
-    data = bytes((nib[2 * k] << 4) | nib[2 * k + 1] for k in range(44)) + bytes([g, swap, 0, 0])
+    data = bytes((nib[2 * k] << 4) | nib[2 * k + 1] for k in range(44)) + bytes([g, swap, *tail])
     return PREFIX2 + base64.urlsafe_b64encode(data).decode()
 
 
@@ -86,16 +97,20 @@ def _body2(code: str):
 
 
 def extras(code: str) -> dict:
-    """-> {'curves': {'r','g','b': 5 values}, 'mix': 6 values, 'grain': strength 0..5, 'size': name, 'swap': the
+    """-> {'curves': {'r','g','b': 5 values}, 'mix': 6 values, 'mix_max': 10 or 7 (the older steps), 'grain': strength 0..5, 'size': name, 'swap': the
     Color Channels value (swap_ok)}; an om3.1 code gives flat curves, no mix, its level's strength, Medium and 0; a
     60-character om3.2 code gives swap 0."""
     rec, b = decode(code), _body2(code)
     level = LEVEL_STRENGTH[min(rec[51], 3)]
     if b is None:
-        return {'curves': {c: [0] * 5 for c in 'rgb'}, 'mix': [0] * 6, 'grain': level, 'size': 'Medium', 'swap': 0}
+        return {'curves': {c: [0] * 5 for c in 'rgb'}, 'mix': [0] * 6, 'mix_max': 7, 'grain': level, 'size': 'Medium', 'swap': 0}
     x = [v if v < 8 else v - 16 for y in b[32:44] for v in (y >> 4, y & 15)]
     g = b[44] if b[44] & 0x80 and rec[51] else 0
-    return {'curves': {c: [x[6 * k + p] for p in POINTS] for k, c in enumerate('rgb')}, 'mix': x[18:24],
+    mix, new = x[18:24], len(b) > 47 and bool(b[46] & MIX_NEW)
+    if new:
+        past = (b[46] & 63) << 6 | b[47] >> 2
+        mix = [v + (1 if v > 0 else -1) * (past >> (10 - 2 * i) & 3) if abs(v) == 7 else v for i, v in enumerate(mix)]
+    return {'curves': {c: [x[6 * k + p] for p in POINTS] for k, c in enumerate('rgb')}, 'mix': mix, 'mix_max': 10 if new else 7,
             'grain': g & 7 if 1 <= g & 7 <= 5 else level,
             'size': GRAIN_SIZES[(g >> 3) & 3] if g and (g >> 3) & 3 < 3 else 'Medium',
             'swap': b[45] if len(b) > 45 and swap_ok(b[45]) else 0}

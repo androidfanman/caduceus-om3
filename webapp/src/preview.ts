@@ -272,7 +272,7 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
   const om3 = opt.camera === 'om3';
   const fwg = om3 ? filmWbGain(look.film_wb) : null;          // v0.28: the film's WB mode, as if shot in daylight
   const [gr, gg, gb] = fwg ?? (om3 ? [1, 1, 1] : [1 + WB_STEP * ab, 1 + WB_STEP * gm, 1 - WB_STEP * ab]);
-  const mx = om3 ? lightMatrix(mono ? { ...look, mix: undefined, swap: undefined } : look) : null;   // OM-3 WB shift, colour mix, Channel Swap: in the camera's own light
+  const mx = om3 ? lightMatrix(mono ? { ...look, color_mix: undefined, swap: undefined } : look) : null;   // OM-3 WB shift, colour mix, Channel Swap: in the camera's own light
   const fall = om3 && !look.lens_correction ? keptFor(`lens ${w} ${h}`, () => [lensFalloff(w, h)])[0] : null;           // OM-3 Vignette Correction Off: the lens's own corners
   const recolored = fall || fwg || (!om3 && (ab || gm));
   if (recolored) {
@@ -313,8 +313,8 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
     if (e.type === 'clarity') {
       const bl = blurredCopy(img, w, h, 96, 1.5), k = CLARITY[st];
       for (let i = 0; i < n * 3; i += 3) {
-        const yo = 0.299 * img[i] + 0.587 * img[i + 1] + 0.114 * img[i + 2];
-        const yb = 0.299 * bl[i] + 0.587 * bl[i + 1] + 0.114 * bl[i + 2];
+        const yo = yOf(img[i], img[i + 1], img[i + 2]);
+        const yb = yOf(bl[i], bl[i + 1], bl[i + 2]);
         const dy = k * (yo - yb) * (1 - Math.abs(2 * yo - 1) * 0.5);
         img[i] = clamp01(img[i] + dy); img[i + 1] = clamp01(img[i + 1] + dy); img[i + 2] = clamp01(img[i + 2] + dy);
       }
@@ -514,7 +514,7 @@ function om3Halation(img: Float32Array, w: number, h: number, level: number, rad
     const c = (g * ((Wt[a] * (1 - tx) + Wt[b0] * tx) * (1 - ty) + (Wt[a1] * (1 - tx) + Wt[b1] * tx) * ty)) / 256;
     Y += ((255 - Y) * g * HL.KY) / 65536;
     if (!grey) { Cb = Math.max(-128, Math.min(127, Cb + (c * HL.KCB) / 256)); Cr = Math.max(-128, Math.min(127, Cr + (c * HL.KCR) / 256)); }   // black and white: no colour (firmware hl_c0)
-    img[q] = clamp01((Y + 1.402 * Cr) / 255); img[q + 1] = clamp01((Y - 0.344136 * Cb - 0.714136 * Cr) / 255); img[q + 2] = clamp01((Y + 1.772 * Cb) / 255);
+    img[q] = clamp01(redOf(Y, Cr) / 255); img[q + 1] = clamp01(greenOf(Y, Cb, Cr) / 255); img[q + 2] = clamp01(blueOf(Y, Cb) / 255);
   }
   return 'done';
 }
@@ -527,7 +527,7 @@ function om3Sharp(img: Float32Array, w: number, h: number, sharp: number) {
   const n = w * h, k = Math.min(4, (Math.max(w, h) / 1296) ** 2);   // the camera's sharpening is per camera pixel: more of it shows on a larger preview
   const amt = (sharp > 0 ? SHARP_AMT.up * sharp : -SHARP_AMT.down[Math.min(5, -sharp)]) * k;
   const Y = new Float32Array(n);
-  for (let i = 0; i < n; i++) Y[i] = 0.299 * img[i * 3] + 0.587 * img[i * 3 + 1] + 0.114 * img[i * 3 + 2];
+  for (let i = 0; i < n; i++) Y[i] = yOf(img[i * 3], img[i * 3 + 1], img[i * 3 + 2]);
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const i = y * w + x;
     const bl = (Y[i - w - 1] + 2 * Y[i - w] + Y[i - w + 1] + 2 * Y[i - 1] + 4 * Y[i] + 2 * Y[i + 1] + Y[i + w - 1] + 2 * Y[i + w] + Y[i + w + 1]) / 16;
@@ -598,10 +598,10 @@ function om3Shading(img: Float32Array, w: number, h: number, level: number) {
       if (m <= 0) continue;
       const g = 1 - m;                           // what is left of the pixel's distance to the target
       const q = (y * w + x) * 3, r = img[q], gg = img[q + 1], b = img[q + 2];
-      const Y = 0.299 * r + 0.587 * gg + 0.114 * b;
-      const cb = (-0.168736 * r - 0.331264 * gg + 0.5 * b) * g, cr = (0.5 * r - 0.418688 * gg - 0.081312 * b) * g;
+      const Y = yOf(r, gg, b);
+      const cb = cbOf(r, gg, b) * g, cr = crOf(r, gg, b) * g;
       const Y2 = L < 0 ? Y * g : 1 - (1 - Y) * g;
-      img[q] = clamp01(Y2 + 1.402 * cr); img[q + 1] = clamp01(Y2 - 0.344136 * cb - 0.714136 * cr); img[q + 2] = clamp01(Y2 + 1.772 * cb);
+      img[q] = clamp01(redOf(Y2, cr)); img[q + 1] = clamp01(greenOf(Y2, cb, cr)); img[q + 2] = clamp01(blueOf(Y2, cb));
     }
   }
 }

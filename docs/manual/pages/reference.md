@@ -15,7 +15,7 @@
 |Color wheel: Lightness|12 colors, [-5] to [+5]|[0]|{{pg:wheel}}|
 |Split toning: Shadows, Highlights|12 colors, Tint [0] to [10]|[0]|{{pg:split}}|
 |Split toning: Balance|[-5] to [+5]|[0]|{{pg:split}}|
-|Color Mix: Red, Blue, Green|Sat and Hue, [-7] to [+7]|[0]|{{pg:mix}}|
+|Color Mix: Red, Blue, Green|Sat and Hue, [-10] to [+10]|[0]|{{pg:mix}}|
 |Color Channels|[Off], [B&W], [R-G], [G-B], [R-B], [GBR], [BRG]|[Off]|{{pg:color-channels}}|
 |Color Filter (with B&W)|[None], [Yellow], [Orange], [Red], [Green], [Yellow-Green], [Magenta], [Blue], [Cyan]|[None]|{{pg:cc-filter}}|
 |Color Filter: Level|[Off], [+1] to [+3]|[+2]|{{pg:cc-filter}}|

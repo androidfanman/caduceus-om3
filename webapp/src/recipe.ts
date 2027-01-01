@@ -3,9 +3,12 @@
 //   { "name": "My look", "photo_code": "om3.1.…", "blacks": 2, …,
 //     "rgb_curves": { "R": [5 points], "G": […], "B": […] },
 //     "colour_mix": { "R_hue": …, "R_strength": …, "G_hue": …, "G_strength": …, "B_hue": …, "B_strength": … } }
+// `colour_mix` is -7..7 in the steps of firmware up to v0.42. From v0.43 it is `color_mix_10`, -10..10, with "R_sat" for
+// "R_strength".
 // The look comes from the photo code, which holds every setting the camera writes into a photo (the same as opening the
 // photo), plus the RGB curves and Color Mix, which the code does not hold. The other readable fields are not read.
-import { parseCurves, parseMix } from './curves';
+import { MIX_MAX, parseCurves, parseMix } from './curves';
+import { mixFromOld } from './mixsteps';
 import { OM3_NAME_MAX, PHOTO_RE, lookFromPhotoCode } from './om3';
 import type { Look } from './pack';
 
@@ -30,13 +33,13 @@ export function lookFromRecipe(j: Obj): Look {
     if (!rgb && !flat) throw new Error('rgb_curves: each channel needs 5 whole numbers from -7 to 7');
     if (rgb) l.rgb = rgb; else delete l.rgb;
   }
-  const m = j.colour_mix ?? j.color_mix;
+  const now = j.color_mix_10, m = now ?? j.colour_mix ?? j.color_mix;
   if (m !== undefined) {
     let v: unknown = m;
-    if (isObj(m)) v = ['R', 'G', 'B'].flatMap((ch) => [m[`${ch}_hue`] ?? 0, m[`${ch}_strength`] ?? 0]);
-    const mix = parseMix(v);
-    if (!mix && !(Array.isArray(v) && v.length === 6 && v.every((x) => x === 0))) throw new Error('colour_mix: hue and strength from -7 to 7 for R, G and B');
-    if (mix) l.mix = mix; else delete l.mix;
+    if (isObj(m)) v = ['R', 'G', 'B'].flatMap((ch) => [m[`${ch}_hue`] ?? 0, m[`${ch}_${now ? 'sat' : 'strength'}`] ?? 0]);
+    const mix = now ? parseMix(v) : mixFromOld(v);
+    if (!mix && !(Array.isArray(v) && v.length === 6 && v.every((x) => x === 0))) throw new Error(now ? `color_mix_10: hue and sat from -${MIX_MAX} to ${MIX_MAX} for R, G and B` : 'colour_mix: hue and strength from -7 to 7 for R, G and B');
+    if (mix) l.color_mix = mix; else delete l.color_mix;
   }
   return l;
 }

@@ -11,36 +11,15 @@ import { fromExtras } from './presetexport';
 import { renderLook } from './preview';
 import { zeroTone, type Look } from './pack';
 import { OM3, setGrainStrength } from './om3';
-import { CURVE_MAX, MIX_MAX, MIX_N } from './curves';
+import { CURVE_MAX, MIX_MAX, parseMix, MIX_N } from './curves';
+import { brightness, clamp01, dec, enc, hsvToRgb, lab, labOfLight, rgbToHsv, type RGB } from './lab';
+import { apply, inverse, mul, type Matrix } from './matrix';
+export { hsvToRgb, lab, rgbToHsv, type RGB };
 
-export type RGB = [number, number, number];
 export type Transform = (c: RGB) => RGB;
 
 // ---------------------------------------------------------------- colour helpers
-const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
-const dec = (x: number) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
-const enc = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(Math.max(0, x), 1 / 2.4) - 0.055);
-const luma = (c: RGB) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-
-export function hsvToRgb(h: number, s: number, v: number): RGB {
-  h = ((h % 360) + 360) % 360;
-  const f = (n: number) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
-  return [f(5), f(3), f(1)];
-}
-export function rgbToHsv(c: RGB): [number, number, number] {
-  const [r, g, b] = c, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-  let h = 0;
-  if (d > 1e-9) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
-  return [(h + 360) % 360, mx > 1e-9 ? d / mx : 0, mx];
-}
-/** sRGB (0..1) -> CIE Lab (D65). */
-export const lab = (c: RGB): RGB => labOfLight(dec(c[0]), dec(c[1]), dec(c[2]));
-/** CIE L*a*b* of linear light. */
-function labOfLight(r: number, g: number, b: number): RGB {
-  const X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
-  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-  return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
-}
+const luma = (c: RGB) => brightness(...c);
 
 // ---------------------------------------------------------------- .cube
 export interface Cube { title: string; size: number; dim: 1 | 3; min: RGB; max: RGB; data: Float32Array }
@@ -175,33 +154,26 @@ export function lightroomProfileName(text: string): string {
 }
 
 // linear sRGB to the table's primaries (through XYZ, D65; ProPhoto with a Bradford step to D50)
-type M3 = number[][];
-const mul = (a: M3, b: M3): M3 => a.map((r) => [0, 1, 2].map((j) => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
-const inv3 = (m: M3): M3 => {
-  const [a, b, c] = m[0], [d, e, f] = m[1], [g, h, i] = m[2], A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
-  return [[A / det, (c * h - b * i) / det, (b * f - c * e) / det], [B / det, (a * i - c * g) / det, (c * d - a * f) / det], [C / det, (b * g - a * h) / det, (a * e - b * d) / det]];
-};
-const TO_XYZ: M3[] = [
+const TO_XYZ: Matrix[] = [
   [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]],
   [[0.5767309, 0.1855540, 0.1881852], [0.2973769, 0.6273491, 0.0752741], [0.0270343, 0.0706872, 0.9911085]],
   [[0.7976749, 0.1351917, 0.0313534], [0.2880402, 0.7118741, 0.0000857], [0, 0, 0.8252100]],
   [[0.4865709, 0.2656677, 0.1982173], [0.2289746, 0.6917385, 0.0792869], [0, 0.0451134, 1.0439444]],
   [[0.6369580, 0.1446169, 0.1688810], [0.2627002, 0.6779981, 0.0593017], [0, 0.0280727, 1.0609851]],
 ];
-const D65_D50: M3 = [[1.0478112, 0.0228866, -0.0501270], [0.0295424, 0.9904844, -0.0170491], [-0.0092345, 0.0150436, 0.7521316]];
-const srgbTo = (p: number): M3 => (p === 0 ? [[1, 0, 0], [0, 1, 0], [0, 0, 1]] : mul(inv3(TO_XYZ[p]), p === 2 ? mul(D65_D50, TO_XYZ[0]) : TO_XYZ[0]));
-const apply3 = (m: M3, c: RGB): RGB => [0, 1, 2].map((i) => m[i][0] * c[0] + m[i][1] * c[1] + m[i][2] * c[2]) as RGB;
+const D65_D50: Matrix = [[1.0478112, 0.0228866, -0.0501270], [0.0295424, 0.9904844, -0.0170491], [-0.0092345, 0.0150436, 0.7521316]];
+const srgbTo = (p: number): Matrix => (p === 0 ? [[1, 0, 0], [0, 1, 0], [0, 0, 1]] : mul(inverse(TO_XYZ[p]), p === 2 ? mul(D65_D50, TO_XYZ[0]) : TO_XYZ[0]));
 const GAMMA_ENC = [(x: number) => x, enc, (x: number) => Math.pow(Math.max(0, x), 1 / 1.8), (x: number) => Math.pow(Math.max(0, x), 1 / 2.2)];
 const GAMMA_DEC = [(x: number) => x, dec, (x: number) => Math.pow(Math.max(0, x), 1.8), (x: number) => Math.pow(Math.max(0, x), 2.2)];
 
 /** A preset's colour table as a transform on an sRGB colour (trilinear, as Camera Raw; Amount mixes it with the
  *  colour as it was). */
 export function lrTableTransform(t: LrTable): Transform {
-  const fwd = srgbTo(t.primaries), back = inv3(fwd), ge = GAMMA_ENC[t.gamma], gd = GAMMA_DEC[t.gamma], n = t.div - 1, D = t.div, v = t.v;
+  const fwd = srgbTo(t.primaries), back = inverse(fwd), ge = GAMMA_ENC[t.gamma], gd = GAMMA_DEC[t.gamma], n = t.div - 1, D = t.div, v = t.v;
   const at = (r: number, g: number, b: number, c: number) => v[((r * D + g) * D + b) * 3 + c] / 65535;
   return (c: RGB): RGB => {
     const sp = t.primaries === 0 && t.gamma === 1;
-    const x: RGB = sp ? c : apply3(fwd, [dec(c[0]), dec(c[1]), dec(c[2])]).map((y) => clamp01(ge(clamp01(y)))) as RGB;
+    const x: RGB = sp ? c : apply(fwd, [dec(c[0]), dec(c[1]), dec(c[2])]).map((y) => clamp01(ge(clamp01(y)))) as RGB;
     let y: RGB;
     if (t.dims === 1) {
       y = [0, 1, 2].map((ch) => { const f = clamp01(x[ch]) * n, i = Math.min(n - 1, Math.floor(f)), w = f - i; return (v[i * 3 + ch] * (1 - w) + v[(i + 1) * 3 + ch] * w) / 65535; }) as RGB;
@@ -220,7 +192,7 @@ export function lrTableTransform(t: LrTable): Transform {
     const a = t.amount;
     const m: RGB = [x[0] + a * (y[0] - x[0]), x[1] + a * (y[1] - x[1]), x[2] + a * (y[2] - x[2])];
     if (sp) return m.map(clamp01) as RGB;
-    const lin = apply3(back, m.map((q) => gd(clamp01(q))) as RGB);
+    const lin = apply(back, m.map((q) => gd(clamp01(q))) as RGB);
     return lin.map((q) => clamp01(enc(clamp01(q)))) as RGB;
   };
 }
@@ -288,7 +260,7 @@ function curveFn(pts: [number, number][] | undefined): ((x: number) => number) |
 }
 const bump = (x: number, c: number, w: number) => { const d = Math.abs(x - c) / w; return d >= 1 ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * d); };
 
-const toWide = mul(D65_D50, TO_XYZ[0]), PRO = mul(inv3(TO_XYZ[2]), toWide), FROM_PRO = inv3(PRO);
+const toWide = mul(D65_D50, TO_XYZ[0]), PRO = mul(inverse(TO_XYZ[2]), toWide), FROM_PRO = inverse(PRO);
 /** Lightroom's curve on R, G, B together: the largest and the smallest follow it, the middle one keeps its place between. */
 function curveKeepingHue(f: (x: number) => number, v: RGB): RGB {
   const lo = Math.min(...v), hi = Math.max(...v), a = f(lo), b = f(hi);
@@ -352,10 +324,10 @@ export function lightroomTransform(p: LrPreset): Transform {
     let lin = [dec(c[0]) * wbR * 2 ** exp, dec(c[1]) * wbG * 2 ** exp, dec(c[2]) * wbB * 2 ** exp];
     const mx = Math.max(...lin, 1e-6);                                     // keep the colour when white balance overshoots
     if (mx > 1) lin = lin.map((v) => v / mx * (1 - Math.exp(-mx)) / (1 - Math.exp(-1)) * 1);
-    const pro = apply3(PRO, sliders(lin.map((q) => enc(clamp01(q))) as RGB).map(dec) as RGB).map((q) => enc(clamp01(q))) as RGB;
+    const pro = apply(PRO, sliders(lin.map((q) => enc(clamp01(q))) as RGB).map(dec) as RGB).map((q) => enc(clamp01(q))) as RGB;
     let v = curveKeepingHue(tone, pro);
     if (cR) v[0] = clamp01(cR(v[0])); if (cG) v[1] = clamp01(cG(v[1])); if (cB) v[2] = clamp01(cB(v[2]));
-    v = apply3(FROM_PRO, v.map(dec) as RGB).map((q) => clamp01(enc(clamp01(q)))) as RGB;
+    v = apply(FROM_PRO, v.map(dec) as RGB).map((q) => clamp01(enc(clamp01(q)))) as RGB;
     const hsv = rgbToHsv(v), [h, , val] = hsv;
     let s = hsv[1] * Math.max(0, 1 + sat);
     s *= Math.max(0, 1 + vib * (1 - Math.min(1, s)) * 1.2);
@@ -367,6 +339,14 @@ export function lightroomTransform(p: LrPreset): Transform {
     const dlum = 0.12 * (wS * zones.sh[2] + wM * zones.mid[2] + wH * zones.hl[2] + zones.gl[2]);
     return v.map((x) => clamp01(x + dlum)) as RGB;
   };
+}
+
+/** A preset's six Calibration sliders as Color Mix values (a step is 10 on a slider), or undefined when all are 0. */
+export function calibrationMix(p: LrPreset): number[] | undefined {
+  return parseMix(['Red', 'Green', 'Blue'].flatMap((c) => ['Hue', 'Saturation'].map((k) => {
+    const v = p.s[c + k];
+    return Number.isFinite(v) ? Math.max(-MIX_MAX, Math.min(MIX_MAX, Math.round(v / 10))) + 0 : 0;
+  })));
 }
 
 /** What a preset holds that the colour fit can't use, and what is carried over as a camera setting. */
@@ -556,17 +536,19 @@ export function blankFitLook(name: string): Look {
 }
 const cloneLook = (l: Look): Look => ({ ...l, hue: [...l.hue], light: [...l.light], sat: [...l.sat], tone: { ...l.tone }, wb: l.wb ? { ...l.wb } : null,
   advice: { ...l.advice }, ...(l.split ? { split: { ...l.split } } : {}), ...(l.rgb ? { rgb: { r: [...l.rgb.r], g: [...l.rgb.g], b: [...l.rgb.b] } } : {}),
-  ...(l.mix ? { mix: [...l.mix] } : {}) });
+  ...(l.color_mix ? { color_mix: [...l.color_mix] } : {}) });
 /** The RGB curves' 15 points (R, G, B: black, 25 %, 50 %, 75 %, white; v0.30, CURVES.BIN). */
 const rgbParams = (): Param[] => (['r', 'g', 'b'] as const).flatMap((c) => [0, 1, 2, 3, 4].map((i): Param =>
   ({ get: (l) => l.rgb![c][i], set: (l, v) => { l.rgb![c][i] = v; }, lo: -CURVE_MAX, hi: CURVE_MAX, step: 1 })));
 /** The Color Mix's 6 values (v0.30, CURVES.BIN). */
 const mixParams = (): Param[] => Array.from({ length: MIX_N }, (_, i): Param =>
-  ({ get: (l) => l.mix![i], set: (l, v) => { l.mix![i] = v; }, lo: -MIX_MAX, hi: MIX_MAX, step: 1 }));
+  ({ get: (l) => l.color_mix![i], set: (l, v) => { l.color_mix![i] = v; }, lo: -MIX_MAX, hi: MIX_MAX, step: 1 }));
 
 export interface FitOptions {
   /** Use the RGB curves and Color Mix (firmware v0.30 on, CURVES.BIN). Default true. */
   curves?: boolean;
+  /** Where the Color Mix starts: a Lightroom preset's own Calibration in Color Mix steps (calibrationMix). */
+  mix?: number[];
 }
 
 export interface FitResult {
@@ -610,7 +592,9 @@ export async function fitLook(tf: Transform, name: string, progress?: (f: number
     { get: (l) => l.tone_balance ?? 0, set: (l, v) => { l.tone_balance = v; }, lo: -OM3.balance, hi: OM3.balance, step: 1 },
   ];
   const LAMBDA = 0.6;                         // cost of each step away from 0: keeps sliders that barely help at 0
-  const penalty = (l: Look) => LAMBDA * (params.reduce((a, p) => a + Math.abs(p.get(l)), 0) + 2 * ((l.split?.sh ?? 0) + (l.split?.hl ?? 0)) + Math.abs(l.tone_balance ?? 0));
+  const given = curves ? opt.mix ?? [] : [];  // the preset names these itself: only steps away from them cost
+  const spared = (l: Look) => given.reduce((a, v, i) => a + Math.abs(l.color_mix![i]) - Math.abs(l.color_mix![i] - v), 0);
+  const penalty = (l: Look) => LAMBDA * (params.reduce((a, p) => a + Math.abs(p.get(l)), 0) - spared(l) + 2 * ((l.split?.sh ?? 0) + (l.split?.hl ?? 0)) + Math.abs(l.tone_balance ?? 0));
   const seen = new Map<string, number>();     // the searches try many looks more than once
   const total = (l: Look) => {
     const key = JSON.stringify([params.map((p) => p.get(l)), l.split, l.tone_balance]);
@@ -623,7 +607,7 @@ export async function fitLook(tf: Transform, name: string, progress?: (f: number
   const tick = async () => { if (++evals % 60 === 0 && progress) await progress(Math.min(0.95, evals / (curves ? 4500 : 3000))); };
   const search = async (start: Look, first?: Param[]) => {   // `first`: sliders to fit alone before the rest
     let best = start;
-    if (curves) { best.rgb = { r: [0, 0, 0, 0, 0], g: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0] }; best.mix = new Array(MIX_N).fill(0); }
+    if (curves) { best.rgb = { r: [0, 0, 0, 0, 0], g: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0] }; best.color_mix = given.length ? [...given] : new Array(MIX_N).fill(0); }
     let bestCost = total(best);
     const descend = async (ps: Param[], rounds: number) => {
       for (let r = 0; r < rounds; r++) {
@@ -670,7 +654,7 @@ export async function fitLook(tf: Transform, name: string, progress?: (f: number
   if (!best.tone_balance) delete best.tone_balance;
   if (best.wb && !best.wb.a_b && !best.wb.g_m) best.wb = null;
   if (best.rgb && (['r', 'g', 'b'] as const).every((c) => best.rgb![c].every((x) => !x))) delete best.rgb;
-  if (best.mix && best.mix.every((x) => !x)) delete best.mix;
+  if (best.color_mix && best.color_mix.every((x) => !x)) delete best.color_mix;
   const after = meanDE(best);
   if (progress) await progress(1);
   return { look: best, before, after, quality: after < 4 ? 'close' : after < 7 ? 'fair' : 'rough', target, samples };

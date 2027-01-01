@@ -82,10 +82,13 @@ record is used only with that block: a block saved by older firmware leaves ever
 bytes: COLOR 1–4's slots now (4), EDITS record r's (24), then the same 28 for each per-mode set as `OM3S` (6). A slot
 = its 18 curve values (red 6, green 6, blue 6) two to a byte, low nibble first (a curve's points are its values 0, 2,
 3, 4, 5; value 1 was test 1–2b's 10 % point and is 0 since test 4), then 8 bytes for the per-film colour mix
-(colour mix: for red, green and blue a hue and a strength, −7..+7, stored h R, s R, h G, s G, h B, s B; all zero
-= no mix; the matrix they make: `research/colourmix/model.py`), byte 6 the slot's flags (v0.30, with `CURVES.BIN`:
+(colour mix: for red, green and blue a hue and a strength, −10..+10, stored h R, s R, h G, s G, h B, s B; all zero
+= no mix; the matrix they make: `research/sl-steps/color_mix.py`), byte 6 the slot's flags (v0.30, with `CURVES.BIN`:
 bit 0 its curves follow its film's built-in, bit 1 its mix does, bit 7 the flags are set; 0 from older firmware, whose
-all-zero parts then follow), byte 7 zero. Not in LOOKS.BIN, EDITS.BIN or the photo code yet.
+all-zero parts then follow), byte 7 zero. **The mix's steps (#270):** curve value 13 (the high nibble of byte 6 of the
+slot) is 1 when the mix is in Lightroom's Calibration steps, −10..+10. Without it the mix is in the steps of firmware up
+to v0.42.1 (−7..+7 of 8 / 256) and is converted once, as the record loads. The mark is in the saved record only. Older
+firmware clears the value and reads the numbers as its own steps. Not in LOOKS.BIN, EDITS.BIN or the photo code yet.
 
 ## The COLOR names record
 
@@ -145,6 +148,12 @@ flags know bit 2; older flags: G 0 follows) until the Film Grain, Grain Size or 
 camera; the whole-profile reset makes it follow again. Firmware v0.30 .. v0.41-b5 refuses v2 (byte +18 must be 0 and
 the version 1), so LookLab writes v2 only when its export is set to v0.41-b6 or later; `card/mkcurves.py` writes v2
 when a film has a `"grain"`.
+
+**CURVES.BIN v3 (432 bytes, firmware after v0.42.1, #270; emulator only):** v2 with version 3 and the mix (+12..+17) in
+Lightroom's Calibration steps, −10..+10: one step is 10 units of a slider. A value past 10 makes the camera ignore the
+whole file. v1 and v2 files still work: their mix (−7..+7 of 8 / 256) is converted as it is read, and the file is kept as
+it is. Firmware up to v0.42.1 ignores v3, so LookLab writes v1 or v2, with the mix converted back, when its export is set
+to one of those versions. The conversion is a 6 x 6 table, `research/sl-steps/color_mix.py`.
 
 **CURVES.BIN v2 byte +19, Color Channels (firmware v0.41, where the row is called Channel Swap):**
 
@@ -237,6 +246,12 @@ record is 1 when the film has no tick in Picture Mode Settings (#203). Records 2
 up to v0.42.1 while a film sat on that COLOR. Later firmware reads them once, to give the COLOR its settings back. A file that fails the size, magic or CRC check is ignored. Deleting it puts every
 film back as built.
 
+## XMP fields (v3)
+
+Version 3 (#270, firmware after v0.42.1; camera-tested with the SD card build) is v2 with one change: `Mix` is −10..10, in Lightroom's
+Calibration steps (one step = 10 units of a slider). Every other field is as in v2 below. LookLab reads v1, v2 and v3, and
+converts a v2 photo's `Mix`. A reader made for v2 must refuse `Version="3"`: it would take the mix for its own steps.
+
 ## XMP fields (v2)
 
 Version 2 of the look in the photo (2026-12-15, iancw's branch `feature/look-in-photo-xmp-fields-v2`; emulator only
@@ -260,7 +275,7 @@ What changes from v1:
 |---|---|---|
 | `Body` | | `OM-3` |
 | `RgbR`, `RgbG`, `RgbB` | +64, +69, +74 | the RGB curves: 5 comma-separated numbers each (the points at 0 / 25 / 50 / 75 / 100 %), −7..7 |
-| `Mix` | +79..+84 | the colour mix: 6 comma-separated numbers, hue R, strength R, hue G, strength G, hue B, strength B, −7..7 |
+| `Mix` | +79..+84 | the colour mix: 6 comma-separated numbers, hue R, strength R, hue G, strength G, hue B, strength B, −7..7 of 8 / 256 (v3: −10..10, above) |
 | `GrainStrength` | +85 | Film Grain strength 1..5, `0` off |
 | `GrainSize` | +86 | Grain Size 1 Fine, 2 Medium, 3 Coarse (2 when there is no grain) |
 | `ChannelSwap` | +87 | the Color Channels value, as `CURVES.BIN` v2 byte +19 above |

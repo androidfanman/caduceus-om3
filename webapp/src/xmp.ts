@@ -1,15 +1,16 @@
 // The look in the photo: the camera writes the settings a shot was made with into the JPG's XMP packet as `cad:`
-// attributes (docs/FORMATS.md "XMP fields (v2)", and v1 before it). This is the reference formatter (the firmware's
+// attributes (docs/FORMATS.md "XMP fields", and older versions before it). This is the reference formatter (the firmware's
 // output must match `cadText` byte for byte, docs/xmp-golden.json) and the reader LookLab uses to load a look from a
 // photo. Field names, order, record offsets and ranges are read from docs/xmp-fields.json: there is no second table.
 // The record is 88 bytes: the 64 of a LOOKS.BIN record, then (v2) the RGB curves, the colour mix, the Film Grain
 // strength and size and the Channel Swap (firmware editor.s xm_ext).
 import fieldsJson from '../../docs/xmp-fields.json';
 import { parseSwap } from './curves';
+import { mixFromOld } from './mixsteps';
 import { lookFromRecord, setGrainStrength } from './om3';
 import { WB_MODES, type Look } from './pack';
 
-type Field = { name: string; kind: string; off?: number; count?: number; value?: string; since?: number; ranges?: { om3: number[]; ep7?: number[] } };
+type Field = { name: string; kind: string; off?: number; count?: number; value?: string; since?: number; ranges?: { om3: number[]; ep7?: number[] }; v2_ranges?: { om3: number[] } };
 const FIELDS = fieldsJson.fields as Field[];
 const NS = fieldsJson.namespace, PREFIX = fieldsJson.prefix, VERSION = fieldsJson.version, REC = fieldsJson.record;
 export const BODY = FIELDS.find((f) => f.name === 'Body')!.value!;   // "OM-3"
@@ -75,16 +76,18 @@ function whole(v: string, f: Field, clamp = false): number {
   return n;
 }
 
-/** The `cad:` fields of an XMP packet (v1 or v2) -> the 88-byte record (a v1 photo: +64..+87 left 0), the film number,
+/** The `cad:` fields of an XMP packet (v1 to v3) -> the 88-byte record (a v1 photo: +64..+87 left 0), the film number,
  *  the name, the version and the body. Throws a plain message naming the field. */
 export function readCad(xml: string): { rec: Uint8Array; film: number; name: string; version: number; body: string } {
   const rec = new Uint8Array(REC);
   const ver = attr(xml, 'Version');
   if (ver === null) throw new Error(`The photo's ${PREFIX}:Version is missing.`);
-  if (ver !== '1' && ver !== String(VERSION)) throw new Error(`The photo's ${PREFIX}:Version is "${ver}"; this reader knows versions 1 and ${VERSION}.`);
-  const version = Number(ver), body = version === 1 ? BODY : attr(xml, 'Body') ?? '', clamp = body !== BODY;
+  const version = Number(ver);
+  if (!/^\d$/.test(ver) || version < 1 || version > Number(VERSION)) throw new Error(`The photo's ${PREFIX}:Version is "${ver}"; this reader knows versions 1 to ${VERSION}.`);
+  const body = version === 1 ? BODY : attr(xml, 'Body') ?? '', clamp = body !== BODY;
   let film = 0, name = '';
-  for (const f of FIELDS) {
+  for (const field of FIELDS) {
+    const f = version < 3 && field.v2_ranges ? { ...field, ranges: field.v2_ranges } : field;
     if ((f.since ?? 1) > version) continue;                           // a v1 photo: no Body, no curves, mix, grain size, swap
     const v = attr(xml, f.name);
     if (v === null) {
@@ -109,13 +112,13 @@ export function readCad(xml: string): { rec: Uint8Array; film: number; name: str
   return { rec, film, name, version, body };
 }
 
-/** v2: the record's +64..+87 into the look, as lookFromPhotoCode reads an om3.2 code's (om3.ts): curves and mix when
+/** From v2 on: the record's +64..+87 into the look, as lookFromPhotoCode reads an om3.2 code's (om3.ts): curves and mix when
  *  not flat, the Film Grain strength and size when the look has grain, the Channel Swap when not Off. */
-function applyExtras(l: Look, rec: Uint8Array) {
+function applyExtras(l: Look, rec: Uint8Array, version: number) {
   const x = Array.from(rec.subarray(64, 85), s8);
-  const rgb = { r: x.slice(0, 5), g: x.slice(5, 10), b: x.slice(10, 15) }, mix = x.slice(15, 21);
+  const rgb = { r: x.slice(0, 5), g: x.slice(5, 10), b: x.slice(10, 15) }, mix = version < 3 ? mixFromOld(x.slice(15, 21)) : x.slice(15, 21);
   if (x.slice(0, 15).some(Boolean)) l.rgb = rgb;
-  if (mix.some(Boolean)) l.mix = mix;
+  if (mix?.some(Boolean)) l.color_mix = mix;
   if (l.film_grain) {
     if (rec[85] >= 1 && rec[85] <= 5) setGrainStrength(l, rec[85]);
     if (rec[86] === 1 || rec[86] === 3) l.grain_size = rec[86];
@@ -133,6 +136,6 @@ export function lookFromPhoto(file: Uint8Array): { look: Look; film: number } {
   if (!new RegExp(`\\s${PREFIX}:(?!Crop=)\\w+="`).test(xml)) throw new Error('This photo has no Caduceus look in it.');
   const { rec, film, name, version } = readCad(xml);
   const look = lookFromRecord(rec.subarray(0, 64), name || 'Look', true);   // the record is v0.28's (split toning codes, +57..+62 set)
-  if (version >= 2) applyExtras(look, rec);
+  if (version >= 2) applyExtras(look, rec, version);
   return { look, film };
 }

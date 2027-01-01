@@ -6556,7 +6556,7 @@ s_xmp:
  * xb_xmp after pf_capto, d2 = COLOR k, a3 = its 88-byte scratch record (pf_capto's 64 at +0) -> +64..+87 from COLOR k's
  * curves slot now (live[k], cv_lk), read as ex_cd1 reads it for the om3.2 photo code:
  *   +64..+78 the R, G, B curves' 5 points each (the slot's values 0, 2, 3, 4, 5 of each 6; value 1 is spare),
- *   +79..+84 the colour mix (hue R, strength R, hue G, strength G, hue B, strength B), -7..7 as the slot keeps them,
+ *   +79..+84 the colour mix (hue R, strength R, hue G, strength G, hue B, strength B), -10..10 as the slot keeps them,
  *   +85 Film Grain strength 0..5 (0 when the record's grain level +51 is 0; else the slot's grain byte G's 1..5 when
  *       given (bit 7), else the level's 2 / 3 / 5), +86 Grain Size 1 Fine, 2 Medium, 3 Coarse (Medium unless G gives it),
  *   +87 the Color Channels value (sw_of 0..5; black and white: 6 + the filter byte, the slot's +1, sw_flt).

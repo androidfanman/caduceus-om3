@@ -13,12 +13,14 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 from scipy.optimize import least_squares
 from calib_target import HUES, ROWS, cells
-from photos import de2000, even
-from wb_shift import MIX_UNIT, develop, mix_matrix
+from color_mix import OLD_MAX, OLD_UNIT, calibration, old_matrix
+from color_space import de2000, encode
+from photos import even
+from wb_shift import develop
 
 HERE = Path(__file__).resolve().parent
 FILE = HERE / 'data/calibration.json'
-LIGHT = HERE / 'data/wb_light.json'
+LIGHT = HERE / 'data/scene_light.json'      # the curve of 2026-12-17. wb_light.json's newer one would change the camera's matrix for no gain
 SLIDERS = ['RedHue', 'RedSaturation', 'GreenHue', 'GreenSaturation', 'BlueHue', 'BlueSaturation']
 KNOTS = [-100, -50, 50, 100]                # fitted; the chart's other values are checks
 PRO_GAMMA, FULL, DIGITS = 1.8, 65535, 5
@@ -26,7 +28,6 @@ BLOCK, EVEN, DARK, SAMPLES = 8, 12, .004, 400       # a RAW's areas: pixels, lev
 POINTS = 12                                 # steps of the tone curve
 PROFILES = ('natural', 'standard')          # Camera Natural, Adobe Standard: the RAW's exports
 INSIDE = (.02, .98)                         # sRGB values: colors a JPEG holds without clipping
-MIX_MAX = 7                                 # webapp/src/curves.ts MIX_MAX
 TOGETHER = [                                # as TOGETHER in lr-plugin/compare_export.lrdevplugin/Core.lua
     {'RedHue': 50, 'GreenHue': 50, 'BlueHue': 50}, {'RedSaturation': 50, 'GreenSaturation': 50, 'BlueSaturation': 50},
     {'RedHue': 60, 'GreenHue': -60}, {'RedHue': 50, 'RedSaturation': 50},
@@ -41,10 +42,6 @@ PRO_XYZ = np.array([[.7976749, .1351917, .0313534], [.2880402, .7118741, .000085
 D50_SRGB = np.array([[3.1338561, -1.6168667, -.4906146], [-.9787684, 1.9161415, .0334540], [.0719453, -.2289914, 1.4052427]])
 PRO_SRGB = D50_SRGB @ PRO_XYZ
 PRO_SRGB /= PRO_SRGB.sum(1, keepdims=True)   # white to white exactly
-
-
-def encode(x):
-    return np.where(x <= .0031308, 12.92 * x, 1.055 * np.maximum(x, 1e-9) ** (1 / 2.4) - .055)
 
 
 def difference(a, b):
@@ -101,18 +98,9 @@ def collect(folder):
 # Lightroom keeps the picture in light before its tone curve. So: back through the tone curve, the matrix, the tone curve
 # again. On a color the curve moves the largest and the smallest channel, the middle one keeps its place between them.
 
-def shift(settings, kind, strength):
-    """The 3 x 3 of the three Hue or the three Saturation sliders: column j is primary j, each row adds up to 1."""
-    m = np.zeros((3, 3))
-    for j, name in enumerate(('Red', 'Green', 'Blue')):
-        v = strength * settings.get(name + kind, 0) / 100
-        m[(j + 1) % 3, j], m[(j + 2) % 3, j] = (v, -v) if kind == 'Hue' else (-v, -v)
-    return m + np.diag(1 - m.sum(1))
-
-
 def matrix(settings, hue, sat):
-    """All Hue sliders first, then all Saturation sliders."""
-    return shift(settings, 'Saturation', sat) @ shift(settings, 'Hue', hue)
+    """The sliders (-100..100 by name) as a 3 x 3, each row adding up to 1."""
+    return calibration([settings.get(s, 0) / 100 for s in SLIDERS], hue, sat)
 
 
 def curves(knots):
@@ -159,7 +147,7 @@ def errors(q, exports, names, prefix=''):
 
 # --- on a RAW ---------------------------------------------------------------------------------------------------------
 # There the matrix comes before Adobe's color table of the profile. LookLab starts from a finished picture. It goes back
-# to light with the camera's curve (wb_shift.py). A 3 x 3 of the profile then gives the scene's ProPhoto RGB, where the
+# to light with the camera's curve (LIGHT). A 3 x 3 of the profile then gives the scene's ProPhoto RGB, where the
 # matrix acts. The result goes back the same way.
 
 @functools.lru_cache
@@ -237,14 +225,14 @@ def show_reach():
     n = numbers()
     scene = np.array(n['scene']['natural'])
     np.set_printoptions(precision=2, suppress=True)
-    print(f'slider at 100 = Color Mix steps of {MIX_UNIT} / 256 (hue R, sat R, hue G, sat G, hue B, sat B), and what is left over')
-    unit = [(mix_matrix(v) - np.eye(3)).ravel() for v in np.eye(6)]     # Color Mix's six values, each one step
+    print(f'slider at 100 = Color Mix steps of {OLD_UNIT} / 256 (hue R, sat R, hue G, sat G, hue B, sat B), and what is left over')
+    unit = [(old_matrix(v) - np.eye(3)).ravel() for v in np.eye(6)]     # Color Mix's six values, each one step
     for s in SLIDERS:
         for v in (100, -100):
             want = np.linalg.inv(scene) @ matrix({s: v}, n['hue'], n['sat']) @ scene - np.eye(3)
             k = np.linalg.lstsq(np.array(unit).T, want.ravel(), rcond=None)[0]
             left = np.linalg.norm(want.ravel() - k @ np.array(unit)) / np.linalg.norm(want)
-            print(f'  {s:16}{v:+5}: {k}  left over {left:.0%}{"  past " + str(MIX_MAX) if abs(k).max() > MIX_MAX else ""}')
+            print(f'  {s:16}{v:+5}: {k}  left over {left:.0%}{"  past " + str(OLD_MAX) if abs(k).max() > OLD_MAX else ""}')
 
 
 if __name__ == '__main__':
