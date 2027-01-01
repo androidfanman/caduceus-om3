@@ -4,6 +4,7 @@
 // here): the median JPEG value for each linear level, all three channels pooled. Applied to each channel, with the
 // colour that adds pulled back to 70 % (the camera's JPEG is less saturated than a per-channel curve gives): mean
 // difference to the camera's JPEG about ΔE 6 (4..10 by photo), against 18..28 for a plain sRGB rendering.
+import { brightness } from './lab';
 
 const X = [0, 0.0016144, 0.00187, 0.002166, 0.002509, 0.0029062, 0.0033663, 0.0038993, 0.0045166, 0.0052317, 0.00606,
   0.0070195, 0.0081308, 0.0094181, 0.010909, 0.012636, 0.014637, 0.016954, 0.019639, 0.022748, 0.026349, 0.030521,
@@ -43,7 +44,7 @@ export function rawToRgba(rgb: Float32Array, w: number, h: number): Uint8Clamped
   const out = new Uint8ClampedArray(w * h * 4), k = RAW_CHROMA;
   for (let i = 0, j = 0; i < w * h * 3; i += 3, j += 4) {
     const r = rgb[i], g = rgb[i + 1], b = rgb[i + 2];
-    const y = rawTone(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const y = rawTone(brightness(r, g, b));
     out[j] = 255 * (y + k * (rawTone(r) - y)) + 0.5;
     out[j + 1] = 255 * (y + k * (rawTone(g) - y)) + 0.5;
     out[j + 2] = 255 * (y + k * (rawTone(b) - y)) + 0.5;

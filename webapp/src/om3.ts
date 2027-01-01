@@ -25,7 +25,9 @@ import { parseSplit, splitCode, splitFromCode, splitOk, toSteps } from './split'
 //     v0.28 refuses a file with +57..+62 set or Blacks / Whites past 5, so the older exports leave them out
 //     | 20 x 16-B names at 1312. Written with sel = 0 so the camera never saves its own settings over these profiles.
 //   NAMES.BIN v1: the name pictures for the Film page (./om3names.ts).
-import { ARTS, KELVIN, LOOK_SCHEMA, WB_MODES, blankLook, cloneLook, parseFilmWb, toneIsZero, zeroTone, type Grain, type Look, type Pack } from './pack';
+import { MIX_MAX } from './curves';
+import { MIX_OFF, mixForOld, mixFromOld } from './mixsteps';
+import { ARTS, KELVIN, LOOK_SCHEMA, LOOK_SCHEMA_MIX, WB_MODES, blankLook, cloneLook, parseFilmWb, toneIsZero, zeroTone, type Grain, type Look, type Pack } from './pack';
 import { crc32, type Problem } from './format';
 import { isBwSwap, parseSwap } from './curves';
 import { CAMERA_FILMS, filmByName, filmLook } from './om3films';
@@ -38,13 +40,13 @@ export const sharpLabel = (v: number) => (v <= SHARP.lo ? 'Off' : v > 0 ? `+${v}
 /** Firmware the LOOKS.BIN is for: 24 = v0.25 and later (fast colour grain with everything; Art Effect = Frame only),
  * 23 = v0.24.1 (NR High; Shading saved as 0: the row is hidden there), 22 = v0.22 (Sharp), 21 (Grain, VigFix),
  * 20 = v0.20 and older / PROFILES.BIN. */
-export type Fw = 20 | 21 | 22 | 23 | 24 | 25 | 26 | 28 | 41 | 42 | 43 | 44 | 45;   // 45 = v0.42 (as 44; every Color Filter and level in CURVES.BIN byte 19); 44 = v0.42-beta (as 43; every color's Hue step 860 raw, #172: the preview and the films' Hue numbers follow); 43 = v0.41-b10 (as 42, the card files in one FILMS.BIN); 42 = v0.41-b8 (as 41, plus FILMISO.BIN: each film's ISO); 25 = v0.26 (split toning, record +53..+56); 26 = v0.26.1 (WB -7..7); 28 = v0.28 (+57..+62, half steps, Blacks / Whites -7..7); 41 = v0.41-b6 (LOOKS.BIN as 28, CURVES.BIN v2 with grain and Halation Radius)
+export type Fw = 20 | 21 | 22 | 23 | 24 | 25 | 26 | 28 | 41 | 42 | 43 | 44 | 45 | 46;   // 46 = v0.43 (as 45, CURVES.BIN v3: Color Mix -10..10 in Lightroom's steps); 45 = v0.42 (as 44; every Color Filter and level in CURVES.BIN byte 19); 44 = v0.42-beta (as 43; every color's Hue step 860 raw, #172: the preview and the films' Hue numbers follow); 43 = v0.41-b10 (as 42, the card files in one FILMS.BIN); 42 = v0.41-b8 (as 41, plus FILMISO.BIN: each film's ISO); 25 = v0.26 (split toning, record +53..+56); 26 = v0.26.1 (WB -7..7); 28 = v0.28 (+57..+62, half steps, Blacks / Whites -7..7); 41 = v0.41-b6 (LOOKS.BIN as 28, CURVES.BIN v2 with grain and Halation Radius)
 /** WB shift that firmware `fw` accepts in LOOKS.BIN: v0.26 and older refuse the whole file beyond -5..5. */
 export const wbMax = (fw: Fw) => (fw >= 26 ? 7 : 5);
 /** Blacks / Whites that firmware `fw` accepts in LOOKS.BIN: before v0.28 it refuses the whole file beyond -5..5. */
 export const bwMax = (fw: Fw) => (fw >= 28 ? 7 : 5);
 /** Caduceus release names of the Fw values (the export menu's). */
-export const FW_NAME: Record<Fw, string> = { 20: '0.20', 21: '0.21', 22: '0.22', 23: '0.24.1', 24: '0.25', 25: '0.26', 26: '0.26.1', 28: '0.28', 41: '0.41-b6', 42: '0.41-b8', 43: '0.41-b10', 44: '0.42-beta', 45: '0.42' };
+export const FW_NAME: Record<Fw, string> = { 20: '0.20', 21: '0.21', 22: '0.22', 23: '0.24.1', 24: '0.25', 25: '0.26', 26: '0.26.1', 28: '0.28', 41: '0.41-b6', 42: '0.41-b8', 43: '0.41-b10', 44: '0.42-beta', 45: '0.42', 46: '0.43' };
 /** What in this look needs v0.28 (Halation, Tone Balance, film WB, Blacks / Whites past ±5, a half step of split toning). */
 export function v28Parts(l: Look): string[] {
   const p: string[] = [];
@@ -57,11 +59,12 @@ export function v28Parts(l: Look): string[] {
   return p;
 }
 /** The oldest firmware that carries everything in this look (worked out from its settings, never read from a file):
- *  a Color Filter past Green or a level other than +2 v0.42, any other B&W v0.42-beta,
+ *  a Color Mix older firmware can't come close to v0.43, a Color Filter past Green or a level other than +2 v0.42, any other B&W v0.42-beta,
  *  Halation, Tone Balance, film WB, Blacks / Whites past ±5 or a half step of split toning v0.28, WB shift past ±5
  *  v0.26.1, split toning v0.26, Noise Filter High v0.24.1, Sharp below -2 v0.22, Film Grain or the lens vignette
  *  correction off v0.21; anything else v0.20. */
 export function minFw(l: Look): Fw {
+  if (l.color_mix && mixForOld(l.color_mix).off >= MIX_OFF) return 46;
   if (isBwSwap(l.swap)) return l.swap! > 10 ? 45 : 44;   // v0.41 refuses every film's CURVES.BIN values when one film has B&W
   if (v28Parts(l).length) return 28;
   if (Math.abs(l.wb?.a_b ?? 0) > 5 || Math.abs(l.wb?.g_m ?? 0) > 5) return 26;
@@ -77,7 +80,7 @@ export const bankMinFw = (bank: Bank): Fw => bank.flat().reduce<Fw>((m, l) => (l
  *  the settings, without the app's own bookkeeping. */
 export function exportLook(l: Look): Record<string, unknown> {
   const { origin: _o, lib: _l, ...x } = l as Look & { origin?: unknown; lib?: unknown };
-  return { schema: LOOK_SCHEMA, min_fw: FW_NAME[minFw(l)], ...x };
+  return { schema: l.color_mix ? LOOK_SCHEMA_MIX : LOOK_SCHEMA, min_fw: FW_NAME[minFw(l)], ...x };
 }
 /** v0.25: Grain is as fast as normal with every setting, except Glow / Clarity and Frame together (the slower route,
  * about 3 s per photo). */
@@ -301,10 +304,18 @@ export function lookFromRecord(rec: Uint8Array, name: string, v28 = false, photo
  *  2, 3, 4, 5, value 1 spare; then the 6 colour mix values) and the grain byte (44: bit 7 = given, bits 0..2 Film
  *  Grain strength 1..5, bits 3..4 Grain Size 0 Fine, 1 Medium, 2 Coarse). The camera writes the code alone into the
  *  UserComment. From 2026-12-14 the code is "om3.2.<64>" = 48 bytes: byte 45 is the Color Channels value
- *  (curves.ts parseSwap; a 60-character code has none: Off), bytes 46 / 47 spare (0).
+ *  (curves.ts parseSwap; a 60-character code has none: Off). From firmware v0.43 the mix is -10..10 in Lightroom's
+ *  steps: byte 46's bit 7 is set, the mix's 4 bits hold each value up to 7, and the 12 bits after it (byte 46 bits 5..0,
+ *  byte 47 bits 7..2) hold what is past 7, 2 bits a value. Without the bit it is an older mix (mixsteps.ts).
  *  A longer code (more groups of 4 characters) is read for the bytes known here. PHOTO_RE finds both
  *  codes: group 1 = an om3.1 code's 43 characters, group 2 = an om3.2 code's 60 or more. */
 export const PHOTO_RE = /om3\.(?:1\.([A-Za-z0-9_-]{43})|2\.((?:[A-Za-z0-9_-]{4}){15,}))(?![A-Za-z0-9_-])/;
+const MIX_NEW = 0x80;
+/** An om3.2 code's mix with what bytes 46 and 47 add to it. */
+const mixPast7 = (mix: number[], a: number, b: number) => mix.map((v, i) => {
+  const more = ((a & 63) << 6 | b >> 2) >> (10 - 2 * i) & 3;
+  return Math.abs(v) === 7 ? Math.sign(v) * Math.min(MIX_MAX, 7 + more) : v;
+});
 const PHOTO_X_POINTS = [0, 2, 3, 4, 5];
 /** An om3.2 code's bytes from 32 on (13 or more), or null for an om3.1 code. */
 function photoCodeTail(code: string): number[] | null {
@@ -337,7 +348,8 @@ export function lookFromPhotoCode(text: string): Look {
     const rgb = { r: pts(0), g: pts(1), b: pts(2) }, mix = x.slice(18, 24);
     const ok = [...rgb.r, ...rgb.g, ...rgb.b, ...mix].every((v) => v >= -7);
     if (ok && [...rgb.r, ...rgb.g, ...rgb.b].some(Boolean)) l.rgb = rgb;
-    if (ok && mix.some(Boolean)) l.mix = mix;
+    const color_mix = t[14] & MIX_NEW ? mixPast7(mix, t[14], t[15]) : mixFromOld(mix);
+    if (ok && color_mix?.some(Boolean)) l.color_mix = color_mix;
     const g = t[12];
     if (l.film_grain && g & 0x80) {
       if ((g & 7) >= 1 && (g & 7) <= 5) setGrainStrength(l, g & 7);
@@ -361,12 +373,13 @@ export function photoCodeOf(l: Look): string {
     if (v < 0) { rec[at] = ~v & 255; half |= bit; }
   }
   rec[63] = half | ((l.halation_radius ?? 0) & 3) << 2;   // v0.40.3: bits 2..3 the Halation Radius (firmware ex_rz)
+  const mix = l.color_mix ?? [0, 0, 0, 0, 0, 0], past = mix.reduce((n, v) => n << 2 | Math.max(0, Math.abs(v) - 7), 0);
   const x = [...(['r', 'g', 'b'] as const).flatMap((c) => { const v = l.rgb?.[c] ?? [0, 0, 0, 0, 0]; return [v[0], 0, ...v.slice(1, 5)]; }),
-    ...(l.mix ?? [0, 0, 0, 0, 0, 0])].map((v) => v & 15);
+    ...mix.map((v) => Math.max(-7, Math.min(7, v)))].map((v) => v & 15);
   const nib = [...Array.from(rec.subarray(0, 64), (v) => v & 15), ...x];
   let bin = ''; for (let k = 0; k < 44; k++) bin += String.fromCharCode((nib[2 * k] << 4) | nib[2 * k + 1]);
   bin += String.fromCharCode(l.film_grain ? 0x80 | (((l.grain_size ?? 2) - 1) & 3) << 3 | grainStrength(l) : 0);
-  bin += String.fromCharCode(parseSwap(l.swap) ?? 0, 0, 0);   // byte 45 Color Channels, 46 / 47 spare
+  bin += String.fromCharCode(parseSwap(l.swap) ?? 0, MIX_NEW | past >> 6, (past & 63) << 2);   // byte 45 Color Channels, 46 / 47 the mix past 7
   return 'om3.2.' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_');
 }
 /** A look's sharing text: "Caduceus FILM n Name om3.2.<64>" (the camera's UserComment up to om3.1; with om3.2 the

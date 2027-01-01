@@ -16,7 +16,8 @@ export interface Film {
   split?: { sh_color: number; sh: number; hl_color: number; hl: number };   // v0.26 split toning
   matched?: boolean;   // colour matched: graded against film scans of a colour chart (else hand-tuned from descriptions)
   rgb?: RgbCurves;     // the camera's 20 (2026-11-15): RGB curves and colour mix of the regrade (test firmware; not in LOOKS.BIN)
-  mix?: number[];
+  color_mix?: number[];
+  mix?: number[];      // the same for firmware up to v0.42, as the film was graded
   swap?: number;          // the owner's films (2026-12-13): Channel Swap 1..5 (Aerochrome: 1, R-G), Tone Balance, Halation
   tone_balance?: number;
   halation?: number;
@@ -55,7 +56,7 @@ export function filmLook(f: Film): Look {
   l.wb = f.wb ? { ...f.wb } : null;
   if (f.split) l.split = { ...f.split };
   if (f.rgb) l.rgb = { r: [...f.rgb.r], g: [...f.rgb.g], b: [...f.rgb.b] };
-  if (f.mix) l.mix = [...f.mix];
+  if (f.color_mix) l.color_mix = [...f.color_mix];
   if (f.swap) l.swap = f.swap;
   if (f.tone_balance) l.tone_balance = f.tone_balance;
   if (f.halation) l.halation = f.halation;

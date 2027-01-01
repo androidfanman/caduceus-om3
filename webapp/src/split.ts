@@ -43,7 +43,7 @@ export function parseSplit(v: unknown): Split | undefined {
   return splitOk(s) && (s.sh || s.hl) ? s : undefined;
 }
 /** The curve bend on [0,1] RGB in place (img: n x 3 floats), as the camera does it on its 12-bit gamma output
- *  (research/splittone/model.py bend28): `balance` moves the hand-over point c = 2048 - 256 b. `curves` (the RGB row)
+ *  (research/splittone/model.py tables): `balance` moves the hand-over point c = 2048 - 256 b. `curves` (the RGB row)
  *  add their change in the same pass, as st_run does. */
 export function bendSplit(img: Float32Array, n: number, s: Split | undefined, scale = 1, balance = 0, curves?: RgbCurves) {
   const ks = s ? SPLIT_K[s.sh_color].map((k) => k * s.sh * scale) : [0, 0, 0], kh = s ? SPLIT_K[s.hl_color].map((k) => k * s.hl * scale) : [0, 0, 0];

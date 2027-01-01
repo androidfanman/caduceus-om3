@@ -52,6 +52,10 @@ for (const f of ex.om32Swap) {
   check(findCode(f.comment) === f.code && same(decodeBytes(f.code), f.bytes), `Channel Swap bytes: ${f.note.slice(76)}`);
   for (const [k, v] of Object.entries(f.expect)) check(same(decode(f.code)[k], v), `Channel Swap ${k}: ${f.note.slice(76)}`);
 }
+// Color Mix -10..10 (firmware v0.43): bytes 46 and 47.
+check(same(decodeBytes(ex.om32Mix10.code), ex.om32Mix10.bytes), 'Color Mix to 10: bytes');
+for (const [k, v] of Object.entries(ex.om32Mix10.expect)) check(same(decode(ex.om32Mix10.code)[k], v), `Color Mix to 10: ${k}`);
+check(decode(ex.om32.code).colourMixMax === 7 && decode(ex.om32Swap[0].code).colourMixMax === 7, 'older codes: Color Mix to 7');
 check(describe(decode(ex.om32Swap[1].code)).includes('Channel swap B&W Red +2'), 'Channel Swap is described');
 check(decode(ex.om32.code).channelSwap === 'Off' && !decode(ex.om32.code).blackAndWhite, 'a 60-character om3.2 code: Channel Swap Off');
 const swapCode = (v) => ex.om32Swap[0].code.slice(0, -4) + btoa(String.fromCharCode(v, 0, 0)).replace(/\+/g, '-').replace(/\//g, '_');
@@ -69,6 +73,6 @@ const real = readPhoto(readFileSync(new URL('./sample-film19-astia-100f.jpg', im
 const astia = ex.films.find((f) => f.film === 19);
 check(real && real.film === 19 && real.name === 'Astia 100F' && real.code === astia.code, 'sample photo from the camera');
 
-console.log(fails ? `${fails} failed` : `all passed (${ex.films.length + 7 + ex.om32Swap.length} codes)`);
+console.log(fails ? `${fails} failed` : `all passed (${ex.films.length + 8 + ex.om32Swap.length} codes)`);
 console.log('\nExample:', ex.films[8].comment, '\n ' + describe(readPhoto(ex.films[8].comment)).join('\n '));
 process.exit(fails ? 1 : 0);

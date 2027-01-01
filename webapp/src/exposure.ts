@@ -2,14 +2,13 @@
 // under/over exposed"; it "wont translate to the camera in anyway"). Nothing of it goes into looks, links, files or the
 // card. The photo is made lighter or darker before the film is put on, as if shot that many stops over or under: its
 // colours to linear light, times 2^EV, back (what goes past white clips, as in a JPEG).
+import { dec, enc } from './lab';
 
 /** sRGB value (0–255) → the value after `stops` of exposure, for every input value. */
 export function exposureLut(stops: number): Uint8ClampedArray {
   const lut = new Uint8ClampedArray(256), k = 2 ** stops;
   for (let i = 0; i < 256; i++) {
-    const c = i / 255, lin = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    const o = Math.min(1, lin * k), s = o <= 0.0031308 ? o * 12.92 : 1.055 * o ** (1 / 2.4) - 0.055;
-    lut[i] = Math.round(s * 255);
+    lut[i] = Math.round(enc(Math.min(1, dec(i / 255) * k)) * 255);
   }
   return lut;
 }

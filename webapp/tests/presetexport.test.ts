@@ -14,7 +14,7 @@ const film = (): Look => {
   l.sat[3] = 4;                                    // Red stronger (UI order: Yellow, Orange, Orange-red, Red, ...)
   l.tone = { ...l.tone, shadows: 2, highlights: -2 };
   l.rgb = { r: [1, 1, 2, 2, 3], g: [0, 0, 0, 0, 0], b: [0, -1, 0, 1, 1] };
-  l.mix = [1, 2, 0, 0, -1, 0];
+  l.color_mix = [1, 2, 0, 0, -1, 0];
   l.split = { sh_color: 6, sh: 2, hl_color: 1, hl: 1.5 };
   l.tone_balance = 2;
   l.film_grain = 2;
@@ -65,7 +65,7 @@ describe('Lightroom preset against the camera', () => {
     }
   });
   it('carries Color Mix in the HSL sliders', () => {
-    const mix = lightroomHsl(one((l) => { l.mix = [0, 4, 0, 0, 0, 0]; }));
+    const mix = lightroomHsl(one((l) => { l.color_mix = [0, 4, 0, 0, 0, 0]; }));
     expect(mix.hsl.sat[0]).toBeGreaterThan(0);
     expect(mix.after).toBeLessThan(mix.before * 0.75);
   });
@@ -117,7 +117,7 @@ describe('Lightroom preset that selects the profile', () => {
     expect(x).not.toMatch(/Adjustment|ToneCurve|CameraProfile/);
   });
   it('writes no Calibration: the profile\'s table already has the Color Mix (#236)', async () => {
-    const mixed = { ...film(), mix: [3, 0, 0, 2, -5, 1] };
+    const mixed = { ...film(), color_mix: [3, 0, 0, 2, -5, 1] };
     for (const t of [await lrProfile(mixed), lrProfilePreset(mixed)]) expect(t).not.toMatch(/(Red|Green|Blue)(Hue|Saturation)=/);
   });
   it('the profile leaves the effects to the preset', async () => {

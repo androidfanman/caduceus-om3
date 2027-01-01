@@ -95,6 +95,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - **Do not call for the boot area:** the usual NAND reads 0x600232d1 and 0x6002332f. Past 13 corrected bits they move the block (0x600219ed), which erases and programs flash. The write guard 0x60021744 refuses the boot area, 0x40000000..0x400a0000, except in the update write mode 0x10101. Emulator and analysis (same entry).
 
 ## Wheel view (command 13, CPU 1)
+- Highlight & Shadow header digits: the left value's ten digit records at 0x614664b8 (`HS_LDIG`), the right value's at 0x614666e0 (`HS_RDIG`), 16 bytes each, pictures 10772 (0) and 1121..1129 (1..9). The container's class is 0x61466f24 (`HD_VT`), its 12 objects' pointers at +796. Stock knows -7..+7 and redraws a digit only when its number changes. There is no "10" picture. Emulator ([#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md)).
 - Wheel picture draw 0x61051804: `call ..,[d2,d3,a2],32`, d0 2, d1 sprite, a0 / a1 float x / y, (4,sp) horizontal scale. 350 is the wheel, 351..362 the dots, 12 more the chosen dot. Camera-tested ([Color Mix wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
 - The view's 13-point path *(0x62f49160) and dark line paint *(0x62f49164), made as it opens. Camera-tested (same entry).
 - The view's 15 picture handles 0x62f490d4 and their memory 0x62f49110: zeroed as it opens (0x61050337), freed as it closes (0x61050591). Slot 0 is unused here. Camera-tested (same entry).

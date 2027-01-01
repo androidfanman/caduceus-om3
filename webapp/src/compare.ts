@@ -35,8 +35,8 @@ export function settingRows(l: Look): SettingRow[] {
   add('film_wb', 'Film', 'WB mode', !wb ? 'Auto' : wb.mode === 'custom' ? `Custom ${wb.kelvin ?? 5400} K` : WB_MODE[wb.mode] ?? wb.mode, !wb);
 
   CHANNELS.forEach((c, j) => {
-    num(`mix_${c}_sat`, 'Color Mix', `${RGB[c]} Sat`, l.mix?.[2 * j + 1] ?? 0);
-    num(`mix_${c}_hue`, 'Color Mix', `${RGB[c]} Hue`, l.mix?.[2 * j] ?? 0);
+    num(`mix_${c}_sat`, 'Color Mix', `${RGB[c]} Sat`, l.color_mix?.[2 * j + 1] ?? 0);
+    num(`mix_${c}_hue`, 'Color Mix', `${RGB[c]} Hue`, l.color_mix?.[2 * j] ?? 0);
   });
   add('swap', 'Color Channels', 'Color Channels', swapName(l.swap), !l.swap);
   for (const c of CHANNELS) {

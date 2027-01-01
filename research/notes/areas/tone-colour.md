@@ -1,6 +1,6 @@
 ---
 area: tone-colour
-through: 2026-12-30
+through: 2026-12-31
 ---
 
 # Tone and color
@@ -15,8 +15,10 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - The RGB curves run in `st_run` with split toning's delta: five even points, step 48, photos only. Live view takes a change at the next half-press (camera-tested, [RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
 - Live view keeps the finished tone tables and the stock gamma stage copies them, so only a change costs a rebuild (emulator, [#216](../2026-12-19-live-view-keeps-its-tone-tables.md)).
 - Color Mix is a 3 x 3 matrix put in front of the camera's color matrix, after white balance and before the gamma stage, photos only (camera-tested, [RGB curves and mix](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
-- Color Mix has the form of Lightroom's Calibration sliders and reaches less: a slider at 100 is 7.8 to 13.5 steps, and Color Mix stops at 7 (analysis, [Calibration](../2026-12-29-lightroom-calibration-measured.md)).
-- The Color Mix page draws its own wheel: one picture painted as the view opens, a line to each dot, and the camera's own dots. Hue is 7 degrees a step, strength radius 35..138 (camera-tested, [wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)). Its fade toward the center follows the camera's color wheel (camera-tested, same entry).
+- Color Mix runs -10..+10, one step = 10 units of a Lightroom Calibration slider, and makes Lightroom's own matrix moved into the camera's light. Values from firmware up to v0.42.1 are converted once (SD card build camera-tested, [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md)).
+- The Color Mix page's front dial moves the dot the way the color wheel's cursor goes: clockwise for clockwise (camera-tested, SD card build, [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md)).
+- LookLab's curve from JPEG values to light is fitted to 16 RAW Data Edit copies: Color Mix within 0.56 and WB shift within 0.42 CIEDE2000 on average (camera-tested, [light curve](../2026-12-31-light-curve-fitted-again-on-raw-copies.md)). `calibration.py` keeps the older curve, as the firmware's matrix comes from it.
+- The Color Mix page draws its own wheel: one picture painted as the view opens, a line to each dot, and the camera's own dots. It was camera-tested at 7 degrees a Hue step ([wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)). Now Hue is 5 degrees a step, Sat 5.1 px, radius 36..138 (emulator, [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md)). Its fade toward the center follows the camera's color wheel (camera-tested, same entry).
 - Channel Swap swaps the channels before the mix (emulator, [Channel Swap](../2026-12-11-channel-swap-row-and-per-film-swap.md)). Its black and white choices work with five filters, gray Halation and gray grain (camera-tested, [test 3](../2026-12-13-black-and-white-grey-grain-camera-result.md), [test 4](../2026-12-14-black-and-white-test-4-camera-result.md)).
 - CURVES.BIN gives each film its built-in curves and mix (v1), and grain, Halation Radius and swap (v2). A part the user edits stops following the film until its reset (emulator, [v1](../2026-11-15-v0-30-test-9-curves-bin-each-film-s-built-in.md), [v2](../2026-12-01-card-grain-cg1-film-grain-grain-size-and.md)).
 - A CURVES.BIN that matches none of the films is not taken (camera-tested, [#125](../2026-11-30-125-a-card-s-curves-bin-for-other-films.md)).
@@ -37,6 +39,9 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 | Curve pages: `cv_on` 0 the camera's, 1 RGB, 2 Mix, 3 Tone. `cv_ev` events, `cv_sv` writes, `cv_dflt` defaults, `cv_zx` reset, `cv_rst` reset state | rgbcurves.inc, colourmix.inc, curve5.inc | camera-tested | [#201](../2026-12-17-201-color-star-and-reset-count-the-curves-record.md) |
 | `mx_go` (`.hook_mx` 0x6051485a), the matrix | `.ext16` | camera-tested | [RGB curves and mix](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
 | Color Mix wheel: `mx_pub` (CPU 0) publishes the dots. `hv_wbg`, `hv_mx`, `mw_img`, `mw_gen` (CPU 1) draw. Tables from `mixwheel()` | colourmix.inc, hvbars.s, `firmware/rgbpics.py` | camera-tested | [wheel](../2026-12-23-color-mix-wheel-as-one-picture.md) |
+| `mx_mat` (the matrix), `mx_new` (older values to today's), `mixnum.inc` and `mixmat.inc` from `research/sl-steps/color_mix.py` | colourmix.inc, `.ext15` | camera-tested (SD card build) | [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md) |
+| Packed curve value 13 (`CV_MARK`) = 1: the slot's mix is in today's steps. Set in `cv_pk`, read in `cv_load`, 0 in RAM | rgbcurves.inc | camera-tested (SD card build) | [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md) |
+| Header digits 8, 9 and 10: `mx_val`, `mx_wd`, `cv_ic` | colourmix.inc, rgbcurves.inc | camera-tested (SD card build) | [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md) |
 | `gs_c` (`.hook_gs` 0x60516c89), kept curves for the stock gamma stage. `tw_go`, the kept Blacks / Whites table. `lv_ref`, the change check | livetone.s, colourmix.inc | emulator | [#216](../2026-12-19-live-view-keeps-its-tone-tables.md) |
 | Cost table and old / new sweep | `research/perf/emu_perf.py`, `research/perf/sweep.py` | emulator | [#216](../2026-12-19-live-view-keeps-its-tone-tables.md) |
 | `sw_bw`, `sw_wt`, `sw_eff`: Color Channels (Channel Swap) and black and white's weights from the camera's filter matrix | swaprow.s | camera-tested | [Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md) |
@@ -45,7 +50,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 | H/S/L bar: `hb_rd`, palette 62 entries 108..120. Gradients: `hv_pub` (CPU 0), `hv_view` (CPU 1) | hbar.s, hvbars.s, `card/mkhbar.py` | camera-tested | [bar round 3](../2026-11-22-the-h-s-l-bar-round-3-h3-solid-colours-400-x.md), [gradients](../2026-12-14-openvg-function-table-and-gradient-bars.md) |
 | WB shift: `fw_wbg` (photo reads), `fw_get` / `fw_ued` (the camera's screens) | filmwb.s | camera-tested | [separate shifts](../2026-11-21-separate-wb-shifts-for-films-and-the-camera.md) |
 | WB '*': `fw_dif`, `fw_star`, `fw_ttl` (WB menu, left), `fw_dst` (panel, shooting screen) | filmwb.s | camera-tested | [#208](../2026-12-18-wb-star-on-a-film-means-changed.md) |
-| Exact models of the curves and the mix | `research/rgbcurves/model.py`, `research/colourmix/model.py` | emulator | [RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
+| Exact models of the curves and the mix | `research/rgbcurves/model.py`, `research/sl-steps/color_mix.py` | emulator | [RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
 
 ## Rules and dead ends
 - Films hold no COLOR, and video lists no COLOR. `CM_VF` only marks what an earlier release left ([films with their own values](../2026-12-31-films-with-their-own-values-and-ticks.md)).
@@ -71,7 +76,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - The fine-tune screen's title shows the '*' for any shift that is not 0, also on an unchanged film. The code that draws it is not found ([#208](../2026-12-18-wb-star-on-a-film-means-changed.md)).
 - Black and white takes the brightness before the tone curve, the camera's MONO after it. How far they differ on strong colors is not checked on the camera ([Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
 - A color's dark and bright shades turn by different amounts at the same Hue step ([RAW check](../2026-12-15-172-even-hue-steps-raw-check.md)).
-- Color Mix's range: #270 is open on how to match Lightroom's Calibration: 10 steps each way, of today's size or of 10 Lightroom units each. Options with numbers are in the entry ([Calibration](../2026-12-29-lightroom-calibration-measured.md)).
+- The films' mixes were converted for #270, not regraded. Aerochrome gains most from a regrade ([#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md)).
 
 ## History
 - `2026-11-07` Picture Mode slider rows on COLOR 1-4, camera-tested ([sliders](../2026-11-07-picture-mode-sliders-tests-2-4.md)).
@@ -94,3 +99,5 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - `2026-12-23` The Color Mix page's own wheel ([wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
 - `2026-12-24` The Color Filter page's wheel, read for LookLab (browser, [filter wheel](../2026-12-24-the-color-filter-page-s-wheel.md)).
 - `2026-12-29` #236: Lightroom's Calibration measured, and converted in LookLab's import (analysis, [Calibration](../2026-12-29-lightroom-calibration-measured.md)).
+- `2026-12-31` #270: Color Mix in Lightroom's Calibration steps, -10..+10 (SD card build camera-tested, [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md)).
+- `2026-12-31` LookLab's light curve fitted again ([light curve](../2026-12-31-light-curve-fitted-again-on-raw-copies.md)).

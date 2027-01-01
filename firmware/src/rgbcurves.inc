@@ -30,6 +30,7 @@
  .set CV_C, 0x6295b800            /* M image 0x62920700 + 0x3B100 (after 'OM3C' at +0x3B000, before +0x3C000) */
  .set CV_U, 0xa295b800
  .set CV_MAGIC, 0x52334d4f        /* "OM3R" */
+ .set CV_MARK, 13                 /* a packed slot's unused value 13 is 1: its mix is in Lightroom's steps (#270) */
  .set CV_STEP, 48
  .set CV_CLK, 14                  /* the most clicks one dial event moves: a value's whole -7..+7 */
 
@@ -654,6 +655,19 @@ cv_load:
  mov cv_ram + 16,a0
  mov CV_C + 16,a1
  call cv_upk,[d2,d3],12
+ mov cv_ram + 16,a2               /* #270: a slot packed by firmware up to v0.42 (no mark): its mix to today's steps */
+ mov CV_NE,d2
+5:
+ movbu (CV_MARK,a2),d0
+ cmp 0,d0
+ bne 6f
+ mov a2,a0
+ add 18,a0
+ call mx_new,[d2,d3,a2,a3],28
+6:
+ add CV_ESZ,a2
+ add -1,d2
+ bne 5b
  mov cv_ram + 16,a0               /* test 4: value 1 of each curve (tests 1..2b's 10 % point) unused: cleared; red's
                                      (+1) is the black and white filter byte (sw_flt), which cv_pk kept as two
                                      nibbles: the filter in +1, the level's bits in +7. Out of range: 0 */
@@ -739,7 +753,7 @@ cv_put:
 
 /* cv_pk: `call cv_pk,[d2,d3],12`, a0 = M's slots, a1 = cv_ram's: each slot's 18 curve values two to a byte (low
  * nibble first), then its 8 kept bytes. The filter byte (+1, sw_flt) has 6 bits: its level's go in the unused value 7
- * (cv_load puts them back). cv_upk: the other way (a0 = cv_ram's, a1 = M's), nibbles sign-extended.
+ * (cv_load puts them back); the unused value CV_MARK is 1 there, 0 in cv_ram. cv_upk: the other way (a0 = cv_ram's, a1 = M's), nibbles sign-extended.
  * Use d0, d1, a0, a1. */
 cv_pk:
  mov CV_NE,d3
@@ -761,6 +775,9 @@ cv_pk:
  movbu (-6,a0),d1
  or d0,d1
  movbu d1,(-6,a0)
+ movbu (-3,a0),d0                 /* value CV_MARK: the high nibble of byte 6 */
+ or 0x10,d0
+ movbu d0,(-3,a0)
  mov 8,d2
 3:
  movbu (a1),d0
@@ -852,6 +869,16 @@ cv_v0:
 .set HS_DRAW2, 0x610eb160        /* test 7: the second lookup of each header picture (the one drawn; om-emu) */
 .set HS_RPM, 0x614666a8          /* test 7: the right slot's "±" and "+" sign records (om-emu; glyphs 1131 / 1132, */
 .set HS_RPLUS, 0x614666b8        /* both 13 x 30) */
+.set HS_LDIG, 0x614664b8         /* the left and right values' digit records, 0..9 (stock glyphs 10772, 1121..1129) */
+.set HS_RDIG, 0x614666e0
+ .set HS_DIGN, 160                /* their size: ten of 16 bytes */
+ .set HD_ZERO, 10772              /* the header digits' pictures: 0, and 1120 + n for 1..9 */
+ .set HD_DIG, 1120
+ .set HD_DIGW, 16                 /* a digit object's box width, and that of "10" (rgbpics.py TEN_W) */
+ .set HD_TENW, 28
+.set HD_VT, 0x61466f24           /* the header's container: its class, its 12 objects' pointers (a dial, a name, a */
+ .set HD_KIDS, 796                /* sign, a digit for each slot, left to right), the first one's id */
+ .set HD_ID0, 971
  .set CVI0, 0x7f60                /* our picture ids (cv_ent order, rgbpics.py; 0x7f60.. is free) */
  .set CVI_N, 14                   /* + colour mix: "Sat" R / G / B, "Hue" R / G / B, the "Mix" cell */
  .set CVI_MXC, CVI0 + 13
@@ -1356,6 +1383,24 @@ cv_ic:
  mov mdr,d1                       /* mix test 5 (owner: "turn the center dial and number black"): on our pages the */
  cmp HS_HDRAW,d1                  /* H&S header's middle (its dial symbol, name, number) clear. The header's draw */
  bne 18f                          /* (return HS_HDRAW) passes in a0 the layout record of the spot: the middle's are */
+ mov a0,(cv_ga0)                  /* an object of the header: the digits' boxes as wide as their pictures, before */
+ mov (16,sp),a0                   /* they are drawn (mx_wd; also once after the Mix page, for the stock width) */
+ mov (20,a0),a0
+ cmp 0,a0
+ beq 11f
+ mov (a0),d1
+ cmp HD_VT,d1
+ bne 11f
+ mov (cv_on),d1
+ cmp 2,d1
+ bne 10f
+ mov a0,(mx_box)
+10:
+ call mx_wd,[a2],8
+ mov HS_HDRAW,d1
+ mov d1,mdr
+11:
+ mov (cv_ga0),a0
  mov (cv_on),d1                   /* HS_MID0.. (om-emu, in both of the panel's looks); the left and right values' */
  cmp 0,d1                         /* records lie below and above, so their pictures, which the middle shares, stay */
  beq 12f
@@ -1373,6 +1418,9 @@ cv_ic:
 18:
  cmp HS_DRAW2,d1
  bne 12f
+ mov (mx_gl),d1                   /* the Mix page's digit, chosen at the first lookup (19) */
+ cmp 0,d1
+ bne 192f
  mov (cv_sgn),d1
  cmp 0,d1
  beq 12f
@@ -1380,9 +1428,58 @@ cv_ic:
  mov d1,(cv_sgn)
  mov cv_ent + 4 * (CVI_N + 1),a0
  retf [],0
+19:                               /* the Mix page's digits: the value itself (mx_hd), as the stock record only knows 0..7 */
+ mov a0,d1                        /* and mx_val may name another of them */
+ add -HS_LDIG,d1
+ cmp HS_DIGN,d1
+ bcs 190f
+ add HS_LDIG - HS_RDIG,d1
+ cmp HS_DIGN,d1
+ bcc 150f
+ mov mx_hd,a0
+ bra 191f
+190:
+ mov mx_hd + 2,a0
+191:
+ movbu (a0),d1
+ extb d1
+ cmp 0,d1
+ bge 193f
+ not d1
+ inc d1
+193:
+ cmp MX_MAX,d1
+ bne 194f
+ mov 1,d1
+ bra 196f
+194:
+ cmp 0,d1
+ bne 195f
+ mov HD_ZERO - HD_DIG,d1
+195:
+ add HD_DIG,d1
+196:
+ mov d1,(mx_gl)
+ bra 197f
+192:                              /* the second lookup: the same picture */
+ mov 0,a0
+ mov a0,(mx_gl)
+197:
+ cmp 1,d1
+ beq 198f
+ mov d1,d0
+ bra 12f
+198:
+ mov cv_ent + 4 * CV_TEN,a0
+ retf [],0
 15:
  mov 0,d1
  mov d1,(cv_sgn)
+ mov d1,(mx_gl)                   /* a first lookup whose second one never came */
+ mov (cv_on),d1
+ cmp 2,d1
+ beq 19b
+150:
  mov a0,d1
  add -HS_MID0,d1
  cmp HS_MIDN,d1
@@ -2044,6 +2141,7 @@ cv_pfw:
  .set CV_RGUIDE, 18               /* the RGB pages' guides, R / G / B, with their title */
 
  .set CV_CLEAR, 24                /* the Mix page: a clear picture the graph's size */
+ .set CV_TEN, 25                  /* the Mix page's "10" */
  .set CV_MGUIDE, 21               /* the Mix page's guides, R / G / B, with its title */
  .set CV_GFID, 10172              /* the H&S page's guide frame picture (om-emu), its object 966 */
  .set CV_GDID, 967                /* the guide picture's object: x 360, y 528, 180 x 50 as stock */

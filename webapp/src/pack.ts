@@ -1,5 +1,6 @@
 import { parseSplit, type Split } from './split';
 import { parseCurves, parseMix, parseSwap, type RgbCurves } from './curves';
+import { mixFromOld } from './mixsteps';
 import { isFilmIso } from './filmiso';
 // Pack model (schema "caduceus-pack/1") and its structural parsing. The value vocabulary is the one of the repo's
 // library/bundle JSON (bundles/*.json, patches/bundles/build.py) so packs read naturally next to the Python tools.
@@ -88,7 +89,7 @@ export interface Look {
   film_wb?: FilmWb;            // OM-3 v0.28: the WB the camera switches to with this film (absent = Auto)
   film_iso?: number;           // OM-3 v0.41-b8 Film ISO: the ISO the camera holds while this film is picked (80 / 100 = L80 / L100, 200..102400; absent = none); card file FILMISO.BIN (filmiso.ts)
   rgb?: RgbCurves;             // OM-3 RGB curves (feature/rgb-curves): R / G / B, 5 points each, -7..7 (absent = flat); preview only, not in LOOKS.BIN yet
-  mix?: number[];              // OM-3 colour mix (feature/rgb-curves): hue, strength for R, G, B, -7..7 (absent = none); preview only, not in LOOKS.BIN yet
+  color_mix?: number[];        // OM-3 Color Mix: hue, saturation for R, G, B, -10..10 (absent = none). Looks made before firmware v0.43 have `mix`, -7..7
   swap?: number;               // OM-3 Color Channels 1 R-G, 2 G-B, 3 R-B, 4 GBR, 5 BRG, 6 up B&W with its Color Filter and level (curves.ts; absent = Off); card files: CURVES.BIN v2 byte 19 (firmware v0.41)
   origin?: string;     // app-only: the built-in library look this one came from (for Reset look); not exported
   lib?: string;        // app-only: fingerprint of the library values it was copied from (unmodified = still equal)
@@ -133,7 +134,8 @@ function oneOf<T extends readonly string[]>(v: unknown, list: T, what: string, d
 /** The version of one look's JSON (in share links and files, from 2026-11-09). Raised only if a setting's meaning ever
  *  changes; a new setting is just a new field (older looks read without it as off / 0). Looks without the field are 1. */
 export const LOOK_SCHEMA = 'caduceus-om3-look/1';
-export const LOOK_SCHEMA_V = 1;
+export const LOOK_SCHEMA_MIX = 'caduceus-om3-look/2';   // with `color_mix`, which a page before firmware v0.43 would leave out
+export const LOOK_SCHEMA_V = 2;
 
 export function parseLook(v: unknown, what = 'look'): Look {
   if (!isObj(v)) throw new Error(`${what}: must be an object`);
@@ -165,6 +167,7 @@ export function parseLook(v: unknown, what = 'look'): Look {
     for (const k of Object.keys(v.tone)) if (!(TONE_KEYS as readonly string[]).includes(k)) throw new Error(`${what}: unknown tone field ${k}`);
     for (const k of TONE_KEYS) tone[k] = int(v.tone[k], `${what} tone ${k}`);
   }
+  const color_mix = v.color_mix === undefined ? mixFromOld(v.mix) : parseMix(v.color_mix);
   const adv: Advice = {};
   if (isObj(v.advice)) {
     const a = v.advice;
@@ -199,7 +202,7 @@ export function parseLook(v: unknown, what = 'look'): Look {
     ...(parseFilmWb(v.film_wb) ? { film_wb: parseFilmWb(v.film_wb) } : {}),
     ...(isFilmIso(v.film_iso) ? { film_iso: v.film_iso } : {}),
     ...(parseCurves(v.rgb) ? { rgb: parseCurves(v.rgb) } : {}),
-    ...(parseMix(v.mix) ? { mix: parseMix(v.mix) } : {}),
+    ...(color_mix ? { color_mix } : {}),
     ...(parseSwap(v.swap) ? { swap: parseSwap(v.swap) } : {}),
     ...(typeof v.origin === 'string' ? { origin: v.origin } : {}),
     ...(typeof v.lib === 'string' ? { lib: v.lib } : {}),

@@ -4,6 +4,8 @@
 // largest image of the file. A matrix / curve ICC profile (Adobe RGB, ProPhoto, Display P3 …) is converted to sRGB, so
 // wide-gamut exports don't look dull. Big pictures are box-averaged down while they are read (`maxSide`), so a 80 MP
 // scan never needs a full-size copy in memory. Not read: JPEG inside TIFF, BigTIFF, CMYK / YCbCr / Lab, floating point.
+import { enc } from './lab';
+import { mul } from './matrix';
 
 export class TiffError extends Error {}
 
@@ -214,11 +216,10 @@ function iccToSrgb(icc: Uint8Array): { name: string; map: ((r: number, g: number
     const toXYZ = [[R[0], G[0], B[0]], [R[1], G[1], B[1]], [R[2], G[2], B[2]]];
     const brad = [[0.9555766, -0.0230393, 0.0631636], [-0.0282895, 1.0099416, 0.0210077], [0.0122982, -0.0204830, 1.3299098]];
     const srgb = [[3.2404542, -1.5371385, -0.4985314], [-0.9692660, 1.8760108, 0.0415560], [0.0556434, -0.2040259, 1.0572252]];
-    const mul = (a: number[][], b: number[][]) => a.map((r) => [0, 1, 2].map((j) => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
     const M = mul(mul(srgb, brad), toXYZ);
-    const enc = new Uint8Array(4096);
-    for (let i = 0; i < 4096; i++) { const x = i / 4095; enc[i] = Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)); }
-    const q = (x: number) => enc[x <= 0 ? 0 : x >= 1 ? 4095 : (x * 4095 + 0.5) | 0];
+    const lut = new Uint8Array(4096);
+    for (let i = 0; i < 4096; i++) lut[i] = Math.round(255 * enc(i / 4095));
+    const q = (x: number) => lut[x <= 0 ? 0 : x >= 1 ? 4095 : (x * 4095 + 0.5) | 0];
     const [m0, m1, m2] = M;
     return { name, map: (r, g, b, out, o) => {
       const x = lr[r], y = lg[g], z = lb[b];

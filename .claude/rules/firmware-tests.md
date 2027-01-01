@@ -8,7 +8,8 @@ paths:
 
 # Pull requests and tests for firmware, card and test changes
 
-- **Before any pull request** that changes `firmware/`, `card/`, `tools/emulator/` or `tools/test/`: commit, build
+- **Before any pull request** that changes `firmware/`, `card/`, `tools/emulator/` or `tools/test/`, or a
+  file in `firmware/provenance.py` `SOURCE_FILES`: commit, build
   that commit, run `python3 tools/test/emu_test.py BUILD_DIR --stock STOCK_BIN` on the build (`research/TESTING.md`),
   and put its pass / known / FAIL lines in the PR body. Open the PR only when it exits 0. A `FAIL` blocks the PR.
   Never add a test to `KNOWN_FAILURES` to get past one. Never run `static_check.py --write-hooks` to get past

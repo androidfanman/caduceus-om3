@@ -20,6 +20,7 @@
 //     is not published, so the per-colour changes can't be written); Film Grain, Glow / Clarity, Shading.
 import { makeZip } from './zip';
 import { CHANNELS, curveDelta, isBwSwap } from './curves';
+import { brightness, clamp } from './lab';
 import { grainStrength } from './om3';
 import { type Look } from './pack';
 import { lightroomHsl, tintCurves } from './camcolour';
@@ -27,7 +28,6 @@ import { filmWbKelvin } from './preview';
 import { lumaCurve } from './rapidraw';
 import { SPLIT_COLOURS } from './split';
 
-const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ---------------------------------------------------------------- Lightroom
@@ -207,7 +207,7 @@ export function c1Style(look: Look): string {
   if (look.split && (look.split.sh || look.split.hl)) {
     const gains = (i: number, st: number, bal: number) => {
       const n = parseInt(SPLIT_COLOURS[((i % 12) + 12) % 12][1].slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255);
-      const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], amt = 0.035 * st * (1 + 0.1 * bal);
+      const y = brightness(c[0], c[1], c[2]), amt = 0.035 * st * (1 + 0.1 * bal);
       return c.map((v) => +(1 + amt * (v - y)).toFixed(4)).join(';');
     };
     const b = look.tone_balance ?? 0;

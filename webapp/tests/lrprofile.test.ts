@@ -4,6 +4,7 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { angleOf, chromaOf, renderColours, turn, type Rgb } from '../src/camcolour';
 import { fromAdobeStandard, lrProfile, md5, tableBytes, toAdobeStandard } from '../src/lrprofile';
+import { mixFromOld } from '../src/mixsteps';
 import { blankLook, type Look } from '../src/pack';
 import { FILMS, filmLook } from '../src/om3films';
 import { renderLook } from '../src/preview';
@@ -16,7 +17,7 @@ it('a film with Color Mix looks in Lightroom as in LookLab (#236)', () => {
   const film = one((l) => {
     Object.assign(l.tone, { highlights: 2, shadows: -1, midtones: 2, whites: 5 });
     l.hue[1] = -2; l.hue[6] = -2; l.hue[11] = 1; l.light[0] = -5; l.light[10] = -3; l.sat[0] = 1;
-    l.wb = { a_b: 2, g_m: 0 }; l.rgb = { r: [0, -1, 0, 2, 0], g: [0, 0, 1, 3, 0], b: [0, 1, 2, 5, 0] }; l.mix = [0, 0, 1, 0, -4, -3];
+    l.wb = { a_b: 2, g_m: 0 }; l.rgb = { r: [0, -1, 0, 2, 0], g: [0, 0, 1, 3, 0], b: [0, 1, 2, 5, 0] }; l.color_mix = mixFromOld([0, 0, 1, 0, -4, -3]);
   });
   const raw: Record<string, Rgb[]> = JSON.parse(readFileSync(new URL('../../research/sl-steps/data/calibration.json', import.meta.url), 'utf8')).raw;
   const srgb = (c: Rgb) => [[2.0341, -0.7274, -0.3067], [-0.2288, 1.2317, -0.0029], [-0.0086, -0.1533, 1.1619]]   // from ProPhoto RGB in light
@@ -26,8 +27,8 @@ it('a film with Color Mix looks in Lightroom as in LookLab (#236)', () => {
   const off = (l: Look) => pairs.reduce((t, [base, want]) => t
     + Math.hypot(...renderColours(l, fromAdobeStandard(Float32Array.from(base))).map((x, i) => x - want[i])), 0) / pairs.length;
   expect(pairs.length).toBeGreaterThan(150);
-  expect(off(film)).toBeLessThan(0.005);
-  expect(off({ ...film, mix: undefined })).toBeGreaterThan(0.03);
+  expect(off(film)).toBeLessThan(0.0095);   // the profile is from before the new light curve and has the mix of firmware up to v0.42, the film the nearest new steps
+  expect(off({ ...film, color_mix: undefined })).toBeGreaterThan(0.03);
 });
 /** What Lightroom's reader gets out of a profile: its table's bytes. */
 function tableOf(xmp: string): { id: string; raw: Buffer } {

@@ -3,6 +3,8 @@
 // -7..+7 steps of 48 (1.2 % of full scale). The camera bends its R, G and B gamma tables by a cubic (Catmull-Rom) through
 // the points (firmware cv_prm / cv_d in st_run, in the same pass as split toning); this is the same integer maths as
 // research/rgbcurves/model.py, bit for bit. Not in LOOKS.BIN or the photo code yet: set on the camera's RGB row.
+import mixNumbers from './data/color_mix.json';
+import { I3, mul, primaryShift, type Matrix } from './matrix';
 import type { Look } from './pack';
 import bwf from './data/bwfilters.json';
 
@@ -53,13 +55,14 @@ export function parseCurves(v: unknown): RgbCurves | undefined {
   return CHANNELS.some((c) => !curveIsFlat(out[c])) ? out : undefined;
 }
 
-// Colour mix per film (feature/rgb-curves, camera-tested test 6, 2026-11-15): for red, green and blue a hue and a
-// strength, -7..+7 each, stored [hue R, strength R, hue G, strength G, hue B, strength B]. Hue moves the colour toward
-// the next one (red -> yellow, green -> cyan, blue -> purple), strength makes it stronger. The camera puts a 3 x 3 of
-// ours into its own colour matrix (before the gamma stage, so before the curves, split toning and the 12 colours):
-// column j: M[next][j] = 8 (h - s) / 256, M[prev][j] = 8 (-h - s) / 256, each diagonal makes its row 1, so greys stay
-// grey (firmware mx_go, research/colourmix/model.py). Not in LOOKS.BIN or the photo code yet: set on the camera's Mix row.
-export const MIX_N = 6, MIX_MAX = 7, MIX_UNIT = 8;
+// Color Mix per film: for red, green and blue a hue and a saturation, -10..+10 each, stored [hue R, sat R, hue G, sat G,
+// hue B, sat B]. One step is 10 on Lightroom's Calibration slider for that primary. Hue moves the color toward the next one
+// (red -> yellow, green -> cyan, blue -> purple), saturation makes it stronger. The camera puts a 3 x 3 of ours into its
+// own color matrix, before the curves, split toning and the 12 colors: the camera's light to Lightroom's, Lightroom's hue,
+// its saturation, and back, each row summing to 1, so grays stay gray (firmware mx_mat, research/sl-steps/color_mix.py, which
+// makes the numbers). Up to firmware v0.42 a mix had other steps: mixsteps.ts.
+export const MIX_NUMBERS = mixNumbers;
+export const MIX_N = 6, MIX_MAX = mixNumbers.max;
 export const flatMix = (): number[] => [0, 0, 0, 0, 0, 0];
 
 /** Color Channels (the camera's Picture Mode row, Channel Swap in the code and formats): 1 R-G, 2 G-B, 3 R-B swap two
@@ -103,22 +106,21 @@ export function withSwap(mx: number[][] | null, s: number | undefined): number[]
   return m.map((r) => [0, 1, 2].map((c) => r[p.indexOf(c)]));
 }
 export const mixIsFlat = (v?: number[]) => !v || v.every((x) => !x);
-export const hasMix = (l: Look) => !mixIsFlat(l.mix);
+export const hasMix = (l: Look) => !mixIsFlat(l.color_mix);
 
-/** The mix as the camera's 3 x 3 (rows: output R, G, B; 1.0 = no change). */
+/** The mix as the camera's 3 x 3 (rows: output R, G, B; 1.0 = no change), in the whole numbers the firmware has. */
 export function mixMatrix(v: number[]): number[][] {
-  const m = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-  for (let j = 0; j < 3; j++) {
-    const hh = Math.max(-MIX_MAX, Math.min(MIX_MAX, v[2 * j] | 0)), s = Math.max(-MIX_MAX, Math.min(MIX_MAX, v[2 * j + 1] | 0));
-    m[(j + 1) % 3][j] = MIX_UNIT * (hh - s);
-    m[(j + 2) % 3][j] = MIX_UNIT * (-hh - s);
-  }
-  for (let i = 0; i < 3; i++) m[i][i] = 256 - m[i][(i + 1) % 3] - m[i][(i + 2) % 3];
-  return m.map((r) => r.map((x) => x / 256));
+  const { shift, scene, back, hue, sat } = mixNumbers, one = 1 << shift, down = 2 * shift - 8;
+  const by = (k: 0 | 1, u: number) => I3.map((j) => u * Math.max(-MIX_MAX, Math.min(MIX_MAX, v[2 * j + k] | 0)));
+  const each = (m: Matrix, f: (x: number, diagonal: boolean) => number) => m.map((r, i) => r.map((x, c) => f(x, i === c)));
+  const change = each(mul(primaryShift(by(1, -sat), by(1, -sat), one), primaryShift(by(0, hue), by(0, -hue), one)), (x, d) => (x >> shift) - (d ? one : 0));
+  const m = each(mul(back, each(mul(change, scene), (x) => x >> shift)), (x) => (x + (1 << (down - 1))) >> down);
+  for (const i of I3) m[i][i] = 256 - m[i][(i + 1) % 3] - m[i][(i + 2) % 3];
+  return each(m, (x) => x / 256);
 }
 
-/** A parsed `mix` field, or undefined when missing, flat or malformed. */
-export function parseMix(v: unknown): number[] | undefined {
-  if (!Array.isArray(v) || v.length !== MIX_N || !v.every((x) => Number.isInteger(x) && Math.abs(x) <= MIX_MAX)) return undefined;
+/** A parsed `color_mix` field, or undefined when missing, flat or malformed. */
+export function parseMix(v: unknown, top = MIX_MAX): number[] | undefined {
+  if (!Array.isArray(v) || v.length !== MIX_N || !v.every((x) => Number.isInteger(x) && Math.abs(x) <= top)) return undefined;
   return mixIsFlat(v) ? undefined : v.slice();
 }

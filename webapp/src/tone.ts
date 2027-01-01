@@ -4,6 +4,7 @@
 //   hsmLut       Highlights / Shadows / Midtones: bit-exact port of tools/ep7_tone_model.py (the stock firmware's
 //                knot gains + int32 cubic splines) with its data (src/data/tone_hsm.json, from tools/data/tone_hsm.json).
 //   previewToneLut  y (0..1 display luma) -> y' table for the preview: contrast advice, then base LUT -> toned LUT.
+import { clamp01 } from './lab';
 import { toneIsZero, type Tone } from './pack';
 import toneData from './data/tone_hsm.json';
 
@@ -39,8 +40,6 @@ export function remapBW(lut: readonly number[], B: number, W: number): number[] 
     return y;
   });
 }
-
-const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
 
 // ---- Highlights / Shadows / Midtones: bit-exact port of tools/ep7_tone_model.py (firmware 0x6034fcd2 + 0x6034ff93)
 export const HSM_LIMIT = 7;
@@ -151,7 +150,7 @@ export function previewToneLut(tone: Tone, n = 1024, pre?: (y: number) => number
   const ys = flat ? [] : lookLut(tone).map((v) => v / 1023);
   for (let i = 0; i <= n; i++) {
     let y = i / n;
-    if (pre) y = clamp(pre(y), 0, 1);
+    if (pre) y = clamp01(pre(y));
     t[i] = flat ? y : interp(y, BASE_X, ys);
   }
   return t;

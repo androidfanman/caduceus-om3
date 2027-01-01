@@ -1,8 +1,10 @@
-// The colors behind the H / S / L and the split toning sliders: one color for each step of the slider, as the camera makes
+// The colors behind the H / S / L, the Color Mix and the split toning sliders: one color for each step of the slider, as the camera makes
 // it (camcolour.ts, split.ts), so the color under the thumb is the color you get.
 import { angleOf, mixAndHsl } from './camcolour';
+import { MIX_MAX } from './curves';
 import measured from './data/measured_colour.json';
-import { blueOf, cbOf, clamp01, crOf, greenOf, redOf, yOf, type RGB } from './lab';
+import { blueOf, cbOf, clamp01, crOf, enc, greenOf, redOf, yOf, type RGB } from './lab';
+import { MIX_WHEEL } from './mixwheel';
 import type { Look } from './pack';
 import { OM3_CAL } from './preview';
 import { SPLIT_COLOURS, SPLIT_STEPS, bendSplit, fromSteps, type Split } from './split';
@@ -22,7 +24,7 @@ function swatch(s: number): RGB {
   return [redOf(y, r), greenOf(y, b, r), blueOf(y, b)].map(clamp01) as RGB;
 }
 /** A look with nothing but the 12 colors' settings. */
-const only = (l: Look, hue: number[], sat: number[], light: number[]): Look => ({ ...l, kind: 'colour', hue, sat, light, mix: undefined, swap: undefined });
+const only = (l: Look, hue: number[], sat: number[], light: number[]): Look => ({ ...l, kind: 'colour', hue, sat, light, color_mix: undefined, swap: undefined });
 const at = (v: number[], s: number, x: number) => v.map((old, i) => (i === s ? x : old));
 
 /** Color s at each value (-5..+5) of one of its sliders; its other two stay as the look has them. */
@@ -34,6 +36,13 @@ export function hslTrack(l: Look, s: number, key: HslKey): RGB[] {
 export function satAllTrack(l: Look): RGB[] {
   const none = new Array<number>(12).fill(0);
   return STEPS.map((v, i) => mixAndHsl(only(l, none, new Array<number>(12).fill(v), none), swatch(Math.round((i * 11) / (STEPS.length - 1)))).map(clamp01) as RGB);
+}
+
+/** Muted red, green or blue (j = 0, 1, 2) at each value (-10..+10) of its Hue (k = 0) or Sat (k = 1); the rest of the mix stays. */
+export function mixTrack(mix: number[], j: number, k: 0 | 1): RGB[] {
+  const c = [0, 1, 2].map((i) => enc(i === j ? MIX_WHEEL.main : MIX_WHEEL.rest)) as RGB, none = new Array<number>(12).fill(0);
+  return Array.from({ length: 2 * MIX_MAX + 1 }, (_, i) =>
+    mixAndHsl({ kind: 'colour', hue: none, sat: none, light: none, color_mix: at(mix, 2 * j + k, i - MIX_MAX) } as Look, c).map(clamp01) as RGB);
 }
 
 const tinted = (gray: number, s: Split | undefined, balance = 0): RGB => {

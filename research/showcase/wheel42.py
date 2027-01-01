@@ -57,6 +57,7 @@ def circ(d,c,r,**k):
     x,y=c;r*=SS;d.ellipse([x-r,y-r,x+r,y+r],**k)
 def mix(src,dst,dots,sel):
     im=Image.open(src).convert('RGBA')
+    ImageDraw.Draw(im).ellipse([CX-152,CY-152,CX+152,CY+152],fill=(11,11,11,255))   # om-emu's own wheel, which ours replaces
     m=Image.frombytes('RGBA',(320,320),open(RAW+'mix.rgba','rb').read());im.alpha_composite(m,(CX-160,CY-160))
     base=[(235.34,116.5),(84.66,116.5),(160,247)]
     B=['#ff6a2a','#22e83a','#4d7dff'];M=['#b3470f','#1f8f2a','#2e4f9f'];C=P((160,160),320);G=(100,100,100,219)
@@ -70,10 +71,15 @@ def mix(src,dst,dots,sel):
             if i==sel:circ(d,p,14,fill='#fff',outline='#000',width=int(1.5*SS))
             circ(d,p,10 if i==sel else 8,fill=B[i] if i==sel else M[i],outline='#000',width=int(1.5*SS))
     over(im,dr);im.convert('RGB').save(D+dst)
-b0=[(235.34,116.5),(84.66,116.5),(160,247)]
-mix(S+'mix/a.png','row-mix.png',[(217.7,67.66)]+b0[1:],0)
-# FILM 1 with Red Sat +2 over its built-in mix (values on the screen: Sat +2, Hue 0)
-mix(RAW+'s2/kept/star.png','kept-star.png',[(247.98276836572532, 109.203125), (79.9160777496377, 126.00639182143318), (129.43299996673738, 217.4881659287992)],0)
+def dots(v):
+    """the dots on the 320 px wheel for a mix (hue, sat of R, G, B): 5 degrees a hue step, 327 / 64 px a sat step (rgbpics.py MX_*)"""
+    out=[]
+    for j,t in enumerate((30,150,270)):
+        t=math.radians(t+5*v[2*j]);r=87+v[2*j+1]*327/64;out.append((160+r*math.cos(t),160-r*math.sin(t)))
+    return out
+mix(S+'mix/a.png','row-mix.png',dots([4,3,0,0,0,0]),0)
+# FILM 1 with Red Sat +2 over its built-in mix (values on the screen: Sat +1, Hue +1)
+mix(RAW+'s2/kept/star.png','kept-star.png',dots([1,1,2,3,-3,-4]),0)
 def filt(src,dst,spoke,level):
     im=Image.open(src).convert('RGBA');n=312
     m=Image.frombytes('RGBA',(n,n),open(RAW+'filt.rgba','rb').read());im.alpha_composite(m,(CX-156,CY-156))

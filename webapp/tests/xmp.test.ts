@@ -1,5 +1,6 @@
 // The look in the photo (docs/FORMATS.md "XMP fields"): the reference formatter and the
 // reader. Field names, order and ranges come from docs/xmp-fields.json; exact text from docs/xmp-golden.json.
+import { mixFromOld } from '../src/mixsteps';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -88,8 +89,8 @@ describe('readCad', () => {
     const bad = golden.cases[0].text.replace('cad:Hue="0,0,0,1,0,0,0,0,0,0,0,0"', 'cad:Hue="1,2"');
     expect(() => readCad(packet(bad).toString('utf8'))).toThrow(/Hue/);
   });
-  it('refuses a Version other than 1 or 2', () => {
-    const bad = golden.cases[0].text.replace('cad:Version="2"', 'cad:Version="3"');
+  it('refuses a Version above 3', () => {
+    const bad = golden.cases[0].text.replace('cad:Version="3"', 'cad:Version="4"');
     expect(() => readCad(packet(bad).toString('utf8'))).toThrow(/Version/);
   });
   it('names a missing v2 field in a v2 photo', () => {
@@ -103,23 +104,28 @@ describe('readCad', () => {
 });
 
 // A v1 photo (firmware of PR #171, 2026-12-14): Version 1, no Body, none of the v2 fields.
-const V1 = golden.cases[0].text.replace('cad:Version="2" cad:Body="OM-3"', 'cad:Version="1"').replace(/ cad:(RgbR|RgbG|RgbB|Mix|GrainStrength|GrainSize|ChannelSwap)="[^"]*"/g, '');
+const V1 = golden.cases[0].text.replace('cad:Version="3" cad:Body="OM-3"', 'cad:Version="1"').replace(/ cad:(RgbR|RgbG|RgbB|Mix|GrainStrength|GrainSize|ChannelSwap)="[^"]*"/g, '');
 const curves = golden.cases.find((x) => x.name === 'Curves mix swap')!;
 const bw = golden.cases.find((x) => x.name === 'B&W Orange')!;
 const worst = golden.cases.find((x) => 'worst' in x)!;
 
 describe('v2: curves, colour mix, grain, Channel Swap, Body', () => {
-  it('writes Version 2 and Body OM-3 first, the v2 fields last', () => {
-    expect(curves.text).toMatch(/^ xmlns:cad="[^"]+" cad:Version="2" cad:Body="OM-3" cad:Look=/);
-    expect(curves.text).toMatch(/cad:RgbR="0,1,2,1,0" cad:RgbG="-1,0,0,0,1" cad:RgbB="3,-2,0,2,-7" cad:Mix="2,5,-3,4,0,-7" cad:GrainStrength="4" cad:GrainSize="3" cad:ChannelSwap="4"$/);
+  it('writes Version 3 and Body OM-3 first, the v2 fields last', () => {
+    expect(curves.text).toMatch(/^ xmlns:cad="[^"]+" cad:Version="3" cad:Body="OM-3" cad:Look=/);
+    expect(curves.text).toMatch(/cad:RgbR="0,1,2,1,0" cad:RgbG="-1,0,0,0,1" cad:RgbB="3,-2,0,2,-7" cad:Mix="2,10,-3,8,0,-10" cad:GrainStrength="4" cad:GrainSize="3" cad:ChannelSwap="4"$/);
   });
   it('a photo gives back the curves, the mix, the grain strength and size and the swap', () => {
     const { look } = lookFromPhoto(jpeg(packet(curves.text)));
     expect(look.rgb).toEqual({ r: [0, 1, 2, 1, 0], g: [-1, 0, 0, 0, 1], b: [3, -2, 0, 2, -7] });
-    expect(look.mix).toEqual([2, 5, -3, 4, 0, -7]);
+    expect(look.color_mix).toEqual([2, 10, -3, 8, 0, -10]);
     expect(look.grain_strength).toBe(4);
     expect(look.grain_size).toBe(3);
     expect(look.swap).toBe(4);
+  });
+  it('a v2 photo has the Color Mix in the older steps', () => {
+    const v2 = curves.text.replace('cad:Version="3"', 'cad:Version="2"');
+    expect(lookFromPhoto(jpeg(packet(v2.replace('2,10,-3,8,0,-10', '2,5,-3,4,0,-7')))).look.color_mix).toEqual(mixFromOld([2, 5, -3, 4, 0, -7]));
+    expect(() => readCad(packet(v2).toString('utf8'))).toThrow(/Mix/);
   });
   it('a black and white photo gives back its filter choice; grain from the level, Fine', () => {
     const { look } = lookFromPhoto(jpeg(packet(bw.text)));
@@ -127,12 +133,12 @@ describe('v2: curves, colour mix, grain, Channel Swap, Body', () => {
     expect(look.film_grain).toBe(3);
     expect(look.grain_strength).toBeUndefined();
     expect(look.grain_size).toBe(1);
-    expect(look.mix).toBeUndefined();
+    expect(look.color_mix).toBeUndefined();
   });
   it('flat curves, no mix, no swap leave the look without them', () => {
     const { look } = lookFromPhoto(jpeg(packet(golden.cases[0].text)));
     expect(look.rgb).toBeUndefined();
-    expect(look.mix).toBeUndefined();
+    expect(look.color_mix).toBeUndefined();
     expect(look.swap).toBeUndefined();
   });
   it('the worst case is the longest golden text and fits the packet with room to spare', () => {

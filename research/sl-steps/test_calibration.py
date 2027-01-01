@@ -5,13 +5,11 @@ from pathlib import Path
 import numpy as np
 import tifffile
 import calib_target, calibration as cal
+from color_space import decode
 
 HUE, SAT = .3, .45
 TRUE = np.r_[HUE, SAT, np.linspace(-.8, .8, cal.POINTS)]       # a bent tone curve
 
-
-def decode(x):
-    return np.where(x <= .04045, x / 12.92, ((np.maximum(x, 0) + .055) / 1.055) ** 2.4)
 
 
 class Calibration(unittest.TestCase):
@@ -71,13 +69,11 @@ class Calibration(unittest.TestCase):
         self.assertLess(right, .3)
         self.assertGreater(mean(), 2 * right)
 
-    def test_the_settings_are_the_plug_ins_and_the_firmwares(self):
+    def test_the_settings_are_the_plug_ins(self):
         lua = (cal.HERE / 'lr-plugin/compare_export.lrdevplugin/Core.lua').read_text()
         block = re.search(r'local TOGETHER = \{(.*?)\n\}', lua, re.S)[1]
         mixes = [{k: int(v) for k, v in re.findall(r'(\w+) = (-?\d+)', line)} for line in block.strip().splitlines()]
         self.assertEqual(mixes, cal.TOGETHER)
-        firmware = (cal.HERE.parents[1] / 'firmware/src/colourmix.inc').read_text()
-        self.assertEqual(int(re.search(r'\.set MX_UNIT, (\d+)', firmware)[1]), cal.MIX_UNIT)
 
     def test_finds_a_profile_s_matrix(self):
         scene = np.array([[.6, .3, .1], [.1, .8, .1], [.05, .15, .8]])

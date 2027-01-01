@@ -1,5 +1,5 @@
 {
- "version": 2,
+ "version": 3,
  "prefix": "cad",
  "namespace": "https://caduceus.om-recipes.com/ns/1/",
  "record": 88,
@@ -14,8 +14,8 @@
   {
    "name": "Version",
    "kind": "const",
-   "value": "2",
-   "description": "Version of this field set: 2 (the fields below marked v2 are new in it); 1 for photos from the first firmware that wrote these fields (no Body and none of the v2 fields)."
+   "value": "3",
+   "description": "Version of this field set: 3 (Mix in new steps); 2 for photos from firmware up to v0.42 (the fields below marked v2 are new in it); 1 for photos from the first firmware that wrote these fields (no Body and none of the v2 fields)."
   },
   {
    "name": "Body",
@@ -351,11 +351,14 @@
    "count": 6,
    "off": 79,
    "ranges": {
+    "om3": [-10, 10]
+   },
+   "v2_ranges": {
     "om3": [-7, 7]
    },
    "since": 2,
    "shared": "mix",
-   "description": "Colour mix: 6 comma-separated integers, no spaces, {range}: hue R, strength R, hue G, strength G, hue B, strength B."
+   "description": "Color Mix: 6 comma-separated integers, no spaces, {range}: hue R, saturation R, hue G, saturation G, hue B, saturation B. One step is 10 on Lightroom's Calibration slider for that primary. In version 2 it was -7 to 7 in other steps (research/sl-steps/color_mix.py)."
   },
   {
    "name": "GrainStrength",

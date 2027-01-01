@@ -57,6 +57,8 @@ cakelesscoder's own tool for the E-P7.
 | `src/mixwheel.ts` | The Color Mix wheel: its gradient, rim, shadow and dot positions, with the numbers from `firmware/rgbpics.py` (`src/main.ts` draws the lines and dots) |
 | `src/filterwheel.ts` | B&W's Color Filter wheel, as on the camera's page: the filters' places, the levels and the colors, drawn from numbers (`src/main.ts` draws the spoke and the knob) |
 | `src/history.ts` | Undo / redo |
+| `src/camcolour.ts`, `src/matrix.ts`, `src/lab.ts` | The shared color model: what a look does to colors on the camera, Lightroom's sliders, the 3 x 3 math, CIE Lab and CIEDE2000 |
+| `src/mixsteps.ts` | Color Mix values from firmware up to v0.42 to today's steps, and back |
 | `src/recipe.ts` | Reads a readable recipe `.json` (photo code plus curves and Color Mix) |
 | `src/saved.ts` | Your own saved film sims, kept in this browser (and Reset look back to one) |
 | `src/library.ts` | The Library's sections, makers and order |

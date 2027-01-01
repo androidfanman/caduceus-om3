@@ -98,5 +98,30 @@ class Lightroom(unittest.TestCase):
             m.lightroom_change('hue', {'orange': 120})
 
 
+class ColorMix(unittest.TestCase):
+    def test_flat_changes_nothing(self):
+        for axis, change in m.mix_change([0] * 6, range(0, 360, 30)).items():
+            np.testing.assert_allclose(change, 0, atol=1e-6, err_msg=axis)
+
+    def test_ten_steps_are_a_slider_at_100(self):
+        cal = json.loads(m.color_mix.MEASURED.read_text())['lightroom']['calibration']
+        scene = np.array(cal['scene']['natural'])
+        for i in range(6):
+            one = np.eye(6)[i]
+            want = np.linalg.inv(scene) @ m.color_mix.calibration(one, cal['hue'], cal['sat']) @ scene
+            np.testing.assert_allclose(np.array(m.color_mix.matrix(10 * one)) / 256, want, atol=2 / 256)
+
+    def test_grays_stay_gray_and_red_turns_toward_yellow(self):
+        gray = np.array([[.2] * 3, [.7] * 3])
+        np.testing.assert_allclose(m.mixed([10, -10, 7, 3, -10, 10], gray), gray, atol=1e-3)
+        values = m.mix_values(hue={'red': 5})
+        self.assertEqual(values, [5, 0, 0, 0, 0, 0])
+        r, g, b = m.mixed(values, np.array([[.7, .3, .3]]))[0]
+        self.assertGreater(g, b)
+
+    def test_the_files_made_from_it_are_up_to_date(self):
+        m.color_mix.check()
+
+
 if __name__ == '__main__':
     unittest.main()

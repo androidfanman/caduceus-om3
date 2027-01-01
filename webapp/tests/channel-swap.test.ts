@@ -10,7 +10,7 @@ import type { Look } from '../src/pack';
 // Made-up looks, not anyone's own.
 const look = (f: (l: Look) => void, i = 0) => { const l = filmLook(CAMERA_FILMS[i]); f(l); return l; };
 const bankOf = (...ls: Look[]) => { const b = emptyBank(); ls.forEach((l, i) => { b[0][i] = l; }); return b; };
-const a = look((l) => { l.swap = 1; }, 0), b = look((l) => { l.swap = 5; l.mix = [0, 2, 0, 0, 0, 0]; }, 1), c = look(() => {}, 2);
+const a = look((l) => { l.swap = 1; }, 0), b = look((l) => { l.swap = 5; l.color_mix = [0, 2, 0, 0, 0, 0]; }, 1), c = look(() => {}, 2);
 const bank = bankOf(a, b, c), lb = profilesBin(bank, 28);
 const recrc = (x: Uint8Array) => { new DataView(x.buffer).setUint32(8, crc32(x.subarray(12)), true); return x; };
 

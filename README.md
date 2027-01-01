@@ -129,7 +129,7 @@ if it is there (the time before you last switched on, from v0.42).
 
 **[LookLab](https://androidfanman.github.io/caduceus-om3/looklab/)** is a web page where you make and change your films, with a preview on sample photos or
 your own. It starts with the 20 film sims and has 67 film looks to choose from. **Save to card** writes your films, with their
-curves and ISOs, as one file, `OM3MOD/FILMS.BIN` (choose *v0.42 or later* under Export › Firmware on the camera). LookLab uploads nothing, so your work stays in your browser.
+curves and ISOs, as one file, `OM3MOD/FILMS.BIN` (choose *v0.43 or later* under Export › Firmware on the camera). LookLab uploads nothing, so your work stays in your browser.
 **[How to use LookLab](docs/CONTROL_PANEL.md)**.
 
 ## The 20 film sims

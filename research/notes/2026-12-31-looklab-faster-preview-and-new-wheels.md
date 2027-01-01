@@ -29,6 +29,6 @@ In Chromium, Portra 400 on a 1024 x 683 sample, `main` (51bd472d) and the new bu
 - **Wheels:** `src/hslwheel.ts` draws the disc from its own numbers, with no camera graphics. HSL has 12 dots joined by
   an outline. Split toning has one dot: its direction is the color, its distance from the center the strength.
 - **Slider tracks:** `src/slidertrack.ts` runs the preview's color model for each step, so the color under the thumb is
-  the one the preview gives. The split toning tracks look faint because the effect is.
+  the one the preview gives. The Color Mix sliders show a muted red, green or blue. The split toning tracks look faint because the effect is.
 - **Redo fixed:** the state after an undo was written with its fields in another order, which counted as an edit and
   cleared redo. `History.settle` records the restored state as written.

@@ -2,7 +2,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIX_WHEEL as W, mixDot, mixHue, mixWheelPixels } from '../src/mixwheel';
-import { MIX_UNIT } from '../src/curves';
 
 const PY = readFileSync(new URL('../../firmware/rgbpics.py', import.meta.url), 'utf8');
 const numbers = (name: string) => PY.match(new RegExp(`^${name} = ([^#\\n]*)`, 'm'))![1].match(/-?[\d.]+/g)!.map(Number);
@@ -21,26 +20,24 @@ describe('the Color Mix wheel', () => {
     expect([...W.shadow]).toEqual(numbers('MX_SHADOW'));
     expect([...W.divider]).toEqual(numbers('MX_DIV'));
     expect([W.main, W.rest]).toEqual(numbers('    main, rest'));
-    const unit = PY.match(/rest \+ h \* (\d+) \/ 256/);
-    expect(MIX_UNIT).toBe(Number(unit![1]));
   });
   it('moves a dot counterclockwise with Hue and outward with Sat', () => {
     const [x, y] = mixDot(2, 0, 0);
     expect([x, y].map(Math.round)).toEqual([160, 247]);
-    expect(mixDot(2, 7, 0)[0]).toBeGreaterThan(x);
-    expect(mixDot(2, 0, 7)[1]).toBeCloseTo(247 + 7 * W.rStep);
+    expect(mixDot(2, 10, 0)[0]).toBeGreaterThan(x);
+    expect(mixDot(2, 0, 10)[1]).toBeCloseTo(247 + 10 * W.rStep);
   });
   it('turns red toward yellow, green toward cyan, blue toward purple', () => {
-    expect(mixHue(0, 7)[1]).toBeGreaterThan(mixHue(0, 7)[2]);
-    expect(mixHue(1, 7)[2]).toBeGreaterThan(mixHue(1, 7)[0]);
-    expect(mixHue(2, 7)[0]).toBeGreaterThan(mixHue(2, 7)[1]);
+    expect(mixHue(0, 10)[1]).toBeGreaterThan(mixHue(0, 10)[2]);
+    expect(mixHue(1, 10)[2]).toBeGreaterThan(mixHue(1, 10)[0]);
+    expect(mixHue(2, 10)[0]).toBeGreaterThan(mixHue(2, 10)[1]);
   });
   it('is faint gray in the middle, half see-through color further out, clear past the shadow', () => {
     const px = mixWheelPixels(), at = (x: number, y: number) => [...px.slice(4 * (y * W.size + x), 4 * (y * W.size + x) + 4)];
     const [r, g, b, a] = at(160, 160);
     expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(40);
     expect(a).toBe(34);
-    const [r2, g2, b2, a2] = at(...(mixDot(0, 0, 6).map(Math.round) as [number, number]));
+    const [r2, g2, b2, a2] = at(...(mixDot(0, 0, 9).map(Math.round) as [number, number]));
     expect(r2).toBeGreaterThan(200);
     expect(Math.max(g2, b2)).toBeLessThan(120);
     expect(a2).toBe(128);

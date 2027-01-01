@@ -11,7 +11,8 @@ import json, sys
 from pathlib import Path
 import numpy as np, scipy.sparse as sp
 from scipy.sparse.linalg import spsolve
-from photos import blocks, de2000, even
+from color_space import de2000
+from photos import blocks, even
 
 OUT = Path(__file__).resolve().parents[2] / 'webapp/src/data/lr_base.json'
 SIDE, SMOOTH, RIDGE = 9, 3e-5, 1e-5        # SMOOTH: the least left over on photos left out, of 1e-5 .. 1e-3

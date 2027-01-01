@@ -15,8 +15,11 @@
 // 100F"). Everything here reads both codes.
 //
 // Channel Swap (2026-12-14): the om3.2 code is 64 characters = 48 bytes. Byte 45 is the camera's Channel Swap row
-// (CHANNEL_SWAPS: Off, five color swaps, black and white and its filters; and the filter's level); bytes 46 / 47 are
-// spare (0). A 60-character code (v0.41 .. v0.41.1) has no Channel Swap: Off.
+// (CHANNEL_SWAPS: Off, five color swaps, black and white and its filters; and the filter's level). A 60-character code
+// (v0.41 .. v0.41.1) has no Channel Swap: Off.
+//
+// Color Mix in new steps (firmware v0.43): -10..10, a step being 10 on Lightroom's Calibration sliders. Byte 46's bit 7
+// says so; bytes 46 / 47 hold what is past 7. Older codes have -7..7 in other steps (colourMixMax 7).
 
 export const PREFIX = 'om3.1.';
 export const PREFIX2 = 'om3.2.';
@@ -90,7 +93,9 @@ export function decode(code) {
   const mode = b[61] + 11 * b[62], kv = b[59] + 11 * b[60];
   // om3.2: 24 more values (the curves, the mix) and the grain byte; om3.1: flat curves, no mix, the level's grain
   const x = (b2 ?? new Array(45).fill(0)).slice(32, 44).flatMap((y) => [y >> 4, y & 15]).map((v) => (v < 8 ? v : v - 16));
-  const curve = (at) => [0, 2, 3, 4, 5].map((p) => x[at + p]), mix = (at) => ({ hue: x[at], strength: x[at + 1] });
+  const curve = (at) => [0, 2, 3, 4, 5].map((p) => x[at + p]), newMix = !!(b2?.[46] & 0x80);
+  const past = (i) => (newMix && Math.abs(x[18 + i]) === 7 ? Math.sign(x[18 + i]) * (((b2[46] & 63) << 6 | b2[47] >> 2) >> (10 - 2 * i) & 3) : 0);
+  const mix = (i) => ({ hue: x[18 + i] + past(i), strength: x[19 + i] + past(i + 1) });
   const level = Math.min(b[51], 3), g = b2 && b2[44] & 0x80 && level ? b2[44] : 0;
   const swap = channels(b2?.[45]);
   return {
@@ -118,7 +123,8 @@ export function decode(code) {
     filmGrain: (g & 7) >= 1 && (g & 7) <= 5 ? g & 7 : GRAIN_STRENGTH[level],   // 0 Off, 1..5 (om3.1: the level's 2 / 3 / 5)
     grainSize: (g && GRAIN_SIZES[(g >> 3) & 3]) || 'Medium',
     rgbCurves: { red: curve(0), green: curve(6), blue: curve(12) },   // 5 points each (0 / 25 / 50 / 75 / 100 %), -7..7; flat in om3.1
-    colourMix: { red: mix(18), green: mix(20), blue: mix(22) },       // hue and strength, -7..7; none in om3.1
+    colourMix: { red: mix(0), green: mix(2), blue: mix(4) },          // hue and strength, -colourMixMax..colourMixMax; none in om3.1
+    colourMixMax: newMix ? 10 : 7,       // 10: a step is 10 on Lightroom's Calibration sliders (v0.43); 7: the older steps
     channelSwap: CHANNEL_SWAPS[swap & 15],                            // 'Off' in om3.1 and in a 60-character om3.2 code
     colorFilterLevel: (swap & 15) > 6 ? swap >> 4 ^ 2 : null,         // 0 Off, 1..3; null without a filter
     blackAndWhite: swap >= 6,                                         // true for the B&W choices

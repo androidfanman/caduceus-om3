@@ -7,15 +7,13 @@
  * with probe m1; the other caller 0x6051a6fb is left stock), when COLOR k has a mix, ours x the matrix so far (the
  * camera's own 3 x 3 multiply 0x60514290: ours acts on the camera's colours), then the camera's row scaling, so greys
  * stay grey. Nothing before the films are read at the first half-press (cv_ok), as split toning.
- * The mix (owner's choice, mockup C, 2026-11-15): for each of red, green, blue (j) a hue h and a strength s, -7..+7,
- * in the 8 bytes each slot kept since test 1b (cv_ram slot + 18: h R, s R, h G, s G, h B, s B, then 2 bytes 0). Hue
- * moves colour j toward the next one (R -> G -> B -> R: red toward yellow, green toward cyan, blue toward purple),
- * strength makes it stronger: column j of ours gets M[next][j] = u (h - s), M[prev][j] = u (-h - s), u = MX_UNIT / 256;
- * each diagonal makes its row 256. All 0 = stock (research/colourmix/model.py is the model). */
- .set MX_UNIT, 8                  /* one step = 8 / 256 (~3 %) */
- .if MX_UNIT - 8
- .error "mx_go multiplies by 8 with asl 3"
- .endif
+ * The mix (mockup C; #270: in Lightroom's steps): for each of red, green, blue (j) a hue h and a saturation s, -10..+10,
+ * one step = 10 units of Lightroom's Calibration slider, in 6 of the 8 bytes each slot kept since test 1b (cv_ram slot
+ * + 18: h R, s R, h G, s G, h B, s B). Hue moves color j toward the next one (R -> G -> B -> R: red toward yellow, green
+ * toward cyan, blue toward purple), saturation makes it stronger. mx_mat makes ours from them: inv(S) . Sat . Hue . S,
+ * with S the camera's light -> Lightroom's. All 0 = stock. research/sl-steps/color_mix.py is the model and makes the numbers
+ * (mixnum.inc). Values from firmware up to v0.42 (-7..+7 of 8 / 256) go through mx_new once. */
+ .include "mixnum.inc"            /* MX_MAX, MX_SHIFT, MX_HUE, MX_SAT, MX_MAPSH; the tables are in mixmat.inc */
 
 .section .hook_mx,"ax"
  jmp mx_g                         /* stock 0x6051485a: call 0x605144ef,[d2,d3,a2,a3],20. mx_g (editor.s): mx_go once section 6 is in */
@@ -90,72 +88,12 @@ mx_go:
 4:
  cmp 0,d0
  beq 80f                          /* no mix, no swap: stock */
- movbu (a1),d0                    /* red: M[G][R] (+6), M[B][R] (+12) */
- extb d0
- movbu (1,a1),d1
- extb d1
- mov d0,d2
- sub d1,d2
- asl 3,d2
- movhu d2,(4 + 6,sp)
- mov d0,d2
- add d1,d2
- not d2
- inc d2
- asl 3,d2
- movhu d2,(4 + 12,sp)
- movbu (2,a1),d0                  /* green: M[B][G] (+14), M[R][G] (+2) */
- extb d0
- movbu (3,a1),d1
- extb d1
- mov d0,d2
- sub d1,d2
- asl 3,d2
- movhu d2,(4 + 14,sp)
- mov d0,d2
- add d1,d2
- not d2
- inc d2
- asl 3,d2
- movhu d2,(4 + 2,sp)
- movbu (4,a1),d0                  /* blue: M[R][B] (+4), M[G][B] (+10) */
- extb d0
- movbu (5,a1),d1
- extb d1
- mov d0,d2
- sub d1,d2
- asl 3,d2
- movhu d2,(4 + 4,sp)
- mov d0,d2
- add d1,d2
- not d2
- inc d2
- asl 3,d2
- movhu d2,(4 + 10,sp)
- movhu (4 + 2,sp),d0              /* the diagonals: each row 256 */
- exth d0
- movhu (4 + 4,sp),d1
- exth d1
- add d1,d0
- mov 256,d2
- sub d0,d2
- movhu d2,(4,sp)
- movhu (4 + 6,sp),d0
- exth d0
- movhu (4 + 10,sp),d1
- exth d1
- add d1,d0
- mov 256,d2
- sub d0,d2
- movhu d2,(4 + 8,sp)
- movhu (4 + 12,sp),d0
- exth d0
- movhu (4 + 14,sp),d1
- exth d1
- add d1,d0
- mov 256,d2
- sub d0,d2
- movhu d2,(4 + 16,sp)
+ mov a1,a3
+ mov a1,a0
+ mov sp,a1
+ add 4,a1
+ call mx_mat,[d2,d3,a2,a3],128
+ mov a3,a1
  movbu (6,a1),d1                  /* swap-row: ours = Mix x P (the swap first) */
  call sw_of,[],0
  cmp 0,d0
@@ -201,6 +139,186 @@ mx_go:
  add 32,sp
  movm (sp),[d2,d3,a2,a3]
  jmp MX_BACK
+.section .ext15,"ax"
+
+/* mx_mat: `call mx_mat,[d2,d3,a2,a3],128`, a0 = a mix's six values (s8, -MX_MAX..MX_MAX), a1 = the 3 x 3 (s16, rows, 256 =
+ * 1.0) it makes: color_mix.py matrix(), bit for bit. In steps of 1 << MX_SHIFT: change = (Sat . Hue) - 1, then change . S,
+ * then inv(S) . change, each diagonal making its row 256. All on the stack: more than one CPU runs the image task.
+ * Locals (4), (40), (76): 3 x 3 s32. Uses d0, d1, a0, a1, MDR. */
+mx_mat:
+ mov a0,a2
+ mov a1,a3
+ inc a0
+ mov sp,a1
+ add 4,a1
+ mov -MX_SAT,d0
+ mov d0,d1
+ call mx_part,[d2,d3,a2],24
+ mov a2,a0
+ mov sp,a1
+ add 40,a1
+ mov MX_HUE,d0
+ mov -MX_HUE,d1
+ call mx_part,[d2,d3,a2],24
+ mov sp,a0
+ mov a0,a1
+ mov a0,d0
+ add 4,a0
+ add 40,a1
+ add 76,d0
+ mov MX_SHIFT,d1
+ call mx_times,[d2,d3,a2],28
+ .irp o, 0, 16, 32
+ mov (76 + \o,sp),d0
+ add -(1 << MX_SHIFT),d0
+ mov d0,(76 + \o,sp)
+ .endr
+ mov sp,a0
+ mov a0,d0
+ add 76,a0
+ add 4,d0
+ mov mx_scene,a1
+ mov MX_SHIFT,d1
+ call mx_times,[d2,d3,a2],28
+ mov sp,a1
+ mov a1,d0
+ add 4,a1
+ add 40,d0
+ mov mx_back,a0
+ mov 2 * MX_SHIFT - 8,d1
+ call mx_times,[d2,d3,a2],28
+ .macro MXROW i, a, b             /* row i: its two others as they are, its diagonal 256 - both */
+ mov (40 + 12 * \i + 4 * \a,sp),d0
+ movhu d0,(6 * \i + 2 * \a,a3)
+ mov (40 + 12 * \i + 4 * \b,sp),d1
+ movhu d1,(6 * \i + 2 * \b,a3)
+ add d1,d0
+ mov 256,d1
+ sub d0,d1
+ movhu d1,(8 * \i,a3)
+ .endm
+ MXROW 0, 1, 2
+ MXROW 1, 0, 2
+ MXROW 2, 0, 1
+ ret [d2,d3,a2,a3],128
+
+/* mx_part: `call mx_part,[d2,d3,a2],24`, a0 = every second of three values (s8), a1 = the 3 x 3 (s32) whose column j moves
+ * color j by d0 x its value into the next one and by d1 x it into the one before; each row sums to 1 << MX_SHIFT.
+ * Locals (4) d0, (8) d1. Uses d0, d1, a0, MDR. */
+mx_part:
+ mov d0,(4,sp)
+ mov d1,(8,sp)
+ mov mx_po,a2
+ mov 3,d3
+1:
+ movbu (a0),d0
+ extb d0
+ mov d0,d2
+ mov (4,sp),d1
+ mul d1,d0
+ movbu (a2),d1
+ mov d0,(d1,a1)
+ mov (8,sp),d1
+ mul d1,d2
+ movbu (1,a2),d1
+ mov d2,(d1,a1)
+ add 2,a0
+ add 2,a2
+ add -1,d3
+ bne 1b
+ .macro MXDIAG d, a, b
+ mov 1 << MX_SHIFT,d1
+ mov (\a,a1),d0
+ sub d0,d1
+ mov (\b,a1),d0
+ sub d0,d1
+ mov d1,(\d,a1)
+ .endm
+ MXDIAG 0, 4, 8
+ MXDIAG 16, 12, 20
+ MXDIAG 32, 24, 28
+ ret [d2,d3,a2],24
+
+/* mx_times: `call mx_times,[d2,d3,a2],28`, a0 x a1 (3 x 3, s32, rows) >> d1 -> d0, which is neither of them. Rounded to
+ * the nearest for the last step's shift, down for MX_SHIFT (as the model). Locals (4) the shift, (8) the rounding, (12)
+ * rows left. Uses d0, d1, a0, a1, MDR. */
+mx_times:
+ mov d0,a2
+ mov d1,(4,sp)
+ clr d0
+ cmp MX_SHIFT,d1
+ beq 1f
+ mov 1 << (2 * MX_SHIFT - 9),d0
+1:
+ mov d0,(8,sp)
+ mov 3,d0
+2:
+ mov d0,(12,sp)
+ mov 3,d3
+3:
+ mov (8,sp),d2
+ .irp k, 0, 1, 2
+ mov (4 * \k,a0),d0
+ mov (12 * \k,a1),d1
+ mul d1,d0
+ add d0,d2
+ .endr
+ mov (4,sp),d0
+ asr d0,d2
+ mov d2,(a2)
+ add 4,a2
+ add 4,a1
+ add -1,d3
+ bne 3b
+ add -12,a1
+ add 12,a0
+ mov (12,sp),d0
+ add -1,d0
+ bne 2b
+ ret [d2,d3,a2],28
+
+/* mx_new: `call mx_new,[d2,d3,a2,a3],28`, a0 = a mix's six values (s8) from firmware up to v0.42 or a CURVES.BIN v1 / v2 ->
+ * the nearest in today's steps, in place: color_mix.py mapped(), cut to -MX_MAX..MX_MAX. Local (4) the old ones. Uses d0, d1,
+ * a0, a1, MDR. */
+mx_new:
+ mov a0,a3
+ mov sp,a1
+ add 4,a1
+ mov 6,d1
+1:
+ movbu (a0),d0
+ movbu d0,(a1)
+ inc a0
+ inc a1
+ add -1,d1
+ bne 1b
+ mov mx_map,a2
+ mov 6,d3
+2:
+ mov 1 << (MX_MAPSH - 1),d2
+ .irp i, 0, 1, 2, 3, 4, 5
+ movhu (2 * \i,a2),d0
+ exth d0
+ movbu (4 + \i,sp),d1
+ extb d1
+ mul d1,d0
+ add d0,d2
+ .endr
+ mov d2,d0
+ asr MX_MAPSH,d0
+ call mx_cl,[],0
+ movbu d0,(a3)
+ inc a3
+ add 12,a2
+ add -1,d3
+ bne 2b
+ ret [d2,d3,a2,a3],28
+
+mx_po:                            /* mx_part: color j's two places in the 3 x 3, its next row's and the one before's */
+ .byte 12, 24, 28, 4, 8, 20
+ .balign 4
+ .include "mixmat.inc"            /* mx_scene, mx_back (s32), mx_map (s16) */
+
 .section .ext12,"ax"
 
 /* mx_photo: `call mx_photo,[],0` -> d0 1 in a photo mode (owner, mix test 1's clip: the mix and the curves are for
@@ -373,11 +491,11 @@ lv_ref:
  * shared with the RGB page), the sub dial (event 0x9031) its hue (Hi, the right header slot under that dial's symbol,
  * label "Hue" in that colour), the main dial (0x9032) its strength (Sh, the left slot, "Sat"), as the camera's own page
  * pairs them (om-emu); hold OK = COLOR k's mix off. The picture is a wheel on the camera's color wheel view
- * (hvbars.s hv_mx) in thirds, with a dot per color: angle = the middle of its third + MX_DEG x hue, radius MXR + 7.3 x
+ * (hvbars.s hv_mx) in thirds, with a dot per color: angle = the middle of its third + MX_DEG x hue, radius MXR + 5.1 x
  * strength. */
 .section .ext12,"ax"
  .set MXR, 87                     /* keep in sync with rgbpics.py MX_R, MX_RS64 */
- .set MXRS64, 467                 /* a strength step, x 64 */
+ .set MXRS64, 327                 /* a strength step, x 64 */
 
 /* mx_case: the column's update switch for MX_IT: H&S's case (0x611d04e5) with our page marked on, and the word that asks
  * the display for the wheel's view (as the wheel's own case 0x611d1308) */
@@ -431,7 +549,9 @@ mx_star:
 /* mx_val: (jumped to from cv_val, its frame `ret [d2,d3],12`) d1 = the slot (0 Hi, 1 Mid, 2 Sh), d2 = k -> d0 = the
  * Mix page's value: Hi (the right slot) = the chosen colour's hue, Sh (the left slot) = its strength, Mid = CV_MIDV.
  * As the camera's own page (om-emu): the sub dial (event 0x9031) changes Hi, the right value, the main dial (0x9032)
- * Sh, the left one, each under its dial's symbol; mx_ev uses the same pairing. */
+ * Sh, the left one, each under its dial's symbol; mx_ev uses the same pairing.
+ * Stock knows -7..+7 here and draws a digit again only when its number changes. So a changed value never gets the
+ * number last given: 8 after 7 is named 6. Only the sign is taken from it, cv_ic draws the digit from mx_hd. */
 mx_val:
  cmp 1,d1
  bne 1f
@@ -450,11 +570,106 @@ mx_val:
 2:
  movbu (a0),d0
  extb d0
+ mov mx_hd,a0                     /* as at the last read: as named then */
+ add d3,a0
+ movbu (a0),d1
+ extb d1
+ cmp d0,d1
+ beq 7f
+ movbu d0,(a0)
+ movbu (1,a0),d1
+ extb d1
+ cmp -7,d0
+ bge 3f
+ mov -7,d0
+3:
+ cmp 7,d0
+ ble 4f
+ mov 7,d0
+4:
+ cmp d0,d1
+ bne 6f
+ add -1,d0                        /* named so already: one less, or one more below 2 */
+ cmp 1,d1
+ bgt 6f
+ add 2,d0
+ cmp 1,d1
+ beq 6f
+ cmp -1,d1
+ bne 6f
+ add -2,d0                        /* -1: -2, as 0 has no minus sign */
+6:
+ movbu d0,(1,a0)
+ mov a0,d2
+ call mx_wd,[a2],8
+ mov d2,a0
+7:
+ movbu (1,a0),d0
+ extb d0
  ret [d2,d3],12
 
+/* mx_wd: `call mx_wd,[a2],8`: the header's two digit objects get boxes as wide as their pictures: HD_TENW for "10" on
+ * the Mix page, else the stock HD_DIGW. Stock takes an object's box before it looks the picture up, so this runs when a
+ * value changes (mx_val) and at each header object's draw (cv_ic; the digits come after the dials, names and signs).
+ * mx_box is the header's container, 0 until the Mix page has drawn it and again once another page has. Uses d1, a0, MDR. */
+ .macro MX_WD1 kid, val
+ mov (HD_KIDS + 4 * \kid,a2),a0
+ cmp 0,a0
+ beq 98f
+ mov (a0),d1
+ cmp CV_OBVT,d1
+ bne 98f
+ movhu (6,a0),d1
+ cmp HD_ID0 + \kid,d1
+ bne 98f
+ mov (cv_on),d1
+ cmp 2,d1
+ bne 96f
+ movbu (\val),d1
+ extb d1
+ cmp MX_MAX,d1
+ beq 95f
+ cmp -MX_MAX,d1
+ bne 96f
+95:
+ mov HD_TENW,d1
+ bra 97f
+96:
+ mov HD_DIGW,d1
+97:
+ movhu d1,(12,a0)
+98:
+ .endm
+mx_wd:
+ mov (mx_box),a2
+ cmp 0,a2
+ beq 9f
+ mov (a2),d1
+ cmp HD_VT,d1
+ bne 9f
+ MX_WD1 3, mx_hd + 2
+ MX_WD1 11, mx_hd
+ mov (cv_on),d1
+ cmp 2,d1
+ beq 9f
+ mov 0,a0
+ mov a0,(mx_box)
+9:
+ ret [a2],8
+
+/* What mx_val named for the right slot (Hi, +0) and the left one (Sh, +2): the value, then the number it gave stock. */
+ .balign 4
+mx_hd:
+ .space 4
+mx_box:
+ .long 0
+mx_gl:                            /* cv_ic: a digit's picture between its two lookups: 0 none, 1 "10", else its id */
+ .long 0
+
 /* mx_ev: (jumped to from cv_ev on the Mix page, its frame; d0 the event, d3 the dials' clicks, -CV_CLK..CV_CLK): the
- * front dial (0x9031) the hue (+ clicks), the rear dial (0x9032) the strength (- clicks, as the RGB page's
- * offset), -7..+7, then cv_dty (saved at the next half-press, drawn again) -> cv_ev80; other events -> cv_ev5. */
+ * front dial (0x9031) the hue (- clicks: the dot goes round the way the color wheel's cursor does), the rear dial
+ * (0x9032) the strength (- clicks, as the RGB page's offset), -MX_MAX..+MX_MAX, then cv_dty (saved at the next
+ * half-press, drawn again) -> cv_ev80; other events -> cv_ev5. */
 mx_ev:
  cmp 0x9031,d0
  beq 1f
@@ -469,7 +684,7 @@ mx_ev:
  add d0,a0
  movbu (a0),d2
  extb d2
- add d3,d2
+ sub d3,d2
  bra 3f
 2:
  mov (cv_k),d0
@@ -482,13 +697,13 @@ mx_ev:
  extb d2
  sub d3,d2
 3:
- cmp -7,d2
+ cmp -MX_MAX,d2
  bge 4f
- mov -7,d2
+ mov -MX_MAX,d2
 4:
- cmp 7,d2
+ cmp MX_MAX,d2
  ble 5f
- mov 7,d2
+ mov MX_MAX,d2
 5:
  movbu d2,(a0)
  mov 2,d1                         /* v0.30 test 9: the mix is the user's own now */
@@ -525,19 +740,19 @@ mx_pub:
 2:
  movbu (1,a2),d0                  /* strength -> the radius */
  extb d0
- call mx_c7,[],0
+ call mx_cl,[],0
  mov MXRS64,d1
  mul d1,d0
  asr 6,d0
  add MXR,d0
  mov d0,d2
- movbu (a2),d0                    /* hue -> the angle's entry j x 15 + 7 + h */
+ movbu (a2),d0                    /* hue -> the angle's entry j x 21 + 10 + h */
  extb d0
- call mx_c7,[],0
- add 7,d0
+ call mx_cl,[],0
+ add MX_MAX,d0
  mov d0,a1
  mov d3,d0
- mov 15,d1
+ mov 2 * MX_MAX + 1,d1
  mul d1,d0
  mov a1,d1
  add d1,d0
@@ -568,20 +783,20 @@ mx_pub:
  mov d0,(hv_mxs + HV_UC)
  ret [d2,d3,a2,a3],20
 
-/* mx_c7: `call mx_c7,[],0`: d0 clamped to -7..+7 */
-mx_c7:
- cmp -7,d0
+/* mx_cl: `call mx_cl,[],0`: d0 clamped to -MX_MAX..+MX_MAX */
+mx_cl:
+ cmp -MX_MAX,d0
  bge 1f
- mov -7,d0
+ mov -MX_MAX,d0
 1:
- cmp 7,d0
+ cmp MX_MAX,d0
  ble 2f
- mov 7,d0
+ mov MX_MAX,d0
 2:
  ret [],0
 
  .balign 4
- .include "mixtab.inc"            /* mx_ux / mx_uy (each colour's direction for hue -7..+7, x 1024, y up): firmware/rgbpics.py */
+ .include "mixtab.inc"            /* mx_ux / mx_uy (each colour's direction for hue -10..+10, x 1024, y up): firmware/rgbpics.py */
  .balign 4
  .include "rgbpics2.inc"          /* the Mix page's pictures ("Sat", "Hue", the "Mix" cell; rgbpics.py, cv_ent) */
  .balign 4

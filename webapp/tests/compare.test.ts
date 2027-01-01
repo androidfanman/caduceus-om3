@@ -16,7 +16,7 @@ describe("Compare's settings side by side", () => {
     b.sat[3] = 2; b.tone.shadows = -1; b.advice.contrast = 1;
     b.split = { sh_color: 8, sh: 2, hl_color: 1, hl: 0 };
     b.wb = { a_b: 2, g_m: -1 }; b.film_iso = 100; b.border = -2;
-    b.mix = [0, 3, 0, 0, 0, 0]; b.rgb = { r: [0, 1, 0, -2, 0], g: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0] };
+    b.color_mix = [0, 3, 0, 0, 0, 0]; b.rgb = { r: [0, 1, 0, -2, 0], g: [0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0] };
     const d = Object.fromEntries(compareRows(a, b).filter((r) => r.differs).map((r) => [`${r.group} · ${r.label}`, [r.a, r.b]]));
     expect(d).toEqual({
       'Film · Film ISO': ['None', 'ISO L100'],

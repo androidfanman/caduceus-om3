@@ -33,7 +33,7 @@ python3 "$OM3_REPO/tools/emulator/card_add_file.py" "$W/card1.omsd" "$W/card.oms
 
 # 2. camera screens. Keys: s1 ok ok = Picture Mode on COLOR 1; right = next COLOR / FILM; down = next row; on the
 # wheel, info = next page, sub-1 = next colour clockwise from Yellow, one main+1 / main-1 per step. On Mix and RGB, info =
-# next colour (shared by the two pages, from Red); Mix: main = Sat, sub-1 = Hue +1; RGB: sub-1 = next point, main = Level.
+# next colour (shared by the two pages, from Red); Mix: main = Sat, sub+1 = Hue +1; RGB: sub-1 = next point, main = Level.
 L='s1 ok ok right right right right shot:f01.png'; for i in $(seq -w 2 20); do L="$L right shot:f$i.png"; done
 "$H/shoot.sh" list "$L" > /dev/null
 # the five wheel pages on COLOR 1, one change each (Color: Blue + Blue-cyan -5; Hue: Yellow +5; Luminance: the three
@@ -41,7 +41,7 @@ L='s1 ok ok right right right right shot:f01.png'; for i in $(seq -w 2 20); do L
 IMG=${WHEEL_IMG:-$IMG} "$H/shoot.sh" wheels "s1 ok ok down down down $(r sub-1 7) $(r main-1 5) sub+1 $(r main-1 5) shot:w1.png info info $(r sub+1 6) $(r main+1 5) shot:w2.png info $(r sub-1 6) $(r main-1 5) sub-1 $(r main-1 5) sub-1 $(r main-1 5) sub+1 sub+1 shot:w3.png info $(r main+1 10) shot:w4.png info $(r sub+1 5) $(r main+1 10) shot:w5.png" > /dev/null
 # the other rows on COLOR 1 at each demo's "after" value (Vignette Correction: its default On, no dial). Mix: Red Sat +3,
 # Hue +4; RGB: Blue point 2 +5, point 4 -4.
-"$H/shoot.sh" rows "s1 ok ok down $(r main+1 3) $(r sub-1 4) shot:mix.png down info info sub-1 $(r main+1 5) sub-1 sub-1 $(r main-1 4) shot:rgb.png down down $(r main+1 5) shot:bal.png down down $(r main+1 7) $(r sub+1 7) shot:curve.png down down $(r main+1 2) shot:con.png down $(r main+1 2) shot:sharp.png down main+1 shot:noise.png down main+1 shot:vigoff.png down $(r main-1 5) shot:shade.png down $(r main-1 5) shot:glow.png down $(r main+1 5) shot:halo.png down $(r main+1 5) shot:grain.png down main+1 shot:gsize.png down $(r left 3) shot:border.png" > /dev/null
+"$H/shoot.sh" rows "s1 ok ok down $(r main+1 3) $(r sub+1 4) shot:mix.png down info info sub-1 $(r main+1 5) sub-1 sub-1 $(r main-1 4) shot:rgb.png down down $(r main+1 5) shot:bal.png down down $(r main+1 7) $(r sub+1 7) shot:curve.png down down $(r main+1 2) shot:con.png down $(r main+1 2) shot:sharp.png down main+1 shot:noise.png down main+1 shot:vigoff.png down $(r main-1 5) shot:shade.png down $(r main-1 5) shot:glow.png down $(r main+1 5) shot:halo.png down $(r main+1 5) shot:grain.png down main+1 shot:gsize.png down $(r left 3) shot:border.png" > /dev/null
 "$H/shoot.sh" vig "s1 ok ok $(r down 11) shot:vig.png" > /dev/null
 "$H/shoot.sh" bwgrid "s1 ok ok $(r down 7) ok $(r right 7) shot:bw.png" > /dev/null
 "$H/shoot.sh" wbgrid "s1 ok ok $(r down 5) ok $(r right 7) shot:wb.png" > /dev/null

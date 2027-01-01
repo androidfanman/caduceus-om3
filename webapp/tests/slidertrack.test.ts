@@ -1,11 +1,11 @@
-// The colors behind the H / S / L and split toning sliders are the preview's own.
+// The colors behind the H / S / L, Color Mix and split toning sliders are the preview's own.
 import { describe, expect, it } from 'vitest';
 import { angleOf, chromaOf } from '../src/camcolour';
 import { yOf, type RGB } from '../src/lab';
 import { blankProfile } from '../src/om3';
 import type { Look } from '../src/pack';
 import { renderLook } from '../src/preview';
-import { balanceTrack, hslTrack, satAllTrack, tintTrack, trackCss } from '../src/slidertrack';
+import { balanceTrack, hslTrack, mixTrack, satAllTrack, tintTrack, trackCss } from '../src/slidertrack';
 
 const look = (o: Partial<Look> = {}): Look => ({ ...blankProfile('x'), lens_correction: true, ...o });
 const bytes = (c: RGB) => c.map((v) => Math.round(255 * v));
@@ -37,6 +37,17 @@ describe('slider tracks', () => {
     }
     const all = satAllTrack(look());
     expect(new Set(all.slice(2).map((c) => Math.round(angleOf(c) / 20))).size).toBeGreaterThan(5);
+  });
+  it('Color Mix shows what the preview makes of red, green and blue', () => {
+    const zero = [0, 0, 0, 0, 0, 0], other = [0, 0, 4, 0, 0, -3];
+    for (const j of [0, 1, 2]) for (const k of [0, 1] as const) {
+      const track = mixTrack(zero, j, k);
+      expect(track).toHaveLength(21);
+      for (const v of [-10, -4, 5, 10]) near(bytes(track[v + 10]), preview(look({ color_mix: zero.map((_, i) => (i === 2 * j + k ? v : 0)) }), track[10]));
+    }
+    for (const j of [0, 1, 2]) expect(chromaOf(mixTrack(zero, j, 1)[20])).toBeGreaterThan(chromaOf(mixTrack(zero, j, 1)[0]));
+    expect(mixTrack(other, 0, 0)[10]).toEqual(mixTrack(other, 0, 1)[10]);
+    expect(mixTrack(other, 0, 0)[10]).not.toEqual(mixTrack(zero, 0, 0)[10]);
   });
   it('the tints start gray and grow toward their color; Balance goes from one to the other', () => {
     const s = { sh_color: 6, sh: 5, hl_color: 1, hl: 5 }, sh = tintTrack(s, 'sh'), hl = tintTrack(s, 'hl'), bal = balanceTrack(s);

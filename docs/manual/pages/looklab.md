@@ -1,4 +1,4 @@
-<!-- Sources: docs/CONTROL_PANEL.md, webapp/src/main.ts (menu names, v0.42 or later default). -->
+<!-- Sources: docs/CONTROL_PANEL.md, webapp/src/main.ts (menu names, v0.43 or later default). -->
 {{i:LookLab;Films, making your own}}LookLab is a free web page where you make, change and share films, with a preview on your own photos. Nothing is uploaded: your photos and films stay on your computer.
 
 **Address:** <a href="https://androidfanman.github.io/caduceus-om3/looklab/">androidfanman.github.io/caduceus-om3/looklab</a>
@@ -12,7 +12,7 @@
   - The **Library** has more looks to start from.
 3. {{i:Save to card}}Put the camera's card in your computer and choose **Export & share** {{arrow}} **Save to card...**
   - Use Chrome or Edge. In other browsers, choose **Card folder (.zip)**, unzip it and copy the **OM3MOD** folder to the card.
-  - Under **Firmware on the camera**, leave **v0.42 or later**.
+  - Under **Firmware on the camera**, leave **v0.43 or later**.
 4. Put the card back in the camera, switch it on and **half-press the shutter button once**. Your films are now FILM 1-20.
 
 !! Saving to the card replaces **all 20 films** in the camera, in every mode. Films that did not change keep the changes you made to them on the camera.

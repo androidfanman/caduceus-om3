@@ -605,6 +605,18 @@ TINTS, BAR_TINT_OFF = 12, 3                                        # the tints; 
 SAT_UNIT, BAR_SAT_OFF = 0.00237, 0.03                               # the strength a unit changes (camera photos); allowed
 
 
+def color_space():
+    """The color math the tools share. Loaded here: it needs numpy, which most checks do not."""
+    sys.path.append(str(REPO / 'research/sl-steps'))
+    try:
+        import color_space as shared
+    except ImportError:
+        raise Skip(f'needs numpy: try {VENV_PYTHON}')
+    finally:
+        sys.path.pop()
+    return shared
+
+
 def bar_hues(build, stock):
     """The H / S / L bar shows each colour of the wheel (hv_s at Hue 0, Saturation 0) at the hue where the camera's
     slider acts most: the one start of an area of the other ring inside its own area."""
@@ -620,7 +632,7 @@ def bar_hues(build, stock):
     for c, (start, length) in enumerate(area):
         peaks = [o for k, (o, _) in enumerate(area) if (k - c) % 2 and (o - start) % AREA_CIRCLE < length]
         r, g, b = struct.unpack_from('<3h', d, table + BAR_HUES * c + 2 * 3 * (5 * 11 + 5))
-        shown = math.degrees(math.atan2(.5 * r - .4187 * g - .0813 * b, -.1687 * r - .3313 * g + .5 * b))
+        shown = color_space().angle((r, g, b))
         if len(peaks) != 1:
             fails.append(f'slice {c}: {len(peaks)} peaks in the stock table')
         elif abs(off := (shown - peaks[0] * 360 / AREA_CIRCLE + 180) % 360 - 180) > BAR_HUE_OFF:
@@ -641,7 +653,7 @@ def bar_saturation(build, stock):
 
     def strength(c, s):
         r, g, b = struct.unpack_from('<3h', d, table + BAR_HUES * c + 2 * 3 * (5 * 11 + s + 5))
-        return math.hypot(.5 * r - .4187 * g - .0813 * b, -.1687 * r - .3313 * g + .5 * b)
+        return color_space().chroma((r, g, b))
 
     fails = []
     for c, r in enumerate(AREA_OF_SLICE):
@@ -664,7 +676,7 @@ def bar_tints(build, stock):
         where = [off + at - a for a, size, off in secs.values() if a <= at < a + size]
         return list(struct.iter_unpack(fmt, d[where[0]:where[0] + TINTS * struct.calcsize(fmt)]))
 
-    angle = lambda r, g, b: math.degrees(math.atan2(.5 * r - .4187 * g - .0813 * b, -.1687 * r - .3313 * g + .5 * b))
+    angle = lambda *c: color_space().angle(c)
     fails = []
     for c, (k, (_, b, g, r)) in enumerate(zip(read('st_k', '<3b'), read('hv_tint', '<4B'))):
         if abs(off := (angle(r, g, b) - angle(*k) + 180) % 360 - 180) > BAR_TINT_OFF:

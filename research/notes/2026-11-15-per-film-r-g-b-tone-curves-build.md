@@ -190,7 +190,7 @@ pictures `firmware/rgbpics.py`, exact model `research/rgbcurves/model.py`.
   stage) after it, so HSL acts on the mixed colours; its values do not change.
 - **Engine (mx_go):** the six stored values are now h, s per colour (slot + 18: h R, s R, h G, s G, h B, s B; m1's
   off-diagonal reading and the probe are gone). Column j: M[next][j] = 8 (h - s), M[prev][j] = 8 (-h - s), diagonals
-  256 - the row's others (research/colourmix/model.py). Hue + = toward the next colour (red -> yellow, green -> cyan,
+  256 - the row's others (research/sl-steps/color_mix.py). Hue + = toward the next colour (red -> yellow, green -> cyan,
   blue -> purple), strength + = stronger. om-emu: the real call site with four settings = exactly the camera's
   multiply + row scaling of model.py's matrix; no mix / before the first half-press / key 2000 / a filter / the other
   caller = stock.

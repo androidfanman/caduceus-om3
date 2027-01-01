@@ -4,12 +4,12 @@
          xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#">
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/">
     <rdfs:label>Caduceus XMP namespace, version 1</rdfs:label>
-    <rdfs:comment>Metadata written by Caduceus firmware for OM System cameras, used by om-recipes.com. Conventional prefix: cad. Field set version 2 (cad:Version).</rdfs:comment>
+    <rdfs:comment>Metadata written by Caduceus firmware for OM System cameras, used by om-recipes.com. Conventional prefix: cad. Field set version 3 (cad:Version).</rdfs:comment>
   </rdf:Description>
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/Version">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
     <rdfs:label>Version</rdfs:label>
-    <rdfs:comment>Version of this field set: 2 (the fields below marked v2 are new in it); 1 for photos from the first firmware that wrote these fields (no Body and none of the v2 fields).</rdfs:comment>
+    <rdfs:comment>Version of this field set: 3 (Mix in new steps); 2 for photos from firmware up to v0.42 (the fields below marked v2 are new in it); 1 for photos from the first firmware that wrote these fields (no Body and none of the v2 fields).</rdfs:comment>
   </rdf:Description>
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/Body">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
@@ -179,7 +179,7 @@
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/Mix">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
     <rdfs:label>Mix</rdfs:label>
-    <rdfs:comment>v2. Colour mix: 6 comma-separated integers, no spaces, -7 to 7: hue R, strength R, hue G, strength G, hue B, strength B.</rdfs:comment>
+    <rdfs:comment>v2. Color Mix: 6 comma-separated integers, no spaces, -10 to 10: hue R, saturation R, hue G, saturation G, hue B, saturation B. One step is 10 on Lightroom's Calibration slider for that primary. In version 2 it was -7 to 7 in other steps (research/sl-steps/color_mix.py).</rdfs:comment>
   </rdf:Description>
   <rdf:Description rdf:about="https://caduceus.om-recipes.com/ns/1/GrainStrength">
     <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#Property"/>
