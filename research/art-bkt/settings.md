@@ -20,7 +20,11 @@ Limits, one value per bracket, from the profile that is on:
 Camera, film7 on the SD card build, RAW+JPEG, 58 photos in 11 brackets and 7 other saves: no restart, no warning in the log.
 Natural on with COLOR 1 to 4 (3 brackets of 5), FILM 4 on with FILM 2 and 3 (5 of 3), FILM 4 on with 2 Art Filters, COLOR 2, COLOR 4,
 FILM 2 and 3 (3 of 7). By eye, every frame had its own look and no frame another's: black and white on COLOR 1, grain only on
-COLOR 2 and COLOR 4, and the films' own names and codes. Not shot: a bracket with a COLOR on.
+COLOR 2 and COLOR 4, and the films' own names and codes.
+
+Camera, film8 on the SD card build, RAW+JPEG, 9 brackets in three quick sets of 3, and one RAW edit: no restart, no warning in the
+log, normal power-off. COLOR 1 on with COLOR 2 to 4 and FILM 2 to 4 (3 of 7), COLOR 1 on with COLOR 2 to 4 (3 of 4), FILM 2 on with
+COLOR 2 and COLOR 4 (3 of 3). Each of the 42 frames had its own look by eye, its own name and its own XMP look.
 
 | Setting | Photo code | State shared between photos | Risk found by reading | Emulator | Camera |
 |---|---|---|---|---|---|
@@ -37,7 +41,7 @@ COLOR 2 and COLOR 4, and the films' own names and codes. Not shot: a bracket wit
 | WB shift, WB mode / Kelvin | `fw_wbg` | `jp_wb`, written at capture only | Low for a restart. WB shift per frame (`jp_frame`). WB mode / Kelvin: one for the shot | | |
 | Sharpness, Noise Filter, Shading Comp. | `xb_nr`, `jp_frame` | none | Low for a restart. Per frame, but Shading Comp. one for the shot | | |
 | Shading (vignette) | stock's own | not traced per frame | | | |
-| Photo text, code, XMP | `ex_*`, `xb_xmp` | `ex_blk`, `ex_txt`, `ex_code`, `ex_rk`, `xb_xrec` | Medium. One buffer for all photos: a frame can get another's text | `art-bkt-later-frames-get-their-own-look` | Names and codes right in 11 brackets (film7). XMP look wrong in 4 frames, fixed since (`followups.md`) |
+| Photo text, code, XMP | `ex_*`, `xb_xmp` | `ex_blk`, `ex_txt`, `ex_code`, `ex_rk`, `xb_xrec` | Medium. One buffer for all photos: a frame can get another's text | `art-bkt-later-frames-get-their-own-look` | Names and codes right in 11 brackets (film7). XMP look wrong in 4 frames, fixed since and right in all 42 frames of 9 brackets (film8) |
 
 ART BKT takes every setting on this branch. The last two columns say what is proven, and a setting that fails on the
 camera comes out again.

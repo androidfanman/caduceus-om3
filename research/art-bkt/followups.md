@@ -5,7 +5,7 @@
   already takes rows 768 to 1535 in `tg_dup` (1.5 ms against 23 ms). Not measured: its cost for many small blocks.
 - **Dropped:** one tile for a whole bracket. Each photo would get the same pattern, and 4.7 MB of image memory would be
   held between photos.
-- **Open:** one freeze at power-off after 10 brackets (fix3 build). Not seen again in 5 later power-offs (fix4). `CADDUMP.BIN`
+- **Open:** one freeze at power-off after 10 brackets (fix3 build). Not seen again in 7 later power-offs (fix4 to film8). `CADDUMP.BIN`
   (`trace.s`, `caddump.py`) records what each task waits for.
 - **Open:** WB mode and Kelvin per frame (`settings.md`, Limits). It needs the gains made again for each frame.
 
@@ -15,7 +15,7 @@ Fixed on this branch. Camera (film7): in the first bracket of two sets, shot fas
 the XMP look of the profile that was on. The photos themselves were right. `jp_save` went by one flag (`bk_on`), which the next
 shot cleared while the grain frames still waited. It now reads each photo's own record. Only an edit is told apart (`en_save`),
 and its copy gets the look of the profile picked in the edit, not of the one that is on (also wrong on `main`).
-Emulator: `art-bkt-later-frames-get-their-own-look`. Not checked on a camera.
+Emulator: `art-bkt-later-frames-get-their-own-look`. Camera (film8): right in all 42 frames of 9 quick brackets, and in the RAW edit's copy.
 Not traced: the save at 0x6191eff6 also gets the look of its record now, and no look when the record has no COLOR or film.
 
 ## Film Hue and Luminance missing from photos
@@ -28,7 +28,11 @@ and Luminance reached a photo only when some COLOR 1 to 4 also had Hue or Lumina
 ## RAW Data Edit on a film that is not on
 
 Fixed on this branch, still on `main`. The development took the Extras of the profile that is on. `fe_evr` now gives the film picked
-in the edit its own slot, as an ART BKT shot does. Emulator only: `art-bkt-film-that-is-not-on-takes-its-own-look`, case
-`RAW edit`. It assumes that the edit's job goes through `xb_cap`, as a photo's. From reading the code. Camera (film7): a COLOR 4
-photo developed on FILM 1 came out with that film's name and XMP look and with grain, but FILM 1 may have been on, so this does
-not prove the fix.
+in the edit its own slot, as an ART BKT shot does. Emulator: `art-bkt-film-that-is-not-on-takes-its-own-look`, case
+`RAW edit`. Camera (film8): with FILM 2 on (no grain), a RAW developed on FILM 1 (grain 5) came out with FILM 1's name, XMP look
+and grain.
+
+## Single photos at the start of the film7 run
+
+Five shots with COLOR 1 on, where brackets of 4 were planned, each gave one photo. Not seen again: film8 took all 6 brackets with
+COLOR 1 on. The settings in film7 are not known, so ART BKT was most likely off. No cause found in the code.
