@@ -73,19 +73,6 @@ xb_nrel:
  jmp xb_xmp                       /* +160 #115 look in the photo: the JPEG XMP writer's hook (s_xmp, `calls`, a0 = the packet as copied into the JPEG; +152 is xb_szo, +156 xb_nrel) */
  .balign 8
 
-/* TRC ev, a, b, c (#301): one line of the trace (trace.s tr_ev). Keeps every register but the flags. */
- .macro TRC ev, a, b, c
- movm [other],(sp)
- add -16,sp
- mov \a,(4,sp)
- mov \b,(8,sp)
- mov \c,(12,sp)
- mov \ev,d0
- call TR_EV,[d2,d3,a2,a3],20
- add 16,sp
- movm (sp),[other]
- .endm
-
 /* -> a1 = the slot entry of a COLOR's or film's look, or 0. Whose (#301, jobprofile.s):
  *   xb_slot:  the profile that is on.            xb_slot_n: profile number d0.
  *   xb_slot_j: the photo of job a0 (S).          xb_slot_c: the photo (or live view) of a request's context a0.
@@ -120,21 +107,6 @@ xb_slot:
 /* capture (Art Effect -> flag converter 0x60555e47): a3 = capture, a2 = params+12 (flags), (-4,a2) = key.
  * Exit as stock: fx_back with d0 = the Art Effect id and a1 = its address, or fx_tail. */
 xb_cap:
- mov (-8,a2),a0                   /* #301: 1 = a job's parameters: source request, frame (k + 1) | mode | profile, kind */
- cmp 0,a0
- beq 1f
- mov 37689,a1
- add a3,a1
- movbu (a1),d1
- asl 8,d1
- movbu (30,a1),d0                 /* 37719 */
- or d0,d1
- movhu (236,a0),d0
- asl 16,d0
- or d0,d1
- movhu (186,a0),d0
- TRC 1,a0,d1,d0
-1:
  .if XB_OWNOFF
  clr d0
  movbu d0,(xb_ownf)
@@ -503,8 +475,6 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  cmp 0,a1
  beq 90f
  mov (5352,a1),d0
- mov (8324,a1),d1
- TRC 7,a0,d1,d0                   /* #301: 7 = the Soft Focus set-up: S, object, key */
  cmp 11,d0
  bne 90f
  clr d0
@@ -805,7 +775,6 @@ xb_dev:
  beq 9f
  cmp STAGE_TEXTURE,d1
  beq 1f
- TRC 6,a1,a0,d1                   /* #301: 6 = a COLOR development without a texture: request, S, stage */
  mov (a1),d0
  cmp JOB_REQUEST,d0
  bne 9f                           /* not a photo's job: a0 is no S */
@@ -820,8 +789,6 @@ xb_dev:
  mov a2,a0
  jmp SEL
 1:
- mov (780,a1),d0
- TRC 9,a1,a0,d0                   /* #301: 9 = a development with a texture: request, S, the texture's address */
  mov 1,d0
  ret [d2,a2],12
 
@@ -987,8 +954,6 @@ xb_wl:
  cmp 0,a2
  beq 9f
  mov (5352,a2),d0
- mov (8,a3),d1
- TRC 2,a3,d1,d0                   /* #301: 2 = a job's work list: S, source request, key */
  cmp 11,d0
  bne 9f
  mov d2,(JOB_GRAIN,a3)            /* and JOB_MONO: none */
@@ -1001,7 +966,6 @@ xb_wl:
  beq 9f
  mov a3,a0
  call xb_tex,[d2,d3,a2,a3],32
- TRC 3,a3,d0,d3                   /* #301: 3 = its texture object: S, object (0 none), level */
  cmp 0,d0
  bne 8f
  mov (16,a3),d0                   /* no texture: COLOR's list (Grainy Film's would read it). The camera's own grain, or */

@@ -5,8 +5,8 @@
   already takes rows 768 to 1535 in `tg_dup` (1.5 ms against 23 ms). Not measured: its cost for many small blocks.
 - **Dropped:** one tile for a whole bracket. Each photo would get the same pattern, and 4.7 MB of image memory would be
   held between photos.
-- **Open:** one freeze at power-off after 10 brackets (fix3 build). Not seen again in 7 later power-offs (fix4 to film8). `CADDUMP.BIN`
-  (`trace.s`, `caddump.py`) records what each task waits for.
+- **Open:** one freeze at power-off after 10 brackets (fix3 build). Not seen again in 7 later power-offs (fix4 to film8). The trace
+  code that recorded what each task waited for is out again (last in commit `dcc4dba1`).
 - **Open:** WB mode and Kelvin per frame (`settings.md`, Limits). It needs the gains made again for each frame.
 
 ## XMP look of a frame saved after the next shot starts
@@ -16,7 +16,7 @@ the XMP look of the profile that was on. The photos themselves were right. `jp_s
 shot cleared while the grain frames still waited. It now reads each photo's own record. Only an edit is told apart (`en_save`),
 and its copy gets the look of the profile picked in the edit, not of the one that is on (also wrong on `main`).
 Emulator: `art-bkt-later-frames-get-their-own-look`. Camera (film8): right in all 42 frames of 9 quick brackets, and in the RAW edit's copy.
-Not traced: the save at 0x6191eff6 also gets the look of its record now, and no look when the record has no COLOR or film.
+The third save, 0x6191eff6, is the movies' (`move_if_exif.c`, from the strings): a movie has no COLOR or film, so it gets no look.
 
 ## Film Hue and Luminance missing from photos
 

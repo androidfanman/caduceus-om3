@@ -379,10 +379,7 @@ lg_wk:
  bne 4f
  movbu (lg_ckd),d0
  cmp 0,d0
- beq 7f
- call tr_quiet,[d2,d3,a2,a3],20   /* #301: a dump every 10 s without a button event (trace.s) */
- bra 1b
-7:
+ bne 1b
  mov 1,d0
  movbu d0,(lg_ckd)
  call lg_chk,[d2,d3,a2,a3],40     /* dl6: the card files' presence and header checksums, once */
@@ -457,7 +454,6 @@ lg_wkw:                           /* the writer's fwrite (tests watch it) */
  mov (lg_wd),d0
  inc d0
  mov d0,(lg_wd)
- call tr_dump,[d2,d3,a2,a3],20    /* #301: what each task waits for, when the camera hangs (trace.s) */
  bra 1b
 lg_wkn:
  .asciz "CADLOG"
@@ -1775,7 +1771,6 @@ lg_diag:
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
  call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
  call ni_log,[d2,d3,a2,a3],24      /* Night Mode: on / off, presses (night.s) */
- call tr_log,[d2,d3,a2,a3],24      /* #301: the trace, newest first (trace.s) */
  call qp_log,[d2,d3,a2,a3],24      /* #289 Metering / Image Aspect on a button: strips opened (quickpick.s) */
  call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
  call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */

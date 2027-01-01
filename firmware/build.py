@@ -1620,7 +1620,7 @@ def make_xblock(out, sy, xtag):
                aget=0x603f039d, TXGET=0x604cd921, TXPF=0x604b77fb, fe_colno=sy['fe_colno'], slot_at=sy['slot_at'], jp_n=sy['jp_n'], jp_on=sy['jp_on'], jp_req=sy['jp_req'], jp_job=sy['jp_job'], jp_save=sy['jp_save'], jp_own=sy['jp_own'],
                WB_V=sy['wb_v'], wb_wtk=sy['wb_wtk'], wb_wem=sy['wb_wem'], HL_RUN=sy['hl_sel'], RZ_EFF=sy['rz_effx'], BD_RUN=sy['bd_run'], TYPEMAP=0x60555b58,
                TG_OWN=sy['tg_own'], TG_BAD=sy['tg_bad'], GS_EFF=sy['gs_eff'], FD_LO=sy['fd_lo'],
-               PT_N=sy['pt_n'], PT_US=sy['pt_us'], PT_MX=sy['pt_mx'], PT_MN=sy['pt_mn'], PT_GN=sy['pt_gn'], TR_EV=sy['tr_ev'])    # glow-shots-1: our passes' timing (log)
+               PT_N=sy['pt_n'], PT_US=sy['pt_us'], PT_MX=sy['pt_mx'], PT_MN=sy['pt_mn'], PT_GN=sy['pt_gn'])    # glow-shots-1: our passes' timing (log)
     sys.path.insert(0, str(ROOT / 'firmware'))
     import mkicons                                # v0.25 WB grid row: the left cell's glyphs (xblock xb_wbc)
     inc = ''.join(f'.set {k}, {getattr(mkicons, k)}\n' for k in ('WBC_IX', 'WBC_IY', 'WBC_TY', 'WBC_GH'))

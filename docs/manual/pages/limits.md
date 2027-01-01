@@ -23,7 +23,7 @@
 |---|
 |High Res Shot|No Halation, no border and no Shading|
 |Live ND, Live GND, Multiple Exposure, Keystone Comp., Fisheye Compensation or ISO BKT|No Shading, as on stock|
-|ART BKT|COLOR 1-4 and the films are not offered|
+|ART BKT|Every photo has the white balance mode, Kelvin and Shading Comp. of the profile that is on. Many profiles take long to save|
 |B&W in Color Channels|The color wheel has no effect. Halation and grain are gray|
 |Film Grain|Bursts put image quality before speed, even with the camera's Low ISO Processing on [Drive Priority]. A long burst may slow down sooner|
 |Halation|Saving takes a little longer, and the glow fades out in bright scenes|

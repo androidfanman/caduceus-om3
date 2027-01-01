@@ -35,7 +35,7 @@ COLOR 2 and COLOR 4 (3 of 3). Each of the 42 frames had its own look by eye, its
 | Border | `xb_gs`, then `BD_RUN` | none seen (no stored globals in `borders.s`) | Low | `photo-passes-get-their-own-photos-job` | |
 | Hue / Luminance | `hl_go` | none seen (values on the stack) | Low | | |
 | Saturation, Contrast, Highlight / Shadow / Midtone | stock's own COLOR values | not traced per frame | | | |
-| Split Toning, Tone Balance, RGB Curves | `st_run`, `cv_set` | `GS_DATA` per CPU, locked. Without the lock: `cv_pb`, not locked | Low to medium. Two photos in `cv_pb` at once could mix curves | | |
+| Split Toning, Tone Balance, RGB Curves | `st_run`, `cv_set` | `GS_DATA` per CPU, locked. Without the lock: `cv_pb`, not locked | Low. `cv_pb` is live view's (CPU 2 in every trace) and a photo has CPU 0's own area. To mix, one photo's build must break into another's while live view builds. The same on `main` | | |
 | Blacks / Whites | `tone`, `tw_go` | `tw_tab` per CPU, locked | Low | | |
 | Color Mix, Channel Swap, Black and White | `mx_go` | only a counter (`mx_n`) | Low | | |
 | WB shift, WB mode / Kelvin | `fw_wbg` | `jp_wb`, written at capture only | Low for a restart. WB shift per frame (`jp_frame`). WB mode / Kelvin: one for the shot | | |

@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-31
+through: 2027-01-01
 ---
 
 # Stock routines and assets we can reuse
@@ -94,6 +94,14 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - NAND read without repair 0x60021fe0 (`read_raw`): `call ..,[d2,d3,a2,a3],28`, d0 an uncached RAM address on a 16-byte boundary, d1 the flash offset, a0 the length. Sends page reads only, does not follow the bad-block table. Hold the flash lock: take 0x60023653, release 0x600236a2, d0 0, `call ..,[],4`. Camera-tested ([boot program](../2026-12-29-the-boot-program-and-the-ok-held-update.md)).
 - **Do not call for the boot area:** the usual NAND reads 0x600232d1 and 0x6002332f. Past 13 corrected bits they move the block (0x600219ed), which erases and programs flash. The write guard 0x60021744 refuses the boot area, 0x40000000..0x400a0000, except in the update write mode 0x10101. Emulator and analysis (same entry).
 
+- ART BKT ([back in ART BKT](../2027-01-01-colors-and-films-back-in-art-bkt.md)), camera-tested unless said:
+  - A shot's list: the record's +38252, 44 bytes a frame, at most 48, made by 0x60560af1. 0x60560e9c lists COLOR 1 to 4. The burst loop 0x60548c9d copies frame k's row into the record through 0x6054994d: +37689 the picture mode, +37719 the COLOR number.
+  - The frame's WB gains are made after the hook (0x60549331). The capture reads its own WB from 0x60457980.
+  - ART BKT Setting's ticks: ids 0x61529a18, rows 0x6156bca4 (48 each), their {list, count} at 0x61529fd4 and 0x6156cf84. `build.py` points both at longer copies, as for Picture Mode Settings.
+  - A photo's job S: made with malloc at 0x604b3751 (10284 bytes, ours 10300). Its requests carry the callback 0x604b6d86 at +0 and are made by 0x604b5d3e. 0x604bc0cf puts the texture in one (+780, stage 0x0100 at +12). We only read these.
+  - Combiner selector 0x6052cf39: `jmp` in the frame `[d2,a2],12`, a0 = the context.
+  - A single photo of a film gets its maker-note code at 0x604568fb.
+
 ## Wheel view (command 13, CPU 1)
 - Highlight & Shadow header digits: the left value's ten digit records at 0x614664b8 (`HS_LDIG`), the right value's at 0x614666e0 (`HS_RDIG`), 16 bytes each, pictures 10772 (0) and 1121..1129 (1..9). The container's class is 0x61466f24 (`HD_VT`), its 12 objects' pointers at +796. Stock knows -7..+7 and redraws a digit only when its number changes. There is no "10" picture. Emulator ([#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md)).
 - Wheel picture draw 0x61051804: `call ..,[d2,d3,a2],32`, d0 2, d1 sprite, a0 / a1 float x / y, (4,sp) horizontal scale. 350 is the wheel, 351..362 the dots, 12 more the chosen dot. Camera-tested ([Color Mix wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
@@ -163,6 +171,8 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x604cf156 | hook_trs | The texture builder 0x604cf0b9 calls 0x601d7546,[d2,d3,a2],16 for the grain tile size. | tr_sz returns our 1536 x 1536 tile size and format while our texture is asked for. | grain.s |
 | 0x604cf1a4 | hook_trl | The texture builder calls 0x604ce6c9,[d2,d3,a2,a3],24 to load the grain tile. | tr_ld writes our own grain tile into the buffer instead, while our texture is asked for. | grain.s |
 | 0x60548ca2 | hook_bktx | ART BKT's burst loop, frame k > 0: 0x6054994d has put the frame's profile in the record (a2). Stock: movhu (0x60042e2a),d0, then a call with d1. The EXIF fill ran for the first frame only. | bk_text gives the frame its own profile's Sharpness, Noise Filter and WB shift (jp_frame), film name and photo code (bk_name), on at 0x60548ca8. | photofilm.s |
+| 0x60549b45 | hook_bkcode | A frame's maker-note code: a COLOR number past 4 is logged and gets 0. mov 1,d0; mov d0,(4,sp); movbu (a0),d0. | bs_code gives a film COLOR 1's code 9 (on at 0x60549b60), else the stock steps (on at 0x60549b4b). | bktfilms.s |
+| 0x60560d67 | hook_bkrec | The end of the maker of an ART BKT shot's list: mov (20,sp),a1; extbu d3; udfu01 44,d3 (d3 the frames). | bs_rec adds each ticked film's 44-byte row, up to 48 frames, on at 0x60560d6d. | bktfilms.s |
 | 0x605048c1 | hook_wt | mov (48,a0),a1, mov 600,d0 in the combiner context (job key at +48). | s_wt handles job key 11 (COLOR) through the code block, else the stock path. | editor.s |
 | 0x60504b5d | hook_sel2 | The combiner set-up calls the selector 0x6052cf39,[d2,a2],12. | s_sel2 asks the code block to answer combiner 1 for textured COLOR development. | grain.s |
 | 0x605053cc | hook_c1e | End of the combiner set-up tail: mov d0,(152,a2), ret [d2,d3,a2,a3],28. | s_c1e runs the stock store, then the code block restores COLOR's chroma when flagged. | grain.s |
@@ -181,6 +191,8 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x60c140a6 | hook_czl | adjustZoomFrameLimitPos after its row pick: asl 4,d0; add d0,a0. | cr_zl takes Magnify's movement limits from the crop's strip. | crop.s |
 | 0x60c15483 | hook_cz1 | getZoomArea calls 0x60c14644,[d2],16. | cr_za1 makes Magnify work inside a crop. | crop.s |
 | 0x60c7c18a | hook_crq* | mov d0,d3, mov 57,a3, mov a3,(sp) in a [d2,d3,a2,a3],20 frame. | cr_pqo handles crop picture records for the playback label. | crop.s |
+| 0x60cc0e8e | hook_bkct1 | The end of a menu's list of an ART BKT shot's frames: movhu (a2),d2, then the closing 0. | bs_ct1 adds a number for each ticked film, on at 0x60cc0e94. | bktfilms.s |
+| 0x60cebea7 | hook_bkct2 | The same in the second menu list, which leaves out the profile that is on. | bs_ct2, as bs_ct1, on at 0x60cebead. | bktfilms.s |
 | 0x611aee2b | hook_cnl | The name loader: mov 0x61526f14,a3 (C1's name ids). | cn_ll gives our ids when one of our COLOR rows opened the keyboard. | colornames.s |
 | 0x611af1fb | hook_cns | The name saver: mov 0x61526f14,a1. | cn_sl, as hook_cnl, for saving. | colornames.s |
 | 0x611f9f3a | hook_cno | A keyboard opens: call 0x611ae9e2,[d2,d3,a2,a3],68. | cn_open notes whose name this opening is for, then opens. | colornames.s |

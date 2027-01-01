@@ -7066,7 +7066,6 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
  .include "rowtitle.s"            /* #159: the row pages' titles drawn by the camera (DrawText at the picture draw's end; ext16) */
  .include "jobprofile.s"           /* #301: whose look a photo takes */
  .include "bktfilms.s"             /* #301: the films in ART BKT */
- .include "trace.s"               /* #301: what each photo development did, kept over a restart */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */
  .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */
