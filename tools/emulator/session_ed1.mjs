@@ -539,7 +539,7 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
     // end:gui:NAME is expect:gui:NAME and then the run's end, the card saved, with no lab time after it: for a screen
     // om-emu cannot idle on at (the shutdown's black screen: the RAM log's NAND write that follows is not modelled).
     const got = String(lab.state_names.get(lab.state()) ?? lab.state());
-    if (!got.endsWith(t.slice(8))) { console.error(`end:gui: ${got}, not ${t.slice(8)}`); process.exit(1); }
+    if (!got.endsWith(t.slice(8))) { console.error(`end:gui: ${got}, not ${t.slice(8)}`); exit(1); }
     log.push({ step: t }); break;
   }
   else if (t.startsWith('keep:')) {

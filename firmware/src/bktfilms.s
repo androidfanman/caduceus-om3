@@ -1,7 +1,7 @@
 /* The films in ART BKT (#301, #134). The camera lists COLOR 1 to 4 and its own profiles; the films go in after them in the
  * list of ticks, in the shot's record and in the menus' two counts. Slot 4 holds one film's Extras, so each film a shot
- * takes has its own entry here (slot SLOT_FILM + j, slot.inc), made when the shot's record is. Made from bracket_* on
- * experiment/films-native-203 (camera-tested there, without grain and the other Extras). */
+ * takes has its own entry here (slot SLOT_FILM + j, slot.inc), made when the shot's record is. A film that leaves slot 4
+ * (fo_sw) and one RAW Data Edit develops (fe_evr) get theirs too. */
 .section .ext15,"ax"
 
  .set BS_MAX, 48                  /* the camera's limit of frames */
@@ -51,8 +51,8 @@ bs_cv:
  ret [],0
 
 /* bs_put: `call bs_put,[d2,d3,a2,a3],28`, a2 = P with the films loaded, d0 = film j, d1 = BS_SHOT or BS_LEFT -> film j's
- * entry from its record in use (fo_rec). Made aside and then copied in words, so a photo still being developed from the
- * same look never reads half of it. Locals (4) j, (8) d1. Clobbers d0, d1, a0, a1. */
+ * entry from its record in use (fo_rec). Made aside and then copied in words: a photo still in development from the same
+ * look sees no change. Locals (4) j, (8) d1. Clobbers d0, d1, a0, a1. */
 bs_put:
  mov d0,(4,sp)
  mov d1,(8,sp)
@@ -93,14 +93,11 @@ bs_put:
  bne 2b
  ret [d2,d3,a2,a3],28
 
-/* bs_has: `call bs_has,[],0`, d0 = film j -> d0 = its slot, SLOT_FILM + j, or -1 when it has no entry. Clobbers d1, a0. */
+/* bs_has: `call bs_has,[],0`, d0 = film j -> d0 = its slot, SLOT_FILM + j, or -1 when it has no entry. Clobbers d1, a0, MDR. */
 bs_has:
- mov d0,a0
  mov BS_ENTRY,d1
- mul d1,d0
- add bs_tab + LV_UNC + BS_IN,d0
- mov d0,d1
- mov a0,d0
+ mul d0,d1
+ add bs_tab + LV_UNC + BS_IN,d1
  mov d1,a0
  mov (a0),d1
  add SLOT_FILM,d0
@@ -221,76 +218,58 @@ bs_rec:
  mul d0,d3
  jmp bs_rec_on
 
-/* bs_n: `call bs_n,[d2,d3,a2,a3],24`, d0 = the film that is on, d1 = the frames there is room for -> d0 = the films the shot
- * takes besides it. Locals (4) d0. Clobbers d1, a0, a1. */
-bs_n:
- mov d0,(4,sp)
- mov d1,a3
- mov 0,a2
- clr d2
-1:
- cmp a3,a2
- bge 9f
- mov (4,sp),d0
- call bs_next,[d3,a2,a3],20
- cmp FE_N,d2
- bcc 9f
- inc a2
- inc d2
- bra 1b
-9:
- mov a2,d0
- ret [d2,d3,a2,a3],24
-
 /* The menus' two lists of running numbers, one a frame, closed by a 0. bs_ct1 <- .hook_bkct1 (0x60cc0e8e): a3 = the list, a2 =
  * where its length is, d3 = the picture mode that is on, which is in it. bs_ct2 <- .hook_bkct2 (0x60cebea7): a2 = the list,
  * d2 = its length, a3 = that picture mode, which is not. The camera's next number is one short after its last profile, so a
  * number is its place + 1. */
 bs_ct1:
- mov d3,d0
- add -FE_PM0,d0
+ add -8,sp                        /* (0) call slot, (4) a2 */
+ mov a2,(4,sp)
  movhu (a2),d2
+ mov d3,d0
+ mov a3,a2
  mov BS_MAX,d1
- sub d2,d1
- call bs_n,[d2,d3,a2,a3],24
-1:
- cmp 0,d0
- beq 9f
- mov d2,d1
- add d1,d1
- inc d2
- movhu d2,(d1,a3)
- add -1,d0
- bra 1b
-9:
+ call bs_add,[d3,a2,a3],24
+ mov (4,sp),a2
+ add 8,sp
  movhu d2,(a2)
- mov d2,d0
- clr d1
- add d0,d0
- movhu d1,(d0,a3)
  jmp bs_ct1_on
 bs_ct2:
  exthu d2
  mov a3,d0
- add -FE_PM0,d0
  mov BS_MAX - 1,d1
- sub d2,d1
- call bs_n,[d2,d3,a2,a3],24
+ call bs_add,[d3,a2,a3],24
+ jmp bs_ct2_on
+
+/* bs_add: `call bs_add,[d3,a2,a3],24`, a2 = a list, d2 = its length, d0 = the picture mode that is on, d1 = the longest it may
+ * be: a number for each film the shot takes besides the one on, and the 0 -> d2 = the new length. Local (4) the film on.
+ * Clobbers d0, d1, a0, a1. */
+bs_add:
+ add -FE_PM0,d0
+ mov d0,(4,sp)
+ mov d1,a3
+ mov d2,d3
+ clr d2
 1:
- cmp 0,d0
- beq 9f
- mov d2,d1
+ cmp a3,d3
+ bge 9f
+ mov (4,sp),d0
+ call bs_next,[d3,a2,a3],20
+ cmp FE_N,d2
+ bcc 9f
+ mov d3,d1
  add d1,d1
+ inc d3
+ movhu d3,(d1,a2)
  inc d2
- movhu d2,(d1,a2)
- add -1,d0
  bra 1b
 9:
- mov d2,d0
+ mov d3,d0
  add d0,d0
  clr d1
  movhu d1,(d0,a2)
- jmp bs_ct2_on
+ mov d3,d2
+ ret [d3,a2,a3],24
 
 /* bs_code <- .hook_bkcode (0x60549b45), where a frame's COLOR number (a0 = where it is) has no maker-note code: the camera
  * knows 1 to 4, logs, and puts 0, and playback then draws no profile. A film's gets COLOR 1's, as a single photo of a film

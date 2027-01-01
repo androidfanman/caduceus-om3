@@ -1420,8 +1420,8 @@ gd_mode:                          /* v0.21: moved from the section-10 tail (room
  * d3 = context C; C+4 = request R, C+12 = output O; O+3828 = active 256 x u16 luminance LUT (10-bit, E-P7 O+2608),
  * O+3832 = the job's own 512-B buffer (E-P7 O+2612); the stock tone step also clears O+0 bit 16 (E-P7 O+4 bit 8).
  * Gates: LUT present; idempotent (O+3828 == O+3832 is remapped only when the builder rebuilt it this pass: art
- * override R+1568 or C+60 & 0x4134063e, the builder's own test); request key 11 (COLOR); table P valid; some COLOR
- * slot has Blacks/Whites != 0; effective COLOR profile 1..4 (getter 63153, as hl_pp / wb_get); slot +47 Blacks,
+ * override R+1568 or C+60 & 0x4134063e, the builder's own test); request key 11 (COLOR); table P valid; some slot
+ * (COLOR 1-4, the film's) has Blacks/Whites != 0, or a photo and a film's own slot (bs_photo); the photo's slot (jp_req); +47 Blacks,
  * +48 Whites, s8 -7..7 (v0.28; was -5..5; outside counts as 0). Remap = Caduceus tools/ep7_tone.py remap(), bit-exact.
  * Stores: own stack frame, O+3832..O+4343, O+3828, O+0. */
 .section .ext5,"ax"
@@ -1989,7 +1989,8 @@ s_nr:                             /* the site's `call ...,[d2,d3],12` frame; d0 
  jmp getter
 
 s_cl:                             /* v0.21 grain: request configuration 0x604955f1 `call s_cl,[d2,a2],12`, a0 = context.
-                                     Code block +64 marks a plain COLOR still for the camera's grain, then the selector */
+                                     Code block +64 (xb_dev): combiner 1 for a COLOR still with our texture, else the
+                                     selector, after the camera's own grain is asked for if the job has no texture */
  call xp,[],0
  beq 9f
  add 64,a1

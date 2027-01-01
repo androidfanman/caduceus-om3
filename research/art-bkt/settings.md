@@ -1,6 +1,6 @@
 # ART BKT safety of every COLOR / FILM setting (#301, working table)
 
-From reading the source. "Emulator" and "Camera" stay empty until run.
+From reading the source. "Emulator" and "Camera" say what was run. Empty: not run.
 
 Whose profile: since `jobprofile.s` the photo's own profile number is in the top byte of its job's flags (S+16), and every
 development step (Color Mix, curves, Split Toning, Blacks / Whites, Hue / Luminance, Grain, Halation, Glow, Border) reads it
@@ -19,11 +19,11 @@ Limits, one value per bracket, from the profile that is on:
 
 | Setting | Photo code | State shared between photos | Risk found by reading | Emulator | Camera |
 |---|---|---|---|---|---|
-| Film Grain, Grain Size | `xb_cap`, `xb_wl`, `xb_su`, `xb_tex`, `xb_dev`, `xb_sel2`, `xb_c1e` | `xb_S`, `xb_tx`, `xb_rq`, `xb_tl`, `xb_tz`, `xb_sw`, `xb_tart`, `xb_gt`, `xb_ck`, `xb_fx1`, `xb_k3`, `TG_OWN`; the 4-entry texture cache | **High.** Carried from set-up to development with no owner | Two set up together: one gets the other's texture, one gets none | |
-| Grain's processing choice | `xb_cap`, then `fd_dec` | `fd_g` | Medium. One flag for all photos: a later frame's value can reach an earlier frame | | |
-| Halation, Halation Radius | `xb_gs`, then `hr_run` | `HR_WRK` and `hr_*`, locked by `hr_busy` | Medium. A second photo waits, 3 s at most, then has no glow. Time and order with many frames unknown | | |
+| Film Grain, Grain Size | `xb_wl`, `xb_tex`, `xb_dev`, `xb_sel2`, `xb_c1e` | `xb_fx1` per CPU; `TG_OWN` and the tile maker's variables while a texture is made; the 4-entry texture cache. The rest is in the job (`JOB_GRAIN`) | Was high: set-up and development shared state with no owner. Now low: two photos would have to make a texture at once. In the traces of 2 brackets only one CPU made them | `grain-photos-made-together-keep-their-own-texture` | No restart in 15 brackets with COLOR 1 to 4 (fix4) |
+| Grain's processing choice | `fd_dec` | none: it reads the photo's own record | Low | `grain-photo-with-drive-priority-takes-detail` | |
+| Halation, Halation Radius | `xb_gs`, then `hr_run` | `HR_WRK` and `hr_*`, locked by `hr_busy` | Medium. A second photo waits, 3 s at most, then has no glow. Time and order with many frames unknown | `photo-passes-get-their-own-photos-job`: its own profile's level | |
 | Glow / Clarity | `xb_cap` flag 0x80, `xb_wt` | none | Low. Stock's Soft Focus pass: stock memory use with many frames unknown | | |
-| Border | `xb_gs`, then `BD_RUN` | none seen (no stored globals in `borders.s`) | Low | | |
+| Border | `xb_gs`, then `BD_RUN` | none seen (no stored globals in `borders.s`) | Low | `photo-passes-get-their-own-photos-job` | |
 | Hue / Luminance | `hl_go` | none seen (values on the stack) | Low | | |
 | Saturation, Contrast, Highlight / Shadow / Midtone | stock's own COLOR values | not traced per frame | | | |
 | Split Toning, Tone Balance, RGB Curves | `st_run`, `cv_set` | `GS_DATA` per CPU, locked. Without the lock: `cv_pb`, not locked | Low to medium. Two photos in `cv_pb` at once could mix curves | | |
@@ -34,4 +34,5 @@ Limits, one value per bracket, from the profile that is on:
 | Shading (vignette) | stock's own | not traced per frame | | | |
 | Photo text, code, XMP | `ex_*`, `xb_xmp` | `ex_blk`, `ex_txt`, `ex_code`, `ex_rk`, `xb_xrec` | Medium. One buffer for all photos: a frame can get another's text | | |
 
-A setting without a safe result in both last columns is not taken by ART BKT.
+ART BKT takes every setting on this branch. The last two columns say what is proven, and a setting that fails on the
+camera comes out again.

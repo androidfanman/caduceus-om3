@@ -3,7 +3,7 @@
  * through SLOT_WB_FLAGS, SLOT_WB_AB and SLOT_WB_GM, so keep those three adjacent and in that order. */
  .set SLOT_BASE, 32
  .set SLOT_FILM, 5                /* slots 0..3 COLOR 1..4, 4 the film that is on; 5 + j film j's own (bktfilms.s, slot_at) */
- .set SLOT_END, SLOT_FILM + 20    /* this and up: no slot */
+ .set SLOT_END, SLOT_FILM + 20    /* this and up: no photo's slot (BS_SHOT, BS_LEFT are bs_put's own) */
  .set SLOT_WB_FLAGS, 25           /* shift on: bit 0 set and bit 7 clear */
  .set SLOT_WB_AB, 26              /* -7..+7 */
  .set SLOT_WB_GM, 27              /* -7..+7 */

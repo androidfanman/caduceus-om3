@@ -9,8 +9,18 @@
   (`trace.s`, `caddump.py`) records what each task waits for.
 - **Open:** WB mode and Kelvin per frame (`settings.md`, Limits). It needs the gains made again for each frame.
 
-## A film's Hue and Luminance missing from photos (fixed on this branch, still on `main`)
+- **Open:** a RAW Data Edit copy's XMP look is that of the profile that is on (`jp_save`), not of the profile picked in the edit.
+  Same on `main`.
 
+## Film Hue and Luminance missing from photos
+
+Fixed on this branch, still on `main`.
 `slot_any` looked at the four COLOR slots and not at the film's (slot 4, since #298). `hl_go` asks it first, so a film's Hue
 and Luminance reached a photo only when some COLOR 1 to 4 also had Hue or Luminance set. Emulator only:
 `photo-takes-its-own-profiles-look`, case `film`. Not checked on a camera.
+
+## RAW Data Edit on a film that is not on
+
+Fixed on this branch, still on `main`. The development took the Extras of the profile that is on. `fe_evr` now gives the film picked
+in the edit its own slot, as an ART BKT shot does. Emulator only: `art-bkt-film-that-is-not-on-takes-its-own-look`, case
+`RAW edit`. It assumes that the edit's job goes through `xb_cap`, as a photo's. From reading the code, not checked on a camera.

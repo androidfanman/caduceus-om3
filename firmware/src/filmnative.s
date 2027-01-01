@@ -334,7 +334,8 @@ fe_ev:
 
 /* fe_evr: `call fe_evr,[d2,d3,a2,a3],28`, d0 = a COLOR number (1 to 4, a film's 5 to 24) -> a0 = the record (LOOKS.BIN
  * layout) that holds a film's own values (fo_rec: its EDITS record, else the film as built), or 0 and d0 = the COLOR
- * number whose camera settings hold them (#203: COLOR k always holds its own). Locals (4) number. */
+ * number whose camera settings hold them (#203: COLOR k always holds its own). Locals (4) number. Stores: a film's bs_tab
+ * entry. */
 fe_evr:
  mov d0,(4,sp)
  add -FE_COLOR0,d0
@@ -348,6 +349,9 @@ fe_evr:
  call fl_has,[],0
  cmp 0,d0
  beq 9f
+ mov d2,d0
+ mov BS_SHOT,d1                   /* no shot in playback */
+ call bs_put,[d2,d3,a2,a3],28     /* its Extras for the development (jp_n), as it need not be in slot 4 */
  mov d2,d0
  call fo_rec,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],28

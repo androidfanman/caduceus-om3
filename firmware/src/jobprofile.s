@@ -6,7 +6,6 @@
  * (its entry of bktfilms.s), else SLOT_END or more.
  *   jp_on:  the profile that is on.                        jp_req: a1 = a development request.       jp_job: a0 = a job, S.
  * `call jp_..,[d2,d3],12`. d2, d3, a2, a3 kept. Clobbers d1, a0, a1. */
- .set JOB_REQUEST, 0x604b6d86      /* at +0 of every request made for a photo's job: the camera's own callback */
  .set JOB_PROFILE, 16 + 3          /* S + ... */
 
 .section .ext15,"ax"
@@ -158,7 +157,7 @@ jp_own:
  add -1,d0
  cmp 4,d0
  bcc 8f
- mov jp_nf,a0
+ mov nr_s2v,a0
  movbu (d0,a0),d0
  extb d0
  bra 7f
@@ -175,19 +174,17 @@ jp_own:
  mov 0,a0
  cmp 0,a0
  retf [],0
-jp_nf:                            /* Noise Filter 1 Standard, 2 Low, 3 Off, 4 High -> the camera's value */
- .byte NF_STANDARD, NF_LOW, NF_OFF, NF_HIGH
 
  .balign 2
-jp_wb:                            /* the camera's own A-B, G-M at the last shot (fw_wbg) */
+jp_wb:                            /* the camera's own A-B, G-M at the last shot (fw_wbg); only used uncached, as jp_wbn */
  .hword 0, 0
 jp_wbn:
  .byte 0                          /* 1 once they are in */
 
 /* jp_frame: `call jp_frame,[d2,d3,a2,a3],24` from bk_text, a0 = the record with ART BKT's frame k > 0 in it. The camera puts
- * most of the frame's values there. Sharpness, Noise Filter and WB shift it reads once for the shot: those of the profile
- * that is on. Here the frame's own, or the camera's setting for a profile that is not ours. Shading Comp. stays the
- * shot's: the camera asks the lens for it at the exposure. Clobbers d0, d1, a0, a1. */
+ * most of the frame's values there. Noise Filter and WB shift it reads once for the shot, for the profile that is on, and its
+ * Sharpness is not our slot's. Here the frame's own. A profile that is not ours keeps its entry's Sharpness and gets the
+ * camera's Noise Filter and WB shift. Shading Comp. stays the shot's: the camera asks the lens for it at the exposure. Clobbers d0, d1, a0, a1. */
  .balign 2
 jp_frame:
  mov a0,a3
@@ -220,12 +217,12 @@ jp_frame:
  movhu d0,(PR_WB_GM,a3)
  bra 9f
 3:
- movbu (jp_wbn),d0
+ movbu (jp_wbn + LV_UNC),d0
  cmp 0,d0
  beq 9f
- movhu (jp_wb),d0
+ movhu (jp_wb + LV_UNC),d0
  movhu d0,(PR_WB_AB,a3)
- movhu (jp_wb + 2),d0
+ movhu (jp_wb + LV_UNC + 2),d0
  movhu d0,(PR_WB_GM,a3)
 9:
  ret [d2,d3,a2,a3],24

@@ -147,7 +147,8 @@ tr_ld2:                           /* 0x604ce6c9's frame: the builder's (4,sp) / 
  * Detail Priority; else 0. Its two callers keep it: 0x6054fffd in the development parameters +323 (the passes' noise
  * reduction set-ups 0x6051ab95 read it with the ISO), 0x60558041 in capture+7482. On the camera (#91) a sequential JPEG
  * with our grain at ISO 1600 and below shut the camera off with Drive Priority and saved with Detail Priority. fd_dec
- * answers 1 where the camera chose 0 for a photo that takes our grain texture (by its record's own profile, #301): such a photo is processed as with Detail Priority, as the camera does for Single shots.
+ * answers 1 where the camera chose 0 for a photo that takes our grain texture (by its record's own profile, #301): such a photo is
+ * processed as with Detail Priority, as the camera does for Single shots.
  * Every other photo keeps the camera's own choice. Runs only while a photo's requests are made: nothing at start-up. */
 .section .hook_dp1,"ax"
  call fd_g1,[d2,d3,a2,a3],40      /* stock 0x6054fffd: call 0x6055aa5c,[d2,d3,a2,a3],40 */
@@ -189,25 +190,21 @@ fd_dec:                           /* the stock choice's frame and a0 (the reques
  cmp 0,a0
  beq 7f
  movbu (SLOT_GRAIN,a0),d1
- mov d2,d0
  cmp 0,d1
- bne 6f
-7:                                /* not a photo with our grain: the camera's choice */
- mov d2,d0
- bra 9f
-6:
- cmp 0,d0
+ beq 7f                           /* not a photo with our grain: the camera's choice */
+ cmp 0,d2
  bne 8f
  mov (fd_n),d1                    /* Drive Priority's processing chosen: Detail instead */
  inc d1
  mov d1,(fd_n)
- mov 1,d0
- bra 9f
+ mov 1,d2
+ bra 7f
 8:
  mov (fd_k),d1                    /* the camera chose Detail itself */
  inc d1
  mov d1,(fd_k)
-9:
+7:
+ mov d2,d0
  ret [d2,d3,a2,a3],40
 fd_log:                           /* `call fd_log,[d2,d3],12` from the debug log's report (uses d0, d1, a0, a1, MDR) */
  mov fd_l1,a0
@@ -1755,8 +1752,8 @@ gs_dv:                            /* level 0..3 -> strength */
  .byte 0, 2, 3, 5
  .balign 2
 
-/* gs_ga: `call gs_ga,[d2,d3,a2],16`, a1 = a slot (P + 32 + 64k) -> a0 = &G (cv_ram live[k] +25), or 0 when there is
- * no settings block or a1 is not COLOR k's slot. Uses d0, d1, a0. */
+/* gs_ga: `call gs_ga,[d2,d3,a2],16`, a1 = a slot (P + 32 + 64k, or a film's own in bs_tab) -> a0 = &G (+25 of its curves:
+ * cv_ram live[k], or the entry's own), or 0 when there is no settings block or a1 is no slot. Uses d0, d1, a0. */
 gs_ga:
  mov a1,d0
  mov bs_tab + LV_UNC,d1

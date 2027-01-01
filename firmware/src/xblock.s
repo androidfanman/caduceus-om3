@@ -1,6 +1,5 @@
 /* v0.24 film test 7 (owner): the Extras page is hidden and its Glow / Clarity and Art Effect read 0 wherever they act
  * (XB_FX 0); the code stays: set XB_FX 1 to bring them back. */
- .set XB_ART, 0                   /* v0.25 (owner): no Art Effect at all (Frame caused too many issues); 1 = Frame */
  .set XB_FX, 1                    /* ft5: Glow / Clarity / Art back on (grain by texture where the development allows) */
  .set XB_OWNOFF, 0                /* rc1: 1 = COLOR k's own Glow / Art Effect ignored (no rows then) */
  .set XB_H0, 0                    /* v0.28 halation probe h0 (camera-tested 2026-11-12): off */
@@ -23,7 +22,7 @@
  .include "slot.inc"
  .set JOB_GRAIN, 10284             /* S + ...: 16 bytes of ours after the camera's 10284 (build.py makes S longer): the Film Grain */
  .set JOB_MONO, JOB_GRAIN + 1      /* strength 1..5 of the job's texture; the camera's grain level 1..3 when it has none, 0 = no */
- .set STAGE_TEXTURE, 0x0100        /* R+12 once TXATT has put a texture in the request */
+ .set STAGE_TEXTURE, 0x0100        /* R+12 once the camera (0x604bc0cf) has put a texture in the request */
  .text
  .global _start
 _start:
@@ -107,17 +106,9 @@ xb_slot:
  cmp SLOT_END,d0
  bcc 9f
  mov d0,d2
- movhu (STATE),d0
- add -1,d0
- cmp HMAX,d0
- bcc 9f
- btst 3,d0
- bne 9f
- mov d0,a1
- add POOL,a1
- mov (a1),d0
- cmp MAGIC,d0
- bne 9f
+ call xb_p,[],0                   /* P valid, for slot_at */
+ cmp 0,a1
+ beq 9f
  mov d2,d0
  call slot_at,[],0
  mov a0,a1
@@ -125,31 +116,6 @@ xb_slot:
 9:
  mov 0,a1
  ret [d2,d3],12
-
- .macro ARTB reg                  /* \reg = this look's Art Effect (S+50), 0 without XB_ART */
- .if XB_ART
- movbu (SLOT_BORDER,a1),\reg
- .else
- clr \reg
- .endif
- .endm
- .if XB_ART
-/* xb_art: d1 |= the job flags of S's Art Effect (a1 = S). Uses d0, a0; returns through MDR. */
-xb_art:
- .if XB_FX
- ARTB d0
- .else
- clr d0
- .endif
- cmp 5,d0                         /* v0.25: Frame only (owner: Star Light slow, Pin Hole / White Edge = Shading) */
- bne 1f
- add d0,d0
- mov xb_ft,a0
- movhu (d0,a0),d0
- or d0,d1
-1:
- retf [],0
- .endif
 
 /* capture (Art Effect -> flag converter 0x60555e47): a3 = capture, a2 = params+12 (flags), (-4,a2) = key.
  * Exit as stock: fx_back with d0 = the Art Effect id and a1 = its address, or fx_tail. */
@@ -222,11 +188,6 @@ xb_cap:
  cmp 0,d0
  bne 2f                           /* white 1..5 and black -1..-5 (test 3 had bgt: black never got the passes) */
  .endif
- .if XB_ART
- ARTB d0
- cmp 0,d0
- bne 3f                           /* an Art Effect */
- .endif
 5:
  bra 1f
 2:
@@ -236,9 +197,6 @@ xb_cap:
  movbu (xb_ownf),d0               /* v0.25: no Art Effect flags from COLOR k's own settings */
  cmp 0,d0
  bne 6f
- .endif
- .if XB_ART
- call xb_art,[],0
  .endif
 6:
  call xb_rv,[d2,d3],12            /* #65: not on a shot's small extra pictures (Image Review) */
@@ -306,9 +264,6 @@ xb_lv:
  beq 1f
  or 128,d1
 1:
- .if XB_ART
- call xb_art,[],0
- .endif
  mov d1,(12,a2)
 9:
  jmp lv_skip
@@ -840,9 +795,9 @@ xb_gj:
 
 /* xb_dev: s_cl jumps here in the frame of `call s_cl,[d2,a2],12` at 0x604955f1, a0 = context -> d0 = the combiner. A COLOR
  * development with our texture gets combiner 1 (Grainy Film's blend) with its key left at 11. Grainy Film's list (xb_wl) has
- * put the job's own texture in it (TXATT: +780, stage 0x0100). All it needs is in its own job, so photos made at the same time
- * cannot get each other's (#301: they did, from shared state, and a texture with combiner 0 is a mismatch). Without a texture
- * (none free) the job may ask for the camera's own grain (JOB_MONO): the MONO key and its level (+1751), color kept. */
+ * put the job's own texture in it (0x604bc0cf: +780, stage 0x0100). All it needs is in its own job, as several photos are made
+ * at once. Without a texture (none free) the job may ask for the camera's own grain (JOB_MONO): the MONO key and its level
+ * (+1751), color kept. A texture with combiner 0 is a mismatch that restarted the camera (#301). */
 xb_dev:
  mov a0,a2
  call xb_gj,[],0
@@ -851,6 +806,9 @@ xb_dev:
  cmp STAGE_TEXTURE,d1
  beq 1f
  TRC 6,a1,a0,d1                   /* #301: 6 = a COLOR development without a texture: request, S, stage */
+ mov (a1),d0
+ cmp JOB_REQUEST,d0
+ bne 9f                           /* not a photo's job: a0 is no S */
  movbu (JOB_MONO,a0),d0
  cmp 0,d0
  beq 9f
@@ -2066,7 +2024,8 @@ xb_ownf:                          /* v0.25: 1 = this capture's COLOR shows its o
  .byte 0
  .endif
  .balign 8
-xb_fx1:                           /* per CPU: the register image xb_sel2 answered combiner 1 for, its Film Grain strength 1..5 */
+xb_fx1:                           /* per CPU (each has its own tasks): the register image xb_sel2 answered combiner 1
+                                     for, its Film Grain strength 1..5 */
  .space 4 * 8
 xb_gstab:                         /* Grain 1..3 -> S: the camera's Low / Medium / High in grain contrast (v0.21) */
  .hword 28, 68, 112
@@ -2088,10 +2047,6 @@ xb_G:                             /* grain weight by Y, 0..255 (grain/model.py: 
  .byte 229,227,226,224,222,221,219,217,215,214,212,210,209,207,206,204
  .byte 203,202,200,199,198,197,196,195,194,193,193,192,192,191,191,191
  .balign 2
- .if XB_ART
-xb_ft:                            /* Art Effect id -> job flags: -, Star Light, Pin Hole, -, White Edge, Frame */
- .hword 0, 0x40, 0x400, 0, 0x2000, 0x8000
- .endif
 xb_gl:                            /* Glow 1..5 -> w (Caduceus bloom LUT) */
  .hword 942, 881, 819, 748, 666
 xb_cl:                            /* Clarity 1..5 -> w > 1024 (unsharp mask, Caduceus) */
@@ -2825,8 +2780,8 @@ xb_xmp:
  mov d3,(12,sp)                   /* record: none */
  call jp_save,[d2,d3],12          /* may use a2 / a3: P is fetched after it */
  cmp SLOT_END,d0
- bcc 5f                           /* not COLOR 1..4 */
- mov d0,d2                        /* k */
+ bcc 5f                           /* no COLOR or film */
+ mov d0,d2                        /* the slot */
  call xb_p,[],0
  cmp 0,a1
  beq 5f

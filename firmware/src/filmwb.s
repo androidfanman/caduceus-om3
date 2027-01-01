@@ -227,7 +227,7 @@ fw_cur:
  * No state, nothing at a dial turn or a pick, nothing saved by us but the film's own edits (P+DIRTY, as its HSL). */
 .section .ext15,"ax"
  .balign 2
-/* hl_go <- hl_pp (section 1), in the COLOR stage's frame, a2 = C: COLOR k's Hue / Luminance into the 12 records. Every
+/* hl_go <- hl_pp (section 1), in the COLOR stage's frame, a2 = C: the slot's Hue / Luminance into the 12 records. Every
  * register but d0, d1, a0, a1 kept. Frame: (4..16) registers, (20) the 24 values + 7, read from the slot in words (P is
  * uncached) and checked -7..7 before any write. */
 hl_go:
@@ -246,8 +246,8 @@ hl_go:
  mov (4,a2),a1                    /* R */
  call jp_req,[d2,d3],12           /* #301: the photo's own slot */
  cmp SLOT_END,d0
- bcc 9f                           /* not COLOR1..4 */
- call slot_at,[],0                /* P must be valid: a slot of P's comes from slot_any or jp_n, which checked it */
+ bcc 9f                           /* no COLOR or film */
+ call slot_at,[],0                /* P is valid: slot_any checked it, or bs_any is set, which needs P */
  mov a0,a1                        /* a1 = slot entry (uncached) */
  movbu (SLOT_FLAGS,a1),d0
  btst 2,d0
@@ -650,12 +650,12 @@ fw_wbg:
  bcc 1f
  cmp FW_GM,d0
  bne 2f
- movhu d3,(jp_wb + 2)
+ movhu d3,(jp_wb + LV_UNC + 2)
  mov 1,d1
- movbu d1,(jp_wbn)
+ movbu d1,(jp_wbn + LV_UNC)
  bra 1f
 2:
- movhu d3,(jp_wb)
+ movhu d3,(jp_wb + LV_UNC)
 1:
  clr d1                           /* any slot: P valid? */
  mov 32,a0
