@@ -59,8 +59,11 @@ export function bendSplit(img: Float32Array, n: number, s: Split | undefined, sc
     }
     return out;
   });
-  for (let i = 0; i < n * 3; i += 3) for (let c = 0; c < 3; c++) {
-    const x = Math.min(255, Math.max(0, img[i + c] * 255)), a = Math.floor(x), f = x - a;
-    img[i + c] = a >= 255 ? lut[c][255] : lut[c][a] * (1 - f) + lut[c][a + 1] * f;
+  for (let c = 0; c < 3; c++) {
+    const t = lut[c];
+    for (let i = c; i < n * 3; i += 3) {
+      const x = Math.min(255, Math.max(0, img[i] * 255)), a = x | 0, f = x - a;
+      img[i] = a >= 255 ? t[255] : t[a] * (1 - f) + t[a + 1] * f;
+    }
   }
 }

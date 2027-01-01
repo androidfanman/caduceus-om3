@@ -8,7 +8,9 @@ import {
 } from './pack';
 import { History } from './history';
 import { fromLibrary, libraryOrigin, resetLook } from './reset';
-import { ASPECTS, cropRect, filmWbKelvin, lastHalation, renderLook, setHueSteps } from './preview';
+import { ASPECTS, cropRect, filmWbKelvin, hueStepsNow, renderLook, setHueSteps } from './preview';
+import { RenderQueue, draftSide, type Port } from './renderqueue';
+import type { Rendered, RenderJob } from './renderjob';
 import { makeZip } from './zip';
 import { ISO_VALUES, applyFilmIsoBin, filmIsoBin, isoName, readFilmIsoBin } from './filmiso';
 import { FILMS_BIN, FILMS_PARTS, filmsBin, filmsParts } from './filmsfile';
@@ -18,6 +20,8 @@ import { c1Style, lightroomZip, lrProfilePreset } from './presetexport';
 import { lrProfile } from './lrprofile';
 import { previewToneLut } from './tone';
 import { satAllValue, shiftSat } from './wheel';
+import { HSL_WHEEL, hslDot, hslWheelPixels, slicePath, tintDot, wheelAt, wheelPoint } from './hslwheel';
+import { balanceTrack, hslTrack, satAllTrack, tintTrack, trackCss } from './slidertrack';
 import { MIX_WHEEL, mixDot, mixWheelPixels } from './mixwheel';
 import { FILTER_ORDER, FILTER_WHEEL, filterAt, filterKnob, filterWheelPixels } from './filterwheel';
 import { collect, countBackup, decodeBackup, encodeBackup, restore, type Counts } from './backup';
@@ -192,7 +196,7 @@ let hist = new History(snapshot(), 200);
 let drafting = false;
 function save() { persist(); if (!drafting) checkpoint(); }
 function draft(f: () => void) { drafting = true; try { f(); } finally { drafting = false; } }
-function checkpoint() { hist.commit(snapshot()); undoUi(); }
+function checkpoint() { settlePreview(); hist.commit(snapshot()); undoUi(); }
 function undoUi() {
   const u = document.getElementById('undo') as HTMLButtonElement | null, r = document.getElementById('redo') as HTMLButtonElement | null;
   if (u) u.disabled = !hist.canUndo;
@@ -206,6 +210,7 @@ function step(dir: 'undo' | 'redo') {
   O.bank = parseBank(JSON.parse(j.b), parseLook).bank;
   O.more = parseMore(j.m);
   fixSel();
+  hist.settle(snapshot());
   persist(); renderAll(); undoUi();
 }
 const isTextField = (t: EventTarget | null) => t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable) ||
@@ -577,6 +582,14 @@ const TAB_NAME: Record<Tab, string> = { hue: 'Hue', sat: 'Saturation', light: 'L
 const TAB_LETTER: Record<Tab, string> = { hue: 'H', sat: 'S', light: 'L', sh: 'S', tb: 'B', hl: 'H' };
 const COLOUR_TABS: Tab[] = ['hue', 'sat', 'light'], SPLIT_TABS: Tab[] = ['sh', 'tb', 'hl'];
 
+let hslWheelImage = '';
+function hslWheelUrl(): string {
+  return hslWheelImage ||= (() => {
+    const px = hslWheelPixels(), c = document.createElement('canvas'); c.width = c.height = Math.sqrt(px.length / 4);
+    c.getContext('2d')!.putImageData(new ImageData(px, c.width), 0, 0);
+    return c.toDataURL();
+  })();
+}
 /** The wheel with its bar, as the camera's Picture Mode from v0.41 (camera-tested as p4, 2026-11-23).
  *  kind 'colour' (the Color wheel row): Hue / Saturation / Luminance pages, a value for each of the 12 colours (±5), and
  *  under the wheel the H / S / L bar for the selected colour. On Saturation, ‹ past the first colour (or › past the
@@ -588,13 +601,42 @@ function hslPanel(l: Look, changed: () => void, kind: 'colour' | 'split'): HTMLE
   const split = kind === 'split';
   if (!split && !COLOUR_TABS.includes(S.tab)) S.tab = 'hue';
   if (split && !SPLIT_TABS.includes(S.stab)) S.stab = 'sh';
+  const body = h('div', { class: 'hsl-page' });
+  /** Draws the page again (another tab, or all colours), not the whole editor; `focus` = what keeps the keyboard focus. */
+  const show = (focus?: string) => { body.replaceChildren(...hslPage(l, changed, split, show)); if (focus) body.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true }); };
+  const resetPage = () => {
+    const tab = split ? S.stab : S.tab;
+    if (tab === 'tb') delete l.tone_balance;
+    else if (split) { if (l.split) setSplitOf(l, { ...l.split, [tab]: 0 } as Split); }
+    else l[tab as 'sat'].fill(0);
+    show(); changed();
+  };
+  const name = split ? 'Split toning' : 'Color wheel (HSL)';
+  const hp = helpParts(name, split ? [
+    'Tints the shadows and the highlights of the photo toward one colour each. Shadows and Highlights: pick the colour on the wheel, then set the strength 0–10 (10 = v0.26\'s +5); one colour each. Balance (Tone Balance, −5 to +5) moves where the two tints meet: − lets the shadow colour reach further up, + lets the highlight colour reach further down.',
+    'How to use: pick Shadows or Highlights, click a colour (or ‹ ›), then set the strength with the bar; Balance has no wheel, only its value. The bar shows S, B and H together.',
+    fwLine('Firmware', 'split toning needs v0.26; the odd steps (1, 3 … 9) and Balance need v0.28.'),
+    'On the camera (v0.41): Picture Mode › Split toning, its own row under the Color wheel; INFO steps Shadows, Balance, Highlights. Up to v0.40.3: the Color wheel\'s Shadows and Highlights pages and the Tone Balance row.'] : [
+      'Changes the 12 colours of the wheel one at a time, as the camera\'s colour wheel: Hue (turns a colour toward its clockwise neighbour, +: Yellow → Orange), Saturation (how strong it is), Luminance (darker or brighter), ±5 each.',
+      'The bar under the wheel shows the selected colour\'s H, S and L together, as the camera from v0.41; a letter opens its page. On Saturation, ‹ past the first colour (or › past the last) gives all colours at once, "Sat. All": the value then moves all 12 together.',
+      'How to use: pick a page, then drag a colour\'s corner out (+) or in (−), or pick a colour with ‹ › and use the bar or ↑ ↓ on the wheel. Double-click a colour on the wheel to zero it; Reset page zeroes the whole page.',
+      'On the camera (v0.41): Picture Mode › Color wheel; the front dial picks the colour, the rear dial sets it, INFO steps H, S, L. Up to v0.40.3 the same values are on the Color, Hue and Luminance pages.']);
+  show();
+  return h('div', { class: 'group cam' },
+    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon(split ? 'tb' : 'wheel'), name, hp.q),
+      h('button', { class: 'link', onclick: resetPage }, 'Reset page')),
+    hp.box, body);
+}
+const setSplitOf = (l: Look, s: Split) => { if (s.sh || s.hl) l.split = s; else delete l.split; };
+/** The page the panel is on: its tabs, the wheel, the colour picker and the bar. */
+function hslPage(l: Look, changed: () => void, split: boolean, show: (focus?: string) => void): (Node | string)[] {
   const tab: Tab = split ? S.stab : S.tab;
   const bal = tab === 'tb';                                     // Balance: no wheel (the camera hides it)
   const all = !split && tab === 'sat' && S.satAll;              // Saturation for all colours at once
   const sp = (): Split => l.split ?? { sh_color: 8, sh: 0, hl_color: 1, hl: 0 };
   const cKey = tab === 'sh' ? 'sh_color' : 'hl_color';
   const strength = (t: 'sh' | 'hl') => toSteps(sp()[t]);      // the camera's 0..10
-  const setSplit = (s: Split) => { if (s.sh || s.hl) l.split = s; else delete l.split; };
+  const setSplit = (s: Split) => setSplitOf(l, s);
   const sel = () => (split ? (bal ? -1 : sp()[cKey as 'sh_color']) : all ? -1 : S.sector);
   const valueOf = (i: number) => (bal ? 0 : split ? (i === sp()[cKey as 'sh_color'] ? strength(tab as 'sh') : 0) : l[tab as 'sat'][i]);
   const allVal = () => satAllValue(l.sat);
@@ -609,34 +651,31 @@ function hslPanel(l: Look, changed: () => void, kind: 'colour' | 'split'): HTMLE
   };
   const tabHas = (t: Tab) => (t === 'sh' || t === 'hl' ? !!l.split?.[t] : t === 'tb' ? !!l.tone_balance : l[t as 'sat'].some((x) => x !== 0));
 
-  // The wheel as the camera draws it: the 12 colours as a ring (Yellow at 12 o'clock, clockwise), and inside it an
-  // outline through one corner per colour that moves out (+) or in (−) with that colour's value; the dashed circle is 0.
-  // Shadows / Highlights: the strength 0..10 on the same −5..+5 scale (0 at the inner edge, 5 on the dashed circle, 10
-  // at the outer edge), the other colours at the inner edge; readout ±0, +1..+9, 10. Only one colour can be set
-  // (choosing another moves the strength to it).
-  const SZ = 290, C = SZ / 2, R0 = 104, R1 = 122, RZ = 64, RB = 34;
+  // The wheel (hslwheel.ts): the 12 colours as a disc, Yellow at 12 o'clock, clockwise. HSL: an outline through one dot per
+  // colour that moves out (+) or in (−) with its value; the dashed circle is 0. Shadows / Highlights: one dot, its
+  // direction the colour, its distance from the centre the strength 0..10.
+  const SZ = HSL_WHEEL.size, C = SZ / 2;
   const camTxt = (n: number) => (n <= 0 ? '±0' : n >= SPLIT_STEPS ? String(SPLIT_STEPS) : `+${n}`);   // the camera's split readout
-  const onScale = (v: number) => (split ? v - SPLIT_STEPS / 2 : v);                                 // the wheel's own −5..+5
   const svg = svgEl('svg', { viewBox: `0 0 ${SZ} ${SZ}`, class: `hsl-wheel cam-screen${bal ? ' off' : ''}`, role: 'group', tabindex: 0,
     'aria-label': `${TAB_NAME[tab]} wheel: arrow keys left and right pick a colour, up and down change it` });
-  const pt = (a: number, r: number) => [C + r * Math.sin(a), C - r * Math.cos(a)];
-  svg.append(svgEl('rect', { x: 0, y: 0, width: SZ, height: SZ, rx: 14, class: 'cs-bg' }));
+  svg.append(svgEl('rect', { x: 0, y: 0, width: SZ, height: SZ, rx: 14, class: 'cs-bg' }), svgEl('image', { href: hslWheelUrl(), width: SZ, height: SZ, class: 'hw-disc' }));
+  const dividers = SPLIT_COLOURS.map((_, i) => `M${C},${C}L${wheelPoint((i + 0.5) * Math.PI / 6, HSL_WHEEL.rim[1]).map((v) => v.toFixed(1)).join(',')}`).join('');
+  svg.append(svgEl('path', { d: dividers, class: 'hw-div' }));
   const wedges: SVGPathElement[] = [], dots: SVGCircleElement[] = [], nums: SVGTextElement[] = [];
   SPLIT_COLOURS.forEach(([nm, col], i) => {
-    const a0 = (i - 0.5) * Math.PI / 6, a1 = (i + 0.5) * Math.PI / 6;
-    const [x0, y0] = pt(a0, R1), [x1, y1] = pt(a1, R1), [x2, y2] = pt(a1, R0), [x3, y3] = pt(a0, R0);
-    const w = svgEl('path', { d: `M${x0},${y0} A${R1},${R1} 0 0 1 ${x1},${y1} L${x2},${y2} A${R0},${R0} 0 0 0 ${x3},${y3} Z`, fill: col, class: 'hw-wedge' });
+    const w = svgEl('path', { d: slicePath(i), class: 'hw-wedge' });
     const t = svgEl('title'); t.textContent = nm; w.append(t);
     w.addEventListener('dblclick', () => { if (bal) return; pick(i); setValue(i, 0); draw(); checkpoint(); });
     const dot = svgEl('circle', { r: 4.5, fill: col, class: 'hw-dot' });
-    const [nx, ny] = pt(i * Math.PI / 6, R1 + 11);
+    const [nx, ny] = wheelPoint(i * Math.PI / 6, HSL_WHEEL.rim[1] + 11);
     const num = svgEl('text', { x: nx, y: ny, class: 'hw-num', 'text-anchor': 'middle', 'dominant-baseline': 'central' });
-    svg.append(w); wedges.push(w); dots.push(dot); nums.push(num);
+    wedges.push(w); dots.push(dot); nums.push(num);
   });
-  const spokes = svgEl('g', { class: 'hw-spokes' });
-  for (let i = 0; i < 12; i++) { const [x, y] = pt(i * Math.PI / 6, R0 - 2); spokes.append(svgEl('line', { x1: C, y1: C, x2: x, y2: y })); }
-  const poly = svgEl('path', { class: 'hw-poly' });
-  svg.append(spokes, svgEl('circle', { cx: C, cy: C, r: RZ, class: 'hw-zero' }), poly, ...dots, ...nums);
+  const picked = svgEl('path', { class: 'hw-picked' });       // the chosen slice's outline, over its neighbours
+  const poly = svgEl('path', { class: 'hw-poly' }), spoke = svgEl('line', { x1: C, y1: C, class: 'hw-spoke' });
+  svg.append(...wedges, picked);
+  if (split) svg.append(spoke, ...dots); else svg.append(svgEl('circle', { cx: C, cy: C, r: HSL_WHEEL.zero, class: 'hw-zero' }), poly, ...dots);
+  svg.append(...nums);
   // the selected colour and its value in the screen's corner, where the camera shows its dial readouts
   const hubName = svgEl('text', { x: 14, y: 22, class: 'hw-hub-name' });
   const hubVal = svgEl('text', { x: 14, y: 44, class: 'hw-hub-val' });
@@ -646,15 +685,15 @@ function hslPanel(l: Look, changed: () => void, kind: 'colour' | 'split'): HTMLE
   function pick(i: number) {
     if (bal) return;
     if (split) { if (i !== sp()[cKey as 'sh_color'] || !strength(tab as 'sh')) setValue(i, strength(tab as 'sh') || 4); }
-    else { if (all) { S.satAll = false; S.sector = i; renderEditor(); return; } S.sector = i; }
+    else { if (all) { S.satAll = false; S.sector = i; show('.hsl-wheel'); return; } S.sector = i; }
   }
   const selName = h('span', { class: 'hw-sel' });
   // ‹ ›, the front dial: on Saturation one step past the first or the last colour is all colours ("Sat. All")
-  const move = (d: number) => {
+  const move = (d: number, focus: string) => {
     if (bal) return;
     if (!split && tab === 'sat') {
-      if (all) { S.satAll = false; S.sector = d > 0 ? 0 : 11; renderEditor(); return; }
-      if ((S.sector === 0 && d < 0) || (S.sector === 11 && d > 0)) { S.satAll = true; renderEditor(); return; }
+      if (all) { S.satAll = false; S.sector = d > 0 ? 0 : 11; show(focus); return; }
+      if ((S.sector === 0 && d < 0) || (S.sector === 11 && d > 0)) { S.satAll = true; show(focus); return; }
     }
     const i = (sel() + d + 12) % 12;
     if (split) setValue(i, strength(tab as 'sh')); else S.sector = i;
@@ -663,7 +702,7 @@ function hslPanel(l: Look, changed: () => void, kind: 'colour' | 'split'): HTMLE
 
   // The bar under the wheel: the camera's H / S / L (or S / B / H) bar, one row per page, the page you are on marked.
   // A row's letter opens its page; its slider sets that page's value for the selected colour.
-  const syncs: (() => void)[] = [];
+  const syncs: (() => void)[] = [], tracks: (() => void)[] = [];
   const barRow = (t: Tab) => {
     let lo = -5, hi = 5, fmt: ((v: number) => string) | undefined, get: () => number, set: (v: number) => void, off = false;
     if (split) {
@@ -683,26 +722,29 @@ function hslPanel(l: Look, changed: () => void, kind: 'colour' | 'split'): HTMLE
     }
     const { inp, out } = slider(lo, hi, get(), (v) => { set(v); draw(false); }, fmt, `${TAB_NAME[t]}${all && t === 'sat' ? ', all colours' : ''}`);
     inp.disabled = off;
+    inp.classList.add('grad');
+    tracks.push(() => { inp.style.background = off ? '' : trackCss(t === 'tb' ? balanceTrack(l.split) : t === 'sh' || t === 'hl' ? tintTrack(sp(), t) : all ? satAllTrack(l) : hslTrack(l, S.sector, t)); });
     syncs.push(() => { const v = get(); inp.value = String(v); out.textContent = off ? '' : (fmt ?? signed)(v); });
     // the tint's colour (grey at strength 0, as the camera's bar)
     const sw = split && t !== 'tb' ? h('span', { class: 'hb-sw', style: `--sw:${strength(t as 'sh') ? SPLIT_COLOURS[sp()[t === 'sh' ? 'sh_color' : 'hl_color']][1] : '#8a8a86'}` }) : null;
     return h('div', { class: `hb-row${t === tab ? ' on' : ''}${off ? ' off' : ''}` },
-      h('button', { class: 'hb-key', title: `${TAB_NAME[t]} page (INFO on the camera)`, 'aria-pressed': String(t === tab), onclick: () => { if (split) S.stab = t; else S.tab = t; renderEditor(); } },
+      h('button', { class: 'hb-key', title: `${TAB_NAME[t]} page (INFO on the camera)`, 'aria-pressed': String(t === tab), onclick: () => { if (split) S.stab = t; else S.tab = t; show('.hb-row.on .hb-key'); } },
         h('b', {}, TAB_LETTER[t]), ' ', TAB_NAME[t], sw),
       steps(inp), out);
   };
 
   function draw(syncBar = true) {
-    let d = '';
-    for (let i = 0; i < 12; i++) {
-      const v = valueOf(i), am = i * Math.PI / 6, [x, y] = pt(am, RZ + (onScale(v) / 5) * RB);
-      d += `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
-      dots[i].setAttribute('cx', x.toFixed(1)); dots[i].setAttribute('cy', y.toFixed(1));
-      dots[i].classList.toggle('sel', i === sel() || all);
+    const at = sel(), pts = SPLIT_COLOURS.map((_, i) => (split ? tintDot(i, valueOf(i)) : hslDot(i, valueOf(i))).map((v) => v.toFixed(1)));
+    pts.forEach(([x, y], i) => {
+      const v = valueOf(i), on = i === at || all;
+      dots[i].setAttribute('cx', x); dots[i].setAttribute('cy', y);
+      dots[i].classList.toggle('sel', on);
+      if (split) dots[i].setAttribute('visibility', on ? 'visible' : 'hidden');
       nums[i].textContent = v && !bal ? (split ? camTxt(v) : signed(v)) : '';
-      wedges[i].classList.toggle('sel', i === sel() || all);
-    }
-    poly.setAttribute('d', bal ? '' : d + 'Z');
+    });
+    if (split) { const [x, y] = pts[at] ?? [C, C]; spoke.setAttribute('x2', String(x)); spoke.setAttribute('y2', String(y)); }
+    else poly.setAttribute('d', `M${pts.join('L')}Z`);
+    picked.setAttribute('d', at < 0 ? '' : slicePath(at));
     if (bal) { hubName.textContent = 'Balance'; hubVal.textContent = signed(l.tone_balance ?? 0); selName.textContent = 'Tone Balance'; selName.style.setProperty('--sw', 'transparent'); }
     else if (all) { hubName.textContent = 'Sat. All'; hubVal.textContent = signed(allVal()); selName.textContent = 'All colours'; selName.style.setProperty('--sw', 'conic-gradient(' + PIE.join(',') + ')'); }
     else {
@@ -712,10 +754,11 @@ function hslPanel(l: Look, changed: () => void, kind: 'colour' | 'split'): HTMLE
       selName.textContent = nm; selName.style.setProperty('--sw', SPLIT_COLOURS[sel()][1]);
     }
     if (syncBar) syncs.forEach((f) => f());
+    tracks.forEach((f) => f());
   }
   svg.addEventListener('keydown', (e) => {
     const k = (e as KeyboardEvent).key;
-    if (k === 'ArrowLeft') move(-1); else if (k === 'ArrowRight') move(1);
+    if (k === 'ArrowLeft') move(-1, '.hsl-wheel'); else if (k === 'ArrowRight') move(1, '.hsl-wheel');
     else if (bal && (k === 'ArrowUp' || k === 'ArrowDown')) { const v = Math.max(-5, Math.min(5, (l.tone_balance ?? 0) + (k === 'ArrowUp' ? 1 : -1))); if (v) l.tone_balance = v; else delete l.tone_balance; changed(); draw(); checkpoint(); }
     else if (k === 'ArrowUp' || k === 'ArrowDown') { setValue(sel(), (all ? allVal() : valueOf(sel())) + (k === 'ArrowUp' ? 1 : -1)); draw(); checkpoint(); }
     else if (!bal && (k === '0' || k === 'Delete' || k === 'Backspace')) { setValue(sel(), 0); draw(); checkpoint(); }
@@ -725,29 +768,28 @@ function hslPanel(l: Look, changed: () => void, kind: 'colour' | 'split'): HTMLE
   // Mouse / touch: press on a colour to pick it, drag out or in to set its value (the bar follows: out = +, in = −).
   // On Shadows / Highlights the colour follows the pointer too. A press without a drag only picks the colour.
   const polar = (e: PointerEvent) => {
-    const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * SZ - C, y = ((e.clientY - r.top) / r.height) * SZ - C;
-    const a = (Math.atan2(x, -y) + 2 * Math.PI) % (2 * Math.PI);
-    return { i: Math.round(a / (Math.PI / 6)) % 12, rad: Math.hypot(x, y) };
+    const r = svg.getBoundingClientRect();
+    return wheelAt(((e.clientX - r.left) / r.width) * SZ, ((e.clientY - r.top) / r.height) * SZ);
   };
   let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
   svg.addEventListener('pointerdown', (e) => {
     if (bal) return;
-    const { i, rad } = polar(e);
-    if (rad > R1 + 16 || e.button !== 0) return;
+    const { i, r } = polar(e);
+    if (r > HSL_WHEEL.rim[1] + 16 || e.button !== 0) return;
     if (all) { pick(i); return; }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
     svg.setPointerCapture(e.pointerId);
-    pick(i);
+    draft(() => pick(i));
     draw(); svg.focus({ preventScroll: true, focusVisible: false } as FocusOptions); e.preventDefault();
   });
   svg.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
     drag.moved = true;
-    const { i, rad } = polar(e);
-    const w = ((rad - RZ) / RB) * 5, v = Math.round(split ? w + SPLIT_STEPS / 2 : w);
-    if (split) { setValue(i, v); draw(); }
-    else if (v !== valueOf(sel())) { setValue(sel(), v); draw(); }
+    const { i, r, hsl, tint } = polar(e);
+    if (!split && hsl === valueOf(sel())) return;
+    draft(() => { if (split) setValue(r < 8 ? sel() : i, tint); else setValue(sel(), hsl); });   // near the centre the direction says nothing
+    draw();
   });
   const endDrag = (e: PointerEvent) => { if (drag && e.pointerId === drag.id) { drag = null; checkpoint(); } };
   svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag);
@@ -757,44 +799,20 @@ function hslPanel(l: Look, changed: () => void, kind: 'colour' | 'split'): HTMLE
 
   const tabs = h('div', { class: 'tabs cam-tabs', role: 'tablist' }, ...(split ? SPLIT_TABS : COLOUR_TABS).map((t) => h('button', {
     role: 'tab', 'aria-selected': String(t === tab), class: t === tab ? 'on' : '',
-    onclick: () => { if (split) S.stab = t; else S.tab = t; renderEditor(); },
+    onclick: () => { if (split) S.stab = t; else S.tab = t; show('[role=tab][aria-selected=true]'); },
   }, TAB_NAME[t], tabHas(t) ? h('span', { class: 'dot' }) : null)));
-  const resetPage = () => {
-    if (bal) delete l.tone_balance;
-    else if (split) { if (l.split) setSplit({ ...l.split, [tab]: 0 } as Split); }
-    else l[tab as 'sat'].fill(0);
-    renderEditor(); changed();
-  };
   const ctl = bal ? null : h('div', { class: 'hw-ctl' },
-    h('button', { class: 'icon', title: 'Previous colour (front dial)', 'aria-label': 'Previous colour', onclick: () => move(-1) }, '‹'),
+    h('button', { class: 'icon hw-prev', title: 'Previous colour (front dial)', 'aria-label': 'Previous colour', onclick: () => move(-1, '.hw-prev') }, '‹'),
     selName,
-    h('button', { class: 'icon', title: 'Next colour (front dial)', 'aria-label': 'Next colour', onclick: () => move(1) }, '›'));
+    h('button', { class: 'icon hw-next', title: 'Next colour (front dial)', 'aria-label': 'Next colour', onclick: () => move(1, '.hw-next') }, '›'));
 
-  if (!split) {
-    const hp = helpParts('Color wheel (HSL)', [
-      'Changes the 12 colours of the wheel one at a time, as the camera\'s colour wheel: Hue (turns a colour toward its clockwise neighbour, +: Yellow → Orange), Saturation (how strong it is), Luminance (darker or brighter), ±5 each.',
-      'The bar under the wheel shows the selected colour\'s H, S and L together, as the camera from v0.41; a letter opens its page. On Saturation, ‹ past the first colour (or › past the last) gives all colours at once, "Sat. All": the value then moves all 12 together.',
-      'How to use: pick a page, then drag a colour\'s corner out (+) or in (−), or pick a colour with ‹ › and use the bar or ↑ ↓ on the wheel. Double-click a colour on the ring to zero it; Reset page zeroes the whole page.',
-      'On the camera (v0.41): Picture Mode › Color wheel; the front dial picks the colour, the rear dial sets it, INFO steps H, S, L. Up to v0.40.3 the same values are on the Color, Hue and Luminance pages.']);
-    return h('div', { class: 'group cam' },
-      h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon('wheel'), 'Color wheel (HSL)', hp.q),
-        h('button', { class: 'link', onclick: resetPage }, 'Reset page')),
-      tabs, hp.box, svg, ctl, bar);
-  }
   const s = sp(), tbNote = bal && !l.split ? h('p', { class: 'help' }, 'This film has no split tone yet: Balance does nothing until Shadows or Highlights has a colour.') : null;
-  const hp = helpParts('Split toning', [
-    'Tints the shadows and the highlights of the photo toward one colour each. Shadows and Highlights: pick the colour on the wheel, then set the strength 0–10 (10 = v0.26\'s +5); one colour each. Balance (Tone Balance, −5 to +5) moves where the two tints meet: − lets the shadow colour reach further up, + lets the highlight colour reach further down.',
-    'How to use: pick Shadows or Highlights, click a colour (or ‹ ›), then set the strength with the bar; Balance has no wheel, only its value. The bar shows S, B and H together.',
-    fwLine('Firmware', 'split toning needs v0.26; the odd steps (1, 3 … 9) and Balance need v0.28.'),
-    'On the camera (v0.41): Picture Mode › Split toning, its own row under the Color wheel; INFO steps Shadows, Balance, Highlights. Up to v0.40.3: the Color wheel\'s Shadows and Highlights pages and the Tone Balance row.']);
-  return h('div', { class: 'group cam' },
-    h('div', { class: 'cam-head' }, h('span', { class: 'lbl' }, pmIcon('tb'), 'Split toning', hp.q),
-      h('button', { class: 'link', onclick: resetPage }, 'Reset page')),
-    tabs, hp.box,
-    !om3Fw25() ? h('p', { class: 'warn' }, h('b', {}, 'Needs firmware v0.26: '), 'Export is set to an older firmware, so split toning is not previewed or saved. Choose "v0.26 or later" under Export › Firmware on the camera.') : null,
-    om3Fw25() && !om3Fw28() && (toSteps(s.sh) % 2 || toSteps(s.hl) % 2) ? h('p', { class: 'warn' }, h('b', {}, 'Half steps need firmware v0.28: '), 'the export is set to an older firmware, so odd strengths are saved and previewed one step higher. Choose "v0.28 or later" under Export › Firmware on the camera.') : null,
-    bal && !om3Fw28() ? h('p', { class: 'warn' }, h('b', {}, 'Needs firmware v0.28: '), 'the export is set to an older firmware, so Balance is not previewed or saved. Choose "v0.28 or later" under Export › Firmware on the camera.') : null,
-    svg, ctl, bar, tbNote);
+  return [
+    tabs,
+    split && !om3Fw25() ? h('p', { class: 'warn' }, h('b', {}, 'Needs firmware v0.26: '), 'Export is set to an older firmware, so split toning is not previewed or saved. Choose "v0.26 or later" under Export › Firmware on the camera.') : null,
+    split && om3Fw25() && !om3Fw28() && (toSteps(s.sh) % 2 || toSteps(s.hl) % 2) ? h('p', { class: 'warn' }, h('b', {}, 'Half steps need firmware v0.28: '), 'the export is set to an older firmware, so odd strengths are saved and previewed one step higher. Choose "v0.28 or later" under Export › Firmware on the camera.') : null,
+    split && bal && !om3Fw28() ? h('p', { class: 'warn' }, h('b', {}, 'Needs firmware v0.28: '), 'the export is set to an older firmware, so Balance is not previewed or saved. Choose "v0.28 or later" under Export › Firmware on the camera.') : null,
+    svg, ctl, bar, tbNote].filter((n): n is NonNullable<typeof n> => !!n);
 }
 
 /** The Tone Curve's first page (the camera's Highlight & Shadow): the five-point tone curve, as the camera from v0.41 (camera-tested as p4, 2026-11-23): Blacks,
@@ -1337,7 +1355,7 @@ function exposureSlider(): HTMLElement {
       out.textContent = evLabel(v); row.classList.toggle('on', v !== 0);
       if (queued) return;
       queued = true;
-      requestAnimationFrame(() => { queued = false; pvEv = Number(inp.value) / 3; schedulePreview(); });
+      requestAnimationFrame(() => { queued = false; pvEv = Number(inp.value) / 3; draft(schedulePreview); });
     },
     ondblclick: () => { inp.value = '0'; inp.dispatchEvent(new Event('input')); } });
   row.append(h('span', {}, 'Exposure'), inp, out, h('span', { class: 'ev-tag' }, 'preview only'));
@@ -1588,7 +1606,7 @@ function renderRawCtl() {
     const kel = k === 'kelvin';
     const { inp, out } = slider(kel ? 2000 : -100, kel ? 14000 : 100, wb[k], (v) => set(k, v), kel ? (v) => `${v} K` : undefined, `Raw ${label}`);
     if (kel) inp.step = '50';
-    inp.classList.add(cls);
+    inp.classList.add('grad', cls);
     return h('div', { class: 'crow pwb-row' }, h('span', { class: 'cname' }, label), steps(inp), out);
   };
   const hp = helpParts('Raw white balance', [
@@ -1757,6 +1775,7 @@ function removeOwn(id: string) {
   const i = own.findIndex((p) => p.id === id);
   if (i < 0) return;
   const [gone] = own.splice(i, 1);
+  renders.cancel(gone.id);
   if (gone.key) shelf?.remove(gone.key).catch(() => {});
   renderOwn();
   if (S.image === id) pickImage(own[Math.min(i, own.length - 1)]?.id ?? samples()[0].id);
@@ -1764,21 +1783,20 @@ function removeOwn(id: string) {
 
 function removeAllOwn() {
   const showing = own.some((p) => p.id === S.image);
-  own.length = 0; tileJobs.cancel(); renderOwn();
+  tileJobs.cancel(); own.forEach((p) => renders.cancel(p.id)); own.length = 0; renderOwn();
   shelf?.clear().catch(() => {});
   if (showing) pickImage(samples()[0].id);
 }
 
 /** One grid picture: the current film on the small copy, at the preview's Image Aspect. */
 function drawTile(p: OwnPhoto) {
-  const src = exposed(p.small, pvEv), cr = cropRect(src.width, src.height, S.aspect), cv = p.tile;
-  if (cv.width !== cr.w || cv.height !== cr.h) { cv.width = cr.w; cv.height = cr.h; }
-  const ctx = cv.getContext('2d')!;
-  const l = cur();
-  if (!l) { ctx.putImageData(src, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h); return; }
-  const out = ctx.createImageData(src.width, src.height);
-  renderLook(src, out, splitPv(l), { advice: true, camera: CAM, crop: cr, quiet: true });
-  ctx.putImageData(out, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h);
+  const cr = cropRect(p.small.width, p.small.height, S.aspect), cv = p.tile, l = cur();
+  const put = (img: ImageData) => {
+    if (cv.width !== cr.w || cv.height !== cr.h) { cv.width = cr.w; cv.height = cr.h; }
+    cv.getContext('2d')!.putImageData(img, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h);
+  };
+  if (!l) { renders.cancel(p.id); put(exposed(p.small, pvEv)); return; }
+  renders.draw({ target: p.id, photo: p.small, job: { ...jobFor(splitPv(l)), side: TILE_PX }, done: (r) => put(r.img) });
 }
 
 /** The photo frame: the photo's shape, as wide as the pane allows but no taller than 70% of the window (60% with
@@ -1809,44 +1827,79 @@ let frameWH: [number, number] | null = null;
 const refit = () => { if (frameWH) sizeFrame(...frameWH); };
 WIDE.addEventListener('change', refit);
 
+/** Draws films on photos away from the page (src/renderqueue.ts). */
+const renders = new RenderQueue(() => (typeof Worker === 'undefined' ? null : new Worker(new URL('./renderworker.ts', import.meta.url), { type: 'module' }) as Port));
+const jobFor = (look: Look): RenderJob => ({ look, aspect: S.aspect, stops: pvEv, hueSteps: hueStepsNow(), side: Infinity });
+/** How long after the last change of a drag the full-size picture is drawn. */
+const SETTLE_MS = 150;
+let settleTimer = 0;
+let msPerPixel = 1e-4;                                     // of the pictures drawn lately; the first one corrects it
+let pvHalation: Rendered['halation'] = null;            // what Halation did on the full-size preview
+
 function schedulePreview() {
   // the grid redraws one picture at a time, shortly after the last change (a slider drag moves the big preview only)
-  if (own.length) tileJobs.run(own.map((p) => () => drawTile(p)), 150);
-  if (previewQueued) return;
-  previewQueued = true;
+  if (own.length) tileJobs.run(own.map((p) => () => drawTile(p)), SETTLE_MS);
+  clearTimeout(settleTimer);
+  settleTimer = drafting ? window.setTimeout(settlePreview, SETTLE_MS) : 0;
+  const moving = drafting;
+  if (previewQueued) { previewMoving &&= moving; return; }
+  previewQueued = true; previewMoving = moving;
   requestAnimationFrame(() => {
     previewQueued = false;
     drawCmpTable();
-    if (!srcData || !canvas) return;
-    const cr = cropRect(srcData.width, srcData.height, S.aspect);   // Image Aspect: the part the camera keeps
-    if (canvas.width !== cr.w || canvas.height !== cr.h) { canvas.width = cr.w; canvas.height = cr.h; }
-    sizeFrame(cr.w, cr.h);
-    // Before: the untouched photo (drawn once per photo and crop), or the film Compare shows
-    const src = exposed(srcData, pvEv), cmp = cmpChoice ? cmpLook(cmpChoice) : null;
-    const key = `${S.aspect}|${pvEv}|${cmp ? `${cmpChoice}|${JSON.stringify(cmp)}|${rawAfterSrc(splitPv(cmp)) ? 1 : 0}` : ''}`;
-    if (beforeOf !== srcData || beforeCv.dataset.aspect !== key) {
-      beforeCv.width = cr.w; beforeCv.height = cr.h;
-      const bctx = beforeCv.getContext('2d')!;
-      if (cmp) drawLookOn(bctx, src, cmp, cr); else bctx.putImageData(src, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h);
-      beforeOf = srcData; beforeCv.dataset.aspect = key;
-    }
-    const ctx = canvas.getContext('2d')!;
-    const l = libShow?.look ?? cur();
-    if (!l) { ctx.putImageData(src, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h); return; }
-    drawLookOn(ctx, src, l, cr);
-    afterPreview?.();
+    drawPreview(previewMoving);
   });
 }
-/** A look on the photo in a preview canvas, cut for Image Aspect. A raw photo under a film with a WB mode is the raw
- *  developed at the film's WB (as the camera shoots with it), so the film's WB is not added on top of the photo's. */
-function drawLookOn(ctx: CanvasRenderingContext2D, src: ImageData, l: Look, cr: ReturnType<typeof cropRect>) {
-  const out = ctx.createImageData(src.width, src.height);
-  const lk = splitPv(l), raw = rawAfterSrc(lk), alt = raw && exposed(raw, pvEv);
-  if (alt && alt.width === src.width && alt.height === src.height) {
-    const { film_wb: _fw, ...noWb } = lk;
-    renderLook(alt, out, noWb, { advice: true, camera: CAM, crop: cr });
-  } else renderLook(src, out, lk, { advice: true, camera: CAM, crop: cr });
-  ctx.putImageData(out, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h);
+let previewMoving = false;
+/** A drag paused or ended: its full-size picture now. */
+function settlePreview() {
+  if (!settleTimer) return;
+  clearTimeout(settleTimer); settleTimer = 0;
+  if (previewQueued) previewMoving = false; else drawPreview(false);
+}
+/** The big preview: a quick small picture first when the full size takes long, and the full size unless a drag is on. */
+function drawPreview(moving: boolean) {
+  if (!srcData || !canvas) return;
+  const photo = srcData, cr = cropRect(photo.width, photo.height, S.aspect), l = libShow?.look ?? cur();   // Image Aspect: the part the camera keeps
+  if (!l) { renders.cancel('after'); showAfter(exposed(photo, pvEv), cr); drawBefore(photo, cr); return; }
+  const side = draftSide(photo.width, photo.height, msPerPixel);
+  const draw = (small: number | null) => drawLook('after', photo, l, small, (r) => {
+    msPerPixel = r.ms / (r.img.width * r.img.height);
+    showAfter(r.img, cr); drawBefore(photo, cr);
+    if (!small) { pvHalation = r.halation; afterPreview?.(); }
+  });
+  if (side) draw(side);
+  if (!side || !moving) draw(null);
+}
+/** A picture of the whole photo (any size) in the big canvas, cut for Image Aspect. */
+function putPicture(cv: HTMLCanvasElement, img: ImageData, cr: ReturnType<typeof cropRect>) {
+  if (cv.width !== cr.w || cv.height !== cr.h) { cv.width = cr.w; cv.height = cr.h; }
+  const ctx = cv.getContext('2d')!, c = cropRect(img.width, img.height, S.aspect);
+  if (c.w === cr.w && c.h === cr.h) { ctx.putImageData(img, -cr.x, -cr.y, cr.x, cr.y, cr.w, cr.h); return; }
+  draftCv.width = img.width; draftCv.height = img.height;
+  draftCv.getContext('2d')!.putImageData(img, 0, 0);
+  ctx.drawImage(draftCv, c.x, c.y, c.w, c.h, 0, 0, cr.w, cr.h);
+}
+const draftCv = document.createElement('canvas');
+function showAfter(img: ImageData, cr: ReturnType<typeof cropRect>) {
+  putPicture(canvas, img, cr);
+  if (frameWH?.[0] !== cr.w || frameWH[1] !== cr.h) sizeFrame(cr.w, cr.h);
+}
+/** Before: the untouched photo (drawn once per photo and crop), or the film Compare shows. */
+function drawBefore(photo: ImageData, cr: ReturnType<typeof cropRect>) {
+  const cmp = cmpChoice ? cmpLook(cmpChoice) : null;
+  const key = `${S.aspect}|${pvEv}|${cmp ? `${cmpChoice}|${hueStepsNow()}|${JSON.stringify(splitPv(cmp))}|${rawAfterSrc(splitPv(cmp)) ? 1 : 0}` : ''}`;
+  if (beforeOf === photo && beforeCv.dataset.aspect === key) return;
+  beforeOf = photo; beforeCv.dataset.aspect = key;
+  if (cmp) drawLook('before', photo, cmp, null, (r) => putPicture(beforeCv, r.img, cr));
+  else { renders.cancel('before'); putPicture(beforeCv, exposed(photo, pvEv), cr); }
+}
+/** A look on the photo, for one side of the preview. A raw photo under a film with a WB mode is the raw developed at the
+ *  film's WB (as the camera shoots with it), so the film's WB is not added on top of the photo's. */
+function drawLook(target: 'before' | 'after', photo: ImageData, l: Look, side: number | null, done: (r: Rendered) => void) {
+  const lk = splitPv(l), raw = rawAfterSrc(lk), alt = raw && raw.width === photo.width && raw.height === photo.height ? raw : null;
+  const { film_wb: _fw, ...noWb } = lk, job = jobFor(alt ? noWb : lk);
+  renders.draw({ target, photo: alt ?? photo, job: side ? { ...job, side } : job, draft: !!side, rank: target === 'after' ? 2 : 1, done });
 }
 /** The open editor's notes that depend on the preview (Halation: shown or not on this photo). */
 let afterPreview: (() => void) | null = null;
@@ -2620,7 +2673,7 @@ function renderOm3Editor(l: Look) {
       ...(() => {
         const note = h('p', {});
         const show = () => {                     // after each preview: is the glow on this photo?
-          const v = l.halation ?? 0, r = lastHalation;
+          const v = l.halation ?? 0, r = pvHalation;
           note.hidden = !v || (om3Fw28() && r !== 'off' && r !== 'none');
           if (!om3Fw28()) { note.className = 'warn'; note.replaceChildren(h('b', {}, 'Needs firmware v0.28: '), 'the export is set to an older firmware, so Halation is not previewed or saved. Choose "v0.28 or later" under Export › Firmware on the camera.'); }
           else if (r === 'off') { note.className = 'help'; note.replaceChildren(h('b', {}, 'Not on this photo: '), 'like the camera, Halation fades out in bright, daylight photos. Pick a night photo with lights, such as Night street or Blue hour, to see it.'); }

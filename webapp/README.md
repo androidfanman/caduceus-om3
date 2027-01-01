@@ -62,6 +62,10 @@ cakelesscoder's own tool for the E-P7.
 | `src/library.ts` | The Library's sections, makers and order |
 | `src/backup.ts` | Save backup / Import backup |
 | `src/exposure.ts` | The preview's Exposure |
+| `src/lab.ts` | The color math shared by the preview and the slider tracks: sRGB and light, Y / Cb / Cr |
+| `src/hslwheel.ts` | The wheel for the Color wheel (HSL) and Split toning: the disc and where its dots sit |
+| `src/slidertrack.ts` | The colors behind the H / S / L and Shadows / Balance / Highlights sliders, from the preview's own color math |
+| `src/renderqueue.ts`, `src/renderworker.ts`, `src/renderjob.ts` | The preview drawn away from the page: the newest change first, a smaller picture while you drag, on the page when the browser has no workers |
 | `src/rawcache.ts`, `src/rawworker.ts` | Quicker raw photos: unpacked away from the page, the last few kept |
 | `src/photos.ts`, `src/photostore.ts` | Your own photos in the preview, and keeping them for your next visit |
 | `src/theme.css`, `src/fonts/` | Look of the tour and guide pages, and the self-hosted fonts |
