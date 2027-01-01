@@ -36,6 +36,7 @@
  .include "stock.inc"
  .include "keys.inc"
  .include "slot.inc"
+ .include "native.inc"            /* #203: native films' picture modes */
  .include "screeninfo.inc"        /* screen info: ids, SICHK */
  .include "peakmenu.inc"          /* peaking from the menu: its ids, PKCHK (peakmenu.s) */
 .section .hook_color,"ax"
@@ -114,7 +115,7 @@
  .byte 0xcb,0xcb,0xcb
 .section .hook_pmod,"ax"
  jmp fl_pmod                      /* stock 0x6129ba07: clr d3; mov 0x6037ec10,a2 (its first 5 bytes); v0.24 film test 6:
-                                   * fl_pmod first (a COLOR holding a film), then ed_pmod */
+                                   * fl_pmod first (a film's picture mode), then ed_pmod */
 
 /* ------------------------------------------------------------------ section-1 tail */
 .section .ext1,"ax"
@@ -133,31 +134,9 @@
  bne \miss
  .endm
 
-/* PROFID miss: the facade id in d0 is the 12 o'clock id (928 + 12k) of the open editor on the Profiles page.
- * Uses d2, d3, a2 (a2 = P on a hit); d0, d1, a0, a1 kept. */
- .macro PROFID miss
- PVAL \miss
- movbu (AXIS,a2),d3
- cmp 4,d3
- bne \miss
- movbu (EDK,a2),d3
- cmp 4,d3
- bcc \miss
- mov d3,d2
- add d2,d2
- add d3,d2
- asl2 d2
- add 928,d2
- mov d0,d3
- exthu d3
- cmp d2,d3
- bne \miss
- .endm
-
-
 /* in d0 = setting id; hit: a2 = P, d2 = 64*slot + sector, d3 = 0 Light / 1 Hue. Uses d2, d3, a2 only.
  * COLOR1..4 sector ids 928..975 (12 per profile, UI sector order), P valid, marker, axis 1 (Light) or 2 (Hue). */
- .macro WHERE miss
+ .macro WHERE miss, film=1
  mov d0,d2
  exthu d2
  add -928,d2
@@ -176,34 +155,29 @@
  mov (EMARK,a2),d3
  cmp EMAGIC,d3
  bne \miss
+ .if \film                       /* #203: COLOR 1's ids while a film is on: slot 4 */
+ mov mdr,d3
+ add -4,sp
+ call fo_ws,[],12
+ add 4,sp
+ mov d3,mdr
+ .endif
  movbu (AXIS,a2),d3
  add -1,d3
- cmp 4,d3                         /* 1..4: Light, Hue, Extras, Film */
+ cmp 3,d3                         /* 1..3: Light, Hue, Extras */
  bcc \miss
  .endm
 
 /* after WHERE: a2 = the cell's address - 32 (read with (32,a2)); WB page: only Yellow (A-B, +26) and Green (G-M, +27),
  * any other slice -> \none. Uses d2, d3, a2. */
  .macro CELL none
- cmp 3,d3                         /* Looks page: only 12 o'clock -> the profile's look number P+LIDX+k */
- bne 76f
- mov d2,d3
- and 63,d3
- cmp 0,d3
- bne \none
- mov d2,d3
- lsr 6,d3
- add d3,a2
- add LIDX-32,a2
- bra 74f
-76:
  cmp 2,d3                         /* v0.20 Extras page: slice 0..9 (1..10 clockwise from 12 o'clock) -> slot byte xt_tab */
  bne 71f
  mov d2,d3
  and 63,d3
  cmp 10,d3
  bcc \none
- and 0xc0,d2
+ and 0x1c0,d2
  add a2,d2                        /* P + 64*slot */
  mov xt_tab,a2
  add d3,a2
@@ -262,6 +236,7 @@ pr_go:
 pr_gout:
  ret [d2,d3,a2,a3],36
 
+.section .ext15,"ax"               /* #203: out of .ext1 to make room there; reached only from section 6 and later */
 /* ed_trig (frame 36): P valid + marker + dirty == 1 + hl_ok (card mounted)
  * -> dirty = 0, one ub_save, status byte = its result. */
 ed_trig:
@@ -314,9 +289,9 @@ ed_get:
  call hb_rd,[d2,d3,a2,a3],48     /* HB_F */
  add 4,sp
  mov d3,mdr
- movbu (AXIS,a2),d3               /* sector ids only on the Hue / Light / Extras / Film pages: else 5f */
+ movbu (AXIS,a2),d3               /* sector ids only on the Hue / Light / Extras pages: else 5f */
  add -1,d3
- cmp 4,d3
+ cmp 3,d3
  bcc 5f
  movbu (EDK,a2),d3                /* -> sector id 928 + 12k + slice of the open editor */
  cmp 4,d3
@@ -377,7 +352,7 @@ ed_default:
  cmp 0,a1
  beq d_stock
  movm [d2,d3,a2],(sp)
- WHERE d_miss
+ WHERE d_miss, 0
  clr d0
  mov d0,(a1)
  movm (sp),[d2,d3,a2]
@@ -397,10 +372,6 @@ ed_set:
  blt s_bad
  cmp 5,d1
  bgt s_bad
- cmp 3,d3
- bne 1f
- jmp s_look                       /* Looks page (sec 3) */
-1:
  cmp 2,d3
  beq s_x
  cmp 0,d3
@@ -409,7 +380,7 @@ ed_set:
 4:
  add 32,d2
  movbu d1,(d2,a2)                 /* the value first ... */
- and 0xc0,d2                      /* 64*slot (32 + 12 + 11 < 64) */
+ and 0x1c0,d2                     /* 64*slot (32 + 12 + 11 < 64) */
  add SLOT_BASE + SLOT_FLAGS,d2
  movbu (d2,a2),d1
  or 2,d1
@@ -418,9 +389,9 @@ s_cur:                            /* wheel pages: d2 = P offset of a byte in slo
  mov d2,d0                        /* writes COLOR k's cursor 2197 + k (~17k instructions; the sector id's write re-checks */
  add -32,d0                       /* 37 more settings, ~375k). The cursor write redraws the wheel (k_cur's poke). */
  lsr 6,d0
+ and 3,d0                         /* #203: slot 4, a film's: COLOR 1's cursor */
  add 2197,d0
 s_dirty:                        /* test 16: hand edits belong to the selected bank profile (saved back at the half-press) */
-s_dirty2:
  mov 1,d1
  movbu d1,(DIRTY,a2)              /* ... then dirty (saved to the card on the next half-press) */
  mov d0,d2
@@ -449,7 +420,7 @@ s_x:                              /* Extras page: d2 = 64*slot + slice, d1 = val
  movbu (a3),d3
  cmp 0,d3
  beq s_bad
- and 0xc0,d2
+ and 0x1c0,d2
  add 32,d2
  add d3,d2                        /* 64*slot + 32 + byte */
  movbu (1,a3),d3                  /* (v0.21: the dial itself now stops at the cell's range, pf_cnt / pf_vbi) */
@@ -464,7 +435,7 @@ s_x:                              /* Extras page: d2 = 64*slot + slice, d1 = val
  movbu (a3),d3
  cmp 28,d3
  bcc 7f                           /* not WB */
- and 0xc0,d2
+ and 0x1c0,d2
  add SLOT_BASE + SLOT_WB_FLAGS,d2 /* ... then wb_flags (+25): bit0 on, bit7 off */
  movbu (d2,a2),d1
  or 1,d1
@@ -479,10 +450,9 @@ s_stock:
  jmp manager
 
 /* ed_init <- COLOR1-4 editor records +4 (stock 0x6122393a, CALLS, d0 = the editor key 0x1540..0x1543, a0 parent).
- * Test 18: with a profile bank, a new editor starts on the Profiles page (axis 4), else on Saturation. The page,
- * EDK (this editor's COLOR, from d0) and the first-use marker are set before the stock init, so the children build
- * their value lists for that page (count / value-by-index: Profiles 0..5). INFO order unchanged:
- * Profiles -> Saturation -> (All) -> Hue -> Light -> WB/BW -> Profiles. Registers as at entry for the stock init. */
+ * A new editor starts on the Saturation page. The page, EDK (this editor's COLOR, from d0) and the first-use marker are
+ * set before the stock init, so the children build their value lists for that page. Registers as at entry for the
+ * stock init. */
 ed_init:
  movm [d3,a2],(sp)
  PVAL i_out
@@ -495,6 +465,8 @@ i_out:
  movm (sp),[d3,a2]
  jmp stock_init
 
+
+.section .ext1,"ax"
 
 /* wb_get <- the 12 WB fine-tune reads (`mov 34041|38521,d0; mov 0,a0; clr d1; call 0x60063380,[d2,d3],12`): capture
  * WB resolution 0x60457982.., pipeline params 0x604631b2/c5, WB record 0x604876c3/d8; and the 9 Auto WB ones (keys
@@ -510,10 +482,12 @@ wb_get:
 1:
  jmp getter
 
+.section .ext15,"ax"               /* #203: out of .ext1, read only from filmwb.s (.ext15) */
 .balign 2
 hl_lut:                           /* +0: lightness raw[ui+7] (15 hw); +30: perm[12]. Hue: hue_tab (#172, .ext12) */
  .hword -300,-250,-200,-150,-100,-50,-25,0,25,50,100,150,200,250,300
  .byte 0,2,4,6,8,10,1,3,5,7,9,11
+.section .ext1,"ax"
 ext1_end:
 
 /* ------------------------------------------------------------------ section-4 tail */
@@ -617,7 +591,7 @@ sd_pub:
  movhu d0,(STATE)                 /* publish: the colour hook switches to the block */
  call gd_load,[d2,d3,a2,a3],28    /* editor guide pictures from C:\OM3MOD\GUIDES.BIN (optional) */
  call ub_pfl,[d2,d3,a2,a3],28     /* the films: the camera's, or new ones from C:\OM3MOD\LOOKS.BIN (films in camera memory) */
- call nm_ex,[d2,d3,a2,a3],36      /* profile name pictures from C:\OM3MOD\NAMES.BIN (test 17); v0.28 pc1: then ex_live */
+ call ex_live,[d2,d3,a2,a3],48
  bra sd_out                       /* block kept for the rest of the power-on */
 sd_free:
  mov a2,a0
@@ -903,7 +877,7 @@ k_set:
  call k_cur,[a2],8                  /* poke: the cursor setting re-written with its own value */
  cmp 0,d0
  bne 10f                          /* no value (yet): no poke */
- call st_kc,[],0                  /* w8: on the Split toning row's Shadows / Highlights, the tint's colour (stwheel.s) */
+ call st_kc,[],4                  /* w8: on the Split toning row's Shadows / Highlights, the tint's colour (stwheel.s) */
  call facade,[],4
  mov (a0),a2
  mov (4,a2),a2                    /* SetValue(id, mode 0, value) */
@@ -934,7 +908,7 @@ f_no:
  movm (sp),[d2,d3,a2,a3]
  jmp stock_info
 
-.section .ext1,"ax"                /* v0.20 test 5: k_cur moved from the sec-6 tail (x_load) */
+.section .ext15,"ax"               /* v0.20 test 5: k_cur moved from the sec-6 tail (x_load); #203: out of .ext1 */
 /* k_cur: `call k_cur,[a2],8` from ed_info's frame (sp = ed_info's sp - 8: its (12) is our (20), its (16) our (24)):
  * facade GetValue(cursor id, &value) -> d0 (0 = ok). Keeps d2/d3/a2/a3. */
 k_cur:
@@ -951,7 +925,7 @@ k_cur:
 /* ed_poly <- the 48 sector reads of the Color Profile wheel drawing (0x60b1d0ca..0x60b1d354, case 6: profile = setting 903,
  * cursor 2197.., 12 x `mov id,d0; call 0x603f039d,[],4; movbu d0,(160+i,sp)`). Entered `call ed_poly,[],4`, d0 = id.
  * Hue / Light page: the value the editor shows (-5..5), so the wheel outline follows the page.
- * Otherwise jmp 0x603f039d (the stock getter body) with every register as at entry. Keeps d2/d3/a2/a3. */
+ * Otherwise jmp sget (the same body; a film's own value for COLOR 1's ids, fo_get) with every register as at entry. Keeps d2/d3/a2/a3. */
 ed_poly:
  movm [d2,d3,a2],(sp)
  WHERE p_miss
@@ -973,9 +947,7 @@ ed_poly:
  ret [],4
 p_miss:
  movm (sp),[d2,d3,a2]
- jmp aget
-
-ext6_end:
+ jmp sget
 
 /* ------------------------------------------------------------------ section-10 tail: editor guide pictures
  * GUIDES.BIN: 'OM3G' | u32 total | u32 CRC-32 of bytes 12.. | u16 175 | u16 50 | u32 s1 | u32 s2 | 8 zero |
@@ -1153,10 +1125,6 @@ gd_set:
  bne 9f
  mov (GPTR,a2),a1
  mov (16,a0),d1
- add -4,sp
- call nm_own,[],0                 /* a name picture of ours: d1 = GSTOCK_P */
- add 4,sp
- mov (GPTR,a2),a1
  cmp GSTOCK_P,d1
  beq 1f
  cmp 0,a1
@@ -1165,16 +1133,6 @@ gd_set:
  sub d2,d1                        /* payload - G */
  cmp 24576,d1
  bcc 9f
-1:
- cmp 4,d0
- bne 1f
- add -4,sp
- call nm_pick,[],0                /* Profiles page: the selected profile's name picture, if NAMES.BIN has one */
- add 4,sp
- cmp 0,d0
- beq 9f
- mov 4,d0
- mov (GPTR,a2),a1
 1:
  jmp tg_sel                       /* v0.26: Shadows / Highlights -> their pictures in TONES.BIN (tg_sel) */
 9:
@@ -1290,12 +1248,14 @@ e_no:
 /* ed_pmod <- jmp from 0x6129ba07, stock "COLOR profile changed?" (d0 picture mode 54/55/56/64 = COLOR1/2/3/4; its 18
  * settings at 0x6037ec10/eca0/ed30/edc0, 8-byte entries, id at +4). The same loop as stock but through ed_isd0, so
  * the '*' after COLOR n (anything that differs from the factory defaults) also follows Hue, Light and WB, then the curves
- * record. Entered only from section 6 (fl_pmod, fl_sw). Frame: the caller's call [d2,d3,a2],16. */
+ * record. Entered only from section 6 (fl_pmod). Frame: the caller's call [d2,d3,a2],16. */
 ed_pmod:
  call fl_k,[],0
  mov d0,d3                        /* k */
  cmp 0,d0
  blt 5f
+ mov 1,d1                         /* #203: the COLOR's own settings, also while a film is on */
+ movbu d1,(fo_own)
  mov 144,d1                       /* COLOR k's 18 entries of 8 bytes: their ids */
  mul d1,d0
  add 0x6037ec10 + 4,d0
@@ -1317,12 +1277,15 @@ ed_pmod:
  bcs 2b
  mov d3,d2
  call ck_k0,[d2,d3,a2,a3],20      /* the curves record */
- ret [d2,d3,a2],16
+ bra 7f
 5:
  clr d0
  ret [d2,d3,a2],16
 6:
  mov 1,d0
+7:
+ clr d1
+ movbu d1,(fo_own)
  ret [d2,d3,a2],16
 
 /* ed_isdef <- the nine calls of stock "is at default" 0x6129bad6 (call [d2,d3,a2],24; d0 id -> d0 1 default, 0 changed).
@@ -1503,8 +1466,8 @@ t1:
  PVAL t9                          /* a2 = P (C no longer needed) */
  mov a2,a0
  add 32,a0
- clr d1                           /* any COLOR slot with Blacks/Whites? */
- mov 4,d2
+ clr d1                           /* any slot (COLOR 1-4, the film's) with Blacks/Whites? */
+ mov FL_FSLOT + 1,d2
 t2:
  movbu (SLOT_BLACKS,a0),d0
  or d0,d1
@@ -1519,8 +1482,8 @@ t2:
  clr d1
  mov 0,a0
  call getter,[d2,d3],12           /* keeps a2/a3 */
- add -1,d0
- cmp 4,d0
+ call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ cmp 5,d0
  bcc t9
  asl 6,d0
  add 32,d0
@@ -1592,86 +1555,10 @@ t9:
  jmp st_run                       /* split-tone probe st1 (ext11): ends with mov d3,a0; jmp tone_next */
 
 
-/* ------------------------------------------------------------------ section-3 tail: look library page (test 14)
- * LOOKS.BIN (written by the OM-3 Look Lab web tool): 'OM3K' | u32 total | u32 CRC-32 of bytes 12.. | u16 version 1 |
- * u16 n (1..16) | 16 zero | n x 32-B looks | n x 16-B names (ignored here). Look: hue[12] +0, light[12] +12 (s8 -5..5,
- * UI sector order), +24 wb on (0/1), +25 A-B, +26 G-M, +27 Blacks, +28 Whites (s8 -5..5), +29..31 zero.
- * P+LPTR = the checked heap copy (0 = none), P+LIDX+k = profile k's look number (0 = "My own"), P+BKUP+64k = the
- * slot entry as it was when profile k left look 0 (put back on the way to 0). Hand edits (s_dirty) and the resets set
- * the number back to 0. Not saved: after a power cycle the saved slot simply is "My own".
- *
- * (test 14: lk_up / lk_down <- COLOR1-4 editor records; test 15: s_look below instead) +12 / +16 (stock Up 0x61223ef7 / Down 0x612241b6: main-dial steps;
- * CALLS, d1 arg, a0 parent; neither reads d0 or a1). On the Looks page (axis 4, P valid, marker, looks loaded): one
- * look forward / back with wrap 0..n, the slot rewritten, dirty, children re-read and the cursor poked (as ed_event),
- * -> d0 1. Anything else: every register as at entry, jmp stock. Locals as ed_event: (4) d1, (8) a1, (12) cursor id,
- * (16) cursor value, (20) P, (24) d0. Stores: the heap block P, own frame. */
 .section .ext3,"ax"
-s_look:                           /* after WHERE (a2 = P, d2 = 64k + slice, d3 = 3); d0 id, d1 value, a0 inner, a1 mode */
- mov d2,d3                        /* Profile bank: 12 o'clock value 1..5 = bank profile, anything else = 0 (neutral). */
- and 63,d3                        /* Every value is accepted (the dial widget keeps what it asked for). */
- cmp 0,d3
- bne 8f
- mov (LPTR,a2),a3
- cmp 0,a3
- beq 8f
- lsr 6,d2                         /* k */
- add -24,sp                       /* (0) call scratch, (4) id, (8) inner, (12) mode, (16) k, (20) new profile */
- mov d0,(4,sp)
- mov a0,(8,sp)
- mov a1,(12,sp)
- mov d2,(16,sp)
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d0
- extb d0                          /* old value */
- movbu d1,(LIDX,a0)               /* new value: what the wheel and readout show */
- cmp 1,d1
- blt 1f
- cmp 5,d1
- ble 2f
-1:
- clr d1
-2:
- cmp 1,d0
- blt 1f
- cmp 5,d0
- ble 2f
-1:
- clr d0
-2:
- mov d1,(20,sp)
- cmp d0,d1
- beq 7f
- mov (16,sp),d2                   /* v0.21: leaving a look keeps it as saved (unsaved edits are dropped) */                   /* load the new one (0: neutral) into the slot and the camera's own settings */
- mov (20,sp),d3
- mov (8,sp),a0
- mov (12,sp),a1
- call fl_sw,[d2,d3,a2,a3],40     /* v0.24: the look being left keeps its changes, then pf_put */
- mov 4,d0
- call gd_set,[d2,a2],8            /* test 17: the name picture of the new profile (redrawn with the dial step) */
-7:
- mov (4,sp),d0
- mov (8,sp),a0
- mov (12,sp),a1
- add 24,sp
- jmp s_dirty2                     /* dirty, then the manager with the id's Saturation value (screen refresh) */
-8:
- jmp s_bad
-
-/* pf_cap: `call pf_cap,[d2,d3,a2,a3],28`, a2 = P, d2 = k (0..3), d3 = profile 1..5: the bank record <- COLOR k now
- * (slot hue/light/WB/Blacks/Whites + the camera's own 18 settings via the getter). Locals (0) scratch, (4) offset,
- * (8) k. Stores: the bank record only. */
-pf_cap:
- mov d2,d0
- asl2 d0
- add d2,d0
- add d3,d0
- add -1,d0
- asl 6,d0
- add 32,d0
- mov (LPTR,a2),a3
- add d0,a3                        /* a3 = record */
-pf_capto:                         /* v0.21: the same into a3 (code block xb_lkd: a scratch record) */
+/* pf_capto: `call pf_capto,[d2,d3,a2,a3],28`, a2 = P, d2 = slot k, a3 = a 64-byte record <- the slot now (hue, light, WB,
+ * Blacks / Whites, Extras) and its 18 camera settings. Locals (0) scratch, (4) offset, (8) k. Stores: the record only. */
+pf_capto:
  mov d2,(8,sp)
  mov d2,d0
  asl 6,d0
@@ -1699,6 +1586,7 @@ pf_capto:                         /* v0.21: the same into a3 (code block xb_lkd:
  movbu (36,a3),d0
  and 1,d0                         /* WB on: bit 0 of the slot's WB flags */
  movbu d0,(36,a3)
+ call pf_own,[],0                 /* #203: a COLOR's own settings, or slot 4's film's (COLOR 1's ids) */
  clr d3
 2:
  mov pf_ids,a0
@@ -1709,6 +1597,7 @@ pf_capto:                         /* v0.21: the same into a3 (code block xb_lkd:
  mov d0,(4,sp)
  movbu (2,a0),d1
  mov (8,sp),d2
+ and 3,d2                         /* slot 4: COLOR 1's ids */
  mul d2,d1
  movhu (a0),d0
  add d1,d0                        /* id for COLOR k */
@@ -1718,6 +1607,8 @@ pf_capto:                         /* v0.21: the same into a3 (code block xb_lkd:
  inc d3
  cmp 18,d3
  bne 2b
+ clr d0
+ movbu d0,(fo_own)
  ret [d2,d3,a2,a3],28
 
 .section .ext8,"ax"
@@ -1806,28 +1697,10 @@ pf_check:
 
 /* ------------------------------------------------------------------ section-9 tail: profile bank (test 16) */
 .section .ext9,"ax"
-/* pf_put: `call pf_put,[d2,d3,a2,a3],40` from s_look (inside the facade SetValue: a0 inner, a1 mode), a2 = P,
- * d2 = k, d3 = profile 1..5 or 0 (neutral): the slot entry <- the record, then the camera's own 18 settings of
- * COLOR k through the settings manager (as the GUI's own edits). Locals (0) scratch, (4) inner, (8) mode, (12) k,
- * (16) record or 0, (20) i. Stores: the slot entry, the camera's settings (manager), own frame. */
-pf_put:
- mov a0,(4,sp)
- mov a1,(8,sp)
- mov d2,(12,sp)
- mov 0,a3
- cmp 0,d3
- beq 1f
- mov d2,d0
- asl2 d0
- add d2,d0
- add d3,d0
- add -1,d0
- asl 6,d0
- add 32,d0
- mov (LPTR,a2),a3
- add d0,a3
-1:
-pf_put1:                          /* v0.24 (fl_sw): (4) a0, (8) a1, (12) k set, a3 = the record to load */
+/* pf_put1: jmp from fl_mig (its frame, `[d2,d3,a2,a3],40`), a2 = P, d2 = k, a3 = a record or 0 (neutral): COLOR k's slot
+ * <- the record, then the camera's own 18 settings of COLOR k through the settings manager. Locals (0) scratch, (4)
+ * inner, (8) mode, (12) k, (16) record or 0, (20) i. Stores: the slot, the camera's settings, own frame. */
+pf_put1:
  call cv_rec,[d2,d3,a2,a3],20     /* rgb-curves: the record's curves into COLOR k's */
  mov a3,(16,sp)
  mov d2,d0
@@ -1864,6 +1737,8 @@ pf_put1:                          /* v0.24 (fl_sw): (4) a0, (8) a1, (12) k set, 
  movbu (7,a0),d0
  or 2,d0
  movbu d0,(7,a0)                  /* +31 flags: H/L on */
+ mov (12,sp),d2
+ call pf_own,[],0
  clr d0
  mov d0,(20,sp)
 5:
@@ -1887,7 +1762,7 @@ pf_put1:                          /* v0.24 (fl_sw): (4) a0, (8) a1, (12) k set, 
  movbu (d2,a1),d1
  extb d1
 6:
- call pf_eq,[d2,d3,a2,a3],28      /* the camera's value already this one: no write (as rc_put) */
+ call pf_eq,[d2,d3,a2,a3],28      /* the camera's value already this one: no write */
  cmp 0,a0
  beq 62f
  mov (4,sp),a0
@@ -1899,9 +1774,11 @@ pf_put1:                          /* v0.24 (fl_sw): (4) a0, (8) a1, (12) k set, 
  mov d3,(20,sp)
  cmp 18,d3
  bne 5b
+ clr d0
+ movbu d0,(fo_own)
  ret [d2,d3,a2,a3],40
 
-/* pf_eq: `call pf_eq,[d2,d3,a2,a3],28` from pf_put, d0 = setting id, d1 = value -> d0, d1 kept, a0 = 0 when the
+/* pf_eq: `call pf_eq,[d2,d3,a2,a3],28` from pf_put1, d0 = setting id, d1 = value -> d0, d1 kept, a0 = 0 when the
  * camera's value (sget) is already d1. Locals (4) id, (8) value. */
 pf_eq:
  mov d0,(4,sp)
@@ -1913,12 +1790,8 @@ pf_eq:
  mov (4,sp),d0
  ret [d2,d3,a2,a3],28
 
-.section .ext1,"ax"
-/* lk_hold (v0.21) <- ed_event's held OK (pg_hold); on the Looks page (axis 4), in its frame (a2 = P, a3 = parent, d2 = 4, (12,sp) cursor
- * id, (24,sp) event): code block +88 (xb_lkh) does it: OK held on the wheel with a look selected saves COLOR k into the
- * look (pf_cap, dirty, refresh: e_lk), no look: nothing (e_ret), OK held on "COLOR n" (0xf881): the reset (e_rst).
- * Without the code block: the reset. */
-/* pf_dflt (lk11): `call pf_dflt,[d2,a3],16` from pf_put, d0 = setting id -> d1 = its factory default (the stock
+.section .ext15,"ax"               /* #203: out of .ext1; reached from sections 9 and 10 */
+/* pf_dflt (lk11): `call pf_dflt,[d2,a3],16` from pf_put1, d0 = setting id -> d1 = its factory default (the stock
  * GetDefault, facade +156, as the stock "is at default" check reads it on Saturation), d0 kept. */
 pf_dflt:
  mov d0,d2
@@ -1934,8 +1807,8 @@ pf_dflt:
  mov d2,d0
  ret [d2,a3],16
 
-lk_hold:
- jmp pg_hold                      /* splitrow.s: the code block's +88, else e_rst */
+lk_hold:                          /* <- ed_event's held OK, in its frame */
+ jmp pg_hold                      /* splitrow.s */
 
 
  .section .ext5,"ax"
@@ -1971,283 +1844,13 @@ pf_lo:                            /* record byte i: lo; span = -2 lo for lo < 0,
 pf_pbin:
  .asciz "C:\\OM3MOD\\LOOKS.BIN"
 
-/* ------------------------------------------------------------------ Profiles page dial range 0..5 (test 16b)
- * The dial's value list is built from the facade's count (+28) and value-by-index (+32) every time the editor's
- * children are refreshed (editor open, each INFO page change). On the Profiles page the 12 o'clock id gets 6 values,
- * 0..5, so the dial stops at 0 and 5. Everything else: stock, registers as at entry. CALLS entries. */
-.section .ext1,"ax"
-/* ------------------------------------------------------------------ profile names (test 17)
- * NAMES.BIN v1 (written by the Look Lab with PROFILES.BIN): 'OM3N' | u32 total | u32 crc32(bytes 12..) | u16 1 |
- * u16 20 | u16 175 | u16 50 | 12 zero | 4 groups {u32 offset, u32 length} at 32 (group k = COLOR k's pictures,
- * contiguous from 144, each <= 16384 B) | 20 entries {u16 offset in its group, u16 length} at 64 (COLOR k profile v
- * at 5k + v - 1; length 0 = none) | group data. A picture = an OSD type-11 stream 175 x 50 (header GHDR).
- * P+NENT = the 20 entries, P+NPTR+4k = group k's heap copy (0 = none). */
-.section .ext11,"ax"
-/* nm_load: `call nm_load,[d2,d3,a2,a3],36` from sd_load (HLS task), a2 = P. Locals (4) handle, (8) CRC, (12) k,
- * (16) next offset. The 64-byte header is read into P+TBUF (the title buffers, not yet in use). Stores: P+NENT,
- * P+NPTR, heap buffers, own frame. */
-nm_load:
- clr d0
- mov d0,(NPTR,a2)
- mov d0,(NPTR+4,a2)
- mov d0,(NPTR+8,a2)
- mov d0,(NPTR+12,a2)
- mov nm_path,a0
- mov gd_mode,a1
- call fopen,[],4
- cmp 0,a0
- beq 9f
- mov a0,(4,sp)
- mov a2,a0
- add TBUF,a0
- mov 1,d0
- mov 64,d1
- mov (4,sp),a1
- call fread,[d2,d3,a2,a3],24
- cmp 64,d0
- bne 7f
- mov (TBUF,a2),d0
- cmp NMAGIC,d0
- bne 7f
- mov (TBUF+12,a2),d0              /* u16 1 | u16 20 */
- cmp 0x00140001,d0
- bne 7f
- mov (TBUF+16,a2),d0              /* u16 175 | u16 50 */
- cmp 0x003200af,d0
- bne 7f
- mov a2,a0
- add NENT,a0
- mov 1,d0
- mov 80,d1
- mov (4,sp),a1
- call fread,[d2,d3,a2,a3],24
- cmp 80,d0
- bne 7f
- mov -1,d0
- mov a2,a0
- add TBUF+12,a0
- mov 52,d1
- call sd_crc,[d2,d3],12
- mov a2,a0
- add NENT,a0
- mov 80,d1
- call sd_crc,[d2,d3],12
- mov d0,(8,sp)
- mov 144,d0
- mov d0,(16,sp)
- clr d3
-1:
- mov d3,(12,sp)
- mov a2,a0
- asl2 d3
- asl d3
- add d3,a0                        /* a0 = P + 8k */
- mov (TBUF+32,a0),d0
- mov (16,sp),d1
- cmp d1,d0
- bne 7f                           /* groups must follow each other */
- mov (TBUF+36,a0),d2              /* length */
- cmp 0,d2
- beq 3f
- cmp 16385,d2
- bcc 7f
- mov d2,d0
- call malloc,[],4
- cmp 0,a0
- beq 7f
- mov (12,sp),d3
- mov a2,a1
- asl2 d3
- add d3,a1
- mov a0,(NPTR,a1)                 /* kept at once, so the failure path frees it */
- mov 1,d0
- mov d2,d1
- mov (4,sp),a1
- call fread,[d2,d3,a2,a3],24
- cmp d2,d0
- bne 7f
- mov (12,sp),d3
- mov a2,a1
- asl2 d3
- add d3,a1
- mov (NPTR,a1),a0
- mov (8,sp),d0
- mov d2,d1
- call sd_crc,[d2,d3],12
- mov d0,(8,sp)
- mov (16,sp),d0
- add d2,d0
- mov d0,(16,sp)
-3:
- mov (12,sp),d3
- inc d3
- cmp 4,d3
- bne 1b
- mov (4,sp),a0
- call fclose,[d2,a2,a3],16
- mov (TBUF+4,a2),d0
- mov (16,sp),d1
- cmp d1,d0
- bne 8f
- mov (8,sp),d0
- not d0
- mov (TBUF+8,a2),d1
- cmp d1,d0
- bne 8f
- clr d3                           /* entries: in their group, 4-aligned, and a 175 x 50 picture */
-5:
- mov a2,a1
- mov d3,d0
- asl2 d0
- add d0,a1                        /* a1 = P + 4i */
- movhu (NENT+2,a1),d2
- cmp 0,d2
- beq 6f
- movhu (NENT,a1),d1
- mov d3,d0                        /* k = i / 5 */
- mov 0,a0
-4:
- cmp 5,d0
- bcs 2f
- add -5,d0
- inc a0
- bra 4b
-2:
- mov a0,d0
- mov a2,a0
- asl2 d0
- add d0,a0                        /* a0 = P + 4k */
- asl d0                           /* 8k */
- mov a2,a3
- add d0,a3
- mov (TBUF+36,a3),d0              /* group length */
- btst 3,d1
- bne 4f
- add d1,d2
- cmp d0,d2
- bhi 4f
- mov (NPTR,a0),a0
- cmp 0,a0
- beq 4f
- add d1,a0
- mov (a0),d0
- cmp GHDR,d0
- beq 6f
-4:
- clr d0
- movhu d0,(NENT+2,a1)             /* not usable: none */
-6:
- inc d3
- cmp 20,d3
- bne 5b
- bra 9f
-7:
- mov (4,sp),a0
- call fclose,[d2,a2,a3],16
-8:
- clr d3                           /* free whatever was kept */
-1:
- mov a2,a1
- mov d3,d0
- asl2 d0
- add d0,a1
- mov (NPTR,a1),a0
- cmp 0,a0
- beq 2f
- clr d0
- mov d0,(NPTR,a1)
- call free,[],4
-2:
- inc d3
- cmp 4,d3
- bne 1b
-9:
- ret [d2,d3,a2,a3],36
-
-/* nm_pick: `add -4,sp; call nm_pick,[],0; add 4,sp` from gd_set, a2 = P, a0 = GDESC: the name picture of the open
- * editor's COLOR (EDK) and its profile (LIDX) -> descriptor (12) size, (16) payload, d0 0; else d0 1, descriptor
- * untouched. Keeps a0, a2, a3, d3; uses d1, d2, a1. Returns through MDR. */
-nm_pick:
- movm [d3],(sp)
- movbu (EDK,a2),d3
- cmp 4,d3
- bcc 9f
- mov a2,a1
- add d3,a1
- movbu (LIDX,a1),d2
- extb d2
- cmp 1,d2
- blt 9f
- cmp 5,d2
- bgt 9f
- mov d3,d1                        /* 4 * (5k + v - 1) */
- asl2 d1
- add d3,d1
- add d2,d1
- add -1,d1
- asl2 d1
- mov a2,a1
- add d1,a1
- movhu (NENT+2,a1),d2             /* length */
- cmp 0,d2
- beq 9f
- movhu (NENT,a1),d1               /* offset */
- asl2 d3
- mov a2,a1
- add d3,a1
- mov (NPTR,a1),d3
- cmp 0,d3
- beq 9f
- add d3,d1
- mov d2,(12,a0)
- mov d1,(16,a0)
- clr d0
- movm (sp),[d3]
- retf [],0
-9:
- mov 1,d0
- movm (sp),[d3]
- retf [],0
-
-.section .ext8,"ax"
-/* nm_own: `add -4,sp; call nm_own,[],0; add 4,sp` from gd_set, a2 = P, d1 = the descriptor's payload: inside one of
- * our name buffers -> d1 = GSTOCK_P (so gd_set may switch it). Keeps d0, a0, a1, d3; uses d2. */
-nm_own:
- movm [d3],(sp)
- clr d3
-1:
- mov a2,a1                        /* a1 is reloaded by gd_set after this call */
- add d3,a1
- mov (NPTR,a1),d2
- cmp 0,d2
- beq 2f
- sub d1,d2                        /* d2 = buffer - payload ... */
- not d2
- inc d2                           /* ... negated: payload - buffer */
- cmp 16384,d2
- bcs 8f
-2:
- add 4,d3
- cmp 16,d3
- bne 1b
- movm (sp),[d3]
- retf [],0
-8:
- mov GSTOCK_P,d1
- movm (sp),[d3]
- retf [],0
-
 .section .ext9,"ax"
-gd_path:                          /* test 17: moved here from the section-10 tail (room for the name pictures) */
+gd_path:
  .asciz "C:\\OM3MOD\\GUIDES.BIN"
-
-.section .ext11,"ax"
-nm_path:                          /* v0.21: moved from the section-9 tail (room for the pf_save block call) */
- .asciz "C:\\OM3MOD\\NAMES.BIN"
 
 .section .ext3,"ax"
 /* ei_page: `call ei_page,[],4` from ed_init (test 18), d0 = editor key 0x1540 + k, a2 = P: EDK = k, first-use
- * marker, page = Profiles (4) with a bank, else Saturation (0), and that page's guide picture. Uses d0..d3, a0, a1
+ * marker, page = Saturation (0), and that page's guide picture. Uses d0..d3, a0, a1
  * (ed_init saved them). Stores: P+EDK, P+EMARK/DIRTY/STATUS (first use), P+AXIS, the guide descriptor (gd_set). */
 ei_page:
  mov d0,d3
@@ -2421,6 +2024,7 @@ tn_g:                             /* G2: `call tn_g,[d2,d3,a2,a3],56` from .hook
 1:
  mov d3,a0                        /* the stock 0x605197d7: mov d3,a0, then 0x60518fa4 in this call's frame */
  jmp tone_next
+.section .ext13,"ax"                /* #203: out of section 1's tail; the hook is in section 7, after section 6 */
 rr_g:                             /* G5: jmp from .hook_rr (section 7); rr_go reads section 6 */
  mov (SEC_READY),d0               /* d0 is free: the handler clears it before reading it */
  and 0x20,d0
@@ -2431,6 +2035,7 @@ rr_st:                            /* the stock 0x611356e6 */
  add -16,sp
  mov a0,a2
  jmp rr_back
+.section .ext1,"ax"
 lv_g:                             /* G3: jmp from s_lv (the live view / movie request at a COLOR mode, d0 = 11) */
  mov (SEC_READY),d0
  and 0x20,d0
@@ -2628,7 +2233,7 @@ pm_listf:                         /* pm_list with the camera's Color Filter row 
 .set IC_END, 0x7f8e
 .set IC_GR, 0x7f78                /* g2: the Film Grain slider icon (mkicons PICTURES[14]): ic_ent entry 14 */
 .set IC_WB, 0x7f8f                 /* v0.25 the WB grid row's left cell (wb_desc, drawn at run time) */
-.set FV0, 100                     /* v0.24 film list: picture-mode values FV0 + j for film j (COLOR k = j / 5, look j % 5 + 1) */
+.set FV0, FE_PM0                  /* film j's picture mode FV0 + j (#203: native; on COLOR k = j / 5, look j % 5 + 1) */
 .set NF, 20
 .set FLB, 0x7e70                  /* FLB + j: "is film j there?" (the list's per-entry availability id) */
 .set ST_F0, 0x7f10                /* ST_F0 + j: film j's name (the big title) */
@@ -2925,21 +2530,13 @@ ch_id:
  mov d1,d2
  mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* picture mode (keeps d2) */
- cmp 54,d0
- beq 3f
- inc d2
- cmp 55,d0
- beq 3f
- inc d2
- cmp 56,d0
- beq 3f
- inc d2
- cmp 64,d0
- beq 3f
- clr d0
+ call fl_k,[],0                   /* COLOR k, a film's: COLOR 1, whose ids stand for it */
+ cmp 0,d0
+ blt 3f
+ add d2,d0
  ret [d2,d3,a2],20
 3:
- mov d2,d0
+ clr d0
  ret [d2,d3,a2],20
 
 /* Row-switch cases for our rows where Film Grain's case asks its own id (0x611c308a): the same, with ours.
@@ -3116,20 +2713,17 @@ sl_slot:
  mov d1,d3                        /* the class, over the getter */
  mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* picture mode (keeps d2, d3) */
+ call fl_slot,[],0                /* the slot: COLOR k's, a film's 4 */
  mov d3,d1
- clr d2
- cmp 54,d0
- beq 2f
- inc d2
- cmp 55,d0
- beq 2f
- inc d2
- cmp 56,d0
- beq 2f
- inc d2
- cmp 64,d0
- bne 8f
-2:
+ mov d0,d2
+ cmp 0,d2
+ blt 8f
+2:                                /* the bar ids' k joins here */
+ mov d2,d0
+ mov d1,d3
+ call fe_k4,[],12                 /* #203: COLOR 1's bar ids while a film is on: its slot 4 */
+ mov d0,d2
+ mov d3,d1
  mov d1,a0                        /* PVAL uses d3, a2 */
  PVAL 8f
  mov a0,d1
@@ -3770,6 +3364,9 @@ sl_set0b:
  mov d2,mdr
  REAL 9f
  mov (gr_oid),d0                  /* the id as asked (s_dirty refreshes it) */
+ add -4,sp
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
+ add 4,sp
  asl 6,d2
  add a2,d2                        /* d2 = P + 64k */
  cmp 11,a3                        /* v0.25 WB grid row: nothing to store */
@@ -4984,6 +4581,7 @@ gr_pub:
  beq 9f
  add -1,d1
  mov d1,d2                        /* k */
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
  PVAL 9f                          /* a2 = P (uses d3) */
  asl 6,d2
  add 32,d2
@@ -5150,6 +4748,7 @@ gx_map:
 88:
  call fnl_el,[d2,d3,a2,a3],20     /* #31 fl7: the Fn lever at each GUI state change (fnlever.s): the first ends the
                                    * start-up; later ones catch a lever moved while the camera was off */
+ call dm_vid,[],4                 /* #203: no COLOR in video, also when the camera set it before our code was in */
  mov (4,sp),d0
 89:
  movbu (rc_pend),d1               /* v0.30-dev k1 (#41): the shooting mode changed with the films in: put each */
@@ -5208,8 +4807,6 @@ gx_map:
  beq 9f
  cmp 0x0418,d1
  bne 04f
- call vf_open,[d2,d3,a2,a3],20    /* #283: Picture Mode opens: in video the COLOR's own settings (videofilm.s) */
- mov (4,sp),d0
 04:
  mov (16,sp),a0
  movhu (a0),d1
@@ -5238,7 +4835,6 @@ gx_map:
 5:
  cmp 0x1804,d1                    /* leaving Picture Mode (0x0418) */
  bne 9f
- call vf_close,[d2,d3,a2,a3],20   /* #283 */
  call pm_save,[d2,d3,a2,a3],24    /* save the edits */
  mov (4,sp),d0
  movbu (gr_fine),d1
@@ -5573,71 +5169,24 @@ sl_dot:
  * Changes are kept apart from the films as built: EDITS.BIN (C:\OM3MOD, written by the camera) holds record r = film j
  * (r = j, 0..19) or COLOR k's own settings (r = 20 + k), LOOKS.BIN format, each with a check (films: CRC-32 of the
  * LOOKS.BIN record it was made from; a film rebuilt in the Control Panel drops its old changes) and a valid bit.
- * fl_sw: `call fl_sw,[d2,d3,a2,a3],40` in place of pf_put's call (same frame and registers: a2 = P, d2 = k, d3 = the
- * new look 0..5, a0 / a1 the SetValue's inner / mode), d0 = the old look 0..5. What COLOR k is leaving (its own
- * settings for look 0, else that film) <- COLOR k now (pf_capto), then the new one loads: its saved changes when
- * valid, else the film as built (pf_put; look 0 without saved settings: the factory settings). A film reset skips
- * one capture (flag). Locals (4) a0, (8) a1, (12) new, (16) old / r, (20) the record (the rest of the frame is
- * pf_put's). Stores: the EDITS.BIN image, P+DIRTY, then pf_put's. */
-fl_sw:
- mov a0,(4,sp)
- mov a1,(8,sp)
- mov d3,(12,sp)
+ * fl_mig (#203): `call fl_mig,[d2,d3,a2,a3],40`, a2 = P, d2 = COLOR k, which an earlier release loaded film d0 into (d0 <
+ * 0: the film's part is not kept): COLOR k now (pf_capto, its curves) -> record j, then COLOR k's own settings (record
+ * 20 + k, dropped after it; the factory settings without one) come back for good, P+LIDX+k = 0. Locals (4) a0, (8) a1,
+ * (12) k, (16) j, (20) the record (the rest of the frame is pf_put1's). Stores: the EDITS image, P+DIRTY, pf_put1's. */
+fl_mig:
  mov d0,(16,sp)
- mov (TORG,a2),a3
- cmp 0,a3
- bne 10f
- jmp 90f
-10:
- add TWO,a3
- cmp 0,d0                         /* 1. what is being left */
- bne 2f
- movbu (TW_LEN + 1,a3),d1
+ mov (TORG,a2),d1
  cmp 0,d1
- beq 1f
- clr d1
- movbu d1,(TW_LEN + 1,a3)         /* a film reset: no capture */
- bra 5f
+ bne 1f
+ ret [d2,d3,a2,a3],40
 1:
- mov d2,d0
- add 20,d0                        /* COLOR k's own */
- bra 3f
-2:
- cmp 5,d0
- bgt 5f
- call vf_gd,[d2,d3,a2,a3],20      /* #283: COLOR k's own settings are on it, not this film's: not saved into it */
  cmp 0,d0
- bne 5f
- mov (16,sp),d0
- mov d2,d1
- asl2 d1
- add d2,d1
- add d1,d0
- add -1,d0                        /* film j */
-3:
- mov d0,(16,sp)
- mov d0,d1
- asl 6,d1
- asl2 d0
- add d0,d1
- add 16,a3
- add d1,a3
+ blt 5f
+ call ed_rcp,[],0
  mov a3,(20,sp)
  call pf_capto,[d2,d3,a2,a3],28   /* keeps d2, d3, a2, a3 */
  call cv_cap,[d2,d3,a2,a3],20     /* rgb-curves: COLOR k's curves kept with the record */
  mov (16,sp),d1
- cmp 20,d1
- bcs 41f
- mov fl_cvt,a0                    /* COLOR k's own: is it changed from the factory? (its '*' while a film is on it) */
- add d2,a0
- movbu (a0),d0
- call ed_pmod,[d2,d3,a2],16
- mov (20,sp),a3
- movbu d0,(63,a3)
- clr d0
- bra 4f
-41:
- clr d0
  mov (LPTR,a2),a0                 /* check: the film as built */
  asl 6,d1
  add d1,a0
@@ -5646,7 +5195,6 @@ fl_sw:
  mov 64,d1
  call sd_crc,[d2,d3],12
  not d0
-4:
  mov (20,sp),a3
  mov d0,(64,a3)
  mov (TORG,a2),a3
@@ -5657,65 +5205,45 @@ fl_sw:
  mov (12,a3),d0
  or d1,d0
  mov d0,(12,a3)                   /* valid */
+5:
+ mov (TORG,a2),a0
+ add TWO,a0
  mov 1,d0
- movbu d0,(TW_LEN,a3)             /* EDITS.BIN to save */
+ movbu d0,(TW_LEN,a0)             /* EDITS.BIN to save */
  movbu d0,(DIRTY,a2)
- mov (16,sp),d0
- call vf_kp,[d2,d3,a2,a3],20      /* #283: in video: the photo film kept for the next photo look */
-5:                                /* 2. what loads */
- mov (12,sp),d3
- mov (TORG,a2),a3
- add TWO,a3
- cmp 0,d3
- bne 6f
+ mov 0,a3
  mov d2,d0
  add 20,d0
- bra 7f
-6:
- mov d2,d0
- asl2 d0
- add d2,d0
- add d3,d0
- add -1,d0
-7:
- mov d0,(16,sp)
  mov 1,d1
  asl d0,d1
- mov (12,a3),d0
- and d1,d0
- beq 90f
- mov (16,sp),d0
+ mov (12,a0),d3
+ and d1,d3
+ beq 6f
+ mov (12,a0),d3                   /* COLOR k's own: used once */
+ xor d1,d3
+ mov d3,(12,a0)
+ call ed_rcp,[],0
+6:
+ clr d0
+ mov a2,a0
+ add d2,a0
+ movbu d0,(LIDX,a0)
+ mov (rc_in),a0
+ mov a0,(4,sp)
+ mov d0,(8,sp)
+ mov d2,(12,sp)
+ jmp pf_put1
+
+/* ed_rcp: `call ed_rcp,[],0`, a2 = P, d0 = r -> a3 = EDITS record r (TWO + 16 + 68 r). Clobbers d0, d1. */
+ed_rcp:
  mov d0,d1
  asl 6,d1
  asl2 d0
  add d0,d1
- add 16,a3
+ mov (TORG,a2),a3
+ add TWO + 16,a3
  add d1,a3
- mov a3,(20,sp)
- mov (16,sp),d1
- cmp 20,d1
- bcc 8f
- mov (LPTR,a2),a0                 /* a film: only changes made from this build of it */
- asl 6,d1
- add d1,a0
- add 32,a0
- mov -1,d0
- mov 64,d1
- call sd_crc,[d2,d3],12
- not d0
- mov (20,sp),a3
- mov (64,a3),d1
- cmp d0,d1
- bne 90f
-8:
- mov (20,sp),a3
- mov d2,(12,sp)
- jmp pf_put1
-90:
- mov (12,sp),d3
- mov (4,sp),a0
- mov (8,sp),a1
- jmp pf_put
+ ret [],0
 
 tw_path:
  .asciz "C:\\OM3MOD\\EDITS.BIN"
@@ -5734,6 +5262,14 @@ fl_film:
  add d2,a1
  movbu (LIDX,a1),d1
  extb d1
+ cmp FL_FSLOT,d2                  /* #203: slot 4 holds film n - 1 */
+ bne 1f
+ mov d1,d0
+ add -1,d0
+ cmp NF,d0
+ bcc 9f
+ ret [],0
+1:
  cmp 1,d1
  blt 9f
  cmp 5,d1
@@ -6006,7 +5542,7 @@ fl_LVL1:                          /* the shooting screen's changed film, "FILM N
  .long fl_lvst, LVSTB / 2, LVSTI, LV_SGAP
 
 /* fl_scp <- ic_get (d0 / d1 = 15746..15753: the quick menu's "COLOR k" / "COLOR k*", k = 0..3) and fl_lvp <- ic_get
- * (15706..15709: the shooting screen's "COLOR1".."COLOR4", film test 9): when COLOR k holds a film that is there,
+ * (15706..15709: the shooting screen's "COLOR1".."COLOR4", film test 9): with a film on (stock asks for COLOR 1's),
  * "FILM N" (N its number in the list) from a block {4 slot words, 4 descriptors, 4 drawn numbers, 4 pictures} (P+TORG
  * with SP_SLOT pictures, layout fl_LS; P+LVB with LV_SLOT, fl_LVL), drawn (fl_sp) when N changes; else as stock
  * (ic_stk). Returns as ic_get (retf). Frame: (0) call slot, (4) i, (8) return, (12) id, (16) k, (20) j, (24) layout,
@@ -6096,6 +5632,7 @@ fl_pcp:
  mov (a0),d0                      /* the block */
  cmp 0,d0
  beq 80f
+ call fo_ks,[],12                 /* #203: a film goes by COLOR 1's pictures; its slot is 4 */
  call fl_film,[],0
  cmp 0,d0
  blt 80f
@@ -6211,45 +5748,17 @@ fl_pdw:                           /* #93: fl_lvp's photo label joins here (a2 P,
  movm (sp),[d2,d3,a2,a3]
  jmp ic_stk
 
-/* fl_tt <- st_get (the string getter's frame: ret [d2],8; d0 = 2755 / 2756 / 2757 / 4769, "Color Profile 1..4"):
- * when COLOR k holds a film that is there, its name (fl_str), else as stock (st_stk). */
+/* fl_tt <- st_get (the string getter's frame: ret [d2],8; d0 = 2755 / 2756 / 2757 / 4769, "Color Profile 1..4"). */
 fl_tt:
  add -16,sp                       /* (0) call slot, (4) d3, (8) a2, (12) id */
  mov d3,(4,sp)
  mov a2,(8,sp)
  mov d0,(12,sp)
- clr d2
- cmp 2755,d0
- beq 1f
- inc d2
- cmp 2756,d0
- beq 1f
- inc d2
- cmp 2757,d0
- beq 1f
- inc d2
-1:
- PVAL 8f
- call fl_film,[],0
- cmp 0,d0
- blt 8f
- mov d0,d2
- mov (LPTR,a2),a0
- call fl_has,[],0
- cmp 0,d0
- beq 8f
- mov d2,d0
- add ST_F0,d0
- mov (4,sp),d3
- mov (8,sp),a2
- add 16,sp
- jmp fl_str
-8:
  jmp cn_tt                        /* COLOR names: COLOR k's own name, else as stock (st_stk) */
 
 /* fl_pm <- st_get (the string getter's frame: ret [d2],8; d0 = 203, "Picture Mode"): on the Picture Mode screen (GUI
- * state 0x0418: the two bytes at the pointer 0x603713a4) with COLOR k selected, the title of what is selected, as when
- * it is chosen in the list (fl_tt: the film's name, or "Color Profile k"); the stock title moved to "Picture Mode"
+ * state 0x0418: the two bytes at the pointer 0x603713a4) with COLOR k or a film selected, the title of what is selected, as
+ * when it is chosen in the list (fl_tt "Color Profile k", fl_str the film's name); the stock title moved to "Picture Mode"
  * when the row was reached with up / down (owner, film test 4: "the name goes away"). Else as stock. */
 fl_pm:
  mov (GUI_STATE_PTR),a0
@@ -6266,6 +5775,9 @@ fl_pm:
  call sget,[],4                   /* the picture mode */
  add 4,sp
  mov d0,d1
+ add -FE_PM0,d0
+ cmp FE_N,d0
+ bcs 7f
  mov 2755,d0
  cmp 54,d1
  beq 8f
@@ -6280,74 +5792,32 @@ fl_pm:
  bne 9f
 8:
  jmp fl_tt
+7:                                /* #203: film j */
+ add ST_F0,d0
+ jmp fl_str
 9:
  mov 203,d0
  jmp st_stk
 
 /* fl_pmod <- .hook_pmod (stock 0x6129ba07 "COLOR profile changed?", the caller's call [d2,d3,a2],16; d0 picture
- * mode -> d0 1 changed): COLOR k holding a film that is there -> its own settings' flag (EDITS.BIN record 20 + k
- * valid and its byte +63, set by fl_sw when they were saved), so its '*' follows its own settings, not the film's;
- * else ed_pmod as before. Uses (0,sp) as the call slot of the leaves it calls. */
+ * mode -> d0 1 changed): a film -> fl_fch, a COLOR -> ed_pmod (its own settings, whatever is on). Uses (0,sp) as the
+ * call slot. */
 fl_pmod:
- mov mdr,d1
- mov d0,a1
- clr d2
- cmp 0x611d1837,d1                /* film test 6: 0x611d182f (the Picture Mode row's own '*' and Reset guide) */
- bne 10f
- mov 1,d2
-10:
- call fl_k,[],0
- cmp 0,d0
- bge 1f
- mov a1,d0
- jmp ed_pmod
-1:
- asl 8,d2
- or d0,d2                         /* k | row flag << 8 */
- PVAL 9f
- mov d2,d3
- lsr 8,d3                         /* the row flag */
- and 0xff,d2                      /* k */
- mov (TORG,a2),d0
- cmp 0,d0
- beq 9f
- call fl_film,[],0
- cmp 0,d0
- blt 9f
- mov (LPTR,a2),a0
- call fl_has,[],0
- cmp 0,d0
- beq 9f
- cmp 0,d3
- bne 20f
- mov (TORG,a2),a0                 /* the COLOR k cell: its own settings */
- add TWO,a0
- mov d2,d1
- add 20,d1                        /* r */
- mov 1,d3
- asl d1,d3
- mov (12,a0),d0
- and d3,d0
+ cmp FE_PM0,d0
+ bcs 1f
+ cmp FE_PM_LAST,d0
+ bhi 1f
+ add -FE_PM0,d0
+ PVAL 8f
+ mov (LPTR,a2),d1
+ cmp 0,d1
  beq 8f
- mov d1,d0
- asl 6,d0
- asl2 d1
- add d1,a0
- add d0,a0
- add 16,a0
- movbu (63,a0),d0
+ call fl_fch,[d2,d3,a2,a3],28
  ret [d2,d3,a2],16
 8:
  clr d0
  ret [d2,d3,a2],16
-20:                               /* the row: the film changed from how it was built? */
- call fl_live,[d2,d3,a2,a3],24
- ret [d2,d3,a2],16
-9:
- and 0xff,d2
- mov fl_cvt,a0
- add d2,a0
- movbu (a0),d0
+1:
  jmp ed_pmod
 
 /* film test 8 (owner): "rename Color All to Saturation and hide the color select wheel". The Saturation page always
@@ -6774,6 +6244,7 @@ fl_isdef0:
  movbu (3,a0),d0
  mov d0,(8,sp)
  mov d3,d2                        /* k */
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
  call fl_film,[],0
  cmp 0,d0
  blt 90f
@@ -6869,7 +6340,7 @@ fl_isdef0:
  cmp 4,d1
  bcc 47f
 46:
- call gs_def,[d2,d3,a2,a3],28
+ call gs_def,[d2,d3,a2,a3],32
  ret [d2,d3,a2],24
 47:
  mov (4,sp),d0                    /* film test 8: our rows (Grain, NR, VigFix, Blacks, Whites, A-B, G-M: base + k) */
@@ -6883,6 +6354,7 @@ fl_isdef0:
  and 15,d2                        /* k */
  cmp 4,d2
  bcc 90f
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
  lsr 4,d0                         /* the row */
  cmp 7,d0
  bcs 6f
@@ -6964,131 +6436,79 @@ fl_xr:                            /* {record offset, slot offset} of the rows GR
                                      three unused (FLB), v0.25 GLB, FRB */
  .byte 51,53, 49,51, 50,52, 39,47, 40,48, 37,26, 38,27, 0,0, 0,0, 0,0, 47,49, 48,50, 0,0, 57,30, 58,33   /* v0.28 HLB, TBB */
 
-/* fl_live: `call fl_live,[d2,d3,a2,a3],24`, a2 = P, d2 = COLOR k holding film j -> d0 1 when COLOR k now differs from
- * film j as built: its 18 settings (fl_isdef) or the slot's WB shift, Blacks / Whites, Extras (pf_bt). */
-fl_live:
- call cv_kset,[d2,d3,a2,a3],20    /* rgb-curves: a curve point set on COLOR k counts too */
- cmp 0,d0
- beq 20f
- ret [d2,d3,a2,a3],24
-20:
- clr d3
-21:
- mov pf_ids,a0
- mov d3,d1
- asl2 d1
- add d1,a0
- movbu (2,a0),d1
- mul d2,d1
- movhu (a0),d0
- add d1,d0
- call fl_isdef,[d2,d3,a2],24
- cmp 0,d0
- beq 28f
- inc d3
- cmp 18,d3
- bcs 21b
- call fl_film,[],0
- mov (LPTR,a2),a0
- asl 6,d0
- add d0,a0
- add 32,a0
- mov a2,a1
- mov d2,d0
- asl 6,d0
- add d0,a1
- add 56,a1                        /* slot + 24 */
- clr d3
-22:
- mov pf_bt,a2
- add d3,a2
- add d3,a2
- movbu (a2),d0
- movbu (1,a2),d1
- movbu (d0,a0),d0
- movbu (d1,a1),d1
- cmp d1,d0
- bne 28f
- inc d3
- cmp 21,d3                        /* v0.28: all 21 pf_bt pairs (+ split toning, halation, balance, film WB) */
- bcs 22b
- clr d0
- ret [d2,d3,a2,a3],24
-28:
- mov 1,d0
- ret [d2,d3,a2,a3],24
-
-/* fl_fch: `call fl_fch,[d2,d3,a2,a3],28`, a2 = P, d0 = film j -> d0 1 when it is changed from how it was built: on
- * its COLOR now (look number = its) -> fl_live; else its saved changes (EDITS.BIN record j, valid) differ from the
- * LOOKS.BIN record in bytes 0..62 (v0.28; was 0..52). Locals (4) j. */
+/* fl_fch: `call fl_fch,[d2,d3,a2,a3],28`, a2 = P with the films loaded, d0 = film j -> d0 1 when it is changed from how
+ * it was built: its record now (fo_rec: EDITS.BIN record j, or the film as built) against LOOKS.BIN record j, bytes
+ * 0..62, and its curves. While slot 4 holds it, its Extras (bytes 0..23 and pf_bt's) are the slot's. Reads only
+ * memory. Locals (4) j, (8) its record now. Clobbers d1, a0, a1. */
 fl_fch:
  mov d0,(4,sp)
- clr d2
- mov d0,d1
-1:
- cmp 5,d1
- bcs 2f
- add -5,d1
- inc d2
- bra 1b
-2:
- inc d1                           /* n; d2 = k */
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d0
- extb d0
+ mov d0,d2
+ call fo_rec,[d2,d3,a2,a3],20
+ mov a0,(8,sp)
+ asl 6,d2
+ mov (LPTR,a2),a3
+ add d2,a3
+ add 32,a3                        /* as built */
+ mov (4,sp),d1
+ inc d1
+ movbu (LIDX + FL_FSLOT,a2),d0
  cmp d1,d0
- bne 5f
- call fl_live,[d2,d3,a2,a3],24
- ret [d2,d3,a2,a3],28
-5:
- mov (TORG,a2),a1
- cmp 0,a1
- beq 8f
- add TWO,a1
- mov (4,sp),d0
- mov 1,d1
- asl d0,d1
- mov (12,a1),d3
- and d1,d3
- beq 8f
- mov (4,sp),d0                    /* #86: only changes made from this build of the film (fl_sw's test); a1 kept */
- call nf_cur,[d2,d3,a2,a3],20
+ beq 2f
+ mov (8,sp),a0                    /* not in the slot: the whole record */
+ mov a3,a1
+ cmp a1,a0
+ beq 8f                           /* no changes saved */
+ mov 63,d1
+ call ck_cmp,[d2],8
  cmp 0,d0
- beq 8f
- mov (4,sp),d0                    /* rgb-curves: its saved curves count too */
+ bne 7f
+ mov (4,sp),d0
  call cv_jset,[d2,d3,a2,a3],20
+ bra 9f
+2:
+ mov (8,sp),a0                    /* its 18 camera values: +24..+35, +41..+46 */
+ mov a3,a1
+ add 24,a0
+ add 24,a1
+ mov 12,d1
+ call ck_cmp,[d2],8
  cmp 0,d0
  bne 7f
- mov (TORG,a2),a1                 /* film-star fix: cv_jset (ck_cmp) moves a1: the EDITS image again, or a film whose mix or curves */
- add TWO,a1                       /* were touched compared junk with its record and got a '*' only while not on its COLOR */
- mov (4,sp),d0
- mov d0,d1
- asl 6,d1
- asl2 d0
- add d0,d1
- add 16,d1
- add d1,a1                        /* its saved changes */
- mov (4,sp),d0
- asl 6,d0
- mov (LPTR,a2),a0
- add d0,a0
- add 32,a0                        /* as built */
- mov 63,d3                        /* v0.28: bytes 0..62 (+ split toning, halation, balance, film WB) */
-6:
- movbu (a0),d0
- movbu (a1),d1
+ mov (8,sp),a0
+ mov a3,a1
+ add 41,a0
+ add 41,a1
+ mov 6,d1
+ call ck_cmp,[d2],8
+ cmp 0,d0
+ bne 7f
+ mov a2,a0                        /* Hue and Light */
+ add SLOT_BASE + 64 * FL_FSLOT,a0
+ mov a3,a1
+ mov 24,d1
+ call ck_cmp,[d2],8               /* a0 = slot + 24 after an equal compare */
+ cmp 0,d0
+ bne 7f
+ mov pf_bt,a1
+3:
+ movbu (a1),d0
+ movbu (1,a1),d1
+ movbu (d0,a3),d0
+ movbu (d1,a0),d1
  cmp d1,d0
  bne 7f
- inc a0
- inc a1
- add -1,d3
- bne 6b
+ add 2,a1
+ cmp pf_bt + 42,a1
+ bne 3b
+ mov FL_FSLOT,d2
+ call cv_kset,[d2,d3,a2,a3],20
+ bra 9f
 8:
  clr d0
- ret [d2,d3,a2,a3],28
+ bra 9f
 7:
  mov 1,d0
+9:
  ret [d2,d3,a2,a3],28
 
  .include "grain.s"                /* Film Grain: the tile, the still's choices, the two rows */
@@ -7118,6 +6538,8 @@ xm_g:                             /* section gate (tools/test/static_check.py, s
 .section .ext11,"ax"
 s_xmp:
  add -16,sp
+ call bk_own,[],0                 /* an ART BKT frame on another profile: no look */
+ bne 9f
  call xp,[],0
  beq 9f
  add 160,a1
@@ -7250,7 +6672,7 @@ sd_san:
 /* tw_san: `call tw_san,[d2,a2],12` from fl_mk, a0 = the EDITS.BIN image after its CRC passed. Each of the 24 records
  * (+16 + 68 r): +53..+56 (split toning: colours 0..11, strengths -5..5) <- 0 as a group when a byte is out of range;
  * +57..+62 (v0.28: Halation, Tone Balance, film WB; were "unused" and always cleared, so a film saved here lost them
- * at every power-on, owner w3) <- 0 each when outside -5..5; +63 <- 0 on films (a COLOR's own record keeps its 0 / 1).
+ * at every power-on, owner w3) <- 0 each when outside -5..5; +63 <- 0 when neither 0 nor 1.
  * Uses d0, d1, d2, a0, a2. */
 tw_san:
  add 16,a0
@@ -7295,14 +6717,10 @@ tw_san:
  inc a0
  add -1,d1
  bne 31b
- clr d0
- cmp 4,d2
- bhi 6f                           /* d2 counts 24 .. 1: 24 .. 5 = films, 4 .. 1 = COLOR 1-4's own, whose +63 is their '*' (0 / 1) */
- movbu (63,a2),d0
+ movbu (63,a2),d0                 /* 0 / 1: a film's FO_HIDDEN, a COLOR's own '*' */
  cmp 1,d0
  bls 7f
  clr d0
-6:
  movbu d0,(63,a2)
 7:
  add 68,a2
@@ -7572,6 +6990,9 @@ vf_get:
  rets
 
  .include "earlyload.s"            /* the films loaded from camera memory at start-up */
+ .include "filmearly.s"            /* #203: native films, the converters and loads before section 6 is in (ext1) */
+ .include "filmnative.s"           /* #203: native films, stock code that knows COLOR 1 to 4 (ext13) */
+ .include "filmown.s"              /* #203: each film's own values, the redirects and the refresh fill (ext13) */
 .section .ext12,"ax"
 
 
@@ -7632,7 +7053,6 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
 
  .include "livetone.s"             /* #216: our tone tables through the camera's copier (ext1, ext15) */
  .include "newfilms.s"            /* #86: a new film set made again in every mode (ext13) */
- .include "videofilm.s"           /* #283: films kept out of video, the photo film kept (ext12) */
 
  .include "playfilm.s"            /* #93: playback labels a photo by the film in its own Exif (ext13) */
  .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide (ext14) */

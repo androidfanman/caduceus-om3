@@ -352,8 +352,8 @@ SECTION_ENDS = (0x6031f000, 0x60718800, 0x60820000, 0x60a8f800, 0x60adb800, EXT_
 EARLY_SECTIONS = 5
 SEC_READY = 0xa32de58c
 OBJDUMP_CANDIDATES = (os.environ.get('OBJDUMP'), str(WORK / 'toolchain/build/binutils/objdump'))
-# Paths already in the released firmware (main v0.30.x, and border preview 1 on top of it), which start normally on
-# the camera: entry -> the later symbols it reaches. Listed so that a new path fails; NOT proven start-up safe by this
+# Paths that reach later code with no gate: entry -> the later symbols it reaches. Most are released and start normally
+# on the camera. Those that are not say so below. Listed so that a new path fails; NOT proven start-up safe by this
 # check. Audited 2026-11-17 (research/NOTES.md, "Section order audit"): the shutter hook cannot run before section 6
 # (its one caller is in section 6) and goes past section 6 only behind hl_ok (all ten sections copied) or STATE; the
 # other hooks run for stills only; the validator words are data. hook_tone, hook_mx and hook_lv (live view's first
@@ -361,9 +361,10 @@ OBJDUMP_CANDIDATES = (os.environ.get('OBJDUMP'), str(WORK / 'toolchain/build/bin
 # Picture pipeline = a still's picture set-up.
 LATE_RELEASED = {
     'hook_shutter': {'ic_pend', 'lg_pr', 'hl_ok', 'pr_nmd', 'st_claim', 'sd_load',            # shutter events
-                     'fopen', 'fseek', 'ftell', 'fread', 'fclose', 'ub_bun', 'ub_pfl', 'nm_ex',  # sd_load, after hl_ok
+                     'fopen', 'fseek', 'ftell', 'fread', 'fclose', 'ub_bun', 'ub_pfl', 'ex_live',  # sd_load, after hl_ok
                      'gd_load', 'gd_set', 'vl_s', 'ed_isdef', 'pf_open'},                     # after hl_ok / STATE
     'hook_ex': {'ex_hook'},                                   # the per-shot EXIF fill
+    'hook_bktx': {'bk_text'},                                 # ART BKT's later frames: hook_ex ran in the same shot
     'hook_su': {'xs_su'}, 'hook_wl': {'s_wl'}, 'hook_trs': {'tr_sz'}, 'hook_trl': {'tr_ld'},
     'hook_wt': {'s_wt'}, 'hook_sel2': {'s_sel2'}, 'hook_c1e': {'s_c1e'},
     'hook_fx': {'s_cap'},                                     # the picture pipeline (films, grain), stills
@@ -381,6 +382,10 @@ LATE_RELEASED = {
     # Lowest S/S on a dial (minss.s, build.py min_shutter_menu): A's four Dial Function validator records (sids 74 / 75 /
     # 1304 / 1305) point at their list copied into ls_buf with 1173 added. Data words, as ds_buf's above (section 5).
     **{f'patch site {a}': {'ls_buf'} for a in ('0x6061e66c', '0x6061e680', '0x6061e694', '0x6061e6a8')},
+    # #203 native films (filmown.s), not released yet: the settings read 0x603f0111 and write 0x603f011a are in section 2.
+    # Every stock call of them is in section 6: 26 of the read, 1 of the write (0x60aea1f3), no pointer to either (audited
+    # by hand 2026-12-30, not checked here). Our own calls are in code only section 6 reaches (pf_capto).
+    'hook_fgget': {'fo_get'}, 'hook_fgset': {'fo_set'},
 }
 _STOP = {'ret', 'retf', 'rets', 'rti', 'rtm', 'trap'}
 _BCC = {'beq', 'bne', 'bgt', 'bge', 'ble', 'blt', 'bhi', 'bcc', 'bls', 'bcs', 'bvc', 'bvs', 'bnc', 'bns'}

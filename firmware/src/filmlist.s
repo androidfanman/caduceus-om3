@@ -1,6 +1,6 @@
 /* The films in the Picture Mode list: the list's tables, taking a film, its name and its cell.
  * Entry points: fl_set, fl_get and fl_sel (setting 901's value), fl_str (names), fl_ic (cells), fl_mk (draws the
- * cells when the films load), fl_has and fl_k (is film j there, which film COLOR k holds). */
+ * cells when the films load), fl_has and fl_k (is film j there, which film an earlier release left on COLOR k). */
 .section .ext11,"ax"
 
 /* ------------------------------------------------------------------ v0.24 film list (test 1)
@@ -8,8 +8,7 @@
  * The list is setting 901's value table (0x6152f8a0: {setting, count, records}; COLOR 1-4 = 4 records of 20 B at
  * 0x6152f850 {value, availability id, value, 0, 0}). build.py points 901 at fl_rec (the stock four, then FV0 + j) and
  * item 111's three option lists (title, left column, strip) at fl_l0 / fl_l1 / fl_l2 (the stock 48, then type-4
- * strings ST_F0 + j). A film value is never stored: choosing it sets COLOR k and its look number (as the Film page),
- * and only the list and the left column (GetValue 901 from 0x611b32ae / 0x611d1869) read the film value back. */
+ * strings ST_F0 + j). A film's value is its own picture mode (#203): choosing it sets that, and no COLOR holds it. */
 .balign 4
 fl_rec:
  .long 54, 1072, 54, 0, 0         /* the stock four (build.py checks them) */
@@ -53,13 +52,19 @@ fl_rtab:                          /* the held-OK reset's {picture mode, row coun
 fl_rrow:                          /* a film: only the wheel row gets the event (its handler loads the whole film; the
                                    * stock rows would put their own settings back to the factory values after it) */
  .long 5397
-fl_cvt:                           /* COLOR k -> picture mode value */
- .byte 54, 55, 56, 64
 .balign 2
 fl_none:                          /* "Film" (no bank) */
  .short 70, 105, 108, 109, 0
 
-/* fl_k: `call fl_k,[],0`, d0 picture mode -> d0 COLOR k 0..3, else -1. */
+/* fl_k: `call fl_k,[],0`, d0 picture mode -> d0 COLOR k 0..3 whose settings stand for it (a film's: COLOR 1's, which
+ * filmown.s turns into the film's own), else -1. fl_slot: the same, but a film's slot (where its Extras live) is 4. */
+fl_slot:
+ cmp FE_PM0,d0
+ bcs fl_k
+ cmp FE_PM_LAST,d0
+ bhi fl_k
+ mov FL_FSLOT,d0
+ ret [],0
 fl_k:
  cmp 54,d0
  bne 1f
@@ -77,8 +82,15 @@ fl_k:
  ret [],0
 3:
  cmp 64,d0
- bne 4f
+ bne 5f
  mov 3,d0
+ ret [],0
+5:
+ cmp FE_PM0,d0
+ bcs 4f
+ cmp FE_PM_LAST,d0
+ bhi 4f
+ clr d0
  ret [],0
 4:
  mov -1,d0
@@ -113,10 +125,32 @@ fl_has:
  mov 1,d0
  ret [],0
 
-/* fl_get <- sl_get (CALLS: d0 id, a0 facade, a1 out != 0, mdr return): FLB + j -> 1 / 0 (film j there?); 901 asked
- * by the list builder (0x611b32ae) while COLOR k has look n -> FV0 + 5k + n - 1.
- * Anything else: back to sl_gb with the registers as at entry. Stores: (a1), own frame. */
+/* fl_get <- sl_get (CALLS: d0 id, a0 facade, a1 out != 0, mdr return): FLB + j -> 1 / 0 (film j in the lists?), FLT +
+ * j its tick; FE_KIND_111 and FE_KIND + id -> fl_kind. Anything else: back to sl_gb with the registers as at entry.
+ * Stores: (a1), own frame. */
 fl_get:
+ cmp FE_KIND_111,d0
+ bne 1f
+ mov SID_PICTURE_MODE,d0
+ jmp fl_kind
+1:
+ mov d0,d1
+ exthu d1
+ add -FE_KIND,d1
+ cmp SID_COLOR_NUMBER,d1          /* most ids: below FE_KIND or past it */
+ bhi fl_get1
+ cmp SID_PICTURE_MODE_504,d1
+ beq 2f
+ cmp SID_PICTURE_MODE_505,d1
+ beq 2f
+ cmp SID_COLOR_MODE,d1
+ beq 2f
+ cmp SID_COLOR_NUMBER,d1
+ bne fl_get1
+2:
+ mov d1,d0
+ jmp fl_kind
+fl_get1:
  movm [d2,d3,a2,a3],(sp)
  add -20,sp                       /* (0) call slot, (4) return, (8) a0, (12) a1, (16) d0 */
  mov mdr,d1
@@ -130,62 +164,16 @@ fl_get:
  mov (LPTR,a2),a3
  cmp 0,a3
  beq 8f
- cmp SID_COLOR_MODE,d2
- beq 1f
- cmp SID_PICTURE_MODE,d2          /* film test 6: the Picture Mode row's left cell (0x611d08f4) shows the film too */
- bne 12f
- mov (4,sp),d1
- cmp 0x611d08f4,d1
- beq fl_g2
- cmp 0x611c6e79,d1                /* sd3: the super control panel's dial step (0x611c6e44) reads where it is: the film, so the next is the next film */
- beq fl_g2
- bra 8f
-12:
  add -FLB,d2
  cmp NF,d2
+ bcs 6f
+ add FLB - FLT,d2
+ cmp NF,d2
  bcc 8f
- movbu (UI_PSW),d1                /* #283: no film in the list, the names or the dial steps in video / S&Q */
- clr d0
- cmp 2,d1
- bne 7f
- mov d2,d0
- mov a3,a0
- call fl_has,[],0
+ call fl_shn,[a2],8
  bra 7f
-1:
- mov (4,sp),d1
- cmp 0x611b32ae,d1                /* only the list builder (film test 4: 0x611d1869 is the "COLOR k changed?" check */
- bne 8f                           /* behind the Reset guide and the held-OK reset: it must see COLOR k) */
-fl_g2:
- movbu (UI_PSW),d0
- cmp 2,d0
- bne 8f                           /* #283 */
- mov SID_PICTURE_MODE,d0
- call sget,[],4                   /* the picture mode (keeps d2, d3, a2, a3) */
- call fl_k,[],0
- cmp 0,d0
- blt 8f
- mov d0,d2                        /* k */
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d1
- extb d1
- cmp 1,d1
- blt 8f
- cmp 5,d1
- bgt 8f
- mov d2,d0
- asl2 d0
- add d2,d0
- add d1,d0
- add -1,d0                        /* j = 5k + n - 1 */
- mov d0,d2
- mov a3,a0
- call fl_has,[],0
- cmp 0,d0
- beq 8f
- mov d2,d0
- add FV0,d0
+6:
+ call fl_there,[a2],8
 7:
  mov (12,sp),a1
  mov d0,(a1)
@@ -232,15 +220,16 @@ fl_sel:
  rets
 
 /* fl_set <- sl_set (as the settings manager: d0 901, d1 value, a0 inner, a1 mode; d2/d3/a2/a3 saved by the call,
- * frame 68, its return address at (68,sp)). A film FV0 + j: COLOR k = j / 5 gets look n = j % 5 + 1 (pf_put, as the
- * Film page), then the manager sets the picture mode to COLOR k. COLOR k itself: look 0 (none), then the manager.
- * A film that is not there -> refused. Stores: P+LIDX+k, P+DIRTY, the camera settings (pf_put), own frame. */
+ * frame 68, its return address at (68,sp)). A film FV0 + j: slot 4 (FL_FSLOT) takes it when it holds another (fo_sw:
+ * the film it held keeps its Extras, film j's come in), then the manager sets the picture mode to the film's. COLOR k:
+ * the manager (slot 4 keeps its film). A film that is not there -> refused. P+LIDX+4 = j + 1 for the film in slot 4
+ * (fo_sync does the same for a picture mode set elsewhere). Stores: P+LIDX+4, P+DIRTY, slot 4, own frame. */
 fl_set:
  PVAL 9f
  mov (LPTR,a2),a3
  cmp 0,a3
  beq 9f
- add -28,sp                       /* (0) call slot, (4) d0, (8) a0, (12) a1, (16) k, (20) n, (24) d1 */
+ add -28,sp                       /* (0) call slot, (4) d0, (8) a0, (12) a1, (16) k or 4, (20) n, (24) d1 */
  mov d0,(4,sp)
  mov a0,(8,sp)
  mov a1,(12,sp)
@@ -248,14 +237,13 @@ fl_set:
  movbu (UI_PSW),d0
  cmp 2,d0
  beq 10f
- cmp FV0,d1                       /* #283: video / S&Q: COLOR 1-4 only, with their own settings (videofilm.s) */
+ cmp FV0,d1                       /* #283: video / S&Q: COLOR 1-4 only */
  bge 5f
- call vf_set,[d2,d3,a2,a3],32
  bra 6f
 10:
  cmp FV0,d1
  bge 1f
- mov d1,d0                        /* COLOR k itself: no look */
+ mov d1,d0                        /* COLOR k: slot 4 keeps its film */
  call fl_k,[],0
  cmp 0,d0
  blt 6f
@@ -274,54 +262,41 @@ fl_set:
  cmp 0,d0
  beq 5f
  mov (20,sp),d1
- clr d0
-2:
- cmp 5,d1
- bcs 21f
- add -5,d1
- inc d0
- bra 2b
-21:
  inc d1
- mov d0,(16,sp)                   /* k */
- mov d1,(20,sp)                   /* n */
+ mov d1,(20,sp)                   /* n = j + 1 */
+ mov FL_FSLOT,d0
+ mov d0,(16,sp)
 3:
- mov (16,sp),d2
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d0
- extb d0
- cmp 1,d0
- blt 31f
- cmp 5,d0
- ble 32f
-31:
+ clr d0                           /* the film in slot 4 before (a COLOR: 0, as its n) */
+ mov (16,sp),d1
+ cmp FL_FSLOT,d1
+ bne 32f
+ movbu (LIDX + FL_FSLOT,a2),d0
+ cmp NF,d0
+ bls 32f
  clr d0
 32:
- mov d0,(24,sp)                   /* v0.28 film WB: the look before (the COLOR path no longer needs the value) */
+ mov d0,(24,sp)
  mov (16,sp),d0
  mov (20,sp),d1
- mov d0,d2
  mov (24,sp),d2
- call fw_keep,[d2,d3,a2,a3],48    /* a change? then the camera's WB into the slot of the COLOR being left */
+ call fw_keep,[d2,d3,a2,a3],48    /* a change? then the camera's WB into the slot being left */
  movbu d0,(fw_chg)
- mov (16,sp),d2
- mov a2,a0
- add d2,a0
- mov (24,sp),d0
- mov (20,sp),d3
- movbu d3,(LIDX,a0)
- cmp d0,d3
- beq 4f
- mov (8,sp),a0
- mov (12,sp),a1
- call fl_sw,[d2,d3,a2,a3],40      /* the film being left keeps its changes; the look (0: neutral) into the slot */
+ cmp 0,d0
+ beq 33f
  mov 1,d1
- movbu d1,(DIRTY,a2)
  movbu d1,(fl_scf)                /* sd3: the super control panel draws its cell again (fl_scw) */
  movbu d1,(fl_scf + 1)            /* ... and its title (fl_stw) */
+33:
+ mov (24,sp),d0
+ mov (20,sp),d3
+ cmp d0,d3
+ beq 4f
+ mov d3,d0                        /* a film (a COLOR: 0 and 0, equal) */
+ add -1,d0
+ call fo_sw,[d2,d3,a2,a3],20      /* the film slot 4 held keeps its Extras; film j's come in */
 4:
- movbu (fw_chg),d0                /* v0.28 film WB: after a change, the new look's WB to the camera */
+ movbu (fw_chg),d0                /* v0.28 film WB: after a change, the new profile's WB to the camera */
  cmp 0,d0
  beq 41f
  clr d0
@@ -331,6 +306,12 @@ fl_set:
  mov (12,sp),a1
  call fw_apply,[d2,d3,a2,a3],32
 41:
+ mov (20,sp),d1
+ cmp 0,d1
+ beq 42f
+ add FV0 - 1,d1                   /* #203: a film's own picture mode, which the camera stores */
+ bra 7f
+42:
  mov (16,sp),d0
  mov fl_cvt,a0
  add d0,a0

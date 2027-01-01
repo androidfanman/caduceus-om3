@@ -1,7 +1,7 @@
 // Editor test 1 in a full om-emu E147 play session (our script).
 //   OM_EMU_MODEL=E147 node session_ed1.mjs EMU_DIR IMAGE CARD.omsd OUT.json SAVE.omsd 'tokens...' (or @FILE)
 // NV_FILE=PATH keeps the camera's settings between runs (S-NVRAM). Tokens: s1 (half-press click), ok/down/info/... (key click), main+N / sub+N (dials), wait. After each token: STATE,
-// the editor fields of P (marker, axis, dirty, status), slot 0..3 hue/light/flags, and the settings 928..975 + 2197.
+// the editor fields of P (marker, axis, dirty, status), slot 0..4 hue/light/flags, and the settings 928..975 + 2197.
 // Or: session_ed1.mjs --serve EMU_DIR IMAGE CARD.omsd: starts the camera once, then runs one script per JSON line on
 // stdin, { tokens, out, save, nv, marks }, each from that same start (warm.mjs puts it back), and answers each with one
 // JSON line { rc, output, rss, ran }. The environment is the start's, and holds for every script. marks: token counts to
@@ -103,6 +103,24 @@ if (process.env.MONITOR_NORMAL) {
     return made.call(this, l);
   };
 }
+const PHOTO_VIDEO_SWITCH = 0x1909;   // uiin input code of the photo/video switch
+const { PlaySession, uiin_layout } = await import(EMU + '/src/lab/play.mjs');
+// The switch of input code `code` at its place k, in the key images -> its places [group, byte, bit, polarity].
+const set_switch = (images, code, k) => {
+  const pos = [];
+  uiin_layout(rom).groups.forEach(({ entries }, g) => entries.forEach(([b, bit, c, typ, pol]) => { if (c === code && typ === 1) pos.push([g, b, bit, pol]); }));
+  pos.forEach(([g, b, bit, pol], i) => set_bit(images[g], b, bit, i === k ? pol : 1 - pol));
+  return pos;
+};
+// PSET0=K: the photo / movie / S&Q switch's place at the start (2 photo, 1 movie, 0 S&Q), in the key images before the
+// camera's start reads them. Set after the start, a start in video was one in photo and then a turn of the switch.
+if (process.env.PSET0) {
+  const made = PlaySession.prototype.lab_created, at = parseInt(process.env.PSET0, 10);
+  PlaySession.prototype.lab_created = function (l) {
+    set_switch(this.images, PHOTO_VIDEO_SWITCH, at);
+    return made.call(this, l);
+  };
+}
 pl.open_session();
 const s = pl.session, lab = s.lab, log = []; let saved_sp_for_desc;
 const { rd, u16, u32 } = readers(lab);
@@ -113,19 +131,15 @@ const snap = (k) => {
   const st = u16(STATE), e = { step: k, state: st, gui: lab.state_names.get(lab.state()) ?? lab.state() };
   if (st >= 1 && st - 1 < HMAX && ((st - 1) & 3) === 0) {
     const P = POOL + st - 1;
-    e.marker = Buffer.from(rd(P + 680, 4)).toString('latin1'); e.gptr = u32(P + 700).toString(16); e.gdesc = [u32(0xa49ecdf8 + 12), u32(0xa49ecdf8 + 16).toString(16)]; e.vdesc = [u32(0xa4cf688c + 12), u32(0xa4cf688c + 16).toString(16)]; e.glbl = u32(P + 704); e.axis = rd(P + 684, 1)[0]; e.glowP = rd(P + 688, 1)[0]; e.dirty = rd(P + 685, 1)[0]; e.status = rd(P + 686, 1)[0]; e.lptr = u32(P + 708).toString(16); e.lidx = [...rd(P + 712, 4)].map(s8).join(','); e.edk = rd(P + 687, 1)[0];
-    e.slots = [0, 1, 2, 3].map((k2) => { const b = rd(P + 32 + 64 * k2, 64); return { hue: [...b.slice(0, 12)].map(s8).join(','), light: [...b.slice(12, 24)].map(s8).join(','), flags: b[31], wb: [b[25], s8(b[26]), s8(b[27])].join('/'), bw: [s8(b[47]), s8(b[48])].join('/'), glow: [b[28], b[29]].join('/'), fx: [s8(b[49]), s8(b[50]), s8(b[51]), b[52], b[53], s8(b[54])].join("/") }; });
+    e.marker = Buffer.from(rd(P + 680, 4)).toString('latin1'); e.gptr = u32(P + 700).toString(16); e.gdesc = [u32(0xa49ecdf8 + 12), u32(0xa49ecdf8 + 16).toString(16)]; e.vdesc = [u32(0xa4cf688c + 12), u32(0xa4cf688c + 16).toString(16)]; e.glbl = u32(P + 704); e.axis = rd(P + 684, 1)[0]; e.glowP = rd(P + 688, 1)[0]; e.dirty = rd(P + 685, 1)[0]; e.status = rd(P + 686, 1)[0]; e.lptr = u32(P + 708).toString(16); e.lidx = [...rd(P + 712, 5)].map(s8).join(','); e.edk = rd(P + 687, 1)[0];
+    e.slots = [0, 1, 2, 3, 4].map((k2) => { const b = rd(P + 32 + 64 * k2, 64); return { hue: [...b.slice(0, 12)].map(s8).join(','), light: [...b.slice(12, 24)].map(s8).join(','), flags: b[31], wb: [b[25], s8(b[26]), s8(b[27])].join('/'), bw: [s8(b[47]), s8(b[48])].join('/'), glow: [b[28], b[29]].join('/'), fx: [s8(b[49]), s8(b[50]), s8(b[51]), b[52], b[53], s8(b[54])].join("/") }; });
   }
   log.push(e);
   console.log(JSON.stringify(e));
 };
-const PHOTO_VIDEO_SWITCH = 0x1909;   // uiin input code of the photo/video switch
-const { uiin_layout } = await import(EMU + '/src/lab/play.mjs');
-const pset = (code, k) => { const { groups } = uiin_layout(rom); const pos = []; groups.forEach(({ entries }, g) => entries.forEach(([b, bit, c, typ, pol]) => { if (c === code && typ === 1) pos.push([g, b, bit, pol]); }));
-  pos.forEach(([g, b, bit, pol], i) => set_bit(s.images[g], b, bit, i === k ? pol : 1 - pol));
+const pset = (code, k) => { const pos = set_switch(s.images, code, k);
   for (const g of new Set(pos.map((x) => x[0]))) { const [codes] = s.push_group(g); for (const c of codes || []) { const [idx] = s.keymap(c); if (idx !== null) s.event(idx); } }
   if (s.camapp) s.camapp.pump(); return pos.length; };
-if (process.env.PSET0) console.error('pset0', pset(PHOTO_VIDEO_SWITCH, parseInt(process.env.PSET0, 10)));
 if (process.env.MODE0) s.switch_input('mode_dial', parseInt(process.env.MODE0, 10));
 s.idle_slice(lab.lab_time() + 1500e6); snap('start');
 // WSTR=1: each WATCH hit also gets s, the C string at a0 (a file path at fopen).
@@ -181,13 +195,24 @@ let varbad_n = 0; let hits_n = 0;                                 // hit: matche
 if (process.env.SHOTAT) Debugger.attach(lab.sim, { lab }).traceExec((r) => { if (shotArm) shot('at_' + r.pc.toString(16) + '_' + shotN++ + '.png', false); },
   { pcs: process.env.SHOTAT.split(',').map((x) => parseInt(x, 16) >>> 0) });
 // getv(id): the camera's setting id through the getter 0x603f0111, run on a stub below the stack ('X' if it never returns).
+// getv(id, true): its raw value, through the getter's inner read 0x603f15b6 (call ..,[d2,d3,a2,a3],20), which a film's
+// redirect at 0x603f0111 (fo_get) never reaches: a COLOR's own value while a film is on.
+// The single-stepper does not run the flash library. fo_get's read of the picture mode zeroes a buffer through it
+// (0x603f1812: call 0x50002a15,[d2,a2],8 with a0 = the buffer, d0 = 0, d1 = 64). step_on does that call itself.
+const GV_LIBSET = 0x603f1812, GV_LIBSET_LEN = 7;
+function step_on(dd) {
+  const g = dd.m.getRegs();
+  if ((g[9] >>> 0) !== GV_LIBSET) { dd.m.step(); return; }
+  dd.write(g[4] >>> 0, new Uint8Array(g[1] >>> 0).fill(g[0] & 255));
+  const r = g.slice(); r[9] = GV_LIBSET + GV_LIBSET_LEN; dd.m.setRegs(r);
+}
 let gvd = null;                           // one debugger for every getv call
-function getv(id) {
-  const SG = 0x603f0111, dd = gvd ??= Debugger.attach(lab.sim, { lab }), saved = dd.m.getRegs().slice();
+function getv(id, raw = false) {
+  const SG = raw ? 0x603f15b6 : 0x603f0111, dd = gvd ??= Debugger.attach(lab.sim, { lab }), saved = dd.m.getRegs().slice();
   const sp = (saved[8] - 0x800) & ~3, stub = sp - 0x100, call_at = stub + 6, rel = (SG - call_at) | 0;
-  dd.write(stub, new Uint8Array([0xfc, 0xcc, id & 255, id >> 8 & 255, 0, 0, 0xdd, rel & 255, rel >> 8 & 255, rel >> 16 & 255, rel >>> 24, 0x00, 0x04, 0xcb, 0xcb]));
+  dd.write(stub, new Uint8Array([0xfc, 0xcc, id & 255, id >> 8 & 255, 0, 0, 0xdd, rel & 255, rel >> 8 & 255, rel >> 16 & 255, rel >>> 24, raw ? 0xf0 : 0x00, raw ? 0x14 : 0x04, 0xcb, 0xcb]));
   const r = saved.slice(); r[9] = stub >>> 0; r[8] = sp >>> 0; r[14] = 0; dd.m.setRegs(r);
-  let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 50000) { dd.m.step(); n++; }
+  let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 50000) { step_on(dd); n++; }
   const v = n >= 50000 ? 'X' : dd.m.getRegs()[0] | 0;
   dd.m.setRegs(saved);
   return v;
@@ -557,14 +582,16 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
     const [mgr, tab, k] = t.slice(7).split(':'), K = Number(k);
     const ids = [...Array(18).keys()].map((i) => { const a = (parseInt(tab, 16) + 4 * i) >>> 0; return u16(a) + rd(a + 2, 1)[0] * K; });
     const set = new Set(ids), dw = Debugger.attach(lab.sim, { lab });
-    globalThis.__wc = { ids, before: ids.map(getv), n: 0, dw };
+    globalThis.__wc = { ids, before: ids.map((id) => getv(id, true)), n: 0, dw };
     dw.traceExec(() => { if (set.has(dw.regs().d0 >>> 0)) globalThis.__wc.n++; }, { pcs: [parseInt(mgr, 16) >>> 0] });
   }
-  else if (t === 'expect:wcount') {
+  else if (t === 'expect:wcount' || t.startsWith('expect:wcount=')) {
+    // expect:wcount=N: the calls must be N, whatever changed (a film pick writes none of COLOR K's settings).
     const wc = globalThis.__wc; wc.dw.traceExec(null);
-    const after = wc.ids.map(getv), changed = after.filter((v, i) => v !== wc.before[i]).length;
+    if (t.includes('=')) wc.want = Number(t.split('=')[1]);
+    const after = wc.ids.map((id) => getv(id, true)), changed = after.filter((v, i) => v !== wc.before[i]).length;
     console.log(`wcount: ${wc.n} writes, ${changed} changed`);
-    if (wc.n !== changed) { console.error(`expect:wcount: ${wc.n} writes, ${changed} values changed`); exit(1); }
+    if (wc.n !== (wc.want ?? changed)) { console.error(`expect:wcount: ${wc.n} writes, not ${wc.want ?? changed}`); exit(1); }
   }
   else if (t.startsWith('mids:')) {
     // mids:PC (hex) notes d0 each time the code reaches PC. expect:mids:ID,... (decimal) ends the run with exit 1
@@ -597,6 +624,13 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
     if (!fh[a] || !fh[b] || same !== t.startsWith('expect:fsame:')) { console.error(`${t}: ${fh[a]} ${fh[b]}`); exit(1); }
   }
   else if (t === 'expect:kept') { if (!kept) { console.error('expect:kept: no keep: check ran'); exit(1); } }
+  else if (t.startsWith('expect:pp:')) {
+    // expect:pp:OFF+ADD=HEX: as expect:mem at the word at P + OFF, plus ADD (both decimal), e.g. a byte of an EDITS.BIN
+    // record through P's EDITS pointer.
+    const [w, hex] = t.slice(10).split('='), [o, add] = w.split('+').map((x) => parseInt(x, 10));
+    const at = (u32((POOL + u16(STATE) - 1 + o) >>> 0) + add) >>> 0, got = Buffer.from(rd(at, hex.length / 2)).toString('hex');
+    if (got !== hex.toLowerCase()) { console.error(`expect:pp ${w}: ${got}, not ${hex}`); exit(1); }
+  }
   else if (t.startsWith('expect:p:')) {
     // expect:p:OFF=HEX: as expect:mem at P + OFF (OFF decimal, as pokep:), e.g. expect:p:82=03 = COLOR 1's slot +50
     const [o, hex] = t.slice(9).split('='), at = (POOL + u16(STATE) - 1 + parseInt(o, 10)) >>> 0;
@@ -633,7 +667,7 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
     const sp = (saved[8] - 0x800) & ~3, stub = sp - 0x100, call_at = stub + 6, rel = (FN - call_at) | 0;
     dd.write(stub, new Uint8Array([0xfc, 0xcc, idn & 255, idn >> 8 & 255, 0, 0, 0xdd, rel & 255, rel >> 8 & 255, rel >> 16 & 255, rel >>> 24, 0xe0, 0x18, 0xcb, 0xcb]));
     const r = saved.slice(); r[9] = stub >>> 0; r[8] = sp >>> 0; r[14] = 0; dd.m.setRegs(r);
-    let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 5000000) { dd.m.step(); n++; }
+    let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 5000000) { step_on(dd); n++; }
     const got = n >= 5000000 ? 'X' : String(dd.m.getRegs()[0] | 0); dd.m.setRegs(saved);
     if (got !== want) { console.error(`expect:isdef ${id}: ${got}, not ${want}`); exit(1); }
   }
@@ -744,7 +778,7 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
         }
         // the camera's error log: om-emu's hook answers it in a run, but a step goes past the hook and the log never returns
         if (pc === ERRLOG_PC) { lab.finish(Object.fromEntries(RN.map((k, i) => [k, dd.m.getRegs()[i] >>> 0]))); continue; }
-        dd.m.step();
+        step_on(dd);
       }
       if (cost) dd.m.setWatchpoints([]);
       const g = dd.m.getRegs(), o = { name: cs.name, steps: n, regs: {}, mem: [], count: hit };
@@ -790,16 +824,16 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
       const code = new Uint8Array([...k, 0x90, 0x00, 0x04, 0xdd, rel & 255, rel >> 8 & 255, rel >> 16 & 255, rel >>> 24, 0xc0, 0x0c, 0xcb, 0xcb]);
       dd.write(stub, code);
       const r = saved.slice(); r[9] = stub >>> 0; r[8] = sp >>> 0; r[14] = 0; dd.m.setRegs(r);
-      let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 20000) { dd.m.step(); n++; }
+      let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 20000) { step_on(dd); n++; }
       out[key] = { d0: dd.m.getRegs()[0] | 0, steps: n };
     }
     dd.m.setRegs(saved); console.log('WBCALL', JSON.stringify(out));
   }
-  else if (t === 'vals') {                // the camera's own settings of COLOR1..4 through the getter 0x603f0111
+  else if (t === 'vals') {                // the camera's own settings of COLOR1..4, raw (not a film's)
     const out = [];
     const ids = (k) => [...Array(12).keys()].map((i) => 928 + 12 * k + i).concat([908 + k, 904 + k, 912 + k, 978 + 3 * k, 977 + 3 * k, 976 + 3 * k, 2197 + k, 2201 + k]);
     for (let k = 0; k < 4; k++) {
-      const row = ids(k).map(getv);
+      const row = ids(k).map((id) => getv(id, true));
       out.push('S ' + row.slice(0, 12).join(',') + ' | C' + row[12] + ' Sh' + row[13] + ' Sd' + row[14] + ' | ' + row.slice(15).join('/'));
     }
     console.log('VALS ' + JSON.stringify(out));
@@ -807,6 +841,10 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
   else if (t.startsWith('expect:val:')) {  // expect:val:ID=V ends the run with exit 1 unless setting ID reads V (decimal)
     const [id, v] = t.slice(11).split('=').map(Number), got = getv(id);
     if (got !== v) { console.error(`expect:val ${id}: ${got}, not ${v}`); exit(1); }
+  }
+  else if (t.startsWith('expect:raw:')) {  // expect:raw:ID=V: as expect:val, the raw value (getv(id, true))
+    const [id, v] = t.slice(11).split('=').map(Number), got = getv(id, true);
+    if (got !== v) { console.error(`expect:raw ${id}: ${got}, not ${v}`); exit(1); }
   }
   else if (t.startsWith('expect:cap:')) {
     // expect:cap:FN:KEY=V (#88) ends the run with exit 1 unless FN (hex, e.g. {wb_get}), called as the capture's WB
@@ -818,7 +856,7 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
     dd.write(stub, new Uint8Array([0xfc, 0xcc, key & 255, key >> 8 & 255, 0, 0, 0x90, 0x00, 0x04, 0xdd, rel & 255,
       rel >> 8 & 255, rel >> 16 & 255, rel >>> 24, 0xc0, 0x0c, 0xcb, 0xcb]));
     const r = saved.slice(); r[9] = stub >>> 0; r[8] = sp >>> 0; r[14] = 0; dd.m.setRegs(r);
-    let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 20000) { dd.m.step(); n++; }
+    let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 20000) { step_on(dd); n++; }
     const got = n >= 20000 ? 'X' : dd.m.getRegs()[0] | 0; dd.m.setRegs(saved);
     if (got !== want) { console.error(`expect:cap ${key}: ${got}, not ${want}`); exit(1); }
   }
@@ -840,7 +878,7 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
       const sp = (saved[8] - 0x800) & ~3, stub = sp - 0x100, call_at = stub + 6, rel = (SG - call_at) | 0;
       dd.write(stub, new Uint8Array([0xfc, 0xcc, pm, 0, 0, 0, 0xdd, rel & 255, rel >> 8 & 255, rel >> 16 & 255, rel >>> 24, 0xe0, 0x10, 0xcb, 0xcb]));
       const r = saved.slice(); r[9] = stub >>> 0; r[8] = sp >>> 0; r[14] = 0; dd.m.setRegs(r);
-      let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 5000000) { dd.m.step(); n++; }
+      let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 5000000) { step_on(dd); n++; }
       out.push(n >= 5000000 ? 'X' : (dd.m.getRegs()[0] | 0) + ':' + n);
     }
     dd.m.setRegs(saved); console.log('PMOD ' + JSON.stringify(out));
@@ -851,7 +889,7 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
       const sp = (saved[8] - 0x800) & ~3, stub = sp - 0x100, call_at = stub + 6, rel = (SG - call_at) | 0;
       dd.write(stub, new Uint8Array([0xfc, 0xcc, id & 255, id >> 8, 0, 0, 0xdd, rel & 255, rel >> 8 & 255, rel >> 16 & 255, rel >>> 24, 0x90, 0x10, 0xcb, 0xcb]));
       const r = saved.slice(); r[9] = stub >>> 0; r[8] = sp >>> 0; r[14] = 0; dd.m.setRegs(r);
-      let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 5000000) { dd.m.step(); n++; }
+      let n = 0; while ((dd.m.getRegs()[9] >>> 0) !== ((call_at + 7) >>> 0) && n < 5000000) { step_on(dd); n++; }
       out.push(id + '=' + (n >= 5000000 ? 'X' : dd.m.getRegs()[1] | 0));
     }
     dd.m.setRegs(saved); console.log('DFLT ' + JSON.stringify(out));
@@ -861,6 +899,10 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
   }
   else if (t.startsWith('pokep:')) {      // pokep:OFF=HEX,... writes bytes at P + OFF (decimal, or hex with 0x), e.g. pokep:685=01 sets the editor's dirty byte
     const P = POOL + u16(STATE) - 1; for (const kv of t.slice(6).split(',')) { const [o, hex] = kv.split('='); lab.sim.write((P + Number(o)) >>> 0, Uint8Array.from(Buffer.from(hex, 'hex'))); }
+  }
+  else if (t.startsWith('pokepp:')) {     // pokepp:OFF+ADD=HEX writes at the word at P + OFF, plus ADD (both decimal), as expect:pp reads
+    const P = POOL + u16(STATE) - 1, [w, hex] = t.slice(7).split('='), [o, add] = w.split('+').map(Number);
+    lab.sim.write((u32(P + o) + add) >>> 0, Uint8Array.from(Buffer.from(hex, 'hex')));
   }
   else if (t === 'poweroff') {           // the power lever off and the firmware's own power-off (om-emu H-POWER, S-SHUTDOWN); ends the run
     // om-emu 88e6502 cannot power off at the viewfinder (the stock firmware's power-off writes the RAM log to NAND om-emu

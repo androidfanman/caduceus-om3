@@ -34,18 +34,26 @@ From v0.40-alpha Picture Mode stays open 30 s when you leave it alone (8 s befor
 **Quicker:** on the super control panel, select the Picture Mode cell and turn a dial. It steps through COLOR 1–4, then
 FILM 1–20.
 
-**In video and S&Q** no films are listed. Video has its own **Picture Mode** setting, on the video menu's Picture Mode/WB
-page. With **Same as photo** (the photo camera icon), Picture Mode shows COLOR 1–4, each with its own settings, and your
-film is back, with your changes, at the first half-press in photo mode. With any other choice it lists the camera's own
+**Fewer films in the list:** on the menu's **Picture Mode Settings** page, take the tick off a film as you do for the camera's own
+picture modes. The films come after COLOR 4 there. P/A/S/M and each custom mode keep their own ticks. Take the tick off
+the film you are on and the camera goes to COLOR 1.
+
+**In RAW Data Edit** the films are in the Picture Mode list too. A RAW developed on a film uses that film's own color,
+contrast and tone settings, and the new photo's EXIF names it. JPEG Edit offers no COLOR profile and no film.
+
+**In video and S&Q** there are no COLOR profiles and no films. Video has its own **Picture Mode** setting, on the video
+menu's Picture Mode/WB page. With **Same as photo** (the photo camera icon) and the Creative Dial on COLOR, video uses the
+camera's own pictures, Natural at first, and Picture Mode lists those. The other dial positions work as on the original
+firmware. Your COLOR or film is back, with your changes, as soon as you switch to photo mode, and nothing you set in video
+changes it. With any other choice it lists the camera's own
 video presets (Cine1, Cine2, Flat, OM-Log400, HLG), as on the original firmware. H.265 has only OM-Log400 and HLG.
 
 ## Naming COLOR 1–4
 
 *Not in v0.42.1: this comes with the next release.*
 
-In Picture Mode, on COLOR 1, 2, 3 or 4 without a film, press **INFO** ("Name INFO" above the title). Type a name (up to 12
-characters) and choose **End**; **MENU**, a half-press, the mode dial or the power switch leaves it as it was. Picture Mode then shows it in place of "Color Profile 1". A
-film on that COLOR still shows the film's name. Delete all the letters to get the camera's own name back. The same is in
+In Picture Mode, on COLOR 1, 2, 3 or 4, press **INFO** ("Name INFO" above the title). Type a name (up to 12
+characters) and choose **End**; **MENU**, a half-press, the mode dial or the power switch leaves it as it was. Picture Mode then shows it in place of "Color Profile 1". Delete all the letters to get the camera's own name back. The same is in
 **Shooting Menu 1 > Custom Mode**, below C1–C5, which keep their own names.
 
 <!-- picture: super control panel with the Picture Mode cell showing a film name -->
@@ -65,7 +73,7 @@ The rows under Picture Mode change the film (or the COLOR) you're on, straight a
 | **WB Compensation** | Shifts the colour balance: A–B (amber to blue) and G–M (green to magenta), −7 to +7. It is the camera's own WB compensation for the film's white balance mode, so the super control panel's White Balance screen shows the same value. Press **OK** to open the camera's own grid; **MENU** or **OK** brings you back. |
 | **Contrast** | The camera's own contrast. |
 | **Sharpness** | −5 = off, −4 to −1 softer, 0 the camera's normal, +1 and +2 crisper. |
-| **Corrections** | One page, two values. **Noise Filter** (front dial): Off, Low, Std or High. On a COLOR without a film, a "*" shows when it differs from the camera's own Noise Filter setting. **Vignette** (rear dial): On (the default) follows the camera's own **Shading Comp.** setting, so the dark corners from the lens are corrected only when Shading Comp. is on too (Shooting Menu 1 › 1. Basic Settings/Image Quality › Shading Comp.). Off = never corrected on this film, even with Shading Comp. on. Up to v0.41.1 each had its own row. |
+| **Corrections** | One page, two values. **Noise Filter** (front dial): Off, Low, Std or High. On a COLOR, a "*" shows when it differs from the camera's own Noise Filter setting. **Vignette** (rear dial): On (the default) follows the camera's own **Shading Comp.** setting, so the dark corners from the lens are corrected only when Shading Comp. is on too (Shooting Menu 1 › 1. Basic Settings/Image Quality › Shading Comp.). Off = never corrected on this film, even with Shading Comp. on. Up to v0.41.1 each had its own row. |
 | **Shading** | The camera's own Shading setting, −5 to +5: darker or lighter corners, as an effect. |
 | **Glow / Clarity** | One page, one value (either dial). +1 to +5 adds Clarity (crisper local contrast). −1 to −5 adds a soft glow. Both show in live view. 0 = off. Up to v0.42-beta the signs were the other way round; saved settings keep their look. |
 | **Halation** | One page, two values. **Strength** (rear dial), 0 to 5: a red-orange glow around bright lights, as on cinema film (CineStill). Works with or without Glow; fades out in bright daylight scenes. The halo fades away from the light. Saving takes a little longer with it on (much less since v0.30.3, and less again since v0.40-beta3). **Radius** (front dial): Tight, Medium or Wide, how far the glow spreads (about 32, 64 and 128 pixels). Each film keeps its own. Up to v0.41.1 Radius had its own row, and up to v0.42-beta a fourth setting, Bloom; a film set to Bloom now uses Medium. |
@@ -100,7 +108,7 @@ classic split tone use both: for example blue shadows and orange highlights.
 ## Your changes are kept
 
 - Change a film and the change stays: switch to another film and back, or switch the camera off and on, and it's
-  still there. COLOR 1–4 keep their own changes the same way.
+  still there. COLOR 1–4 keep their own changes the same way: a film never touches them.
 - The camera saves your changes in its own memory when you go back to shooting and when you switch off.
 - A **`*`** after a name means it's changed: after FILM n, something differs from how the film was built; after
   COLOR n, something differs from the camera's factory settings. A row with its own `*` is one of the changes.
@@ -108,10 +116,12 @@ classic split tone use both: for example blue shadows and orange highlights.
 **To start over:**
 
 - **Hold OK on a film** in the Picture Mode list: the film goes back to how it was built.
-- **Hold OK on the Color wheel row:** Hue, Saturation and Luminance go back, to the film's values or, without a
-  film, the factory ones. The rest of the profile stays.
+- **Hold OK on the Color wheel row:** Hue, Saturation and Luminance go back, to the film's values or, on a
+  COLOR, the factory ones. The rest of the profile stays.
 - **Hold OK on the Split toning row:** Shadows, Highlights and Balance go back the same way.
 - **Hold OK on COLOR n:** that COLOR goes back to the camera's factory settings.
+- **Initialize All Settings** (the camera's own reset): each film's colors, contrast, tone and ticks go back to how it was
+  built, as COLOR 1–4 go back to the factory ones. The Extras (split toning, Halation, Border and so on) stay.
 - **Hold OK on the Tone Curve row:** Tone, Red, Green and Blue all go back together, whichever of the four is open.
 
 ## Buttons and the Creative Dial
@@ -145,7 +155,7 @@ camera's own compensation is there, as you left it; a change there is the camera
 half-press is needed in between. Set a film's shift in LookLab too.
 
 On a film, the "*" on a WB mode means you changed the shift. Only the WB mode in use shows it, and it goes when the shift
-is the film's own again. On a COLOR without a film, any shift other than 0 counts as a change. On the fine-tune screen
+is the film's own again. On a COLOR, any shift other than 0 counts as a change. On the fine-tune screen
 itself the "*" still shows for any shift that is not 0.
 
 ## The film in your photos
@@ -365,7 +375,7 @@ pick the film again or reset the Mix row.
 
 **Color Filter:** on B&W, the row **Color Filter** appears right under Color Channels. Its cell in the
 left column reads "Color Level", as on MONO 1–4. It opens the page that the camera's own MONO 1–4 use. Turn one dial for the filter and the other for its level, Off to +3. Hold OK to go back to
-the film's own filter, or to None without a film. The filter is kept while another choice is on, and MONO 1–4 keep
+the film's own filter, or to None on a COLOR. The filter is kept while another choice is on, and MONO 1–4 keep
 their own.
 
 | Filter | Effect |

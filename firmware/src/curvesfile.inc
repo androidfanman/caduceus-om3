@@ -236,7 +236,7 @@ ck_p:
  mov 0,a1
  ret [],0
 
-/* ck_bik: `call ck_bik,[],4`, d0 = k -> a0 = the built-in of the film on COLOR k (ck_zero when none). ck_bij: `call
+/* ck_bik: `call ck_bik,[],4`, d0 = k -> a0 = the built-in of the film slot k holds (COLOR k's only from an earlier release; ck_zero when none). ck_bij: `call
  * ck_bij,[],4`, d0 = a film j (or -1) -> a0 = ck_bi[j] (ck_zero when none). Frame 4: ck_bik calls ck_p (a call
  * writes its return address at (0,sp)). Use d0, d1, a0, a1, MDR. */
 ck_bik:
@@ -247,11 +247,18 @@ ck_bik:
  add d0,a1
  movbu (LIDX,a1),d1
  extb d1
+ mov a0,d0
+ cmp FL_FSLOT,d0                  /* #203: slot 4 holds film n - 1 */
+ bne 1f
+ mov d1,d0
+ add -1,d0
+ bra ck_bij
+1:
  cmp 1,d1
  blt 8f
  cmp 5,d1
  bgt 8f
- mov a0,d0                        /* j = 5k + v - 1 */
+                                  /* j = 5k + v - 1 */
  asl2 d0
  add a0,d0
  add d1,d0
@@ -381,8 +388,8 @@ ck_fix:
 9:
  ret [d2,d3,a2,a3],20
 
-/* ck_fixk: `call ck_fixk,[d2,d3,a2,a3],20`, d0 = k: live[k] follows the built-in of the film on COLOR k. ck_fixall:
- * all four. Use d0, d1, a0, a1, MDR. */
+/* ck_fixk: `call ck_fixk,[d2,d3,a2,a3],20`, d0 = k: live[k] follows the built-in of the film slot k holds. ck_fixall:
+ * all four, and the film slot's. Use d0, d1, a0, a1, MDR. */
 ck_fixk:
  mov d0,d2
  call ck_bik,[],4
@@ -398,7 +405,7 @@ ck_fixall:
  mov d2,d0
  call ck_fixk,[d2,d3,a2,a3],20
  inc d2
- cmp 4,d2
+ cmp FL_FSLOT + 1,d2
  bcs 1b
  ret [d2,d3,a2,a3],20
 
@@ -464,11 +471,10 @@ ck_rec:
  call ck_fix,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],20
 
-/* ck_kset <- cv_kset (`call cv_kset,[d2,d3,a2,a3],20`, d2 = k: fl_live, the film's '*') -> d0 1 when COLOR k's
+/* ck_kset <- cv_kset (`call cv_kset,[d2,d3,a2,a3],20`, d2 = k: the film's '*') -> d0 1 when COLOR k's
  * curves or mix differ from its film's built-in. ck_jset <- cv_jset (d0 = EDITS record r: fl_fch) -> d0 1 when a
  * part of ed[r] that does not follow differs from film r's built-in. Without a file the built-in is zero: as before.
- * ck_k0 (as cv_kset; ed_pmod): against zero, for COLOR k's own settings. fl_sw asks with the next film already
- * selected, so never through ck_bik. */
+ * ck_k0 (as cv_kset; ed_pmod): against zero, for COLOR k's own settings. */
 ck_k0:
  mov ck_zero,a3
  bra 1f

@@ -88,9 +88,10 @@ el_ok:
  ret [d2,d3,a2,a3],20
 
 /* el_pre: `call el_pre,[d2,d3,a2,a3],24` from el_go after sd_load, a2 = P: the RAM half of the first look's entry
- * into the trusted set el_g (ss_pre's ss_ed, cm_load's ss_lib, ss_post's ss_get), with no settings-manager call and no
- * block write. The camera already recalled the set's own 18 values. ss_cur = el_g when the set is kept, so the first
- * look finds the films and rows in place and keeps an edit made before it. Local (4) the set. */
+ * into the trusted set el_g (ss_ed, ss_get, the film on's Extras), with no settings-manager call and no block write. The
+ * camera already recalled the set's own settings and picture mode. ss_cur = el_g when the set is kept, so the first look
+ * finds it in place and keeps an edit made before it. A set with a film of an earlier release on a COLOR waits for the
+ * first look (ss_mig). Local (4) the set. */
 el_pre:
  movbu (el_g),d0
  mov d0,(4,sp)
@@ -115,47 +116,33 @@ el_pre:
  cmp 0,d0
  beq 8f
  mov (4,sp),d0
+ mov 1,d1
+ asl d0,d1
+ movbu (ss_ram + 12),d0
+ and d1,d0
+ beq 8f                           /* not kept */
+ mov (4,sp),d0
+ call ss_base,[],0
+ mov (a0),d0
+ cmp 0,d0
+ bne 8f                           /* an earlier release's */
+ mov (4,sp),d0
  call ss_ed,[d2,d3,a2,a3],20
  mov (4,sp),d0
- call cm_src,[d2,d3,a2],16
- cmp 0,a3
- beq 5f
- clr d2
-2:
- movbu (d2,a3),d3
- extb d3
- cmp 0,d3
- blt 4f
- cmp 5,d3
- bgt 4f
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d0
- extb d0
- cmp d3,d0
- beq 4f
- movbu d3,(LIDX,a0)
- call ss_lib,[d2,d3,a2,a3],20
- mov 1,d0
- movbu d0,(DIRTY,a2)              /* the selection saved at the next half-press, as cm_load does */
-4:
- inc d2
- cmp 4,d2
- bcs 2b
-5:
- mov (4,sp),d0
  call ss_get,[d2,d3,a2,a3],24
- cmp 0,d1
- beq 8f
  mov (4,sp),d0
  movbu d0,(ss_cur)
+ call fo_film,[],4
+ cmp 0,d0
+ blt 8f
+ call fo_sync,[d2,d3,a2,a3],20
 8:
  clr d0
  movbu d0,(rc_busy)
  ret [d2,d3,a2,a3],24
 /* el_card: `call el_card,[d2,d3,a2,a3],36` from lg_pr: after the early load, the card at the first half-press with a
- * card: NAMES.BIN, and LOOKS.BIN when its films are new to the camera. Each is built aside and then published, so no
- * reader sees half of it. The old films buffer is never freed: a heap record of the camera's points at it. Locals (4)
+ * card: LOOKS.BIN when its films are new to the camera. It is built aside and then published, so no reader sees half
+ * of it. The old films buffer is never freed: a heap record of the camera's points at it. Locals (4)
  * buffer, (8) P. */
 el_card:
  movbu (el_cd),d0
@@ -168,34 +155,6 @@ el_card:
  clr d0
  movbu d0,(el_cd)
  mov a2,(8,sp)
- mov 1024,d0                      /* NAMES.BIN into a scratch P: nm_load also uses P+TBUF, the titles by now */
- call malloc,[],4
- cmp 0,a0
- beq 20f
- mov a0,(4,sp)
- mov a0,a2
- add NENT,a0                      /* no NAMES.BIN: P+NENT reads 0, as after sd_load */
- mov 80,d1
- call ub_zero,[],0
- call nm_load,[d2,d3,a2,a3],36
- mov (8,sp),a2
- mov (4,sp),a3
- mov a2,a0
- add NENT,a0
- mov a3,a1
- add NENT,a1
- mov 80,d1
- call ub_cpy,[],0
- mov a2,a0                        /* NPTR after NENT: a reader takes a group only with its entries */
- add NPTR,a0
- mov a3,a1
- add NPTR,a1
- mov 16,d1
- call ub_cpy,[],0
- mov a3,a0
- call free,[],4
-20:
- mov (8,sp),a2
  mov UB_PFL + FL_SB,d0
  call malloc,[],4
  cmp 0,a0

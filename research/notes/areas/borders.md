@@ -1,6 +1,6 @@
 ---
 area: borders
-through: 2026-12-29
+through: 2026-12-31
 ---
 
 # Borders
@@ -18,7 +18,7 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 - The dials step the Border bar as they step Contrast (`rv_chk` sets the control's +152 = 1) (camera-tested, [dial direction](../2026-11-18-border-row-the-dials-step-it-the-wrong-way.md)).
 - Live view shows the whole band in GUI layer 0, solid white or black with a 2 px dark gray outer line on black (palette 32), drawn into both layer-0 buffers (camera-tested, [band preview](../2026-12-08-border-band-preview-issue-127.md)).
 - The band shows from switch-on, once the films are in. `bb_due` draws it at the first rect of a live-view screen and again after each shutter event, so a lost band comes back. A small layer-0 clear across the band draws it again too (camera-tested on the SD card build, [SD start compared](../2026-12-29-sd-card-start-compared-with-the-flashed-build.md)).
-- The COLOR / FILM pages show the band at page open, on row moves and on each Border step. The slider has a black and a white swatch at its ends (camera-tested, [band preview](../2026-12-08-border-band-preview-issue-127.md)).
+- The COLOR / FILM pages show the band at page open, on row moves and on each Border step, also with no band in live view before it (`bz_rect`, emulator, [first Border](../2026-12-31-border-on-the-page-before-live-view.md)). The slider has a black and a white swatch at its ends (camera-tested, [band preview](../2026-12-08-border-band-preview-issue-127.md)).
 - The band is solid in the viewfinder: OSD1 gets level 128 where the camera sets 89 (camera-tested, [see-through](../2026-12-09-border-band-see-through-in-the-viewfinder.md)).
 - At viewfinder Styles 1 / 2 the band sits at the picture edges, at Border ±5 too, and also after the eye moves. It reaches the picture's last row, 691 at 4:3 (emulator, [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)). The rear screen keeps its band after the viewfinder (camera-tested, [build 4927520](../2026-12-10-border-band-still-flickers-at-style-3-diagnostic.md)).
 - The band stays solid at a press past ±5 on the COLOR / FILM page in every viewfinder style: `bz_spl` goes round the 900-wide clear too (camera-tested, [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)).

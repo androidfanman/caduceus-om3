@@ -3,7 +3,7 @@
  * bz_ic (the slider). Their hooks are in editor.s. */
 
 /* ---- Border preview in live view (feature/border-live-view, owner 2026-11-17: "borders don't show up in live view"
- * -> "Add a live view preview"). With a Border 1..5 on the look on screen (a COLOR picture mode, its slot +50), the
+ * -> "Add a live view preview"). With a Border 1..5 on the look on screen (a COLOR or film picture mode, that slot's +50), the
  * shooting screen's grid shows the border's inner edge as a frame line: where the photo's white border will start
  * (bd_run's width, 1.5 / 3 / 4.5 / 6 / 7.5 % of the picture's short side). Drawn by the camera's own grid layer on
  * every screen it has (the four grid builders; the rear screen one at 0x612380bf), at the picture's place for the
@@ -49,10 +49,10 @@ bl_gv:
  cmp 0,d0
  beq 9f
  PVAL 9f                          /* a2 = P (STATE is 0 until the films load, with all ten sections in) */
- /* some COLOR slot with a Border (+50: 1..5 white, -1..-5 black)? Else no picture mode read (PR #82; the black range
+ /* some slot with a Border (+50: 1..5 white, -1..-5 black)? Else no picture mode read (PR #82; the black range
   * added at its merge into v0.41, cad) */
  mov a2,a1
- mov 4,d1
+ mov FL_FSLOT + 1,d1              /* COLOR 1..4's and a film's */
 4:
  movbu (SLOT_BASE + SLOT_BORDER,a1),d0
  extb d0
@@ -74,17 +74,10 @@ bl_gv:
  cmp 0,d0
  bne 9f
  mov (4,sp),d0
- mov fl_cvt,a0                    /* COLOR k's picture mode value */
- clr d1
-2:
- movbu (d1,a0),d3
- cmp d3,d0
- beq 3f
- inc d1
- cmp 4,d1
- bcs 2b
- bra 9f                           /* not COLOR 1..4 */
-3:
+ call fl_slot,[],0                /* the slot: COLOR k's, a film's 4 */
+ mov d0,d1
+ cmp 0,d1
+ blt 9f                           /* not COLOR 1..4 */
  asl 6,d1
  add 32,d1
  add d1,a2                        /* COLOR k's slot */
@@ -507,14 +500,11 @@ bl_binit:
  bge 1f
  mov 1,d1
  mov d1,(bb_on)                   /* #127: the band is on for this frame (bl_band draws it on the next RECT pass) */
- movbu (CR_A1),d1
- mov d1,(bp_asp)                  /* #127 step 5: the aspect this rect belongs to (bz_page) */
- mov d0,(bb_b)                    /* the band's thickness (the side bands' width) */
+ add -4,sp                        /* no free frame word: calls writes its return word at (0,sp) */
+ calls bz_qrc
+ add 4,sp
+ mov (bb_b),d0
  mov bl_q,a0
- movhu (0,a0),d1                  /* x0 */
- mov d1,(bb_x0)
- movhu (4,a0),d1                  /* y0 */
- mov d1,(bb_y0)
  movhu (2,a0),d1
  inc d1                           /* x1 is a picture column too: the camera's edge line sits on it, as on x0, y0 and y1,
                                     * and the live picture shows there (rear 4:3 x 850, om-emu 2026-12-10) */
@@ -524,16 +514,6 @@ bl_binit:
  inc d1                           /* y1 is the picture's last row: the band covers it (a 1 px gap under it) */
  sub d0,d1                        /* y1 + 1 - B: the bottom band's y */
  mov d1,(bb_y1m)
- movhu (0,a0),d1
- movhu (2,a0),d2
- sub d1,d2
- inc d2
- mov d2,(bb_w)                    /* w = x1 + 1 - x0: the top and bottom bands' width */
- movhu (4,a0),d1
- movhu (6,a0),d2
- sub d1,d2
- inc d2
- mov d2,(bb_h)                    /* h = y1 + 1 - y0: the side bands' height */
  mov (bl_v),d1
  and BLB,d1
  mov BLC_W,d2
@@ -547,6 +527,118 @@ bl_binit:
  mov (bb_b),d0                    /* B again for bl_tail's line math */
  jmp bl_bret                      /* back into bl_tail: it was a jmp, so never rets (that popped the grid builder's
                                     * return word and skipped bl_tail's ret: the run34 fault) */
+
+/* bz_qrc <- calls from bl_binit and bz_rect: the picture's place in bl_q (u16 x0, x1, y0, y1) -> the band's outer rect, and
+ * the aspect it belongs to (bz_page). Uses d1, d2, a0. */
+bz_qrc:
+ movbu (CR_A1),d1
+ mov d1,(bp_asp)
+ mov bl_q,a0
+ movhu (0,a0),d1
+ mov d1,(bb_x0)
+ movhu (2,a0),d2
+ sub d1,d2
+ inc d2
+ mov d2,(bb_w)                    /* w = x1 + 1 - x0: the top and bottom bands' width */
+ movhu (4,a0),d1
+ mov d1,(bb_y0)
+ movhu (6,a0),d2
+ sub d1,d2
+ inc d2
+ mov d2,(bb_h)                    /* h = y1 + 1 - y0: the side bands' height */
+ rets
+
+/* bz_rect <- `call bz_rect,[d2,d3,a2,a3],16` from bz_page: d0 = 1 with the band's rect in bb_x0 .. bb_h. Live view's
+ * own when it drew a band at this aspect. Else, in a photo mode, the picture's place from the camera's grid tables, which the grid
+ * builders read too (0x612380bf): one table per display, GT_N x {u32 aspect, u32 pointer, u32 count, u32 line records, u32 count}.
+ * The record of value 1, thirds, has the picture's edges. */
+ .set GT_REAR, 0x615b6af4         /* the rear screen */
+ .set GT_EVF12, 0x615b6b6c        /* the viewfinder at Styles 1 / 2 */
+ .set GT_EVF3, 0x615b6c84         /* and at Style 3 */
+ .set GT_N, 6
+ .set GT_SIZE, 20
+ .set GR_SIZE, 68                 /* a line record: u32 value, 5 + 3 rects */
+bz_rect:
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ mov (bb_w),d0
+ cmp 0,d0
+ beq 1f
+ movbu (CR_A1),d0
+ mov (bp_asp),d1
+ cmp d0,d1
+ beq 7f
+1:
+ call mx_photo,[],0
+ cmp 0,d0
+ beq 9f
+ calls bz_evq
+ mov GT_REAR,a2
+ cmp 0,d0
+ beq 2f
+ mov GT_EVF12,a2
+ cmp 1,d0
+ beq 2f
+ mov GT_EVF3,a2
+2:
+ movbu (CR_A1),d3                 /* a crop sits in 4:3 (5:4) or 16:9 (XPan, 21:9), as cr_gv answers */
+ mov d3,d1
+ cmp 5,d1
+ bcs 4f
+ cmp 8,d1
+ bcc 4f
+ cmp 5,d1
+ beq 3f
+ mov 3,d1
+ bra 4f
+3:
+ mov 1,d1
+4:
+ mov GT_N,d2
+41:
+ mov (a2),d0
+ cmp d1,d0
+ beq 5f
+ add GT_SIZE,a2
+ add -1,d2
+ bne 41b
+ bra 9f
+5:
+ mov (16,a2),d2
+ mov (12,a2),a2
+51:
+ cmp 0,d2
+ beq 9f
+ mov (a2),d0
+ cmp 1,d0
+ beq 6f
+ add GR_SIZE,a2
+ add -1,d2
+ bra 51b
+6:
+ mov bl_q,a3
+ movhu (44,a2),d0                 /* x0, x1, y0, y1, as bl_tail reads them */
+ movhu d0,(0,a3)
+ movhu (48,a2),d0
+ movhu d0,(2,a3)
+ movhu (6,a2),d0
+ movhu d0,(4,a3)
+ movhu (10,a2),d0
+ movhu d0,(6,a3)
+ cmp 5,d3
+ bcs 61f
+ cmp 8,d3
+ bcc 61f
+ calls cr_strp
+61:
+ calls bz_qrc
+7:
+ mov 1,d0
+ bra 10f
+9:
+ clr d0
+10:
+ add 4,sp
+ ret [d2,d3,a2,a3],16
 
 /* bl_band <- `call .hook_band,[d2,d3,a2,a3],16` at 0x610f66d3: the grid helper's RECT branch, just before its own
  * `call 0x610f74e6,[d2,d3,a2,a3],92`. The 7 stock bytes it replaced are replayed at 9:, so that call runs as
@@ -1500,8 +1592,7 @@ bz_prof:
  * changes only what differs from the band it drew last: a wider band of the same colour draws only its new inner
  * strip, a narrower one only clears the strip it no longer covers, a new colour draws the whole band before that clear.
  * No frame shows the page without a band. Stock's own layer-0 clear (navigation) is seen by a pixel of
- * the last band no longer holding its colour. The rect is the last live-view picture rect (bl_binit), used only
- * while Image Aspect is still the one it was taken at: no band on a page before a live-view band at this aspect.
+ * the last band no longer holding its colour. The rect is bz_rect's.
  * bb_c is the live-view band's colour: kept and put back. */
 bz_page:
  add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
@@ -1526,13 +1617,12 @@ bz_page:
  mov BLC_W,d1
 3:
  mov d1,(bp_nc)
+ mov d0,(bp_nb)
+ call bz_rect,[d2,d3,a2,a3],16
+ cmp 0,d0
+ beq 7f                           /* not a photo mode, or no such aspect */
+ mov (bp_nb),d0
  mov (bb_w),d1
- cmp 0,d1
- beq 7f                           /* no live-view rect yet */
- movbu (CR_A1),d2
- mov (bp_asp),d3
- cmp d2,d3
- bne 7f                           /* the rect is another aspect's */
  mov (bb_h),d2
  add -1,d2                        /* bl_tail's h: bb_h counts the last row too */
  cmp d1,d2
@@ -1833,7 +1923,7 @@ bq_a0:
  .space 4
 bq_mdr:
  .space 4
-bp_asp:                           /* Image Aspect when bl_binit took the rect */
+bp_asp:                           /* Image Aspect when bz_qrc took the rect */
  .space 4
 bp_b:                             /* B of the band this page drew last, 0 none */
  .space 4

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Caduceus from the SD card: build the flashed loader (loader.s) into the official OM-3 1.1 firmware, and a card body.
 
-The firmware it makes is stock 1.1 plus loader.s only: its three start-up hooks and one in the key task (SITES), the loader
+The firmware it makes is stock 1.1 plus loader.s only: its hooks (SITES: four at start-up, one in the key task, one at the power-off), the loader
 task in the section-1 tail, the hold and the loader's state in the section-4 tail, and the main component's checksum.
 Nothing else of Caduceus is flashed. The card file CORE.BIN (header + a self-relocating body) is made from BODY (default probe.s).
 
@@ -31,7 +31,9 @@ EXT4 = (0x60a8f100, 0x60a8f7f0)     # section-4 tail (FF from 0x60a8f088, end 0x
 SITES = {'.hook_lv': (0x60215b60, bytes.fromhex('cd3c050004')),     # the start-up task: call 0x6021609c,[],4 (live view)
          '.hook_ov': (0x6021920b, bytes.fromhex('fca852e52da3')),   # USTART4: movbu (0xa32de552),d0
          '.hook_ev': (0x60219e22, bytes.fromhex('dd56e7f5ff0000')),  # USTART3: call 0x60178578,[],0 (the start's event)
-         '.hook_ky': (0x6017892a, bytes.fromhex('cd1b05f01c'))}     # the key task: call 0x60178e45,[d2,d3,a2,a3],28 (next key change)
+         '.hook_ky': (0x6017892a, bytes.fromhex('cd1b05f01c')),     # the key task: call 0x60178e45,[d2,d3,a2,a3],28 (next key change)
+         '.hook_of': (0x60066966, bytes.fromhex('8004f8930c')),     # the power-off taken back: mov 4,d0; movhu d0,(12,sp)
+         '.hook_rs': (0x6017a5bc, bytes.fromhex('dd1667efff0000'))}  # the start's event found: call 0x60070cd2,[],0
 SITE_EMU = (0x60415216, bytes.fromhex('cd2d01f024'))    # the shutter handler: call trig,[d2,d3,a2,a3],36
 FW = {                               # firmware 1.1 addresses (editor.ld's, camera-used, and loader.s's notes)
     'wait_section': 0x60045e52, 'lv_start': 0x6021609c, 'lv_back': 0x60215b65, 'ov_back': 0x60219211, 'trig': 0x60415343, 'trig_resume': 0x6041521b,
@@ -42,6 +44,8 @@ FW = {                               # firmware 1.1 addresses (editor.ld's, came
     'OS_FSEEK': 0x608d4fb1, 'OS_FTELL': 0x608d4f47,
     'key_state': 0x601780e5, 'ev_get': 0x60178578, 'sw_on': 0x60219cd3, 'ev_back': 0x60219e29, 'ev_mount': 0x60219e5e,
     'kq_pop': 0x60178e45, 'ky_back': 0x6017892f,
+    'of_back': 0x6006696b, 'card_off': 0x60046355, 'restart': 0x6007a4c2,
+    'kept_get': 0x60070ce0, 'kept_set': 0x60070cd2,
     'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69,   # editor.ld's (camera-used by v0.41)
     'ar_setv': 0x61085d05}           # editor.ld's: the setter (crop built-in, #204: loader.s sl_crx)
 FB_L1, FB_L2 = 0x10000000, 0x12345670

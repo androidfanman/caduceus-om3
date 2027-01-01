@@ -247,7 +247,10 @@ sw_row:
 sw_def:
  exthu d0
  add -SWB,d0
- mov d0,d3
+ mov d0,d2
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
+ mov d2,d3
+ mov d2,d0
  asl 6,d0
  add 32,d0
  mov a2,a0
@@ -456,7 +459,8 @@ lg_swn:
  call lg_s,[],0
 3:
  inc d3
- cmp 4,d3
+ call lg_sn,[],4
+ cmp d0,d3
  bcs 1b
 9:
  LGS lg_qt

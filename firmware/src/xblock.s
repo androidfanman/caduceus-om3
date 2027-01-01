@@ -47,9 +47,9 @@ xb_base:
  .balign 8
  jmp xb_lw                        /* +72 after each half-press save (ub_save, `calls`): fg1 writes GLOG.BIN */
  .balign 8
- jmp xb_lkd                       /* +80 the '*' with a look selected (lk_pm, `calls`; calls the firmware: uncached) */
+ rets                             /* +80 free */
  .balign 8
- jmp xb_lkh                       /* +88 OK held on the Looks page (lk_hold, jmp in ed_event's frame) */
+ jmp xb_lkh                       /* +88 a held-OK reset of a COLOR (pg_hold, jmp in ed_event's frame) */
  .balign 8
  jmp xb_cvc                       /* +96 count of a cell's dial list (pf_cnt, `calls`) */
  .balign 8
@@ -80,8 +80,8 @@ xb_slot:
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
- add -1,d0
- cmp 4,d0
+ call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ cmp 5,d0
  bcc 9f
  mov d0,d2
  movhu (STATE),d0
@@ -210,6 +210,7 @@ xb_cap:
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
+ call fe_colno,[],0               /* #203: a film as its COLOR */
  add 911,d0                       /* its Shading: setting 912 + k */
  call aget,[],4
  mov (4,sp),d1
@@ -1506,116 +1507,19 @@ xb_own:
  mov 1,d0
  retf [],0
  .endif
- .set P_TORG, 820                 /* v0.24: the film block (EDITS.BIN image at +TWO) */
-/* xb_lkh (v0.21): jmp from lk_hold in ed_event's frame (after its movm and add -28: (12,sp) cursor id 2197 + k,
- * (24,sp) the event, a2 = P, a3 = the parent, d2 = 4). OK held on the wheel (0x903e) with a look selected for COLOR k:
- * that look <- COLOR k now (pf_cap), P dirty (written at the next half-press), -> ed_event e_lk (children re-read,
- * cursor poked, returns d3 = 1). No look selected: nothing (e_ret, d3 = 1). Any other event (the whole-profile reset
- * 0xf881 on "COLOR n", where the axis byte may read 4): the look selection of COLOR k cleared, then e_rst (the reset;
- * d2 = the page). OK held on any other page: e_rst. The colour wheel and Split toning pages never come here
- * (lk_hold -> pg_rst). */
+/* xb_lkh (v0.21): jmp from pg_hold in ed_event's frame ((12,sp) cursor id 2197 + k, (24,sp) the event, a2 = P, d2 = the
+ * page): a COLOR's own reset. The whole profile (0xf881, OK held on "COLOR n") also drops the film an earlier release
+ * loaded into COLOR k. A film's reset never comes here (fo_rst). */
 xb_lkh:
  movbu (24,sp),d0
- cmp 0x81,d0                      /* 0xf881: OK held on "COLOR n" = the whole-profile reset: also no look selected */
- beq 0f
- cmp 0x3e,d0                      /* film test 9: OK held on the wheel of a COLOR holding a film: the film as built too */
- bne 1f                           /* (it reset to the factory, so the film showed '*' after its reset) */
-0:
- mov (12,sp),d3                   /* v0.24: COLOR k holding a film that is there -> the film as built */
- add -2197,d3
- mov a2,a0
- add d3,a0
- movbu (P_LIDX,a0),d0
- extb d0
- cmp 1,d0
- blt 20f
- cmp 5,d0
- bgt 20f
- mov (P_TORG,a2),d1
- cmp 0,d1
- beq 20f
- mov d3,d1
- asl2 d1
- add d3,d1
- add d0,d1
- add -1,d1                        /* film j */
- mov d1,(16,sp)
- mov d1,d0
- mov (P_LPTR,a2),a0
- call FL_HAS,[],0
- cmp 0,d0
- beq 20f
- mov (P_TORG,a2),a0               /* its saved changes dropped, the next capture skipped, look 0 ... */
- add TWO,a0
- mov (16,sp),d0
- mov 1,d1
- asl d0,d1
- not d1
- mov (12,a0),d0
- and d1,d0
- mov d0,(12,a0)
- mov 1,d0
- movbu d0,(TW_LEN,a0)
- movbu d0,(TW_LEN + 1,a0)
- mov a2,a0
- add d3,a0
- clr d0
- movbu d0,(P_LIDX,a0)
- call facade,[],4                 /* ... then SetValue(901, the film): fl_set -> fl_sw loads it as built */
- mov (a0),a2
- mov (4,a2),a2
- mov (16,sp),d0
- add FV0,d0
- mov d0,a1
- clr d1
- mov SID_COLOR_MODE,d0
- calls (a2)
- mov 1,d3
- movbu (24,sp),d0
- cmp 0x3e,d0
- bne 21f
- jmp E_LK                         /* on the wheel: its values re-read, then all colours on Saturation (e_sall) */
-21:
- jmp E_RET
-20:
- movbu (24,sp),d0                 /* no film there: the wheel as before, "COLOR n" the whole-profile reset */
- cmp 0x3e,d0
- beq 1f
+ cmp 0x81,d0
+ bne xb_rpre
  mov (12,sp),d0
  add -2197,d0
  mov a2,a0
  add d0,a0
  clr d0
  movbu d0,(P_LIDX,a0)
- jmp xb_rpre
-1:
- cmp 4,d2                         /* the wheel on the Looks page */
- bne 7f
- cmp 0x3e,d0
- bne 7f
- mov (12,sp),d2
- add -2197,d2                     /* k */
- mov a2,a0
- add d2,a0
- movbu (P_LIDX,a0),d3
- extb d3
- cmp 1,d3
- blt 8f
- cmp 5,d3
- bgt 8f
- mov (P_LPTR,a2),d0
- cmp 0,d0
- beq 8f
- call PF_CAP,[d2,d3,a2,a3],28     /* keeps a2, a3 */
- mov 1,d0
- movbu d0,(P_DIRTY,a2)
- mov 1,d3
- jmp E_LK
-8:
- mov 1,d3
- jmp E_RET
-7:
- jmp xb_rpre
 
 /* xb_rpre (lk12): every reset goes through here (jmp, ed_event's frame: a2 = P, a3 = the editor, d2 = the page).
  * Off the Saturation page the wheel's children still hold that page's dial lists (Looks 0..5, Extras ranges), and
@@ -1702,8 +1606,8 @@ xb_vb:
 9:
  rets
 
-/* xb_cell: leaf (`call xb_cell,[],0`, returns through MDR), d2 = facade id -> d1 0 not ours; 1 the Looks page's 12
- * o'clock (d0 = 5, a1 = 0); 2 an Extras cell (d0 = max - min, a1 = min). Uses d0, d1, a1 only. */
+/* xb_cell: leaf (`call xb_cell,[],0`, returns through MDR), d2 = facade id -> d1 0 not ours; 2 an Extras cell (d0 = max -
+ * min, a1 = min). Uses d0, d1, a1 only. */
 xb_cell:
  clr d1
  movhu (STATE),d0
@@ -1718,8 +1622,6 @@ xb_cell:
  cmp MAGIC,d0
  bne 9f                           /* a1 = P */
  movbu (AXIS,a1),d0
- cmp 4,d0
- beq 4f
  cmp 3,d0
  bne 9f
  mov (EMARK,a1),d0                /* Extras */
@@ -1753,106 +1655,8 @@ xb_cell:
  mov d1,a1                        /* min */
  mov 2,d1
  retf [],0
-4:
- movbu (EDK,a1),d0                /* the Looks page */
- cmp 4,d0
- bcc 9f
- mov d0,d1
- add d1,d1
- add d0,d1
- asl2 d1
- add 928,d1                       /* 928 + 12 EDK */
- mov d2,d0
- exthu d0
- cmp d1,d0
- bne 8f
- mov 5,d0
- mov 0,a1
- mov 1,d1
- retf [],0
-8:
- clr d1
 9:
  retf [],0
-
-/* xb_lkd (v0.21): `calls` from lk_pm (ed_pmod, the camera's "COLOR profile changed?"), (0,sp) = return, d0 = picture
- * mode 54 / 55 / 56 / 64 = COLOR1..4 -> d0 1 when COLOR k now differs from its selected look, 0 when it matches, -1
- * when no look is selected (the stock test then). "Now" = pf_capto (the editor's own capture) into xb_lkbuf, which
- * starts as a copy of the look's record (bytes pf_capto does not write compare equal). */
-xb_lkd:
- movm [d2,d3,a2,a3],(sp)
- add -16,sp                       /* (0) call slot, (4) record */
- mov d0,d1
- clr d2
- cmp 54,d1
- beq 1f
- mov 1,d2
- cmp 55,d1
- beq 1f
- mov 2,d2
- cmp 56,d1
- beq 1f
- mov 3,d2
- cmp 64,d1
- bne 8f
-1:
- call xb_p,[],0
- cmp 0,a1
- beq 8f
- mov a1,a2                        /* P */
- mov (P_LPTR,a2),d0
- cmp 0,d0
- beq 8f
- mov a2,a0
- add d2,a0
- movbu (P_LIDX,a0),d3
- extb d3
- cmp 1,d3
- blt 8f
- cmp 5,d3
- bgt 8f
- mov d2,d0                        /* record 5k + v - 1 */
- asl2 d0
- add d2,d0
- add d3,d0
- add -1,d0
- asl 6,d0
- add 32,d0
- mov (P_LPTR,a2),a1
- add d0,a1
- mov a1,(4,sp)
- mov xb_lkbuf,a0
- mov 64,d1
-2:
- movbu (a1),d0
- movbu d0,(a0)
- inc a0
- inc a1
- add -1,d1
- bne 2b
- mov xb_lkbuf,a3
- call PF_CAPTO,[d2,d3,a2,a3],28   /* a2 = P, d2 = k, a3 = the scratch record (keeps d2/d3/a2/a3) */
- mov xb_lkbuf,a0
- mov (4,sp),a1
- mov 64,d1
-3:
- movbu (a0),d0
- movbu (a1),d2
- cmp d0,d2
- bne 4f
- inc a0
- inc a1
- add -1,d1
- bne 3b
- clr d0
- bra 9f
-4:
- mov 1,d0
- bra 9f
-8:
- mov -1,d0
-9:
- ret [d2,d3,a2,a3],32
 
 /* xb_grain: `call xb_grain,[d2,d3,a2,a3],128` (112 B of locals), a0 = buffer record, d0 = level 1..3. The heavy
  * loops (xb_p1s, xb_p2s) run from the cached alias of this block (heap memory is uncached) on work buffers used
@@ -2179,8 +1983,6 @@ xb_p2s:
  rets
 
  .balign 4
-xb_lkbuf:                         /* xb_lkd's scratch record */
- .space 64
 xb_seed:
  .long 0
 
@@ -3471,7 +3273,7 @@ xb_xfmt:
 
 /* xb_xmp (+160): `calls` with a fresh return slot, a0 = the packet as copied into the JPEG (s_xmp); every register kept; d0 = xb_xfmt's result.
  * The look at this moment = what the capture hooks read: the effective COLOR k (getter 63153) -> pf_capto into xb_xrec; the
- * selected film (P+LIDX+k = 1..5) -> film 5k + v and its name in the loaded LOOKS.BIN (names at +1312, 16 B each). */
+ * film in slot 4 (P+LIDX+4 = 1..20) -> its number and its name in the loaded LOOKS.BIN (names at +1312, 16 B each). */
 xb_xmp:
  movm [d2,d3,a2,a3],(sp)
  add -44,sp
@@ -3484,8 +3286,8 @@ xb_xmp:
  mov 0,a0
  call getter,[d2,d3],12           /* the getter may use a2 / a3: P is fetched after it */
  extbu d0
- add -1,d0
- cmp 4,d0
+ call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ cmp 5,d0
  bcc 5f                           /* not COLOR 1..4 */
  mov d0,d2                        /* k */
  call xb_p,[],0
@@ -3520,29 +3322,21 @@ xb_xmp:
 7:
  mov xb_xrec,a0
  mov a0,(12,sp)
- mov a2,a0
- add d2,a0
- movbu (P_LIDX,a0),d3
- extb d3
- cmp 1,d3
- blt 5f
- cmp 5,d3
- bgt 5f
+ cmp 4,d2
+ bne 5f                           /* COLOR 1..4: no film */
+ movbu (P_LIDX + 4,a2),d3         /* #203: slot 4 holds film 1..20 */
+ cmp 0,d3
+ beq 5f
+ cmp 20,d3
+ bhi 5f
  mov (P_LPTR,a2),a0
  cmp 0,a0
  beq 5f
- mov d2,d0
- asl2 d0
- add d2,d0
- add d3,d0
- add -1,d0                        /* r = 5k + v - 1 */
- mov d0,d1
+ mov d3,d1
  asl 4,d1
- add 1312,d1
+ add 1312 - 16,d1
  add d1,a0
  mov a0,(8,sp)                    /* the name */
- add 1,d0
- mov d0,d3                        /* film = r + 1 */
  bra 6f
 5:
  clr d3

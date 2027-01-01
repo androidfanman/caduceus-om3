@@ -29,7 +29,7 @@ Each release comes in two builds, made from the same Caduceus. Both have the sam
 | | Firmware build | SD card build (beta) |
 |---|---|---|
 | What is flashed | Caduceus itself, written into the camera's firmware | Only a small loader; Caduceus stays on the card |
-| At switch-on | Ready straight away | Ready about a second and a half later (films come in at the first half-press) |
+| At switch-on | Ready straight away | Ready about a second and a half later |
 | Without the card | Works in full, with any card or none | The camera runs as stock |
 | Updating | Flash the new version | Copy the new card files (flash only when the loader changes) |
 | Where | The [latest release](https://github.com/androidfanman/caduceus-om3/releases/latest) | The same release: the launcher asks which build |

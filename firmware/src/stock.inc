@@ -8,3 +8,5 @@
  .set WB_TUNE_IDS, 0x615d1944     /* 13 x u32 {WB mode, stills A-B setting id, movie A-B setting id} */
  .set UI_PSW, 0xa32d9d0d          /* u8 the photo / movie / S&Q switch: 2 photo */
  .set UI_DIAL, 0xa32d9d0c         /* u8 the mode dial's position: 8 = B */
+ .set BKT_HALF, 0x60042e2a        /* u16 read before and after an ART BKT frame's profile goes in */
+ .set SEC_READY, 0xa32de58c       /* bit id - 1: section id is in (set at 0x60046064) */

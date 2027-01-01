@@ -1,11 +1,11 @@
 /* The film's name and its photo code in the JPEG's Exif.
- * Entry points: ex_hook (the per-shot Exif fill), nm_ex (once a power-on), ex_live. */
+ * Entry points: ex_hook (the per-shot Exif fill), ex_live. */
 .section .ext12,"ax"
 
 /* ---------------------------------------------------------------- v0.27: the film's name in the JPEG's EXIF
  * Owner (2026-11-09 / 11): the film in the photo's data, for sharing and sorting; JPEG is enough. The per-shot EXIF fill
  * (research/NOTES.md "EXIF research, step 2") copies Artist / Copyright into the image's EXIF block ((8,sp)) and then
- * reaches 0x60457578 (.hook_ex) in both cases. There, when the picture mode is COLOR k and k holds a film:
+ * reaches 0x60457578 (.hook_ex) in both cases. There, when the picture mode is a film's:
  *   ImageDescription (block + 0x5a8, 32 B, ASCII + NUL): "FILM n Name"   (n = the film's slot 1..20)
  *   UserComment (block + 3972: the 117 characters after its "ASCII" prefix, spaces as stock): "Caduceus OM-3: FILM n Name"
  * Otherwise both get the stock blank back (ImageDescription as first seen, UserComment spaces). */
@@ -29,9 +29,20 @@ ex_hook:                          /* jmp from 0x60457578 in the EXIF fill's fram
  movhu (37666,a0),d0
  jmp ex_back
 
+/* A photo's record: its texts, picture mode and COLOR number. */
+ .set PR_DESC, 0x5a8              /* ImageDescription */
+ .set PR_DESC_N, 32
+ .set PR_COMMENT, 3972            /* UserComment after its "ASCII" prefix */
+ .set PR_COMMENT_N, 117
+ .set PR_LAST, 37686              /* the develop fill's last store */
+ .set PR_MODE, 37689
+ .set PR_COLOR, 37719
+
 /* ex_fill: `call ex_fill,[d2,d3,a2,a3],20`, a0 = the EXIF block */
 ex_fill:
  mov a0,(ex_blk)
+ clr d0                           /* a new shot: its first frame has the profile that is on */
+ movbu d0,(bk_on)
  mov (lg_np),d0                   /* dl8: photos this power-on, for the debug log (our RAM only) */
  inc d0
  mov d0,(lg_np)
@@ -39,9 +50,9 @@ ex_fill:
  cmp 0,d0
  bne 1f
  mov a0,a1
- add 0x5a8,a1
+ add PR_DESC,a1
  mov ex_snap,a2
- mov 32,d1
+ mov PR_DESC_N,d1
 2:
  movbu (a1),d0
  movbu d0,(a2)
@@ -72,8 +83,8 @@ ex_fill:
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
- add -1,d0
- cmp 4,d0
+ call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ cmp 5,d0
  bcc 80f
  mov d0,d2                        /* COLOR k */
  PVAL 80f                         /* (getter may use d3 / a2: P again) */
@@ -85,6 +96,27 @@ ex_fill:
  call fl_has,[],0
  cmp 0,d0
  beq 80f
+ mov d3,d0
+ call ex_name,[d2,d3,a2,a3],20
+ call ex_cd1,[d2,d3,a2,a3],20    /* the film's settings as a code, om3.1. (d3 = j, a2 = P still) */
+ mov (ex_blk),a0                  /* ImageDescription: the text */
+ call ex_desc,[d2,d3,a2,a3],20
+ mov (ex_blk),a0                  /* UserComment: the code alone (om3.2: owner, 2026-11-24, no "Caduceus", no film */
+ mov a0,a2                        /* number or name; ImageDescription keeps "FILM n Name"), spaces after it */
+ call ex_nocode,[],0
+ add PR_COMMENT,a2
+ mov PR_COMMENT_N,d3
+ mov ex_code,a0
+ call ex_put,[],0
+ ret [d2,d3,a2,a3],20
+80:                               /* no film: the stock blanks */
+ mov (ex_blk),a0
+ call ex_blank,[d2,d3,a2,a3],20
+ ret [d2,d3,a2,a3],20
+
+/* ex_name: `call ex_name,[d2,d3,a2,a3],20`, a2 = P with the films loaded, d0 = film j -> ex_txt = "FILM n Name". */
+ex_name:
+ mov d0,d3
  mov ex_txt,a1                    /* "FILM n Name" */
  mov ex_film,a0
 3:
@@ -144,11 +176,14 @@ ex_fill:
 8:
  clr d0
  movbu d0,(a1)
- call ex_cd1,[d2,d3,a2,a3],20    /* the film's settings as a code, om3.1. (d3 = j, a2 = P still) */
- mov (ex_blk),a2                  /* ImageDescription: the text, zeros after it */
- add 0x5a8,a2
+ ret [d2,d3,a2,a3],20
+
+/* ex_desc: `call ex_desc,[d2,d3,a2,a3],20`, a0 = a photo's record: its ImageDescription (32 B) <- ex_txt, zeros after. */
+ex_desc:
+ mov a0,a2
+ add PR_DESC,a2
  mov ex_txt,a0
- mov 32,d1
+ mov PR_DESC_N,d1
  clr d2
 9:
  movbu (a0),d0
@@ -165,43 +200,177 @@ ex_fill:
  add 1,a2
  add -1,d1
  bne 9b
- mov (ex_blk),a2                  /* UserComment: the code alone (om3.2: owner, 2026-11-24, no "Caduceus", no film */
- add 3972,a2                      /* number or name; ImageDescription keeps "FILM n Name"), spaces after it */
- mov 117,d3
- mov ex_code,a0
- call ex_put,[],0
- mov 32,d0
-10:
- cmp 0,d3
- beq 11f
- movbu d0,(a2)
- add 1,a2
- add -1,d3
- bra 10b
-11:
  ret [d2,d3,a2,a3],20
-80:                               /* no film: the stock blanks */
- mov (ex_blk),a2
- add 0x5a8,a2
- mov ex_snap,a0
- mov 32,d1
+
+/* ART BKT: the EXIF fill runs once per shot, so every frame had the first one's film name and photo code. Only the first
+ * frame has the profile that is on. The rest are ticks, and no COLOR or film can be ticked (#114).
+ * bk_text <- .hook_bktx (0x60548ca2, a2 = the record with frame k's own profile in, k > 0): stock's blanks back, and bk_on
+ * for bk_own. Keeps d1, which stock goes on with. */
+bk_on:
+ .byte 0                          /* 1 = the shot has gone past its first frame */
+ .balign 4
+bk_text:
+ add -8,sp                        /* (0) call slot, (4) d1 */
+ mov d1,(4,sp)
+ mov 1,d0
+ movbu d0,(bk_on)
+ mov a2,a0
+ call ex_blank,[d2,d3,a2,a3],20
+ mov (4,sp),d1
+ add 8,sp
+ movhu (BKT_HALF),d0              /* stock's own, where the hook sits */
+ jmp bk_text_on
+
+/* bk_own: `call bk_own,[],0` -> Z clear when the photo being saved is an ART BKT frame on another profile than the one on:
+ * its XMP gets no look. By the photo's own record (cr_xsp), as the first frame may be saved after the next one starts.
+ * Uses d0, a0. */
+bk_own:
+ movbu (bk_on),d0
+ cmp 0,d0
+ beq 9f
+ mov (cr_xsp),a0
+ cmp 0,a0
+ beq 9f
+ movbu (PR_MODE,a0),d0
+ cmp FE_ENGINE_COLOR,d0
+9:
+ retf [],0
+
+/* A RAW Data Edit copy names the film it was developed with, not its photo's. The source photo's record goes over the
+ * copy's after the develop fill, so the profile is kept from the fill to the copy's text.
+ * en_fill <- .hook_enfill (0x618e60c6, the fill's end: a3 = the record, (48,sp) -> the kind of edit).
+ * en_text <- .hook_entext (0x618e57c3, the copy's record a3 with the photo's description in, (4,sp) -> the kind): only
+ * after a fill for the same kind, so a develop that was canceled does not name the next edit. */
+en_fill:
+ movhu d0,(PR_LAST,a3)            /* stock's store, where the hook sits */
+ mov (48,sp),a0
+ movhu (a0),d0
+ movhu d0,(en_kind)
+ movbu (PR_MODE,a3),d0
+ clr d1
+ cmp 11,d0                        /* a COLOR profile */
+ bne 1f
+ movbu (PR_COLOR,a3),d1
+1:
+ movbu d1,(en_color)
+ mov 1,d0
+ movbu d0,(en_set)
+ jmp en_fill_on
+
+en_text:
+ clr d1                           /* an edit, no ART BKT frame */
+ movbu d1,(bk_on)
+ mov (4,sp),a0
+ movhu (a0),d0
+ movbu (en_set),d1
+ cmp 0,d1
+ beq 1f
+ clr d1
+ movbu d1,(en_set)
+ movhu (en_kind),d1
+ cmp d1,d0
+ bne 1f
+ mov a3,a0
+ call en_name,[d2,d3,a2,a3],20
+1:
+ mov (4,sp),a0                    /* stock's own test */
+ movhu (a0),d0
+ cmp 7,d0
+ bne 2f
+ jmp en_text_7
+2:
+ jmp en_text_on
+
+/* en_name: `call en_name,[d2,d3,a2,a3],20`, a0 = the copy's record: developed on a film, its name; on another profile,
+ * stock's blank over a film's name. The photo code goes when the name changes: it is the photo's film. */
+en_name:
+ mov a0,a3
+ PVAL 9f
+ mov (LPTR,a2),a0
+ cmp 0,a0
+ beq 9f
+ movbu (en_color),d2
+ add -FE_COLOR0,d2
+ cmp FE_N,d2
+ bcc 2f
+ mov d2,d0
+ call fl_has,[],0
+ cmp 0,d0
+ beq 2f
+ mov d2,d0
+ call ex_name,[d2,d3,a2,a3],20
+ mov ex_txt,a0                    /* the photo's own film: its text and code stay */
+ mov a3,a1
+ add PR_DESC,a1
+ mov PR_DESC_N - 1,d1
+1:
+ movbu (a0),d0
+ movbu (a1),d2
+ cmp d0,d2
+ bne 11f
+ cmp 0,d0
+ beq 9f
+ inc a0
+ inc a1
+ add -1,d1
+ bne 1b
+ bra 9f
+11:
+ mov a3,a0
+ call ex_desc,[d2,d3,a2,a3],20
+ bra 5f
+2:
+ mov a3,a0
+ add PR_DESC,a0
+ mov ex_film,a1                   /* "FILM ": ours */
+3:
+ movbu (a1),d1
+ cmp 0,d1
+ beq 4f
+ movbu (a0),d0
+ inc a0
+ inc a1
+ cmp d1,d0
+ beq 3b
+ bra 9f
+4:
+ mov a3,a0
+ call ex_blank,[d2,d3,a2,a3],20
+ bra 9f
+5:
+ mov a3,a0
+ call ex_nocode,[],0
+9:
+ ret [d2,d3,a2,a3],20
+
+/* ex_blank: `call ex_blank,[d2,d3,a2,a3],20`, a0 = a photo's record: stock's ImageDescription and an empty UserComment.
+ * ex_nocode: `call ex_nocode,[],0`, a0 = the record: the UserComment alone. Clobbers d0, d1, a0. */
+ex_blank:
+ mov a0,a2
+ mov a0,a3
+ add PR_DESC,a2
+ mov ex_snap,a0                   /* zeros until the first photo */
+ mov PR_DESC_N,d1
 81:
  movbu (a0),d0
  movbu d0,(a2)
- add 1,a0
- add 1,a2
+ inc a0
+ inc a2
  add -1,d1
  bne 81b
- mov (ex_blk),a2
- add 3972,a2
- mov 117,d1
+ mov a3,a0
+ call ex_nocode,[],0
+ ret [d2,d3,a2,a3],20
+ex_nocode:
+ add PR_COMMENT,a0
+ mov PR_COMMENT_N,d1
  mov 32,d0
 82:
- movbu d0,(a2)
- add 1,a2
+ movbu d0,(a0)
+ inc a0
  add -1,d1
  bne 82b
- ret [d2,d3,a2,a3],20
+ ret [],0
 
 /* (om3.2, docs/PHOTO_CODE.md: "om3.2." + 64 characters = these 64 values, the curves slot, the grain byte and, from
  * photo-code-4, the Channel Swap row's value in byte 45; what follows is the om3.1 part, still the first 43.)
@@ -379,6 +548,13 @@ ex_blk:
  .long 0
 ex_sok:
  .byte 0
+en_set:                           /* 1: a develop fill waits for its copy's text; its COLOR number (0: not a COLOR), kind */
+ .byte 0
+en_color:
+ .byte 0
+ .balign 2
+en_kind:
+ .short 0
 ex_snap:
  .space 32
 ex_txt:
@@ -395,13 +571,7 @@ ex_rec:                           /* COLOR k's settings at the last half-press (
 ex_out:                           /* the record as coded (ex_cd1) */
  .space 64
 
-/* nm_ex (v0.28 pc1): sd_load's last call (the first half-press of a power-on, ext1 is full): nm_load, then ex_live. */
-nm_ex:
- call nm_load,[d2,d3,a2,a3],36
- call ex_live,[d2,d3,a2,a3],48
- ret [d2,d3,a2,a3],36
-
-/* ex_live: `call ex_live,[d2,d3,a2,a3],48` at each half-press (the first: sd_load via nm_ex; then lg_pr after the editor's save),
+/* ex_live: `call ex_live,[d2,d3,a2,a3],48` at each half-press (the first: sd_load; then lg_pr after the editor's save),
  * in the HLS_EVENT task only (the gate of pr_gate / lg_write; the settings getter is safe there, not in the capture:
  * v0.24): when the camera is on COLOR k, its settings now (pf_capto) and the camera's WB now (1578 mode -> its index in
  * table 0x615d1944, Custom WB also 107 Kelvin -> v, as fw_keep) -> ex_rec +0..+62, ex_rk = k; else ex_rk = -1.
@@ -416,18 +586,11 @@ ex_live:
  mov a2,(16,sp)
  mov SID_PICTURE_MODE,d0
  call sget,[],4                   /* the picture mode (sget does not keep a2) */
+ call fl_slot,[],0                /* the slot: COLOR k's, a film's 4 */
  mov (16,sp),a2
- mov fl_cvt,a0
- clr d2
-1:
- movbu (d2,a0),d1
- cmp d1,d0
- beq 2f
- inc d2
- cmp 4,d2
- bne 1b
- bra 9f                           /* not COLOR 1-4 */
-2:
+ mov d0,d2
+ cmp 0,d2
+ blt 9f                           /* not COLOR 1-4 */
  mov d2,(20,sp)
  mov ex_rec,a3
  call pf_capto,[d2,d3,a2,a3],28   /* COLOR k now -> ex_rec (keeps d2, d3, a2, a3) */
@@ -480,3 +643,12 @@ ex_live:
  mov d0,(ex_rk)
 9:
  ret [d2,d3,a2,a3],48
+
+.section .hook_bktx,"ax"
+ jmp bk_text                      /* 0x60548ca2 */
+ nop
+.section .hook_enfill,"ax"
+ jmp en_fill                      /* 0x618e60c6 */
+ nop
+.section .hook_entext,"ax"
+ jmp en_text                      /* 0x618e57c3 */

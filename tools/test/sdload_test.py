@@ -4,8 +4,8 @@
 usage: OM3_EMU=.../om-emu/emu python3 tools/test/sdload_test.py BUILD_DIR [--only NAME ...]
 
 BUILD_DIR is build_sd.py's output. om-emu does not run the camera's start-up tasks, so the tests boot main-emu.bin:
-the same loader on the shutter handler's call too (a half-press makes the task). The start-up hold's own code is
-called directly, at its two hooks (hold-*), and so is the key task's (switch-on-*). They check the loader's
+the same loader on the shutter handler's call too (a half-press makes the task). The start-up hold (hold-*), the key
+task, the start's event (ev_first, of_mark) and the power-off are called directly at their hooks. They check the loader's
 state in sl_info (expect:mem), the card file the probe body writes (OM3MOD/SDPROBE.TXT) and which files were opened.
 One more test boots main.bin, the camera's image, to show it starts and runs as stock in om-emu with CORE.BIN on the
 card (the hooks are never reached there). Start-up timing, the hook on the camera, caches: camera only.
@@ -216,6 +216,7 @@ def main():
     ALL, NOT_SIX = 0x3ff, 0x1f
     DARK, START_EVENT, SWITCH_OFF = H_DARK, 0xa32d9c98, 0x01
     POWER, CARD, COLD, USB = 12, 0x1506, 0x1000001, 0x1000002
+    EV_2, EV_3 = 0x1223, 0x100                  # as loader.s
     KEPT = dict(d2=0x22222222, d3=0x33333333, a2=0x66666666, a3=0x77777777)
 
     def ncall(d, *spec, tokens=''):             # direct calls in the camera's image -> (the record, errors)
@@ -240,7 +241,7 @@ def main():
                          mem=[[SLEEP, 'dfb010'], [sc['sl_hook'], 'dff020'], [LIVE_START, 'df0004'], [SECTIONS, word(sections)],
                               [sc['h_st'], word(st)], [limit, word(0 if in_time else 0x7fffffff)],
                               [PORTS, f'{EMPTY * empty + SWITCH_OFF * (not switch_on):02x}'], [START_EVENT, word(event)]],
-                         read=[[sc['h_st'], 4]],
+                         read=[[sc['h_st'], 4], [sc['ky_empty'], 4]],
                          restore=[[x, img[x - BASE:x - BASE + 3].hex()] for x in (SLEEP, sc['sl_hook'], LIVE_START)]
                          + [[SECTIONS, word(ALL)]])]
             rec, e = ncall(d, *spec, tokens=tokens)
@@ -254,6 +255,8 @@ def main():
             got = (*o['count'], int.from_bytes(bytes.fromhex(o['mem'][0]), 'little'))
             if got != want:
                 e.append(f'(sleeps, tasks made, live view starts, h_st) {got}, not {want}')
+            if o['mem'][1] != word(empty and not st & (GONE + OVER)):       # noted by the wait that looks at the slot
+                e.append(f"ky_empty {o['mem'][1]}")
             if regs['sp'] != sp or any(regs[k] != x for k, x in KEPT.items()):
                 e.append(f'registers changed: {o["regs"]}')
             return e
@@ -297,8 +300,10 @@ def main():
             ('card-put-in-with-a-lever-on-goes-on-at-once', tuple(x - LEVER for x in CARD_COMES), 0, 1, AWAKE, False, (0, AWAKE)),
             ('switch-off-goes-on-at-once', ON[::-1], 0, 1, AWAKE, False, (0, AWAKE)),
             ('other-keys-go-on-at-once', ON, 1, 1, AWAKE, False, (0, AWAKE)),
+            ('other-keys-note-no-empty-slot', ON_EMPTY, 1, 1, AWAKE, False, (0, AWAKE)),
             ('key-task-of-a-normal-start-is-left-alone', ON, 0, 0, LOADER, False, (0, LOADER)),
             ('key-task-before-section-4-is-in', ON, 0, 0, None, False, (0, None)),
+            ('card-taken-out-is-noted', (OFF - POWER_BIT, OFF + NO_CARD - POWER_BIT), 0, 0, LOADER, False, (0, LOADER)),
             ('key-task-with-an-empty-queue', None, 0, 1, AWAKE, False, (0, AWAKE))):
         @test(name)
         def _(d, change=change, group=group, marked=marked, st0=st0, loaded=loaded, want=want):
@@ -312,7 +317,7 @@ def main():
                    [PORTS, f'{old:02x}'], [COPY, 'f045f054cbcbcb']]
             mem += [[hold_at, 'ff' * (hold_end - hold_at)]] if st0 is None else [[sc['h_st'], word(st0)]]
             rec, e = ncall(d, dict(name=name, pc=KEY_LOOP, stop=[KEY_BACK], max=200000, regs=KEPT, count=[SLEEP], mem=mem,
-                                   read=[[sc['h_st'], 4], [KQ_READ, 4]],
+                                   read=[[sc['h_st'], 4], [KQ_READ, 4], [sc['ky_empty'], 4]],
                                    restore=[[SLEEP, img[SLEEP - BASE:SLEEP - BASE + len(sleep)].hex()], [COPY, img[COPY - BASE:COPY - BASE + 7].hex()]]))
             if e:
                 return e
@@ -323,6 +328,8 @@ def main():
             e = [] if got == want else [f'(sleeps, h_st) {got}, not {want}']
             if regs['pc'] != KEY_BACK or regs['d0'] & 0xff != (value is None):
                 e.append(f"at {regs['pc']:#x} with d0 {regs['d0']:#x}")
+            if o['mem'][2] != word(value is not None and group == 0 and bool(value & NO_CARD)):
+                e.append(f"ky_empty {o['mem'][2]}")
             if o['mem'][1] != word(KQ if value is None else KQ + 4):
                 e.append(f"the queue's read pointer: {o['mem'][1]}")
             if (regs['sp'], regs['d2'], regs['d3'], regs['a2'], regs['a3']) != (sp, 0, sp + 5, sp + 8, sp + 4):
@@ -352,6 +359,61 @@ def main():
             got = (regs['pc'], regs['d0'], int.from_bytes(bytes.fromhex(o['mem'][0]), 'little'))
             e = [] if got == want else [f'(goes on at, event, h_st) {got}, not {want}']
             if regs['sp'] != sp or any(regs[k] != x for k, x in KEPT.items() if k != 'd2'):      # stock sets d2 next
+                e.append(f'registers changed: {o["regs"]}')
+            return e
+
+    # The power-off taken back (loader.s h_again): (h_st, the slot was empty in this start, a card is in now, the key) -> a restart?
+    OFF_SITE, OFF_BACK, RESTART, CARD_OFF = 0x60066966, 0x6006696b, 0x6007a4c2, 0x60046355
+    KEPT_GET, KEPT_SET, AGAIN, HALF_PRESS, PWR_KEPT = 0x60070ce0, 0x60070cd2, 0x0cad0000, 0x87, 4
+    for name, state, was_empty, card_in, key, want in (
+            ('card-put-in-at-the-power-off-restarts', GONE + DONE, 1, True, POWER, True),
+            ('card-put-in-at-the-power-off-restarts-event-2', GONE + DONE, 1, True, EV_2, True),
+            ('card-put-in-at-the-power-off-restarts-event-3', GONE + DONE, 1, True, EV_3, True),
+            ('card-put-in-switched-off-restarts', GONE + DONE, 1, True, CARD, True),
+            ('power-off-taken-back-by-another-key-is-stock', GONE + DONE, 1, True, HALF_PRESS, False),
+            ('power-off-taken-back-with-an-empty-slot-is-stock', GONE + DONE, 1, False, POWER, False),
+            ('power-off-taken-back-with-the-same-card-is-stock', DONE, 0, True, POWER, False),
+            ('power-off-taken-back-while-the-loader-waits-is-stock', AWAKE, 1, True, POWER, False)):
+        @test(name)
+        def _(d, state=state, was_empty=was_empty, card_in=card_in, key=key, want=want):
+            img = (b / 'main.bin').read_bytes()
+            kept = {**KEPT, 'a2': key}
+            rec, e = ncall(d, dict(name=name, pc=OFF_SITE, stop=[OFF_BACK, RESTART], max=200000, regs=kept,
+                                   count=[SLEEP, CARD_OFF, KEPT_SET],
+                                   mem=[[SLEEP, 'dfb010'], [CARD_OFF, 'dfc00c'], [KEPT_SET, 'de0000'], [sc['h_st'], word(state)],
+                                        [sc['ky_empty'], word(was_empty)], [PORTS, f'{0 if card_in else EMPTY:02x}']], read=[],
+                                   restore=[[x, img[x - BASE:x - BASE + 3].hex()] for x in (SLEEP, CARD_OFF, KEPT_SET)]))
+            if e:
+                return e
+            o, sp = rec['out'][0], int(rec['SP'], 16)
+            regs = {k: int(x, 16) for k, x in o['regs'].items()}
+            got = (regs['pc'], regs['d0'], *o['count'])         # d0: the mark, or what stock tells the drivers next
+            exp = (RESTART, AGAIN + key, 1, 1, 1) if want else (OFF_BACK, PWR_KEPT, 0, 0, 0)
+            e = [] if got == exp else [f'(goes on at, d0, sleeps, card driver told, mark set) {got}, not {exp}']
+            if regs['sp'] != sp - 4 * want or any(regs[k] != x for k, x in kept.items()):
+                e.append(f'registers changed: {o["regs"]}')
+            return e
+
+    # The start's event (loader.s of_mark): (event, the word kept through the restart) -> event
+    RESET, FOUND, FOUND_NEXT = 0x1000002, 0x6017a5bc, 0x6017a5c3
+    for name, event, kept_word, want in (('our-restart-is-a-switch-on', RESET, AGAIN + POWER, POWER),
+                                         ('our-restart-by-a-card-is-a-card-start', RESET, AGAIN + CARD, CARD),
+                                         ('restart-after-a-crash-keeps-its-event', RESET, 0, RESET),
+                                         ('switch-on-keeps-its-event', POWER, AGAIN + CARD, POWER)):
+        @test(name)
+        def _(d, event=event, kept_word=kept_word, want=want):
+            img = (b / 'main.bin').read_bytes()
+            rec, e = ncall(d, dict(name=name, pc=FOUND, stop=[FOUND_NEXT], max=200000, regs={**KEPT, 'd0': 0}, count=[KEPT_SET],
+                                   mem=[[START_EVENT, word(event)], [KEPT_GET, 'fccc' + word(kept_word) + 'de0000'],
+                                        [KEPT_SET, 'de0000']], read=[[START_EVENT, 4]],
+                                   restore=[[x, img[x - BASE:x - BASE + 9].hex()] for x in (KEPT_GET, KEPT_SET)]))
+            if e:
+                return e
+            o, sp = rec['out'][0], int(rec['SP'], 16)
+            regs = {k: int(x, 16) for k, x in o['regs'].items()}
+            got = (int.from_bytes(bytes.fromhex(o['mem'][0]), 'little'), regs['d0'], *o['count'])
+            e = [] if got == (want, 0, 1) else [f'(event, kept word cleared with, times) {got}, not {(want, 0, 1)}']
+            if regs['sp'] != sp or any(regs[k] != x for k, x in KEPT.items()):
                 e.append(f'registers changed: {o["regs"]}')
             return e
 

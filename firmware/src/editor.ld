@@ -83,6 +83,18 @@ SECTIONS {
   .hook_dot     0x611d10fb : { *(.hook_dot) }
   .hook_lc      0x611d1982 : { *(.hook_lc) }
   .hook_str     0x610f56a6 : { *(.hook_str) }
+  .hook_ferf    0x60403316 : { *(.hook_ferf) }
+  .hook_fgget   0x603f0111 : { *(.hook_fgget) }  /* #203: a film's own values (filmown.s) */
+  .hook_fgset   0x603f011a : { *(.hook_fgset) }
+  .hook_foall   0x60bb5025 : { *(.hook_foall) }  /* #203: Initialize All Settings -> fo_all: the films' values too */
+  .hook_fodef   0x60b86e7f : { *(.hook_fodef) }
+  .hook_fer2v   0x604050be : { *(.hook_fer2v) }
+  .hook_fev2r   0x604050e5 : { *(.hook_fev2r) }
+  .hook_fer2v2  0x6040539a : { *(.hook_fer2v2) }
+  .hook_fev2r2  0x604053c8 : { *(.hook_fev2r2) }
+  .hook_fesh    0x60400b6d : { *(.hook_fesh) }
+  .hook_feld    0x60404a58 : { *(.hook_feld) }
+  .hook_festar  0x61247500 : { *(.hook_festar) }
   .hook_pg      0x611d07a4 : { *(.hook_pg) }
   .hook_pg2     0x611c3709 : { *(.hook_pg2) }
   .hook_arw     0x611d0be0 : { *(.hook_arw) }
@@ -107,6 +119,15 @@ SECTIONS {
   .hook_lvt     0x6109ff66 : { *(.hook_lvt) }
   .hook_wbt     0x611d1efd : { *(.hook_wbt) }   /* #208: the WB menu's WB row, its '*' test -> fw_ttl */
   .hook_bga     0x6123825e : { *(.hook_bga) }   /* border preview: the grid builders' grid read -> bl_gv */
+  .hook_fetk32  0x611c7738 : { *(.hook_fetk32) } /* #203: lookups in {key, value} tables: a film's mode as COLOR 1's on a miss */
+  .hook_fetk16  0x611c7751 : { *(.hook_fetk16) }
+  .hook_fetk8   0x611c776b : { *(.hook_fetk8) }
+  .hook_bktx    0x60548ca2 : { *(.hook_bktx) }  /* ART BKT's frame k > 0, its profile in the record -> bk_text */
+  .hook_fecn1   0x60b1d090 : { *(.hook_fecn1) }  /* #203: the wheel pictures' aget 903 -> fe_cn */
+  .hook_fecn2   0x60cce951 : { *(.hook_fecn2) }
+  .hook_feev    0x618e5ebc : { *(.hook_feev) }
+  .hook_enfill  0x618e60c6 : { *(.hook_enfill) }  /* #155: the develop fill's end -> en_fill: a copy's film for its text */
+  .hook_entext  0x618e57c3 : { *(.hook_entext) }  /* the copy's text, after the photo's description went in -> en_text */
   .hook_bgb     0x611cb433 : { *(.hook_bgb) }
   .hook_bgc     0x611e44d7 : { *(.hook_bgc) }
   .hook_bgd     0x611eae1e : { *(.hook_bgd) }
@@ -330,6 +351,27 @@ stock_init    = 0x6122393a;
 stock_info    = 0x6122661b;
 gpi_setpal = 0x610f717b;          /* wheel-hsl-view h3: GPISetPalette (om-emu ports E147 0x510d615b) */
 refresh       = 0x611b20ea;
+fe_rec        = 0x6040547b;   /* #203: d0 setting id -> its record, for the converters below (filmearly.s) */
+fe_rec2       = 0x60405484;   /* the same for the converters with a settings set */
+fe_r2v_on     = 0x604050c7;   /* the stored row -> value converter 0x604050be, after its first 9 bytes */
+fe_v2r_on     = 0x604050ee;   /* value -> stored row 0x604050e5, the same */
+fe_r2v2_on    = 0x604053a4;   /* 0x6040539a, with a settings set, after its first 10 bytes */
+fe_v2r2_on    = 0x604053d2;   /* 0x604053c8, the same */
+fe_rfstock    = 0x6040331d;   /* the refresh's jump by picture mode, past the hooked compare */
+fe_rfdflt     = 0x60403f11;   /* its default branch */
+fe_rfjoin     = 0x60403c81;   /* a COLOR branch's last store, mov d0,(96,sp), then on to the refresh's end (filmown.s fe_fill) */
+value_get     = 0x603f15b6;   /* a setting's value: d0 id (16 bits) -> d0, `call ..,[d2,d3,a2,a3],20` (sget's body) */
+value_set     = 0x603f1637;   /* a setting's write: d0 id, d1 value, `call ..,[d2,d3,a2],16` (0x603f011a's body) */
+value_default = 0x60bb4a28;   /* GetDefault's read: d0 id, a0 its argument -> d0, `call ..,[],4` */
+after_set     = 0x603f22cf;   /* after a setting's write: the settings that depend on it, d0 id, `call ..,[d2,d3,a2,a3],32` */
+tell_set      = 0x603f2bb8;   /* and its listeners, d0 id, `call ..,[d2],8` */
+all_next      = 0x603f083e;   /* Initialize All Settings, its next step once the settings are at their defaults, `call ..,[d2],8` */
+pm_refresh    = 0x604040ff;   /* the refresh by picture mode: d0 set (0 = now), d1 picture mode, `call ..,[d2],160` */
+fe_starjoin   = 0x61247508;   /* the shooting screen's edited '*' picture: movbu d0,(a3) with d0 = 52 + COLOR number */
+bk_text_on    = 0x60548ca8;   /* ART BKT's burst loop, after hook_bktx */
+fe_shown_on   = 0x60400b72;   /* the shown-id lookup 0x60400b6d, past its first 5 bytes */
+bank_get      = 0x604197e2;   /* the stored-set read: d0 id, d1 set -> d0, `call ..,[d2],8` */
+current_get   = 0x60419837;   /* the current value of id d0 -> d0, `call ..,[],4` */
 facade        = 0x60b8696a;   /* the settings facade -> a0 (vtable +40 = selectable: d0 id, d1 value -> d0 1 / 0) */
 cm_stock      = 0x60b8764c;   /* k2: the facade's Assign (entry 18), after cm_asg */
 cm_rstock     = 0x60b871f3;   /* k6: the facade's Recall (entry 20), from cm_rcl */
@@ -372,8 +414,6 @@ LKMAGIC       = 0x4b334d4f;
 PFMAGIC       = 0x50334d4f;
 PF_LEN        = 1632;
 NMAGIC        = 0x4e334d4f;
-NENT          = 720;
-NPTR          = 800;
 TTAB          = 816;
 TORG          = 820;
 TBUF          = 836;
@@ -450,6 +490,12 @@ vg_setpfv     = 0x617b44c7;         /* vgSetParameterfv (0x617b44c2): [d2,d3,a2,
 vg_setpaint   = 0x617b4bf0;         /* [d2,d3],12 */
 vg_setcolor   = 0x617b4c29;         /* [d2,d3],12 */
 ex_back       = 0x60457580;         /* v0.27 EXIF: after the hook's 8 bytes */
+fe_ev_c1      = 0x618e5f05;         /* #154 fe_ev: stock RAW develop fill, COLOR 1 */
+fe_ev_c2      = 0x618e5ec2;         /* its cmp 2,d0: COLOR 2 to 4, else a log and COLOR 1 */
+en_fill_on    = 0x618e60cc;         /* the fill's ret, after its last store */
+en_text_7     = 0x618e57cb;         /* the copy's text step: a kind 7 edit */
+en_text_on    = 0x618e57dc;         /* any other */
+fe_ev_end     = 0x618e5e36;         /* the end of the fill */
 ds_get        = 0x610cd5ac;         /* #54: the camera's data store, read: a0 buffer, d0 item, d1 length (call [],4) */
 /* custom crop modes (crop.s): where the stock switch cases continue after setting width and height */
 cr_os_j       = 0x60c14d28;

@@ -127,7 +127,7 @@ st_lb:
  ret [],0
 
 /* st_kc <- k_set (ed_info's frame: (16) the cursor value it pokes back, a2 = P, the new page in P+AXIS) `call
- * st_kc,[],0`: on the Split toning row's Shadows page (5) or Highlights page (6 without st_bal), when that tint has a
+ * st_kc,[],4`: on the Split toning row's Shadows page (5) or Highlights page (6 without st_bal), when that tint has a
  * strength, the value becomes its colour (slice + 1): the cursor goes back to the tint's colour (w8, owner: "when we
  * switch back to shadow or highlight, can the slice selector go back to the color we had selected"). Uses d0, d1, a0. */
 st_kc:
@@ -145,6 +145,9 @@ st_kc:
  movbu (EDK,a2),d0
  cmp 4,d0
  bcc 9f
+ mov d1,a0                        /* (fe_k4 keeps a0, not d1) */
+ call fe_k4,[],12                 /* #203: its slot, a film's 4 */
+ mov a0,d1
  asl 6,d0
  add 32,d0
  add d1,d0
@@ -157,9 +160,9 @@ st_kc:
  cmp 12,d0
  bcc 9f
  inc d0
- mov d0,(16,sp)
+ mov d0,(20,sp)                   /* ed_info's (16): this frame is 4 */
 9:
- ret [],0
+ ret [],4
 
 /* st_kf <- k_set after it wrote the cursor setting (ed_info's frame: (16) the value, (20) P; a3 the editor) `call
  * st_kf,[d2],8`: on the Split toning row's pages the editor's own two copies of the cursor take st_kc's colour: its

@@ -28,16 +28,14 @@ Your films, your changes and the film you were using are all kept in the camera,
 
 ## fi-movies | Movies and S&Q
 
-{{i:Movies, Picture Mode;Same as photo;H.265;OM-Log400}}The films are for photos, so movies do not list them. The camera has a Picture Mode setting of its own for movies: **MENU** {{arrow}} the {{movie}} menu {{arrow}} **2. Picture Mode/WB** {{arrow}} **Picture Mode**.
+{{i:Movies, Picture Mode;Same as photo;H.265;OM-Log400}}COLOR 1-4 and the films are for photos, so movies do not have them. The camera has a Picture Mode setting of its own for movies: **MENU** {{arrow}} the {{movie}} menu {{arrow}} **2. Picture Mode/WB** {{arrow}} **Picture Mode**.
 
 |Your choice there|What Picture Mode lists in movies|
 |---|
-|Same as photo ({{photo}} symbol, H.264 only)|COLOR 1-4, each with its own settings|
+|Same as photo ({{photo}} symbol, H.264 only)|The camera's own pictures, Natural at first, with the Creative Dial on COLOR. The other dial positions are as on stock|
 |Any other|The camera's own movie looks, as on stock. With H.264: Cine1, Cine2, Flat and OM-Log400. With H.265: OM-Log400 and HLG|
 
-- Your film comes back, with your changes, when you half-press the shutter button in a photo mode.
-
-!! With Same as photo and a film in use for photos, a movie can still show the film's basic settings, such as contrast. To avoid that, open Picture Mode once in the movie mode.
+- Your COLOR or film comes back, with your changes, as soon as you switch to photos. Nothing you set for movies changes it.
 
 ## fi-own | Films of your own
 

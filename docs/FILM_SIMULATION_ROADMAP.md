@@ -65,6 +65,7 @@ Efforts are estimates from what we know of the firmware today.
 
 | Feature | Why it matters for film | Effort | Status | Research notes |
 |---|---|---|---|---|
+| Films as the camera's own picture modes ([#203](https://github.com/androidfanman/caduceus-om3/issues/203)) | The camera stores and recalls a film itself, so custom modes, dial turns, ART BKT and RAW Data Edit keep it. | Large | Camera-tested, for the next release | `research/notes/2026-12-31-films-with-their-own-values-and-ticks.md` |
 | Film looks in video | Rare among cameras. | Large | Requested | Main roadmap: Colour profiles in video ([#3](https://github.com/androidfanman/caduceus-om3/issues/3)). Our looks stay out of video for now. |
 
 ## LookLab

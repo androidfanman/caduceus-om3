@@ -1,27 +1,16 @@
 /* ================================================================== A new film set in every mode (#86, 2026-11-19)
- * The camera holds one list of 20 films (P+LPTR). A mode's per-mode set ('OM3S', ss_*) keeps per COLOR the look
- * NUMBER and that film's rows (its slot), and the camera keeps the film's 18 settings per mode; neither keeps the films
- * themselves. A new LOOKS.BIN (el_card after the early load, ub_pfl at a half-press load) swaps the list and left all
- * of that as it was, so every COLOR on a film the new set changed showed the new film's name over the old film's rows
- * and settings, with a '*' (om-emu, v0.40-beta2: P and C1 alike; issue #86). INSTALL.md promises a new set keeps "your
- * changes to the films that didn't change", so a changed film must come in as built.
- * Owner (2026-11-19, option C): a new film set replaces the films in every mode, custom modes included; a custom mode
- * keeps its film numbers, picture mode and Save Settings, and the films that did not change keep their changes.
+ * The camera holds one list of 20 films (P+LPTR), the changes to them per set ('OM3S': an EDITS image each, modefilms.s).
+ * A new LOOKS.BIN (el_card after the early load, ub_pfl at a half-press load) swaps the list. A film it changed comes in
+ * as built in every mode, custom modes included. A film it did not change keeps its changes (INSTALL.md promises it).
  * - At the swap (nf_take / nf_blk): nf_chg = the films whose 64-byte record differs from the old set's (names do not
  *   count: a renamed film keeps its rows); the kept sets marked and written to M at once (nf_now: a power-off before
  *   the next photo look keeps them), then nf_pend.
- * - rc_go (nf_post, in place of its ss_post call; GUI task or task 165, under rc_busy): with nf_pend, every kept set's
- *   look on a changed film has the mark NF_MK (nf_mark again, when nf_now found rc_go busy) in its looks byte (in M with the set, so a custom mode on Reset is made
- *   again at each entry until it is assigned again), and each COLOR now on a changed film is made from the new film.
- *   Entering a kept set (a dial change, the first look, a Recall), each marked look still on its COLOR is made from
- *   the new film. "Made" = ss_lib (the slot from the film: its saved changes when made from this build, else as
- *   built; the COLOR's Extras stay) and its bit in ss_mask, so rc_go's rc_put writes the film's 18 settings through
- *   the manager. A set that holds (P group, a custom mode on Hold) then keeps its rows (ss_put), which clears its marks.
- * - ss_get copies a set's kept slot only where its looks byte equals P+LIDX, so a marked look is never copied back.
- * - nf_cur: a film's saved changes count for its '*' only when made from this build of it (fl_sw's own test for
- *   loading them), so films the new set changed lose their old '*' in the list.
+ * - rc_go (nf_pre, nf_off; GUI task or task 165, under rc_busy): the film in slot 4, when changed, loads as built.
+ * - nf_cur: a film's saved changes count only when made from this build of it, so a changed film loses its old '*'.
+ * - A COLOR that still holds a film of an earlier release: nf_mark puts NF_MK on it, so ss_mig does not keep the old
+ *   film's values in the new one.
  * Nothing here runs at start-up: the swap is at a half-press, rc_go at a dial change or a GUI event after the first
- * shutter event. el_pre's RAM-only entry finds a marked look not copied and leaves it to the first look. */
+ * shutter event. */
 .section .ext13,"ax"
  .set NF_MK, 0x40                 /* a set's looks byte: this look's film changed since the set kept it */
 
@@ -89,6 +78,9 @@ nf_take:
  mov a1,d2
  mov (LPTR,a2),a0
  call nf_cmp,[d2,d3,a2,a3],20
+ movbu (LIDX + FL_FSLOT,a2),d0    /* before the films: slot 4's film, if changed, is not kept into the new one */
+ call nf_off,[],0
+ movbu d0,(LIDX + FL_FSLOT,a2)
  mov d2,(LPTR,a2)                 /* one store: a reader has the old films or the new */
  call nf_now,[d2,d3,a2,a3],20
  mov 1,d0
@@ -99,8 +91,12 @@ nf_take:
 /* nf_blk: ub_pfl's `call nf_blk,[d2,d3,a2,a3],20` (a half-press load taking films the camera never had, valid block),
  * a1 = the new films: compare with the block's (the films the camera had); the first look (rc_go) does the rest. */
 nf_blk:
+ mov a1,a3
  mov UB_C + UB_LK,a0
  call nf_cmp,[d2,d3,a2,a3],20
+ movbu (UB_C + UB_LK + 16 + FL_FSLOT),d0 /* the film in slot 4: kept when the new set did not change it */
+ call nf_off,[],0
+ movbu d0,(16 + FL_FSLOT,a3)
  call nf_now,[d2,d3,a2,a3],20
  mov 1,d0
  movbu d0,(nf_pend)
@@ -239,134 +235,63 @@ nf_mark:
  bcs 1b
  ret [d2,d3,a2,a3],24
 
-/* nf_post: rc_go's `call nf_post,[d2,d3,a2,a3],28` in place of `call ss_post`, a2 = P (photo, films in): ss_post, then
- * the COLORs to make from the new films (above). Locals (4) the COLORs (bit k), (8) ss_cur before. */
-nf_post:
- movbu (ss_cur),d0
- mov d0,(8,sp)
- call ss_post,[d2,d3,a2,a3],24
- clr d0
- mov d0,(4,sp)
- movbu (nf_pend),d0               /* a new set: mark the kept sets, and the COLORs now on a changed film */
+/* nf_pre: `call nf_pre,[d2,d3,a2,a3],24` from rc_go, a2 = P (photo, films in): after a new set, the kept sets marked
+ * (nf_mark), and a COLOR that still holds a film of an earlier release (P+LIDX+k) which the new set changed marked the
+ * same way, so that film's old values are not kept in the new one (ss_mig). */
+nf_pre:
+ movbu (nf_pend),d0
  cmp 0,d0
- beq 20f
+ beq 9f
  clr d0
  movbu d0,(nf_pend)
  call nf_mark,[d2,d3,a2,a3],24
  clr d2
-11:
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d3
- extb d3
- cmp 1,d3
- blt 12f
- cmp 5,d3
- bgt 12f
+1:
+ mov a2,a3
+ add d2,a3
+ movbu (LIDX,a3),d3
+ mov d3,d0
+ add -1,d0
+ cmp 5,d0
+ bcc 2f
  call nf_film,[],0
  cmp 0,d0
- beq 12f
- mov 1,d0
- asl d2,d0
- mov (4,sp),d1
- or d0,d1
- mov d1,(4,sp)
-12:
+ beq 2f
+ or NF_MK,d3
+ movbu d3,(LIDX,a3)
+2:
  inc d2
  cmp 4,d2
- bcs 11b
-20:
- movbu (ss_fn),d0                 /* the set entered: a Recall's, or a new ss_cur, or the first look's */
- cmp 0xff,d0
- bne 21f
- movbu (ss_cur),d0
- mov (8,sp),d1
- cmp d0,d1
- bne 21f
- movbu (cm_first),d1
- cmp 0,d1
- bne 30f                          /* the same set again: nothing more */
-21:
- cmp 6,d0
- bcc 30f
- mov d0,d3
+ bcs 1b
+9:
+ ret [d2,d3,a2,a3],24
+
+/* nf_off: `call nf_off,[],0`, d0 = film j + 1 in slot 4, or 0 -> d0 = 0 when the new set changed it: slot 4 then takes the
+ * film as built (rc_go, nf_re). Else d0 kept. Clobbers d1, a0. */
+nf_off:
+ mov d0,a0
+ add -1,d0
+ cmp NF,d0
+ bcc 8f
  mov 1,d1
  asl d0,d1
- movbu (ss_ram + 12),d0
+ mov (nf_chg),d0
  and d1,d0
- beq 30f                          /* not kept: no marks */
- mov d3,d0
- call ss_base,[],0
- mov a0,a3
- clr d2
-22:
- movbu (d2,a3),d0
- btst NF_MK,d0
- beq 23f
- and NF_MK - 1,d0
- mov a2,a1
- add d2,a1
- movbu (LIDX,a1),d1
- cmp d0,d1
- bne 23f                          /* that COLOR is on another look now */
- mov 1,d0
- asl d2,d0
- mov (4,sp),d1
- or d0,d1
- mov d1,(4,sp)
-23:
- inc d2
- cmp 4,d2
- bcs 22b
-30:
- mov (4,sp),d0                    /* make them */
- cmp 0,d0
- beq 9f
- clr d2
-31:
- mov 1,d0
- asl d2,d0
- mov (4,sp),d1
- and d1,d0
- beq 32f
- mov a2,a0
- add d2,a0
- movbu (LIDX,a0),d3
- extb d3
- call ss_lib,[d2,d3,a2,a3],20     /* the slot from the new film (its Extras stay) */
- mov 1,d0
- asl d2,d0
- movbu (ss_mask),d1
- or d0,d1
- movbu d1,(ss_mask)               /* rc_go's rc_put: its 18 settings */
+ beq 7f
  mov (nf_nr),d0
  inc d0
  mov d0,(nf_nr)
-32:
- inc d2
- cmp 4,d2
- bcs 31b
- mov (4,sp),d0
- call fw_nf,[d2,d3,a2,a3],24      /* #88: the film on screen's WB to the camera (fw_apply) */
- movbu (ss_cur),d0                /* the set now keeps them when it holds (its marks cleared) */
- cmp 6,d0
- bcc 9f
- mov d0,d2
- call ss_trust,[],0
- cmp 0,d0
- beq 9f
- mov d2,d0
- call cm_hold,[d2,d3,a2,a3],20
- cmp 0,d0
- beq 9f
- mov d2,d0
- clr d1
- call ss_put,[d2,d3,a2,a3],32
-9:
- ret [d2,d3,a2,a3],28
+ mov 1,d0
+ movbu d0,(nf_re)
+8:
+ clr d0
+ ret [],0
+7:
+ mov a0,d0
+ ret [],0
 
 /* nf_cur: `call nf_cur,[d2,d3,a2,a3],20`, a2 = P, d0 = film j with a valid EDITS record -> d0 1 when that record was
- * made from this build of film j (its check at +64 = CRC-32 of the film as built: fl_sw's test), else 0. */
+ * made from this build of film j (its check at +64 = CRC-32 of the film as built), else 0. */
 nf_cur:
  mov d0,d2
  mov (TORG,a2),a3
@@ -433,5 +358,7 @@ nf_nr:
 nf_nm:
  .long 0
 nf_pend:
+ .byte 0
+nf_re:                            /* 1: the film in slot 4 changed: rc_go loads it as built */
  .byte 0
  .balign 2

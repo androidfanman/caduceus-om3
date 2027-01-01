@@ -85,6 +85,18 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_dot': (0x611d10fb, bytes.fromhex('5c08' 'f1d9' 'fb019b00')),
          '.hook_lc': (0x611d1982, bytes.fromhex('fac81815' 'c826' 'ca2c')),
          '.hook_str': (0x610f56a6, bytes.fromhex('82' 'cd16000000')),
+         '.hook_ferf': (0x60403316, bytes.fromhex('aa41c705cc')),       # #203 native films (filmearly.s)
+         '.hook_fgget': (0x603f0111, bytes.fromhex('1ccda414f014')),    # #203: sget's body, exthu d0; call value_get (filmown.s)
+         '.hook_fgset': (0x603f011a, bytes.fromhex('1ccd1c15e010')),    # the write's body, exthu d0; call value_set
+         '.hook_foall': (0x60bb5025, bytes.fromhex('dd19b883ff8008')),   # #203: Initialize All Settings: call 0x603f083e,[d2],8
+         '.hook_fodef': (0x60b86e7f, bytes.fromhex('dda9db02000004')),  # GetDefault's call value_default,[],4
+         '.hook_fer2v': (0x604050be, bytes.fromhex('87821e88cd')),
+         '.hook_fev2r': (0x604050e5, bytes.fromhex('87821e88cd')),
+         '.hook_fer2v2': (0x6040539a, bytes.fromhex('9387821e88')),
+         '.hook_fev2r2': (0x604053c8, bytes.fromhex('9387821e88')),
+         '.hook_fesh': (0x60400b6d, bytes.fromhex('f1e12c800c')),
+         '.hook_feld': (0x60404a58, bytes.fromhex('dd8a4d01008008')),
+         '.hook_festar': (0x61247500, bytes.fromhex('58188501f1')),
          '.hook_bar': (0x611d1035, bytes.fromhex('a03b' 'c820' 'fac81715' 'c837' 'ca53')),      # v0.23: Blacks / Whites bar ends
          '.hook_rda': (0x611d16b4, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),  # v0.23: their readouts
          '.hook_rdb': (0x611d1725, bytes.fromhex('fac8f303' 'c82e' 'fac81515' 'c828' 'ca2e')),
@@ -144,6 +156,15 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_msr2': (0x6128f5ba, bytes.fromhex('fcccfce23760ca68')),  # mov 0x6037e2fc,d0; bra 0x6128f628
          '.hook_wbt': (0x611d1efd, bytes.fromhex('5858a000c9195854a000c913')),   # #208: the WB menu's WB row: its '*' test (A-B or G-M not 0)
          '.hook_bga': (0x6123825e, bytes.fromhex('dd9156ecfff01c')),   # border preview: grid builder 0x612380bf's grid read (call 0x610fd8ef,[d2,d3,a2,a3],28)
+         '.hook_fetk32': (0x611c7738, bytes.fromhex('0cadc714db')),   # #203: {key, value} lookup, u32 out: clr d3; cmp d3,d1; bls; setlb
+         '.hook_fetk16': (0x611c7751, bytes.fromhex('0cadc715db')),   # u16 out
+         '.hook_fetk8': (0x611c776b, bytes.fromhex('0cadc715db')),    # u8 out
+         '.hook_bktx': (0x60548ca2, bytes.fromhex('fcac2a2e0460')),   # ART BKT's frame k > 0: movhu (0x60042e2a),d0
+         '.hook_fecn1': (0x60b1d090, bytes.fromhex('dd0d338dff0004')),   # #203: the Color Vivid wheel's aget 903 (call aget,[],4)
+         '.hook_fecn2': (0x60cce951, bytes.fromhex('dd4c1a72ff0004')),   # the second wheel picture's
+         '.hook_feev': (0x618e5ebc, bytes.fromhex('f041a001c8')),   # #154: RAW Data Edit's develop fill (movbu (a1),d0; cmp 1,d0; beq)
+         '.hook_enfill': (0x618e60c6, bytes.fromhex('fc7336930000')),   # #155: the develop fill's end: movhu d0,(37686,a3)
+         '.hook_entext': (0x618e57c3, bytes.fromhex('5c04f060a0')),   # the copy's text: mov (4,sp),a0; movhu (a0),d0; cmp 7,d0
          '.hook_bgb': (0x611cb433, bytes.fromhex('ddbc24f3fff01c')),   # the same in grid builder 0x611cb359
          '.hook_bgc': (0x611e44d7, bytes.fromhex('dd1894f1fff01c')),   # the same in grid builder 0x611e4221
          '.hook_bgd': (0x611eae1e, bytes.fromhex('ddd12af1fff01c')),   # the same in grid builder 0x611eab68
@@ -162,7 +183,14 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_cns': (0x611af1fb, bytes.fromhex('fcdd146f5261')),     # ... saves it
          '.hook_cnr': (0x612040b9, bytes.fromhex('fac81915c820ca23')),   # ... the Custom Mode page draws a row's value
          '.hook_fv': (0x6120b698, bytes.fromhex('5c14f1dcf050'))}   # border preview: the line lookup's loop end (inc d3; add 68,a1; cmp d1,d3; lcs)   # better grain g1: the grain tile's load -> tg_fill   # ft8: work-list key -> block +136   # ft4: end of combiner 1's set-up -> block +128   # ft3: the combiner set-up's selector call -> block +120   # ft1: still set-up -> code block +112 (grain texture)   # film test 9: the reset keeps the strip's scroll       # v0.23: Blacks / Whites bars top-down          # v0.23: our row title "Vignette Correction"          # v0.23: the bar's dot step   # v0.21 grain: request configuration -> selector
+N_FILMS = 20                                   # the films after COLOR 1-4 in each list (filmlist.s)
 XB_SRC = HERE / 'src' / 'xblock.s'
+# #203: stock's facade reads of the picture mode that pick rows, setting ids or pages by profile (filmlist.s fl_kind)
+FE_KIND_READS = (0x611bd831, 0x611c2d59, 0x611c2dbb, 0x611c2e1d, 0x611c2e7f, 0x611c2ee1, 0x611c2f43, 0x611c2fa5,
+                 0x611c3006, 0x611c3038, 0x611c306a, 0x611c309c, 0x611c30ce, 0x611c3100, 0x611d0918, 0x611d18d4,
+                 0x611d19c8, 0x6129ba6a, 0x612b0524)
+FE_KIND_READS_16 = {0x612cc857: 504, 0x612cc8c9: 505, 0x611d1349: 901, 0x611d1864: 901,   # RAW edit, JPEG edit, COLOR,
+                    0x611d1a31: 903}   # the column's "row changed?" switch, its COLOR number (b5_star, the rows' cases)
 XB_L1, XB_L2 = 0x10000000, 0x12345670          # the code block is linked at both; fields that move = relocations
 ROOT = HERE.parent                               # card files: card/mkguides.py (pictures), card/mklabels.py
 # data words (flash image, patched at build time): stock target -> our symbol
@@ -652,7 +680,7 @@ def build(defaults, testfile, out):
     for at, name in ((8, 'fl_l0'), (20, 'fl_l1'), (32, 'fl_l2')):
         src = struct.unpack_from('<I', m, o(sy['it_tab']) + at)[0]
         m[o(sy[name]):o(sy[name]) + 48 * 12] = m[o(src):o(src) + 48 * 12]
-        struct.pack_into('<II', m, o(sy['it_tab']) + at, sy[name], 48 + 20)
+        struct.pack_into('<II', m, o(sy['it_tab']) + at, sy[name], 48 + N_FILMS)
     assert struct.unpack_from('<3I', m, o(0x6152f8dc)) == (901, 4, 0x6152f850)
     assert bytes(m[o(0x6152f850):o(0x6152f850) + 80]) == bytes(m[o(sy['fl_rec']):o(sy['fl_rec']) + 80])
     struct.pack_into('<II', m, o(0x6152f8e0), 24, sy['fl_rec'])
@@ -668,7 +696,62 @@ def build(defaults, testfile, out):
     assert bytes(m[o(0x611c3c07):o(0x611c3c0d)]) == b'\xfc\xc1' + struct.pack('<I', 0x61536324)
     struct.pack_into('<I', m, o(0x611c3c09), sy['fl_rtab'])
     assert bytes(m[o(0x611c3cae):o(0x611c3cb0)]) == b'\xa5\x08'
-    m[o(0x611c3caf)] = 8 + 20
+    m[o(0x611c3caf)] = 8 + N_FILMS
+    # #155 native films: the RAW and JPEG edits offer the films. Each stock table gets a copy in filmnative.s (fe_er_*):
+    # stock's rows, then the films'. Stock's pointer and count go to the copy, as for the crops' 510 / 511. 504 and 505's validator records {u16 sid, u16, rows, values, u16 size, u16 row} share one copy.
+    def lengthen(src, n, size, dst, extra):
+        m[o(sy[dst]):o(sy[dst]) + n * size] = m[o(src):o(src) + n * size]
+        return sy[dst], n + extra
+    rows, vals = None, None
+    for rec, sid in ((0x606195a0, 504), (0x606195b4, 505)):
+        r_sid, _, r_rows, r_vals, r_size, r_row = struct.unpack_from('<HHIIHH', m, o(rec))
+        assert (r_sid, r_size, r_row) == (sid, 48 * 64, 64), hex(rec)
+        assert m[o(r_rows) + 47 * 64:o(r_rows) + 48 * 64] == struct.pack('<3I', 11, 0, 4).ljust(64, b'\0')
+        assert struct.unpack_from('<I', m, o(r_vals) + 47 * 4)[0] == 64
+        if rows is None:
+            rows, vals = lengthen(r_rows, 48, 64, 'fe_er_rows', N_FILMS)[0], lengthen(r_vals, 48, 4, 'fe_er_vals', N_FILMS)[0]
+        else:
+            assert m[o(r_rows):o(r_rows) + 48 * 64] == m[o(rows):o(rows) + 48 * 64]
+            assert m[o(r_vals):o(r_vals) + 48 * 4] == m[o(vals):o(vals) + 48 * 4]
+        # The record is in section 2, read at start-up. fe_erl (from fl_mk2) points it at the copy once section 6 is in.
+    # their pictures {u32 picture mode, u32 picture}: records {sid, list, count} for the 82 x 62 cells and the strip
+    for lst, n, dst, recs in ((0x616460d8, 48, 'fe_er_cell', (0x6164674c, 0x616467f4)),
+                              (0x61647118, 49, 'fe_er_strip', (0x61647604, 0x616476ac))):
+        to, cnt = lengthen(lst, n, 8, dst, N_FILMS)
+        for rec, sid in zip(recs, (504, 505)):
+            assert struct.unpack_from('<3I', m, o(rec)) == (sid, lst, n), hex(rec)
+            struct.pack_into('<II', m, o(rec + 4), to, cnt)
+    # Their labels are {u32 picture mode, u16 type, u16 id, u32}. A film's label is its name (type 4, ST_F0 + j). After
+    # the copy and its extra rows, where stock keeps the table's pointer and count, and the count's size.
+    for lst, n, dst, extra, ptr, cnt_at, cnt_size in ((0x61582790, 48, 'fe_er_page', N_FILMS, 0x615863c4, 0x615863c2, 2),
+                                                      (0x615829d0, 8, 'fe_er_edited', N_FILMS, 0x6120151f, 0x61201524, 1),
+                                                      (0x6151c160, 56, 'fe_er_labels', 2 * N_FILMS, 0x6151ffb8, 0x6151ffb6, 2)):
+        fmt = '<B' if cnt_size == 1 else '<H'
+        assert struct.unpack_from('<I', m, o(ptr))[0] == lst and struct.unpack_from(fmt, m, o(cnt_at))[0] == n, hex(lst)
+        to, cnt = lengthen(lst, n, 12, dst, extra)
+        struct.pack_into('<I', m, o(ptr), to)
+        struct.pack_into(fmt, m, o(cnt_at), cnt)
+    # the edits' lists leave a hidden profile out by {picture mode, shown setting}: `mov table,a1; mov 48,d0; call`
+    assert bytes(m[o(0x612ccc11):o(0x612ccc19)]) == b'\xfc\xdd' + struct.pack('<I', 0x61645af0) + b'\x80\x30'
+    to, cnt = lengthen(0x61645af0, 48, 8, 'fe_er_shown', N_FILMS)
+    struct.pack_into('<I', m, o(0x612ccc13), to)
+    m[o(0x612ccc18)] = cnt
+    # the edits' '*' check knows COLOR 1 to 4 by number: any other picture mode goes to the same check, not to "no"
+    assert bytes(m[o(0x612ce128):o(0x612ce12a)]) == b'\xca\x14'
+    m[o(0x612ce129)] = 0x0b                       # bra 0x612ce133: call 0x6129ba07 (fl_pmod: a film's own, 0 for the rest)
+    # Picture Mode Settings, the page of ticks: its rows' settings and their labels, a film's after COLOR 4's
+    for lst, n, size, dst, ptr, cnt_at in ((0x6152999a, 47, 2, 'fe_tk_ids', 0x61529fa4, 0x61529fa8),
+                                           (0x6156b5c0, 47, 28, 'fe_tk_rows', 0x6156cf24, 0x6156cf28)):
+        assert struct.unpack_from('<2I', m, o(ptr)) == (lst, n) and cnt_at == ptr + 4, hex(lst)
+        struct.pack_into('<2I', m, o(ptr), *lengthen(lst, n, size, dst, N_FILMS))
+    # #203 native films: the facade reads that pick rows, setting ids or pages by profile ask for FE_KIND_111 and
+    # FE_KIND + id instead, which fl_kind answers with a film as COLOR 1 (`mov 111,d0` / `mov id,d0`, then `calls (a2)`)
+    for a in FE_KIND_READS:
+        assert bytes(m[o(a):o(a) + 4]) == b'\x80\x6f\xf0\xf2', hex(a)
+        m[o(a) + 1] = sy['FE_KIND_111']
+    for a, sid in FE_KIND_READS_16.items():
+        assert bytes(m[o(a):o(a) + 5]) == b'\x2c' + struct.pack('<H', sid) + b'\xf0\xf2', hex(a)
+        struct.pack_into('<H', m, o(a) + 1, sy['FE_KIND'] + sid)
     NR_IT, VF_IT, AB_IT, GL_IT, FR_IT, HL_IT = 5394, 5389, 5384, 5382, 5381, 5380
     GS_IT = 5388                                  # better grain g2: the Film Grain slider
     SW_IT = 5374                                  # Channel Swap: the Channel Swap row (swaprow.s)
@@ -680,10 +763,19 @@ def build(defaults, testfile, out):
         struct.pack_into('<I', m, o(ins) + 2, sy[new])
         assert bytes(m[o(cnt):o(cnt) + 2]) == b'\xaa\x04', hex(cnt)
         m[o(cnt) + 1] = 8
-    for a in (0x60b1d375, 0x60b1d391, 0x60b1d3f0):   # the picture's reads: the MONO profile, its level, its filter
+    def repoint_aget(a, to):                      # a `call aget,[],4` at a -> the routine `to`
         assert m[o(a)] == 0xdd and (a + struct.unpack_from('<i', m, o(a) + 1)[0]) & 0xffffffff == sy['aget'], hex(a)
         assert bytes(m[o(a) + 5:o(a) + 7]) == b'\x00\x04', hex(a)
-        m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy['cf_draw'] - a)
+        m[o(a) + 1:o(a) + 5] = struct.pack('<i', sy[to] - a)
+    for a in (0x60b1d375, 0x60b1d391, 0x60b1d3f0):   # the picture's reads: the MONO profile, its level, its filter
+        repoint_aget(a, 'cf_draw')
+    # #203 native films: the second wheel picture's reads of COLOR 1's 12 saturations (settings 928..939, one read each 13
+    # bytes) -> fo_get, a film's own while a film is on. COLOR 1's last read (939) is COLOR 2 and 3's too, at 0x60cceb5a.
+    assert bytes(m[o(0x60ccea0d):o(0x60ccea13)]) == bytes.fromhex('2cab03cc4a01')      # mov 939,d0; jmp 0x60cceb5a
+    reads = {0x60cce981 + 13 * i: 928 + i for i in range(11)} | {0x60cceb5a: 963} | {0x60cceb7a + 13 * i: 928 + i for i in range(12)}
+    for a, sid in reads.items():
+        assert bytes(m[o(a) - 3:o(a)]) == b'\x2c' + struct.pack('<H', sid), hex(a)
+        repoint_aget(a, 'fo_get')
     def sw_add(base, n, item, target):
         key = item - 6
         ents = [struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)]
@@ -1527,8 +1619,8 @@ def make_xblock(out, sy, xtag):
     PC-relative to the firmware), check that relocating the first link gives the second, and pack the block."""
     ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'],
                STATE=sy['STATE'], HMAX=sy['HMAX'], POOL=sy['POOL'], MAGIC=sy['MAGIC'], BUFIDX=0x604afdf9, sf_stock=sy['sf_stock'], LOCK=0x60075f73, UNLOCK=0x60075fbc, WINMAP=0x60071018, FLUSH=0x60070e69, free=0x6002409a,
-               SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], XM_EXT=sy['xm_ext'], PF_CAP=sy['pf_cap'], EX_REC=sy['ex_rec'], EX_RK=sy['ex_rk'], E_LK=sy['e_lk'], E_RET=sy['e_ret'], E_RST=sy['e_rst'], refresh=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
-               FL_HAS=sy['fl_has'], aget=0x603f039d, TXGET=0x604cd921, TXATT=0x604bc0cf, TXPF=0x604b77fb, TWO=sy['TWO'], TW_LEN=sy['TW_LEN'], FV0=sy['FV0'],
+               SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], XM_EXT=sy['xm_ext'], EX_REC=sy['ex_rec'], EX_RK=sy['ex_rk'], E_RST=sy['e_rst'], refresh=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
+               aget=0x603f039d, TXGET=0x604cd921, TXATT=0x604bc0cf, TXPF=0x604b77fb, fe_colno=sy['fe_colno'], fe_slot=sy['fe_slot'],
                WB_V=sy['wb_v'], wb_wtk=sy['wb_wtk'], wb_wem=sy['wb_wem'], HL_RUN=sy['hl_sel'], RZ_EFF=sy['rz_effx'], BD_RUN=sy['bd_run'], TYPEMAP=0x60555b58,
                TG_OWN=sy['tg_own'], TG_BAD=sy['tg_bad'], GS_EFF=sy['gs_eff'], FD_G=sy['fd_g'], FD_LO=sy['fd_lo'],
                PT_N=sy['pt_n'], PT_US=sy['pt_us'], PT_MX=sy['pt_mx'], PT_MN=sy['pt_mn'], PT_GN=sy['pt_gn'])    # glow-shots-1: our passes' timing (log)

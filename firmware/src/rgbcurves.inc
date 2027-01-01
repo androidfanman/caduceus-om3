@@ -17,7 +17,7 @@
  * curves), +16 the 196 slots in the same order, 17 bytes each: the 18 curve values two to a byte (low nibble first),
  * then the 8 kept bytes (cv_pk / cv_upk).
  * The curves follow the slot: whatever puts a record into COLOR k's slot (pf_put1, ss_slot) puts that record's
- * curves into live[k] (cv_rec: an EDITS record -> its ed[r], anything else -> flat); fl_sw's capture copies live[k]
+ * curves into live[k] (cv_rec: an EDITS record -> its ed[r], anything else -> flat); fo_cap copies live[k]
  * into ed[r] (cv_cap); ss_put / ss_get / ss_ed copy them with the sets; e_rst clears them. */
  .set CV_ESZ, 26                  /* a slot: its curves (18: R 6, G 6, B 6), then 8 bytes kept for a colour matrix */
  .set CV_LV, 16
@@ -440,10 +440,8 @@ st_all:
  * a1, MDR. */
 cv_set:
  mov a0,a3
- mov CV_ESZ,d1
- mul d1,d0
- mov cv_ram + CV_LV,a2
- add d0,a2                        /* live[k] */
+ call cv_lk,[],0
+ mov a0,a2                        /* live[k] */
  clr d3
  clr d2
 1:
@@ -507,8 +505,22 @@ cv_rid:
 9:
  ret [],0
 
-/* cv_lk: `call cv_lk,[],0`, d0 = k -> a0 = live[k]. Uses d0, d1, a0, MDR. */
+/* cv_lk: `call cv_lk,[],0`, d0 = k -> a0 = live[k]; #203: slot 4's (FL_FSLOT) are its film j's own, ed[j] (P+LIDX+4 =
+ * j + 1; ed[] follows live[]). Uses d0, d1, a0, MDR. */
 cv_lk:
+ cmp FL_FSLOT,d0
+ bne 1f
+ movhu (STATE),d0
+ add -1,d0
+ mov d0,a0
+ add POOL,a0
+ movbu (LIDX + FL_FSLOT,a0),d0
+ cmp 0,d0
+ bne 2f
+ mov NF + 1,d0                    /* no film in it yet: the spare ed[20], not COLOR 4's live[3] */
+2:
+ add FL_FSLOT - 1,d0              /* ed[j] = live[4 + j] */
+1:
  mov CV_ESZ,d1
  mul d1,d0
  mov cv_ram + CV_LV,a0
@@ -520,7 +532,7 @@ cv_lk:
 cv_rec:
  jmp ck_rec                        /* v0.30 test 9: and the built-in of the record's film (curvesfile.inc) */
 
-/* cv_cap: `call cv_cap,[d2,d3,a2,a3],20` (fl_sw, after pf_capto put COLOR k into EDITS record a3), a2 = P, d2 = k:
+/* cv_cap: `call cv_cap,[d2,d3,a2,a3],20` (after pf_capto put slot k into EDITS record a3), a2 = P, d2 = k:
  * ed[r] <- live[k]. Uses d0, d1, a0, a1, MDR. */
 cv_cap:
  call cv_rid,[],0
@@ -549,7 +561,7 @@ cv_zk:
  jmp ck_zk                         /* v0.30 test 9: with CURVES.BIN, back to the film's built-in */
 
 /* cv_kset: `call cv_kset,[d2,d3,a2,a3],20`, d2 = k -> d0 1 when COLOR k's curves or colour mix differ from its film's
- * built-in (fl_live: the film's '*'). cv_jset: the same for EDITS record d0's saved ones (fl_fch). Zero built-in
+ * built-in (the film's '*'). cv_jset: the same for EDITS record d0's saved ones (fl_fch). Zero built-in
  * without CURVES.BIN, as before. */
 cv_kset:
  jmp ck_kset                       /* v0.30 test 9: against the film's built-in (curvesfile.inc) */
@@ -876,6 +888,7 @@ cv_val:
  inc d2
  bra 1b
 2:
+ call fo_ks,[],12                 /* #203: its slot, a film's 4 */
  mov d2,(cv_k)
  mov (cv_on),d0                   /* colour mix: the Mix page's values; the Tone page (b5_val) */
  cmp 1,d0
@@ -2139,7 +2152,7 @@ cv_draw:
  jmp b5_dr
 2:
  mov (cv_k),d0
- cmp 4,d0
+ cmp FL_FSLOT + 1,d0
  bcs 1f
  clr d0
 1:

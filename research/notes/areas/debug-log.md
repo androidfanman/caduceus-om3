@@ -1,6 +1,6 @@
 ---
 area: debug-log
-through: 2026-12-22
+through: 2026-12-31
 ---
 
 # Debug log

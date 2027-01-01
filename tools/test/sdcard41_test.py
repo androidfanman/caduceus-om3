@@ -167,6 +167,18 @@ def main():
             e.append("v0.41's debug log (CADLOG.TXT) not written after the load: v0.41's code did not run")
         return e
 
+    @test('start-in-video-has-no-color')
+    def _(d):
+        # #203: the camera sets its own picture family at the start, before our code is in. With the Creative Dial on
+        # COLOR, a start in video must go to the standard family (setting 897 = 898) at the next screen change, here the
+        # menu. Photo must go to COLOR (901). (The camera's start-up hold, which om-emu does not run, puts our code in first.)
+        card(d / 'c0.omsd', full_files(f41))
+        rc, c1, _, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} {released} expect:val:897=901 poweroff')
+        e = [] if rc == 0 else [f'start 1 (photo): exit {rc} (boot1.log)']
+        rc, _, _, _ = boot(d, 2, c1, f's1 {WAITS} {released} menu wait wait expect:val:897=898 menu wait pset:2 wait wait expect:val:897=901 poweroff',
+                           more_env={'PSET0': '1'})
+        return e + ([f'start 2 (video): exit {rc} (boot2.log)'] if rc else [])
+
     if crops:
         @test('crop-saved-kept-after-the-load')
         def _(d):
