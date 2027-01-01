@@ -365,6 +365,8 @@ LATE_RELEASED = {
                      'gd_load', 'gd_set', 'vl_s', 'ed_isdef', 'pf_open'},                     # after hl_ok / STATE
     'hook_ex': {'ex_hook'},                                   # the per-shot EXIF fill
     'hook_bktx': {'bk_text'},                                 # ART BKT's later frames: hook_ex ran in the same shot
+    'hook_bkcode': {'bs_code'},                               # the same frames, after hook_bktx
+    'hook_bkrec': {'bs_rec'},                                 # an ART BKT shot's list, made at the shot: after hook_shutter
     'hook_wl': {'s_wl'}, 'hook_trs': {'tr_sz'}, 'hook_trl': {'tr_ld'},
     'hook_wt': {'s_wt'}, 'hook_sel2': {'s_sel2'}, 'hook_c1e': {'s_c1e'},
     'hook_fx': {'s_cap'},                                     # the picture pipeline (films, grain), stills

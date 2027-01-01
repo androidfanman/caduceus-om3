@@ -800,10 +800,7 @@ cm_gnow:
 ss_slot:
  call cv_rec,[d2,d3,a2,a3],20     /* rgb-curves: the record's curves into COLOR k's */
  mov d2,d0
- asl 6,d0
- add 32,d0
- mov a2,a0
- add d0,a0                        /* slot entry */
+ call slot_p,[],0                /* slot entry */
  mov a3,a1
  mov 24,d1
 2:

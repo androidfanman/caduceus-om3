@@ -7,6 +7,7 @@
   held between photos.
 - **Open:** one freeze at power-off after 10 brackets (fix3 build). Not seen again in 5 later power-offs (fix4). `CADDUMP.BIN`
   (`trace.s`, `caddump.py`) records what each task waits for.
+- **Open:** WB mode and Kelvin per frame (`settings.md`, Limits). It needs the gains made again for each frame.
 
 ## A film's Hue and Luminance missing from photos (fixed on this branch, still on `main`)
 

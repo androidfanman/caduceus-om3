@@ -1477,14 +1477,14 @@ t2:
  add -1,d2
  bne t2
  cmp 0,d1
- beq t9                           /* no getter call */
+ bne t3
+ call bs_photo,[],0               /* a photo with a film's own slot? Else no getter call */
+ beq t9
+t3:
  call jp_req,[d2,d3],12           /* #301: the photo's own slot (a1 = R); keeps a2/a3 */
- cmp 5,d0
+ cmp SLOT_END,d0
  bcc t9
- asl 6,d0
- add 32,d0
- mov a2,a0
- add d0,a0                        /* a0 = slot entry */
+ call slot_p,[],0                 /* a0 = slot entry */
  movbu (SLOT_BLACKS,a0),d0        /* Blacks */
  extb d0
  add 7,d0                         /* v0.28 g2: -7..+7 (was -5..+5), the same step */
@@ -6711,8 +6711,8 @@ tw_san:
  inc a0
  add -1,d1
  bne 31b
- movbu (63,a2),d0                 /* 0 / 1: a film's FO_HIDDEN, a COLOR's own '*' */
- cmp 1,d0
+ movbu (63,a2),d0                 /* 0..3: a film's ticks (FO_HIDDEN), 0 / 1 a COLOR's own '*' */
+ cmp FO_HIDDEN_BIT + FO_BKT_BIT,d0
  bls 7f
  clr d0
  movbu d0,(63,a2)
@@ -7064,6 +7064,7 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
  .include "hvbars.s"              /* hsl-swatches: the two bars' colours painted on Picture Mode's view (ext15, hook at 0x61050bbb) */
  .include "rowtitle.s"            /* #159: the row pages' titles drawn by the camera (DrawText at the picture draw's end; ext16) */
  .include "jobprofile.s"           /* #301: whose look a photo takes */
+ .include "bktfilms.s"             /* #301: the films in ART BKT */
  .include "trace.s"               /* #301: what each photo development did, kept over a restart */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */

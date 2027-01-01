@@ -47,11 +47,11 @@ mx_go:
  mov d0,(8,sp)                    /* a photo mode (the matrix goes here at 8) */
  mov (96 + MXF,sp),a1             /* its request R */
  call jp_req,[d2,d3],12           /* #301: the photo's own slot */
- cmp FL_FSLOT + 1,d0
+ cmp SLOT_END,d0
  bcs 2f
- mov FL_FSLOT + 1,d0
+ mov SLOT_END,d0
 2:
- mov d0,(28,sp)                   /* the slot, 5 = none */
+ mov d0,(28,sp)                   /* the slot, SLOT_END = none */
  mov (8,sp),d1
  cmp 0,d1
  bne 2f
@@ -65,7 +65,7 @@ mx_go:
  cmp 0,d0
  beq 80f                          /* video: no mix */
  mov (28,sp),d0
- cmp FL_FSLOT + 1,d0
+ cmp SLOT_END,d0
  bcc 80f
  call mx_lk,[],4                  /* a0 = COLOR k's six values */
  mov a0,a1
@@ -371,7 +371,7 @@ mx_n:                             /* matrices put in (a count, for om-emu) */
  * it copies, bends and builds them anew (~50k). lv_ref sets that bit once per change and output, as the camera's own
  * tone settings do.
  * `call lv_ref,[d2,d3,a2,a3],28` from mx_go after its gates (section 6 in, the films read, the development function
- * 0x605196b4's call, a COLOR job), a0 = the context C, a1 = the request R, d0 = the active COLOR k (0..3, 4 none),
+ * 0x605196b4's call, a COLOR job), a0 = the context C, a1 = the request R, d0 = the photo's or active slot (SLOT_END none),
  * + LV_VIDEO outside the photo modes: only Blacks / Whites counts there, as only that changes video's tables. A
  * fingerprint of k and COLOR k's tone inputs (gs_look: Tone Balance, split toning, the curves, not the mix; Blacks /
  * Whites) is kept per output O (C+12) in lv_tab. When it differs from O's last one, or O is not in the table, C+60 |=
@@ -379,7 +379,7 @@ mx_n:                             /* matrices put in (a count, for om-emu) */
  * (R+14 0x1000) builds fresh: left alone. Locals (4) k, (8) the record.
  * Uses d0, d1, a0, a1. Stores: C+60, the record, lv_tab, lv_rr, lv_n. */
  .set LV_TONE, 8
- .set LV_VIDEO, 16
+ .set LV_VIDEO, 32                /* above every slot number */
  .set LV_UNC, 0x40000000          /* + this = the uncached alias: lv_tab, lv_rr, lv_n (livetone.s) are every CPU's */
  .set LV_N, 8                     /* outputs kept, a power of 2 */
  .macro LVH                       /* d2 = the fingerprint with d0 in it; each step one to one. Uses d3 */
@@ -411,14 +411,14 @@ lv_ref:
  asl 16,d2
  add -LV_VIDEO,d0
  mov d0,(4,sp)
- cmp FL_FSLOT + 1,d0
+ cmp SLOT_END,d0
  beq 3f
  clr d0
  mov d0,(8,sp)
  bra 2f
 1:
  mov 1,d2
- cmp FL_FSLOT + 1,d0
+ cmp SLOT_END,d0
  beq 3f                           /* not COLOR 1-4: nothing of ours */
  add 8,a1
  call gs_look,[d2,d3,a2,a3],20
@@ -433,11 +433,10 @@ lv_ref:
  .endr
 2:
  mov (4,sp),d0
- asl 6,d0
- add d0,a2
- mov (76,a2),d0
+ call slot_p,[],0
+ mov (SLOT_BLACKS - 3,a0),d0
  lsr 24,d0
- mov (80,a2),d1
+ mov (SLOT_WHITES,a0),d1
  and 0xff,d1
  asl 8,d1
  or d1,d0

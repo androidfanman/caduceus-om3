@@ -2,7 +2,8 @@
  * step that asks the camera for the profile that is on gives the photo the wrong look. xb_cap (xblock.s) puts the photo's own
  * profile in the top byte of its job's flags (S+16), which the camera leaves 0 and tests by single bits only. Every step that
  * needs the look asks here. No number (live view, video, a job the camera makes another way): the profile that is on.
- * Result of all three: d0 = the slot as fe_slot gives it, 0..3 COLOR 1..4, FL_FSLOT a film, else 5 or more.
+ * Result of all three: d0 = the slot (slot_at): 0..3 COLOR 1..4, FL_FSLOT the film in slot 4, SLOT_FILM + j another film
+ * (its entry of bktfilms.s), else SLOT_END or more.
  *   jp_on:  the profile that is on.                        jp_req: a1 = a development request.       jp_job: a0 = a job, S.
  * `call jp_..,[d2,d3],12`. d2, d3, a2, a3 kept. Clobbers d1, a0, a1. */
  .set JOB_REQUEST, 0x604b6d86      /* at +0 of every request made for a photo's job: the camera's own callback */
@@ -25,16 +26,66 @@ jp_req:
 jp_job:
  movbu (JOB_PROFILE,a0),d0
  cmp 0,d0
- bne 1f
+ beq jp_on
+ call jp_n,[d3,a2],12
+ ret [d2,d3],12
 jp_on:
  mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number (as capture population) */
  clr d1
  mov 0,a0
  call getter,[d2,d3],12
  extbu d0
-1:
  call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ cmp FL_FSLOT + 1,d0
+ bcs 1f
+ mov -1,d0
+1:
  ret [d2,d3],12
+
+/* jp_n: `call jp_n,[d3,a2],12`, d0 = a photo's COLOR number -> d0 = its slot, as above. Clobbers d1, a0. */
+ .global jp_n
+jp_n:
+ add -FE_COLOR0,d0
+ cmp FE_N,d0
+ bcc 1f
+ PVAL 8f
+ movbu (LIDX + FL_FSLOT,a2),d1
+ add -1,d1
+ cmp d0,d1
+ beq 7f
+ call bs_has,[],0
+ ret [d3,a2],12
+7:
+ mov FL_FSLOT,d0
+ ret [d3,a2],12
+1:
+ add FE_COLOR0 - 1,d0             /* COLOR 1..4: 0..3 */
+ cmp FL_FSLOT,d0
+ bcs 9f
+8:
+ mov -1,d0
+9:
+ ret [d3,a2],12
+
+/* bs_photo: `call bs_photo,[],0`, a1 = a development request -> Z clear when it is a photo's and some film has its own slot:
+ * then the slots in P do not tell whether any look is set. For when they have none (an uncached load). Clobbers d0, MDR. */
+bs_photo:
+ mov (bs_any + LV_UNC),d0
+ cmp 0,d0
+ beq 9f
+ cmp 0,a1
+ beq 9f
+ mov (a1),d0
+ cmp JOB_REQUEST,d0
+ bne 8f
+ mov 1,d0
+ cmp 0,d0
+ retf [],0
+8:
+ clr d0
+ cmp 0,d0
+9:
+ retf [],0
 
 /* ---- from a photo's record (photofilm.s PR_*), which has frame k's own profile in it from .hook_bktx on */
  .set PR_SHARPNESS, 37648          /* halfwords, but PR_NOISE_FILTER */
@@ -43,27 +94,25 @@ jp_on:
  .set PR_WB_GM, 37736
  .set PR_ART_EFFECT, 38225
 
-/* jp_rec: `call jp_rec,[],0`, a0 = a record -> d0 = its profile's slot, 5 or more when it is no COLOR or film. */
+/* jp_rec: `call jp_rec,[d3,a2],12`, a0 = a record -> d0 = its profile's slot, SLOT_END or more when it is no COLOR or film.
+ * Clobbers d1, a0. */
 jp_rec:
  movbu (PR_MODE,a0),d0
  cmp FE_ENGINE_COLOR,d0
  bne 1f
  movbu (PR_COLOR,a0),d0
- jmp fe_slot
+ jmp jp_n
 1:
- mov FL_FSLOT + 1,d0
- retf [],0
+ mov -1,d0
+ ret [d3,a2],12
 
-/* jp_slot: `call jp_slot,[d3,a2],12`, a0 = a record -> a0 = its profile's slot entry, 0 when none. Clobbers d0. */
+/* jp_slot: `call jp_slot,[d3,a2],12`, a0 = a record -> a0 = its profile's slot entry, 0 when none. Clobbers d0, d1. */
 jp_slot:
- call jp_rec,[],0
- cmp FL_FSLOT + 1,d0
+ call jp_rec,[d3,a2],12
+ cmp SLOT_END,d0
  bcc 9f
  PVAL 9f
- asl 6,d0
- add SLOT_BASE,d0
- add a2,d0
- mov d0,a0
+ call slot_p,[],0
  ret [d3,a2],12
 9:
  mov 0,a0
@@ -80,7 +129,7 @@ jp_save:
  mov (cr_xsp),a0
  cmp 0,a0
  beq 1f
- call jp_rec,[],0
+ call jp_rec,[d3,a2],12
  ret [d2,d3],12
 1:
  jmp jp_on

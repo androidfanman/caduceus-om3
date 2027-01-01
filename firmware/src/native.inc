@@ -13,7 +13,10 @@
  .set FE_KIND_111, 116             /* setting ids stock lacks, read at the kind reads (build.py FE_KIND_READS): the picture */
  .set FE_KIND, 0x2800             /* mode, and FE_KIND + 504 / 505 / 901 / 903, with a film's read as COLOR 1's */
  .set FLT, 0x2c00                 /* FLT + j: film j's tick in Picture Mode Settings, a setting id stock lacks */
- .set FO_HIDDEN, 63               /* a film's EDITS record: 1 = not ticked, so out of the lists */
+ .set FLK, 0x2c20                 /* FLK + j: and its tick in ART BKT Setting */
+ .set FO_HIDDEN, 63               /* a film's EDITS record: bit 0 = not ticked, so out of the lists, bit 1 = ART BKT takes it */
+ .set FO_HIDDEN_BIT, 1
+ .set FO_BKT_BIT, 2
  .set FE_ALIAS_PM, 54             /* COLOR 1's picture mode, which stock code that knows COLOR 1 to 4 takes a film for */
  .set FO_ID_LO, 904               /* COLOR 1's 18 settings' ids lie in FO_ID_LO..FO_ID_HI (pf_ids) */
  .set FO_ID_HI, 978

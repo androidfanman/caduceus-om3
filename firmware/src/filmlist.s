@@ -126,7 +126,7 @@ fl_has:
  ret [],0
 
 /* fl_get <- sl_get (CALLS: d0 id, a0 facade, a1 out != 0, mdr return): FLB + j -> 1 / 0 (film j in the lists?), FLT +
- * j its tick; FE_KIND_111 and FE_KIND + id -> fl_kind. Anything else: back to sl_gb with the registers as at entry.
+ * j and FLK + j its ticks; FE_KIND_111 and FE_KIND + id -> fl_kind. Anything else: back to sl_gb with the registers as at entry.
  * Stores: (a1), own frame. */
 fl_get:
  cmp FE_KIND_111,d0
@@ -169,7 +169,13 @@ fl_get1:
  bcs 6f
  add FLB - FLT,d2
  cmp NF,d2
+ bcs 5f
+ add FLT - FLK,d2
+ cmp NF,d2
  bcc 8f
+ call fl_bkt,[a2],8
+ bra 7f
+5:
  call fl_shn,[a2],8
  bra 7f
 6:

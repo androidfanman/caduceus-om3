@@ -233,21 +233,22 @@ fw_cur:
 hl_go:
  mov 0x202,d1                     /* want 2 << 8 | mask 2 */
  mov SLOT_BASE + SLOT_FLAGS,a0
- call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
+ call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? */
+ cmp 0,d0
+ bne 1f
+ mov (bs_any + LV_UNC),d0         /* or a photo with a film's own slot? Else no getter call */
  cmp 0,d0
  beq 9f
+ mov (4,a2),a1
+ call bs_photo,[],0
+ beq 9f
+1:
  mov (4,a2),a1                    /* R */
  call jp_req,[d2,d3],12           /* #301: the photo's own slot */
- cmp 5,d0
+ cmp SLOT_END,d0
  bcc 9f                           /* not COLOR1..4 */
- mov d0,d1                        /* d1 = slot 0..3 */
- movhu (STATE),d0                 /* P, valid since slot_any: STATE and the header change only before publish */
- add -1,d0
- mov d0,a1
- add POOL,a1                      /* a1 = block (uncached) */
- asl 6,d1
- add d1,a1
- add 32,a1                        /* a1 = slot entry */
+ call slot_at,[],0                /* P must be valid: a slot of P's comes from slot_any or jp_n, which checked it */
+ mov a0,a1                        /* a1 = slot entry (uncached) */
  movbu (SLOT_FLAGS,a1),d0
  btst 2,d0
  beq 9f                           /* H/L not enabled for this slot */
@@ -677,16 +678,9 @@ fw_wbg:
  cmp 11,d0                        /* COLOR profiles only */
  bne 9f
  call jp_on,[d2,d3],12
- cmp 5,d0
+ cmp SLOT_END,d0
  bcc 9f
- mov d0,d1                        /* slot 0..3 */
- movhu (STATE),d0                 /* P, valid since slot_any */
- add -1,d0
- mov d0,a0
- add POOL,a0
- asl 6,d1
- add d1,a0
- add 32,a0                        /* the slot */
+ call slot_at,[],0                /* P, valid since slot_any */
  call fw_half,[],0
  blt 9f
  call fw_sv,[],0

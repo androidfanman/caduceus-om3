@@ -321,6 +321,15 @@ for (const [at, t] of TOKENS.split(/\s+/).filter(Boolean).entries()) {
     const at = m[2] === undefined ? parseInt(m[1], 16) : u32(parseInt(m[1], 16)) + parseInt(m[2], 16);
     Debugger.attach(lab.sim, { lab }).write(at >>> 0, Uint8Array.from(Buffer.from(hex, 'hex')));
   }
+  else if (t.startsWith('setv:')) {
+    // setv:ID=V,... writes settings where the camera keeps them (decimal), from its tables: a setting's {store, place in it},
+    // a store's {id, size, address}. The low bits of a store's id say how many bytes a value has, 0 for 1.
+    const PLACES = 0x6062555c, STORES = 0x632a990c, dd = Debugger.attach(lab.sim, { lab });
+    for (const [id, v] of t.slice(5).split(',').map((x) => x.split('=').map(Number))) {
+      const store = u16(PLACES + 4 * id), size = store & 7 || 1, at = u32(STORES + 8 * (store >> 4) + 4) + u16(PLACES + 4 * id + 2) * size;
+      dd.write(at >>> 0, Uint8Array.from({ length: size }, (_, i) => v >> 8 * i & 255));
+    }
+  }
   else if (t.startsWith('expect:mem:')) {
     // expect:mem:ADDR=HEX ends the run with exit 1 unless the bytes at ADDR are HEX, as om-emu's session.mjs. All hex.
     // ADDR may follow pointers: BASE+OFF*+OFF*...+OFF reads the word at BASE + OFF for each OFF* (poke:'s form, chained).

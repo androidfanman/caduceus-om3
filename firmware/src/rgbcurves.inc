@@ -510,7 +510,10 @@ cv_rid:
  * j + 1; ed[] follows live[]). Uses d0, d1, a0, MDR. */
 cv_lk:
  cmp FL_FSLOT,d0
- bne 1f
+ bcs 1f
+ beq 3f
+ jmp bs_cv                        /* film j's own slot (bktfilms.s) */
+3:
  movhu (STATE),d0
  add -1,d0
  mov d0,a0

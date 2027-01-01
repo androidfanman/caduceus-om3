@@ -114,7 +114,7 @@ st_run:
  mov a2,(88,sp)                   /* P */
  call jp_req,[d2,d3],12           /* #301: the photo's own slot (a1 = R); keeps a2/a3 */
  mov (88,sp),a2
- cmp 5,d0
+ cmp SLOT_END,d0
  bcc s9
  mov d0,(96,sp)                   /* rgb-curves: k */
  mov d0,(60,sp)                   /* k for gs_put ((96) is cv_set's mask later) */
@@ -125,9 +125,10 @@ st_run:
  add GS_CVLK,a1
  mov (96,sp),d0
  call gs_look,[d2,d3,a2,a3],20
- mov (96,sp),d2
- asl 6,d2
- add d2,a2                        /* a2 = P + 64k: the slot is at +32 */
+ mov (96,sp),d0
+ call slot_p,[],0
+ mov a0,a2
+ add -SLOT_BASE,a2                /* the slot is at +32 */
  clr d2                           /* any strength? */
  mov sp,a1
  add 32,a1                        /* a1 = Ks R */

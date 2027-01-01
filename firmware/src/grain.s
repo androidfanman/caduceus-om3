@@ -1758,6 +1758,15 @@ gs_dv:                            /* level 0..3 -> strength */
 /* gs_ga: `call gs_ga,[d2,d3,a2],16`, a1 = a slot (P + 32 + 64k) -> a0 = &G (cv_ram live[k] +25), or 0 when there is
  * no settings block or a1 is not COLOR k's slot. Uses d0, d1, a0. */
 gs_ga:
+ mov a1,d0
+ mov bs_tab + LV_UNC,d1
+ sub d1,d0
+ cmp BS_ENTRY * BS_ALL,d0
+ bcc 1f
+ mov a1,a0                        /* a film's own slot (bktfilms.s) */
+ add BS_CURVES + 25,a0
+ ret [d2,d3,a2],16
+1:
  mov 0,a0
  PVAL 9f
  mov a1,d0

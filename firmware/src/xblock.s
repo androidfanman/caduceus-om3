@@ -92,7 +92,7 @@ xb_nrel:
  *   xb_slot_j: the photo of job a0 (S).          xb_slot_c: the photo (or live view) of a request's context a0.
  * `call xb_slot..,[d2,d3],12`. Clobbers d0, d1, a0. */
 xb_slot_n:
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ call jp_n,[d3,a2],12
  bra 1f
 xb_slot_j:
  call jp_job,[d2,d3],12
@@ -104,7 +104,7 @@ xb_slot_c:
 xb_slot:
  call jp_on,[d2,d3],12
 1:
- cmp 5,d0
+ cmp SLOT_END,d0
  bcc 9f
  mov d0,d2
  movhu (STATE),d0
@@ -118,9 +118,9 @@ xb_slot:
  mov (a1),d0
  cmp MAGIC,d0
  bne 9f
- asl 6,d2
- add d2,a1
- add 32,a1
+ mov d2,d0
+ call slot_at,[],0
+ mov a0,a1
  ret [d2,d3],12
 9:
  mov 0,a1
@@ -2824,7 +2824,7 @@ xb_xmp:
  mov d3,(8,sp)                    /* name: none */
  mov d3,(12,sp)                   /* record: none */
  call jp_save,[d2,d3],12          /* may use a2 / a3: P is fetched after it */
- cmp 5,d0
+ cmp SLOT_END,d0
  bcc 5f                           /* not COLOR 1..4 */
  mov d0,d2                        /* k */
  call xb_p,[],0
@@ -2840,7 +2840,24 @@ xb_xmp:
  add -1,d1
  bne 1b
  mov xb_xrec,a3
+ cmp SLOT_FILM,d2
+ bcs 3f
+ mov d2,d0                        /* #301: a film's own slot has its record with it */
+ call slot_at,[],0
+ add BS_RECORD,a0
+ mov a3,a1
+ mov 64,d1
+2:
+ movbu (a0),d0
+ movbu d0,(a1)
+ inc a0
+ inc a1
+ add -1,d1
+ bne 2b
+ bra 4f
+3:
  call PF_CAPTO,[d2,d3,a2,a3],28   /* a2 = P, d2 = k, a3 = the scratch record (keeps d2/d3/a2/a3) */
+4:
  call XM_EXT,[d2,d3,a2,a3],20     /* v2: +64..+87 = COLOR k's RGB curves, colour mix, grain strength and size, Channel Swap */
  mov (EX_RK),d0                   /* the film WB (+59..+62) as the camera has it, taken at the half-press before the shot (ex_live,
                                      as the photo code does), not the slot's: only when ex_rec holds this COLOR */
@@ -2859,9 +2876,13 @@ xb_xmp:
 7:
  mov xb_xrec,a0
  mov a0,(12,sp)
+ mov d2,d3
+ add 1 - SLOT_FILM,d3             /* #301: a film's own slot: film 1..20 */
  cmp 4,d2
- bne 5f                           /* COLOR 1..4: no film */
+ bhi 3f
+ bcs 5f                           /* COLOR 1..4: no film */
  movbu (P_LIDX + 4,a2),d3         /* #203: slot 4 holds film 1..20 */
+3:
  cmp 0,d3
  beq 5f
  cmp 20,d3

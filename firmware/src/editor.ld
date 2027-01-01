@@ -121,6 +121,10 @@ SECTIONS {
   .hook_fetk32  0x611c7738 : { *(.hook_fetk32) } /* #203: lookups in {key, value} tables: a film's mode as COLOR 1's on a miss */
   .hook_fetk16  0x611c7751 : { *(.hook_fetk16) }
   .hook_fetk8   0x611c776b : { *(.hook_fetk8) }
+  .hook_bkrec   0x60560d67 : { *(.hook_bkrec) }   /* ART BKT's list in the shot's record, its end -> bs_rec */
+  .hook_bkct1   0x60cc0e8e : { *(.hook_bkct1) }   /* the menus' counts of its frames -> bs_ct1, bs_ct2 */
+  .hook_bkct2   0x60cebea7 : { *(.hook_bkct2) }
+  .hook_bkcode  0x60549b45 : { *(.hook_bkcode) }  /* a frame's maker-note code, a COLOR number past 4 -> bs_code */
   .hook_bktx    0x60548ca2 : { *(.hook_bktx) }  /* ART BKT's frame k > 0, its profile in the record -> bk_text */
   .hook_fecn1   0x60b1d090 : { *(.hook_fecn1) }  /* #203: the wheel pictures' aget 903 -> fe_cn */
   .hook_fecn2   0x60cce951 : { *(.hook_fecn2) }
@@ -366,6 +370,11 @@ tell_set      = 0x603f2bb8;   /* and its listeners, d0 id, `call ..,[d2],8` */
 all_next      = 0x603f083e;   /* Initialize All Settings, its next step once the settings are at their defaults, `call ..,[d2],8` */
 pm_refresh    = 0x604040ff;   /* the refresh by picture mode: d0 set (0 = now), d1 picture mode, `call ..,[d2],160` */
 fe_starjoin   = 0x61247508;   /* the shooting screen's edited '*' picture: movbu d0,(a3) with d0 = 52 + COLOR number */
+bs_rec_on     = 0x60560d6d;   /* after hook_bkrec: d3 = 44 x the frames, a1 = the record */
+bs_ct1_on     = 0x60cc0e94;   /* after hook_bkct1 */
+bs_ct2_on     = 0x60cebead;   /* after hook_bkct2 */
+bs_code_on    = 0x60549b4b;   /* after hook_bkcode */
+bs_code_put   = 0x60549b60;   /* movhu d0,(a2): the frame's maker-note code */
 bk_text_on    = 0x60548ca8;   /* ART BKT's burst loop, after hook_bktx */
 fe_shown_on   = 0x60400b72;   /* the shown-id lookup 0x60400b6d, past its first 5 bytes */
 bank_get      = 0x604197e2;   /* the stored-set read: d0 id, d1 set -> d0, `call ..,[d2],8` */

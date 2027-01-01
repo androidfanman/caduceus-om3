@@ -7,7 +7,15 @@ development step (Color Mix, curves, Split Toning, Blacks / Whites, Hue / Lumina
 there. Emulator: `photo-takes-its-own-profiles-look`. Stock tests those flags by single bits only, in 0x604b0000..0x604cd000.
 The camera reads WB shift, Sharpness and Noise Filter once for the shot. `jp_frame` writes the frame's own into its record
 (emulator: `art-bkt-later-frames-take-their-own-settings`). The XMP look follows the record too.
-Limit: Shading Comp. is one value per bracket, the one of the profile that is on. The camera asks the lens for it at the exposure.
+A film that is not in slot 4 has its own entry in `bs_tab` (`bktfilms.s`), made with the shot's list, so later edits do not
+reach the photo. Emulator: `art-bkt-film-that-is-not-on-takes-its-own-look`, byte for byte as the same film in slot 4.
+
+Limits, one value per bracket, from the profile that is on:
+
+- **Shading Comp.:** the camera asks the lens for it at the exposure.
+- **WB mode and Kelvin:** the record has one WB mode (+37640, +37644). A task of its own (0x6055d60a, 0x6055d769) makes the
+  color gains from it (+37462) for each request it gets, not in the frame loop. From reading the code: not traced on a
+  bracket. Every built-in film is on Auto, so this shows only when someone gave a profile its own mode. WB shift is per frame.
 
 | Setting | Photo code | State shared between photos | Risk found by reading | Emulator | Camera |
 |---|---|---|---|---|---|
