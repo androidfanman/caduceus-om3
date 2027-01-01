@@ -21,7 +21,7 @@ import { lrProfile } from './lrprofile';
 import { previewToneLut } from './tone';
 import { satAllValue, shiftSat } from './wheel';
 import { HSL_WHEEL, hslDot, hslWheelPixels, slicePath, tintDot, wheelAt, wheelPoint } from './hslwheel';
-import { balanceTrack, hslTrack, satAllTrack, tintTrack, trackCss } from './slidertrack';
+import { balanceTrack, hslTrack, mixTrack, satAllTrack, tintTrack, trackCss } from './slidertrack';
 import { MIX_WHEEL, mixDot, mixWheelPixels } from './mixwheel';
 import { FILTER_ORDER, FILTER_WHEEL, filterAt, filterKnob, filterWheelPixels } from './filterwheel';
 import { collect, countBackup, decodeBackup, encodeBackup, restore, type Counts } from './backup';
@@ -1070,7 +1070,8 @@ function mixPanel(l: Look, changed: () => void): HTMLElement {
     syncs.length = 0;
     const row = (k: 0 | 1, name: string, tip: string) => {
       const { inp, out: o } = slider(-MIX_MAX, MIX_MAX, get(ch(), k), (v) => { if (set(ch(), k, v)) { draw(); changed(); } }, undefined, `${RGB_NAME[ch()]} ${name}`);
-      syncs.push(() => { inp.value = String(get(ch(), k)); o.textContent = signed(get(ch(), k)); });
+      inp.classList.add('grad');
+      syncs.push(() => { inp.value = String(get(ch(), k)); o.textContent = signed(get(ch(), k)); inp.style.background = trackCss(mixTrack(l.color_mix ?? flatMix(), j(ch()), k)); });
       return h('div', { class: 'crow', title: tip }, h('span', { class: 'cname' }, name), steps(inp), o);
     };
     rowsBox.replaceChildren(
