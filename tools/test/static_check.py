@@ -365,7 +365,7 @@ LATE_RELEASED = {
                      'gd_load', 'gd_set', 'vl_s', 'ed_isdef', 'pf_open'},                     # after hl_ok / STATE
     'hook_ex': {'ex_hook'},                                   # the per-shot EXIF fill
     'hook_bktx': {'bk_text'},                                 # ART BKT's later frames: hook_ex ran in the same shot
-    'hook_su': {'xs_su'}, 'hook_wl': {'s_wl'}, 'hook_trs': {'tr_sz'}, 'hook_trl': {'tr_ld'},
+    'hook_wl': {'s_wl'}, 'hook_trs': {'tr_sz'}, 'hook_trl': {'tr_ld'},
     'hook_wt': {'s_wt'}, 'hook_sel2': {'s_sel2'}, 'hook_c1e': {'s_c1e'},
     'hook_fx': {'s_cap'},                                     # the picture pipeline (films, grain), stills
     'patch site 0x604b9288': {'g_sf'},                        # grain: the Soft Focus blend's work-list word

@@ -89,7 +89,6 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call ck_card,[d2,d3,a2,a3],24    /* v0.30 test 9: CURVES.BIN, after el_card's films */
  call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
                                    * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
- call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
  call pi_fchp,[d2,d3,a2,a3],24    /* peaking from the menu's pk_hp, then Film ISO's pi_hp (isocard.s): one call for
                                      both, .ext13 is full */
  call lg_write,[d2,d3,a2,a3],40
@@ -380,7 +379,10 @@ lg_wk:
  bne 4f
  movbu (lg_ckd),d0
  cmp 0,d0
- bne 1b
+ beq 7f
+ call tr_quiet,[d2,d3,a2,a3],20   /* #301: a dump every 10 s without a button event (trace.s) */
+ bra 1b
+7:
  mov 1,d0
  movbu d0,(lg_ckd)
  call lg_chk,[d2,d3,a2,a3],40     /* dl6: the card files' presence and header checksums, once */
@@ -455,6 +457,7 @@ lg_wkw:                           /* the writer's fwrite (tests watch it) */
  mov (lg_wd),d0
  inc d0
  mov d0,(lg_wd)
+ call tr_dump,[d2,d3,a2,a3],20    /* #301: what each task waits for, when the camera hangs (trace.s) */
  bra 1b
 lg_wkn:
  .asciz "CADLOG"
@@ -1772,6 +1775,7 @@ lg_diag:
  call fd_log,[d2,d3],12           /* #91: Low ISO Processing and the photos given the Detail processing (ext4) */
  call ds_log,[d2,d3,a2,a3],24      /* Dial Swap: on / off, presses (dialswap.s) */
  call ni_log,[d2,d3,a2,a3],24      /* Night Mode: on / off, presses (night.s) */
+ call tr_log,[d2,d3,a2,a3],24      /* #301: the trace, newest first (trace.s) */
  call qp_log,[d2,d3,a2,a3],24      /* #289 Metering / Image Aspect on a button: strips opened (quickpick.s) */
  call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
  call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */

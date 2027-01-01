@@ -1,0 +1,9 @@
+# Follow-ups (#301)
+
+- **Faster grain tile, same bytes:** `tg_str` (`firmware/src/grain.s`) makes tile rows 128 to 767 on the CPU from blocks
+  of rows 0 to 127. Only the joins are blended. The image processor's copy (`ENG_CP`) might take the plain rows, as it
+  already takes rows 768 to 1535 in `tg_dup` (1.5 ms against 23 ms). Not measured: its cost for many small blocks.
+- **Dropped:** one tile for a whole bracket. Each photo would get the same pattern, and 4.7 MB of image memory would be
+  held between photos.
+- **Open:** one freeze at power-off after 10 brackets (fix3 build). Not seen again in 5 later power-offs (fix4). `CADDUMP.BIN`
+  (`trace.s`, `caddump.py`) records what each task waits for.

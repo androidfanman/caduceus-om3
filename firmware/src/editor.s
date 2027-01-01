@@ -7069,7 +7069,7 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
  .include "rowpages.s"            /* menu-order: the row pages (Halation, Film Grain, Corrections, Glow / Clarity), all values at once (ext11) */
  .include "hvbars.s"              /* hsl-swatches: the two bars' colours painted on Picture Mode's view (ext15, hook at 0x61050bbb) */
  .include "rowtitle.s"            /* #159: the row pages' titles drawn by the camera (DrawText at the picture draw's end; ext16) */
- .include "abkt.s"                /* #114: COLOR 1-4 out of ART BKT (ext6) */
+ .include "trace.s"               /* #301: what each photo development did, kept over a restart */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */
  .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */

@@ -5371,7 +5371,8 @@ def run_grainmix(emu, build, out, card0):
         mem = [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'f01c'], ['B+0x10', 'dc'],
                ['B+0x11', f"={sym['s_c1e']:#x}-(B+0x10)"], ['B+0x200', '00' * 0x100],
                *[[f'B+0x200+{o}', word(v)] for o, v in image.items()],
-               [fx1, f'{strength:02x}'], [f"{sym['tg_bad']:#x}", '01' if bad else '00']]
+               *[[f'{fx1}+{8 * cpu}', '=B+0x200'] for cpu in range(4)],
+               *[[f'{fx1}+{8 * cpu + 4}', f'={strength}'] for cpu in range(4)], [f"{sym['tg_bad']:#x}", '01' if bad else '00']]
         return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 20000, 'mem': mem,
                 'regs': {'a2': 'B+0x200', 'd0': '1024'}, 'read': [['B+0x200', 0x100]],
                 'restore': [[f"{sym['tg_bad']:#x}", '00']]}
@@ -6812,12 +6813,10 @@ def run_artbkt(emu, build, out, card0):
 
 
 # #217 (camera, 2026-12-22): the first photo of a burst got the CPU grain on top of its grain texture and took 4165 ms.
-# xb_gs asked xb_tx, which the next photo's set-up (xb_su) clears. It now asks the photo's own job (job+8324, its texture
+# xb_gs asked a shared flag, which the next photo's set-up cleared. It now asks the photo's own job (job+8324, its texture
 # object). Called as in ARTBKT, COLOR 1 with Grain only: the stock setup alone, or our passes (the CPU grain).
 GRAINJOB = 'grain-stays-with-its-photo-in-a-burst'
-GRAINJOB_CASES = [   # name, the job's texture object, xb_tx as another photo left it, CPU grain wanted
-    ('texture-and-the-next-photo-set-up', 0x60000000, 0, False), ('texture', 0x60000000, 2, False),
-    ('no-texture-and-another-photo-has-one', 0, 2, True), ('no-texture', 0, 0, True)]
+GRAINJOB_CASES = [('texture', 0x60000000, False), ('no-texture', 0, True)]   # name, the job's texture object, CPU grain wanted
 
 
 def run_grainjob(emu, build, out, card0):
@@ -6826,8 +6825,8 @@ def run_grainjob(emu, build, out, card0):
     grain = 'P+32+53'                                        # COLOR 1's Film Grain level
     spec = [{'name': name, 'pc': 'B', 'stop': [f'{ARTBKT_SF_STOCK:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
              'mem': [['B', 'fcff'], ['B+2', f"=({at('xb_gs')})-B"], ['B+0x3000+5352', '=11'], ['B+0x3000+8324', f'={texture}'],
-                     ['B+0x100+10276', '=B+0x3000'], [at('xb_tx'), f'{tx:02x}'], [grain, '05']],
-             'restore': [[grain, '00'], [at('xb_tx'), '00']]} for name, texture, tx, _ in GRAINJOB_CASES]
+                     ['B+0x100+10276', '=B+0x3000'], [grain, '05']],
+             'restore': [[grain, '00']]} for name, texture, _ in GRAINJOB_CASES]
     d = out / GRAINJOB
     d.mkdir(parents=True, exist_ok=True)
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
@@ -6835,11 +6834,75 @@ def run_grainjob(emu, build, out, card0):
         return GRAINJOB, [res]
     sp = int(json.loads((d / 'out.json').read_text())['SP'], 16)
     errors = []
-    for name, _, _, cpu_grain in GRAINJOB_CASES:
+    for name, _, cpu_grain in GRAINJOB_CASES:
         got = int(res[name]['regs']['sp'], 16)
         if res[name]['steps'] >= 20000 or got > sp or (got < sp) != cpu_grain:
             errors.append(f"{name}: want {'the CPU grain' if cpu_grain else 'no CPU grain'} (sp {got:x}, at the call {sp:x})")
     return GRAINJOB, errors
+
+
+# #301: ART BKT queues several COLOR photos with no exposure between them, so the next one is set up before the one before it
+# develops. Two made-up jobs with Grain and a texture each, in four orders: the work list (xb_wl; older builds also xb_su),
+# the camera's own step that puts the job's texture in its request (TXATT, as Grainy Film's list runs it), then the
+# development (xb_dev). Each must end with combiner 1 (the texture's blend) and its own texture. A texture with combiner 0
+# is a mismatch, and restarted the camera once (ft2, 2026-11-08).
+GRAINOWN = 'grain-photos-made-together-keep-their-own-texture'
+GRAINOWN_TXATT = 0x604bc0cf
+GRAINOWN_ORDERS = {'one-after-the-other': ('set1', 'dev1', 'set2', 'dev2'), 'both-set-up-first': ('set1', 'set2', 'dev1', 'dev2'),
+                   'second-develops-first': ('set1', 'set2', 'dev2', 'dev1'),
+                   'first-configured-again': ('set1', 'dev1', 'set2', 'dev1', 'dev2')}
+
+
+def run_grainown(emu, build, out, card0):
+    d = out / GRAINOWN
+    d.mkdir(parents=True, exist_ok=True)
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    at = lambda name: f"(W(P+{sym['XPTR']})+{xb[name] - 0x10000000:#x})"
+    S, J, T, C, R = [{n: f'(B+{base + n * size:#x})' for n in (1, 2)}
+                     for base, size in ((0x100, 0x100), (0x800, 0x100), (0x3000, 0x80), (0x3200, 0x80), (0x3400, 0x800))]
+    mark, grain = {1: 0x11111111, 2: 0x22222222}, 'P+32+53'  # in each texture object, copied into the request; COLOR 1's grain
+    fresh = [[grain, '03']]
+    for n in (1, 2):
+        fresh += [[f'{S[n]}+10276', f'={J[n]}'], [f'{J[n]}+5352', '=11'], [f'{J[n]}+8312', '=0xffffffff'],
+                  [f'{J[n]}+8324', f'={T[n]}'], [T[n], '00' * 116], [f'{T[n]}+16', f'={mark[n]:#x}'],
+                  [C[n], '00' * 64], [f'{C[n]}+4', f'={R[n]}'], [f'{C[n]}+48', '=11'], [R[n], '00' * 1760],
+                  [f'{R[n]}+4', f'={S[n]}+9292'], [f'{S[n]}+9292', f'={S[n]}'], [f'{R[n]}+10', '0b'], [f'{R[n]}+14', '0010']]
+    spec = []
+    def call(name, target, n, regs, how):                    # `calls` (fcff) or `call ..,[d2,a2],12` by way of a jmp
+        mem = ([['B', 'fcff'], ['B+2', f'={target}-B']] if how == 'calls' else
+               [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'a00c'], ['B+0x10', 'dc'], ['B+0x11', f'={target}-(B+0x10)']])
+        spec.append({'name': name, 'pc': 'B', 'stop': ['B+6' if how == 'calls' else 'B+7'], 'max': 50000, 'mem': mem,
+                     'regs': regs, 'read': [[f'{R[n]}+{780 + 8}', 4]], 'restore': [[grain, '03']]})
+    for order, steps in GRAINOWN_ORDERS.items():
+        first = len(spec)
+        for i, step in enumerate(steps):
+            n, name = int(step[-1]), f'{order}/{i}/{step}'
+            if step.startswith('dev'):
+                call(name, at('xb_dev'), n, {'a0': C[n]}, 'call')
+                continue
+            call(f'{name}/list', at('xb_wl'), n, {'a0': S[n]}, 'calls')
+            if 'xb_su' in xb:
+                call(f'{name}/set-up', at('xb_su'), n, {'a0': S[n]}, 'calls')
+            call(f'{name}/texture', f'{GRAINOWN_TXATT:#x}', n, {'a0': S[n], 'a1': R[n]}, 'calls')
+        spec[first]['mem'] = fresh + spec[first]['mem']
+    spec[-1]['restore'] = [[grain, '00']]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return GRAINOWN, [res]
+    errors = []
+    for o in spec:
+        r, name = res[o['name']], o['name']
+        if r['steps'] >= o['max']:
+            errors.append(f'{name}: did not return (out.json)')
+        elif name.endswith('/list') and int(r['regs']['d0'], 16) != 0x01020068:
+            errors.append(f"{name}: key {r['regs']['d0']}, not Grainy Film II's list")
+        elif '/dev' in name:
+            n, got = int(name[-1]), struct.unpack('<I', bytes.fromhex(r['mem'][0]))[0]
+            if int(r['regs']['d0'], 16) != 1:
+                errors.append(f"{name}: combiner {int(r['regs']['d0'], 16)} with a texture, not 1")
+            if got != mark[n]:
+                errors.append(f"{name}: has {'the other photo' if got in mark.values() else 'no photo'}'s texture")
+    return GRAINOWN, errors
 
 
 # #214: cr_bdc (the Border's area) on a made-up job and a 5184 x 3888 buffer, with the camera at XPan.
@@ -8198,7 +8261,7 @@ def run_vbtnold(emu, build, out, card0):
 
 DIRECT = {VBTNS: run_vbtns, VBTNOLD: run_vbtnold, MIXHALF: run_mixhalf, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, EDITFILM: run_editfilm, EDITSTAR: run_editstar, FEEV: run_feev, EDITNAME: run_editname, BKTTEXT: run_bkttext, BKTLOOK: run_bktlook, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, MIXMATH: run_mixmath, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, GRAINOWN: run_grainown, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, MIXMATH: run_mixmath, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
           CROPREAD: run_cropread, **{n: night_guard(n) for n in NIGHT_GUARDS}}
 

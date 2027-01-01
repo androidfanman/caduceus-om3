@@ -1,0 +1,23 @@
+# ART BKT safety of every COLOR / FILM setting (#301, working table)
+
+From reading the source. "Emulator" and "Camera" stay empty until run. Every setting below reads the profile that is on, not
+the frame's (phase 3 fixes that): a wrong look, and a set-up and development that can disagree.
+
+| Setting | Photo code | State shared between photos | Risk found by reading | Emulator | Camera |
+|---|---|---|---|---|---|
+| Film Grain, Grain Size | `xb_cap`, `xb_wl`, `xb_su`, `xb_tex`, `xb_dev`, `xb_sel2`, `xb_c1e` | `xb_S`, `xb_tx`, `xb_rq`, `xb_tl`, `xb_tz`, `xb_sw`, `xb_tart`, `xb_gt`, `xb_ck`, `xb_fx1`, `xb_k3`, `TG_OWN`; the 4-entry texture cache | **High.** Carried from set-up to development with no owner | Two set up together: one gets the other's texture, one gets none | |
+| Grain's processing choice | `xb_cap`, then `fd_dec` | `fd_g` | Medium. One flag for all photos: a later frame's value can reach an earlier frame | | |
+| Halation, Halation Radius | `xb_gs`, then `hr_run` | `HR_WRK` and `hr_*`, locked by `hr_busy` | Medium. A second photo waits, 3 s at most, then has no glow. Time and order with many frames unknown | | |
+| Glow / Clarity | `xb_cap` flag 0x80, `xb_wt` | none | Low. Stock's Soft Focus pass: stock memory use with many frames unknown | | |
+| Border | `xb_gs`, then `BD_RUN` | none seen (no stored globals in `borders.s`) | Low | | |
+| Hue / Luminance | `hl_go` | none seen (values on the stack) | Low | | |
+| Saturation, Contrast, Highlight / Shadow / Midtone | stock's own COLOR values | not traced per frame | | | |
+| Split Toning, Tone Balance, RGB Curves | `st_run`, `cv_set` | `GS_DATA` per CPU, locked. Without the lock: `cv_pb`, not locked | Low to medium. Two photos in `cv_pb` at once could mix curves | | |
+| Blacks / Whites | `tone`, `tw_go` | `tw_tab` per CPU, locked | Low | | |
+| Color Mix, Channel Swap, Black and White | `mx_go` | only a counter (`mx_n`) | Low | | |
+| WB shift, WB mode / Kelvin | `fw_wbg` | none seen (settings read at capture) | Low for a restart. One value for the whole shot | | |
+| Sharpness, Noise Filter, Shading Comp. | `xb_nr` | none | Low for a restart. One value for the whole shot | | |
+| Shading (vignette) | stock's own | not traced per frame | | | |
+| Photo text, code, XMP | `ex_*`, `xb_xmp` | `ex_blk`, `ex_txt`, `ex_code`, `ex_rk`, `xb_xrec` | Medium. One buffer for all photos: a frame can get another's text | | |
+
+A setting without a safe result in both last columns is not taken by ART BKT.

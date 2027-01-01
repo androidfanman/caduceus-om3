@@ -540,10 +540,6 @@
    "addr": "0x6128b1d3",
    "len": 8
   },
-  "hook_su": {
-   "addr": "0x604b7730",
-   "len": 5
-  },
   "hook_tch": {
    "addr": "0x612a8db3",
    "len": 7

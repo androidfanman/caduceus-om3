@@ -3,8 +3,6 @@
  .set XB_ART, 0                   /* v0.25 (owner): no Art Effect at all (Frame caused too many issues); 1 = Frame */
  .set XB_FX, 1                    /* ft5: Glow / Clarity / Art back on (grain by texture where the development allows) */
  .set XB_OWNOFF, 0                /* rc1: 1 = COLOR k's own Glow / Art Effect ignored (no rows then) */
- .set XB_LOG, 0                   /* v0.25: the fast-grain logger (GLOG.BIN) off */
- .set XB_SHG, 0                   /* film test 11's Shading check before the camera grain (1: on; rebooted on the camera) */
  .set XB_H0, 0                    /* v0.28 halation probe h0 (camera-tested 2026-11-12): off */
  .set XB_HL, 1                    /* v0.28: the Halation row (slot +30, 1..5) on our looks' stills (editor.s hr_run) */
  .set XB_BD, 1                    /* borders: the Border row (slot +50, 1..5 white, -1..-5 black; Frame's old byte) on our looks' stills (borders.s bd_run) */
@@ -23,6 +21,9 @@
  .include "stock.inc"
  .include "keys.inc"
  .include "slot.inc"
+ .set JOB_GRAIN, 10284             /* S + ...: 16 bytes of ours after the camera's 10284 (build.py makes S longer): the Film Grain */
+ .set JOB_MONO, JOB_GRAIN + 1      /* strength 1..5 of the job's texture; the camera's grain level 1..3 when it has none, 0 = no */
+ .set STAGE_TEXTURE, 0x0100        /* R+12 once TXATT has put a texture in the request */
  .text
  .global _start
 _start:
@@ -45,7 +46,7 @@ xb_base:
  .balign 8
  jmp xb_dev                       /* +64 grain, camera route: request configuration (s_cl) */
  .balign 8
- jmp xb_lw                        /* +72 after each half-press save (ub_save, `calls`): fg1 writes GLOG.BIN */
+ rets                             /* +72 free */
  .balign 8
  rets                             /* +80 free */
  .balign 8
@@ -55,7 +56,7 @@ xb_base:
  .balign 8
  jmp xb_vbc                       /* +104 value by index of a cell (pf_vbi, `calls`) */
  .balign 8
- jmp xb_su                        /* +112 ft1: after the still set-up (xs_su, `calls`, a0 = S): grain texture */
+ rets                             /* +112 free */
  .balign 8
  jmp xb_sel2                      /* +120 ft3: the combiner set-up's own selector call (s_sel2, frame [d2,a2],12) */
  .balign 8
@@ -72,6 +73,19 @@ xb_nrel:
  .balign 8
  jmp xb_xmp                       /* +160 #115 look in the photo: the JPEG XMP writer's hook (s_xmp, `calls`, a0 = the packet as copied into the JPEG; +152 is xb_szo, +156 xb_nrel) */
  .balign 8
+
+/* TRC ev, a, b, c (#301): one line of the trace (trace.s tr_ev). Keeps every register but the flags. */
+ .macro TRC ev, a, b, c
+ movm [other],(sp)
+ add -16,sp
+ mov \a,(4,sp)
+ mov \b,(8,sp)
+ mov \c,(12,sp)
+ mov \ev,d0
+ call TR_EV,[d2,d3,a2,a3],20
+ add 16,sp
+ movm (sp),[other]
+ .endm
 
 /* xb_slot: `call xb_slot,[d2,d3],12` -> a1 = slot entry S of the effective COLOR1..4 profile, or 0. Uses d0, d1, a0. */
 xb_slot:
@@ -131,15 +145,26 @@ xb_art:
 /* capture (Art Effect -> flag converter 0x60555e47): a3 = capture, a2 = params+12 (flags), (-4,a2) = key.
  * Exit as stock: fx_back with d0 = the Art Effect id and a1 = its address, or fx_tail. */
 xb_cap:
- .if XB_LOG
- call xb_mark,[d2,d3,a2,a3],20    /* fg1 log: a new slot for this capture */
- .endif
+ mov (-8,a2),a0                   /* #301: 1 = a job's parameters: source request, frame (k + 1) | mode | profile, kind */
+ cmp 0,a0
+ beq 1f
+ mov 37689,a1
+ add a3,a1
+ movbu (a1),d1
+ asl 8,d1
+ movbu (30,a1),d0                 /* 37719 */
+ or d0,d1
+ movhu (236,a0),d0
+ asl 16,d0
+ or d0,d1
+ movhu (186,a0),d0
+ TRC 1,a0,d1,d0
+1:
  .if XB_OWNOFF
  clr d0
  movbu d0,(xb_ownf)
  .endif
  clr d0
- movbu d0,(xb_gt)                 /* no camera grain unless a plain COLOR look with Grain below */
  movbu d0,(FD_G)                  /* #91: not a photo with our grain unless a COLOR look with Grain below */
  mov 38249,a1                     /* #91: this photo's Low ISO Processing as the camera copied it (debug log) */
  add a3,a1
@@ -195,45 +220,7 @@ xb_cap:
  bne 3f                           /* an Art Effect */
  .endif
 5:
- movbu (SLOT_GRAIN,a1),d0         /* plain: Grain 0..3 -> the camera's own grain (xb_dev) */
- cmp 0,d0
- beq 1f
- .if XB_SHG                        /* v0.24 camera (owner): High grain rebooted the camera; the likely cause is the
-                                   * stock settings getter (aget) called from the capture pipeline here: off */
- /* film test 11 (owner, camera): with Shading on, the camera's grain (its MONO route) made the picture monochrome ->
-  * then the CPU grain, as with an Art Effect. (2026-11-18: this comment used to swallow the `mov d1,(4,sp)`; off, XB_SHG 0) */
- add -12,sp
- mov d1,(4,sp)
- mov a1,(8,sp)
- mov KEY_COLOR_PROFILE,d0         /* the effective COLOR profile 1..4 (xb_slot found it) */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- call fe_colno,[],0               /* #203: a film as its COLOR */
- add 911,d0                       /* its Shading: setting 912 + k */
- call aget,[],4
- mov (4,sp),d1
- mov (8,sp),a1
- add 12,sp
- extb d0
- cmp 0,d0
- bne 2f
- .endif
- movbu (SLOT_GRAIN,a1),d0
- cmp 3,d0
- bls 4f
- mov 3,d0
-4:
- movbu d0,(xb_gt)
  bra 1f
- .if XB_ART
-3:
- movbu (SLOT_GRAIN,a1),d0         /* Art Effect + Grain: the Soft Focus passes for the CPU grain (w 1024), */
- cmp 0,d0
- beq 1f
- bra 1f                           /* ft8: Art Effects take the texture (Grainy Film's list) */
- .endif
 2:
  or 128,d1
 1:
@@ -580,6 +567,8 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  cmp 0,a1
  beq 90f
  mov (5352,a1),d0
+ mov (8324,a1),d1
+ TRC 7,a0,d1,d0                   /* #301: 7 = the Soft Focus set-up: S, object, key */
  cmp 11,d0
  bne 90f
  clr d0
@@ -627,8 +616,8 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  movbu (SLOT_GRAIN,a1),d0         /* Grain 1..3 (older 4, 5 -> 3) */
  cmp 0,d0
  beq 91f
- mov (4,sp),a0                    /* this photo's own texture (its job + 8324): no CPU grain. Not xb_tx: the next */
- mov (10276,a0),a0                /* photo's set-up clears it while this one is still being made (#217) */
+ mov (4,sp),a0                    /* this photo's own texture (its job + 8324): no CPU grain. Not a shared flag: */
+ mov (10276,a0),a0                /* the next photo is set up while this one is still being made (#217) */
  mov (8324,a0),d1
  cmp 0,d1
  bne 91f
@@ -829,249 +818,93 @@ xb_h0:
  ret [d2,d3,a2,a3],48
  .endif
 
-/* xb_dev (grain, camera route): s_cl jumps here in the frame of `call s_cl,[d2,a2],12` at 0x604955f1, a0 = context.
- * The development request of a plain COLOR still (kind 0, output 0x1000, key 11) with xb_gt = Grain 1..3 gets the
- * MONO key (request +10 and context +48 = 12) and the camera's grain level (+1751): the image processor then adds its
- * own film grain on the direct-to-JPEG route, colour kept (combiner 33 is not used). Then the stock selector.
- * Uses d0, d1, a1. */
+/* FX1P: a0 = this CPU's pair in xb_fx1. Uses d1. */
+ .macro FX1P
+ mov (0x8050),d1
+ and 3,d1
+ asl 3,d1
+ mov xb_fx1,a0
+ add d1,a0
+ .endm
+
+/* xb_gj: leaf, `call xb_gj,[],0`, a0 = a request's context -> a1 = the request R when it is a COLOR still's development
+ * (kind 0, output 0x1000, key 11), else 0; then a0 = its job's S and d1 = its stage. The camera links them when it hands R over
+ * (0x604b5d3e): R+4 = the record of that run, its first word S. Uses d0. */
+xb_gj:
+ mov (4,a0),a1
+ cmp 0,a1
+ beq 9f
+ movbu (16,a1),d0
+ cmp 0,d0
+ bne 8f
+ movhu (14,a1),d0
+ cmp 0x1000,d0
+ bne 8f
+ movbu (10,a1),d0
+ cmp 11,d0
+ bne 8f
+ mov (4,a1),a0
+ cmp 0,a0
+ beq 8f
+ mov (a0),a0
+ cmp 0,a0
+ beq 8f
+ movhu (12,a1),d1
+ retf [],0
+8:
+ mov 0,a1
+9:
+ retf [],0
+
+/* xb_dev: s_cl jumps here in the frame of `call s_cl,[d2,a2],12` at 0x604955f1, a0 = context -> d0 = the combiner. A COLOR
+ * development with our texture gets combiner 1 (Grainy Film's blend) with its key left at 11. Grainy Film's list (xb_wl) has
+ * put the job's own texture in it (TXATT: +780, stage 0x0100). All it needs is in its own job, so photos made at the same time
+ * cannot get each other's (#301: they did, from shared state, and a texture with combiner 0 is a mismatch). Without a texture
+ * (none free) the job may ask for the camera's own grain (JOB_MONO): the MONO key and its level (+1751), color kept. */
 xb_dev:
- movbu (xb_tx),d0                 /* ft1: 1 = a texture is ready for this still, 2 = attached to xb_rq,
-                                     ft7: 3 = waiting for the conversion pass (the development has its own effect) */
- cmp 0,d0
- beq 5f
- mov (4,a0),a1
+ mov a0,a2
+ call xb_gj,[],0
  cmp 0,a1
  beq 9f
- cmp 2,d0
- bne 1f
- mov (xb_rq),d1                   /* attached: the same request configured again -> combiner 1 again */
- cmp a1,d1
- bne 9f
- movbu (10,a1),d1                 /* rj1: only while it is still a COLOR request (the state now outlives other jobs) */
- cmp 11,d1
- bne 9f
- bra 3f
-1:
- movhu (14,a1),d1
- cmp 0x1000,d1
- bne 9f
- movbu (16,a1),d1
- cmp 0,d1
- bne 2f
- movbu (10,a1),d1                 /* kind 0: the COLOR development */
- cmp 11,d1
- bne 9f
- movhu (1756,a1),d1               /* ft5: without its own effect: the texture here */
- cmp 0,d1
- bne 9f
- .if XB_ART
- movbu (xb_tart),d1               /* ft8b: Frame only on Grainy Film's list (on COLOR's it restarted the camera) */
- cmp 5,d1
- bne 4f
- movbu (xb_sw),d1
- cmp 0,d1
- bne 4f
- bra 9f                           /* ft8: its own effect in the development (ft7's conversion-pass texture hung) */
- .else
- bra 4f
- .endif
-2:
- bra 9f
-4:
- mov 2,d0
- movbu d0,(xb_tx)
- mov a1,(xb_rq)
- clr d0
- movbu d0,(xb_gt)                 /* ft2: never the MONO key for this still */
- mov a0,a2                        /* (d2 / a2 are the s_cl frame's: free here) */
- mov a3,d2
- mov (xb_S),a0                    /* the stock hook 0x604bc0cf: a0 = S, a1 = request -> kind 0: +780, kind 3: +96;
-                                     +12 = 0x0100 */
- mov TXATT,a3
- calls (a3)
- mov d2,a3
- mov a2,a0
- movbu (xb_k3),d0                 /* ft7: a conversion pass keeps its stage */
- cmp 0,d0
- beq 3f
- clr d0
- movbu d0,(xb_k3)
- mov (xb_rq),a1
- mov 0xf005,d0
- movhu d0,(12,a1)
-3:
- mov 1,d0                         /* ft3: key stays 11; xb_lg answers combiner 1 instead of the selector */
- movbu d0,(xb_ck)
- jmp xb_lg
-5:
- movbu (xb_gt),d0
+ cmp STAGE_TEXTURE,d1
+ beq 1f
+ TRC 6,a1,a0,d1                   /* #301: 6 = a COLOR development without a texture: request, S, stage */
+ movbu (JOB_MONO,a0),d0
  cmp 0,d0
  beq 9f
- mov (4,a0),a1
- cmp 0,a1
- beq 9f
- movbu (16,a1),d1
- cmp 0,d1
- bne 9f
- movhu (14,a1),d1
- cmp 0x1000,d1
- bne 9f
- movbu (10,a1),d1
- cmp 11,d1
- bne 9f
  movbu d0,(1751,a1)
  mov 12,d1
  movbu d1,(10,a1)
- mov d1,(48,a0)
+ mov d1,(48,a2)
 9:
- jmp xb_lg                        /* fg1: the stock selector, then the log */
-
-/* xb_su (ft1): `calls` from xs_su after the still set-up, a0 = S (S+4 the still's parameters, S+10276 the job,
- * S+10280 the resource manager). A COLOR still (job+5352 = 11) whose COLOR profile has Grain gets the texture object
- * Grainy Film gets (0x604cd921 with the same 6-byte block as 0x604b99c6..0x604b99f5, the same gate as 0x604b998b),
- * stored at job+8324 (released by the stock clean-up 0x604b9cd9); xb_dev then attaches it to the development. */
-xb_su:
- movm [d2,d3,a2,a3],(sp)
- add -4,sp
- mov (10276,a0),a1                /* rj1 (2026-11-09): only a COLOR job touches the grain state. A RAW+JPEG shot runs
-                                     a second job (key 2, 3200 x 2400: the RAW's preview, camera log lg1) whose set-up
-                                     cleared xb_tx / moved xb_S while the JPEG's textured job was still running */
- cmp 0,a1
- beq 1f
- mov (5352,a1),d0
- cmp 11,d0
- bne 1f
- mov a0,(xb_S)
- clr d0
- movbu d0,(xb_tx)
- call xb_tex,[d2,d3,a2,a3],32     /* a0 = S */
+ mov a2,a0
+ jmp SEL
 1:
- add 4,sp
- movm (sp),[d2,d3,a2,a3]
- rets
-
-/* xb_tex (ft8b): `call xb_tex,[d2,d3,a2,a3],32`, a0 = S. A COLOR still with Grain (no Glow / Clarity): the texture
- * object at job+8324 (made here, or already by xb_wl) -> xb_tx = 1, xb_tl = Grain, xb_art = Art Effect. */
-xb_tex:
- mov a0,a2
- mov (10276,a2),a1
- cmp 0,a1
- beq 9f
- mov (5352,a1),d0
- cmp 11,d0                        /* COLOR */
- bne 9f
- mov (8324,a1),d0
- cmp 0,d0
- beq 2f
- mov 1,d0                         /* made already (xb_wl, before the set-up) */
- movbu d0,(xb_tx)
- bra 9f
-2:
- call xb_slot,[d2,d3],12
- cmp 0,a1
- beq 9f
- movbu (SLOT_GRAIN,a1),d0         /* Grain 1..3 */
- cmp 0,d0
- beq 9f
- .if XB_ART
- movbu (SLOT_GLOW,a1),d1          /* rc2c: Glow / Clarity AND Frame with Grain: the camera wrote no picture (owner,
-                                     PB081509..511): no texture there -> the CPU grain (slower), as v0.22 */
- cmp 0,d1
- beq 3f
- ARTB d1
- cmp 5,d1
- beq 9f
- .endif
-3:
- mov a1,a3                        /* black and white (feature/color-processing; editor.s rz_effx bit 2): a grey tile of */
- mov a1,a0                        /* its own, size + 8 (tg_own, the cache key's 0x88 + size) */
- call RZ_EFF,[d2,d3,a2],16
- and 4,d0
- asl 1,d0
- movbu d0,(12,sp)
- mov a3,a0                        /* better grain g2: the Film Grain strength 1..5 (the level is on) and Grain Size */
- call GS_EFF,[d2,d3,a2],16        /* 0..2 of this COLOR (grain.s gs_eff; uses a0, a1; keeps a2 = the job) */
- inc d1
- movbu (12,sp),d3
- or d3,d1
- movbu d1,(xb_tz)                 /* our tile's size 1..3 (Fine / Medium / Coarse), + 8 black and white */
- movbu d0,(xb_tl)                 /* ft9: Glow / Clarity too (Grainy Film's list); g2: the strength (xb_c1e's gains) */
- .if XB_ART
- ARTB d1
- movbu d1,(xb_tart)
- .endif
- mov a2,a3
- add 4,a3                         /* the still's parameters */
- movhu (40,a3),d3
- mov d3,d0
- and 0xf0,d0
- cmp 16,d0
- beq 9f
- cmp 32,d0
- beq 9f
- cmp 64,d0
- beq 9f
- mov d3,d1
- and 0xf00,d1
- cmp 0x100,d1
- beq 9f
- cmp 48,d0
- bne 1f
- mov d3,d1
- and 15,d1
- cmp 0,d1
- beq 9f
- cmp 1,d1
- beq 9f
-1:
- movhu d3,(4,sp)
- movbu (44,a3),d0
- movbu d0,(6,sp)
- movbu (xb_tz),d0                 /* better grain g1: the key's 4th byte = 0x80 + our tile's size (the camera's own
-                                     are TXPF's 1 or 3): Grainy Film never gets our tile, nor we its, from the cache */
- or 0x80,d0
- movbu d0,(7,sp)
- movbu (55,a3),d0
- movbu d0,(8,sp)
- clr d0
- movbu d0,(9,sp)
- mov (10280,a2),a0
- mov sp,a1
- add 4,a1
- movbu (xb_tz),d0                 /* g1: while TXGET runs, the builder's tile is ours (grain.s tr_sz / tr_ld) */
- movbu d0,(TG_OWN)
- call TXGET,[d2,d3,a2,a3],28
- clr d1
- movbu d1,(TG_OWN)
- cmp 0,a0
- beq 9f
- mov (10276,a2),a1
- mov a0,(8324,a1)
+ mov (780,a1),d0
+ TRC 9,a1,a0,d0                   /* #301: 9 = a development with a texture: request, S, the texture's address */
  mov 1,d0
- movbu d0,(xb_tx)
-9:
- ret [d2,d3,a2,a3],32
+ ret [d2,a2],12
 
 /* xb_sel2 (ft3): jmp from s_sel2 = the selector call inside the combiner set-up 0x60504b2b (frame `call ..,[d2,a2],12`,
- * a0 = context). The textured COLOR development (xb_tx 2, request xb_rq) gets combiner 1 there too; else the stock
- * selector. */
+ * a0 = context). A COLOR development with our texture gets combiner 1 there too; else the stock selector. */
 xb_sel2:
- movbu (xb_tx),d0
- cmp 2,d0
+ mov a0,a2
+ call xb_gj,[],0
+ cmp 0,a1
+ beq 9f
+ cmp STAGE_TEXTURE,d1
  bne 9f
- mov (4,a0),d0
- mov (xb_rq),d1
- cmp d0,d1
- bne 9f
- mov d0,a2                        /* rj1: and still a COLOR request (a2 is the frame's: free, as in xb_dev) */
- movbu (10,a2),d0
- cmp 11,d0
- bne 9f
- movbu (xb_tl),d0                 /* ft4: put COLOR's chroma back at the end of combiner 1's set-up (and the gain) */
- movbu d0,(xb_fx1)
+ movbu (JOB_GRAIN,a0),d0          /* ft4: put COLOR's chroma back at the end of this set-up (and the gain): xb_c1e, for */
+ mov (8,a2),d1                    /* this register image alone */
+ add 7988,d1
+ mov d1,a1
+ FX1P
+ mov a1,(a0)
+ mov d0,(4,a0)
  mov 1,d0
  ret [d2,a2],12
 9:
+ mov a2,a0
  jmp SEL
 
 /* xb_c1e (ft4): `calls` from s_c1e at the end of the set-up 0x605053ec..0x605053d0 (combiner 1's case), a2 = its
@@ -1079,11 +912,14 @@ xb_sel2:
  * 0x04000400 and 1024 (guess: the main input's chroma gains, zero = Grainy Film's mono). Flagged by xb_sel2:
  * the default's values back (Grain Low); Grain High also +148 = 2048 (guess: the texture's gain, x2). */
 xb_c1e:
- movbu (xb_fx1),d0
- cmp 0,d0
- beq 9f
+ FX1P
+ mov (a0),d1
+ mov a2,d0
+ cmp d0,d1
+ bne 9f                           /* not the set-up xb_sel2 answered on this CPU */
  clr d1
- movbu d1,(xb_fx1)
+ mov d1,(a0)
+ mov (4,a0),d0
  mov 0x04000400,d1
  mov d1,(96,a2)
  mov 1024,d1
@@ -1131,12 +967,78 @@ xb_tgain:                         /* g2: Y gain by the Film Grain strength 1..5 
                                   /* then five more, the Cb / Cr gain: 0.4375 of Y's, as g1 (our tile's chroma sigma 16 -> 7 at 3) */
  .hword 175, 284, 448, 560, 672
 
-/* xb_wl (ft8): `calls` from s_wl in the work-list builder 0x604b8cf7, a0 = job, before it picks the list by the
- * job's key (job+5352). A COLOR still (11) that already has our texture (job+8324, made at the set-up) and whose
- * profile has Grain with Pin Hole (2), White Edge (4) or Frame (5) and no Glow / Clarity gets Grainy Film II's list
- * (handler 0x604b8ddc: development with the texture, then the effect as its own pass, as Grainy Film + Pin Hole /
- * Frame do on the camera). The job's key itself stays 11. d0 = the key to look up, 0 = keep. */
-xb_wl:                            /* a0 = S (ft8b: the builder's (4,sp)) */
+/* xb_tex: `call xb_tex,[d2,d3,a2,a3],32`, a0 = S of a COLOR still, a1 = its look slot with Grain -> d0 = the texture object
+ * Grainy Film gets (TXGET with the block of 0x604b99c6..0x604b99f5, the gate of 0x604b998b), kept at job+8324 (the stock clean-up
+ * 0x604b9cd9 releases it), 0 when there is none. JOB_GRAIN = the strength 1..5. */
+xb_tex:
+ mov a0,a2
+ mov a1,a3
+ mov a1,a0                        /* black and white (editor.s rz_effx bit 2): a grey tile of its own, size + 8 (tg_own, the */
+ call RZ_EFF,[d2,d3,a2],16        /* cache key's 0x88 + size) */
+ and 4,d0
+ asl 1,d0
+ mov d0,d3
+ mov a3,a0                        /* the Film Grain strength 1..5 and Grain Size 0..2 (grain.s gs_eff) */
+ call GS_EFF,[d2,d3,a2],16
+ inc d1
+ or d1,d3                         /* our tile's size 1..3 (Fine / Medium / Coarse), + 8 black and white */
+ movbu d0,(JOB_GRAIN,a2)
+ mov (10276,a2),a1
+ mov (8324,a1),d0
+ cmp 0,d0
+ bne 8f                           /* made already */
+ movhu (44,a2),d2                 /* the still's type: none for the shot's small extra pictures */
+ mov d2,d0
+ and 0xf0,d0
+ cmp 16,d0
+ beq 9f
+ cmp 32,d0
+ beq 9f
+ cmp 64,d0
+ beq 9f
+ mov d2,d1
+ and 0xf00,d1
+ cmp 0x100,d1
+ beq 9f
+ cmp 48,d0
+ bne 1f
+ mov d2,d1
+ and 15,d1
+ cmp 2,d1
+ bcs 9f
+1:
+ movhu d2,(4,sp)
+ movbu (48,a2),d0
+ movbu d0,(6,sp)
+ mov d3,d0                        /* the key's 4th byte = 0x80 + our tile's size (the camera's own are TXPF's 1 or 3): */
+ or 0x80,d0                       /* Grainy Film never gets our tile, nor we its, from the cache */
+ movbu d0,(7,sp)
+ movbu (59,a2),d0
+ movbu d0,(8,sp)
+ clr d0
+ movbu d0,(9,sp)
+ mov (10280,a2),a0
+ mov sp,a1
+ add 4,a1
+ movbu d3,(TG_OWN)                /* while TXGET runs, the builder's tile is ours (grain.s tr_sz / tr_ld) */
+ call TXGET,[d2,d3,a2,a3],28
+ clr d1
+ movbu d1,(TG_OWN)
+ mov a0,d0
+ cmp 0,d0
+ beq 9f
+ mov (10276,a2),a1
+ mov d0,(8324,a1)
+8:
+ ret [d2,d3,a2,a3],32
+9:
+ clr d0
+ ret [d2,d3,a2,a3],32
+
+/* xb_wl: `calls` from s_wl in the work-list builder 0x604b8cf7, a0 = S, before it picks the list by the job's key (job+5352)
+ * -> d0 = the key to look up, 0 = keep. A COLOR still (11) whose profile has Grain gets its texture here and Grainy Film II's
+ * list (handler 0x604b8ddc: development with the texture, then the effects as their own passes). The job's key stays 11. */
+xb_wl:
  movm [d2,d3,a2,a3],(sp)
  add -4,sp
  clr d2
@@ -1145,343 +1047,38 @@ xb_wl:                            /* a0 = S (ft8b: the builder's (4,sp)) */
  cmp 0,a2
  beq 9f
  mov (5352,a2),d0
+ mov (8,a3),d1
+ TRC 2,a3,d1,d0                   /* #301: 2 = a job's work list: S, source request, key */
  cmp 11,d0
  bne 9f
- .if XB_ART
- movbu d2,(xb_sw)                 /* rj1: only a COLOR job resets it (see xb_su) */
- .endif
+ mov d2,(JOB_GRAIN,a3)            /* and JOB_MONO: none */
  call xb_slot,[d2,d3],12
  cmp 0,a1
  beq 9f
- movbu (SLOT_GRAIN,a1),d0
- cmp 0,d0
+ movbu (SLOT_GRAIN,a1),d3
+ cmp 0,d3
  beq 9f
- .if XB_ART
- ARTB d0                 /* ft9: every Grain still but Star Light (fine on COLOR's list) takes Grainy Film's
-                                     list: plain, Shading, Glow / Clarity, Pin Hole, White Edge, Frame */
- cmp 1,d0
- beq 9f
- .endif
-8:
- mov a3,a0                        /* ft8b: the list is built before the set-up: make the texture now */
+ mov a3,a0
  call xb_tex,[d2,d3,a2,a3],32
- mov (8324,a2),d0
+ TRC 3,a3,d0,d3                   /* #301: 3 = its texture object: S, object (0 none), level */
  cmp 0,d0
- beq 9f                           /* no texture: keep COLOR's list (Grainy Film's hook would read it) */
- .if XB_ART
- mov 1,d0
- movbu d0,(xb_sw)
- .endif
+ bne 8f
+ mov (16,a3),d0                   /* no texture: COLOR's list (Grainy Film's would read it). The camera's own grain, or */
+ btst 128,d0                      /* with the Soft Focus passes the CPU grain (xb_gs) */
+ bne 9f
+ cmp 3,d3
+ bls 1f
+ mov 3,d3
+1:
+ movbu d3,(JOB_MONO,a3)
+ bra 9f
+8:
  mov 0x01020068,d2
 9:
  mov d2,d0
  add 4,sp
  movm (sp),[d2,d3,a2,a3]
  rets
-
-/* ---- fg1 (fast-grain log 1, 2026-11-08): how the Grainy Film Art Filter gets its grain, with and without an Art
- * Effect, next to a COLOR still and a MONO still (research; adapted from gl2d/gl8). GLOG.BIN = header 48 B ('GLG2',
- * total, marks, current mark, changed flag, selector calls, records, 0, four slot pointers) + 4 slots of LB_SLOT,
- * slot = mark & 3. Slot: +0 records, +4 / +8 / +12 copy A / B / C taken, +16 capture key (params+8), +20 flags
- * (params+12), +24 CPU id, +25..31 capture +37691, +37720, +37721, +37722, +37682, +38225, +37689; records from +32
- * (LB_NREC x 32 B: combiner, kind, stage, type +14, effect, context key +48, request key +8, CPU id, +12 B from
- * request +1744 (kind 0/15) / +1086 (kind 3)); copies (1856 B): A = first kind-0 stage-0 request at +1600, B = first
- * stage 0x09xx at +3456, C = first kind-3 stage-0 (final) at +5312. Live view (+14 0x0030 / 0x0130) skipped. */
- .set LB_SLOT, 7168
- .set LB_NSLOT, 8                 /* fg3: 8 slots (an Art photo takes two marks) */
- .set LB_HDR, 32 + 4 * LB_NSLOT
- .set LB_TOTAL, LB_HDR + LB_NSLOT * LB_SLOT
- .set LB_NREC, 48
- .set LB_A, 1600
- .set LB_B, 3456
- .set LB_C, 5312
-
- .if XB_LOG
-xb_sbase:                         /* leaf: a0 = log header -> a3 = current slot or 0. Uses d0 */
- mov (12,a0),d0
- and LB_NSLOT - 1,d0
- asl 2,d0
- add 32,d0
- mov (d0,a0),a3
- retf [],0
-
-xb_cpy:                           /* leaf: a0 dest, a1 source, d1 bytes (> 0). Uses d0 */
-1:
- movbu (a1),d0
- movbu d0,(a0)
- inc a0
- inc a1
- add -1,d1
- bne 1b
- retf [],0
-
-xb_mark:                          /* `call xb_mark,[d2,d3,a2,a3],20` from xb_cap: a3 = capture, a2 = params+12 */
- call xb_p,[],0                   /* P dirty: the next half-press saves (makes the buffers, writes the log) */
- cmp 0,a1
- beq 1f
- mov 1,d0
- movbu d0,(P_DIRTY,a1)
-1:
- mov (xb_lbuf),a0                 /* the buffers come from the first half-press save (xb_lw) */
- cmp 0,a0
- beq 9f
- mov (8,a0),d0
- mov d0,(12,a0)
- inc d0
- mov d0,(8,a0)
- mov a3,d2
- call xb_sbase,[],0
- cmp 0,a3
- beq 9f
- clr d0
- mov d0,(a3)
- mov d0,(4,a3)
- mov d0,(8,a3)
- mov d0,(12,a3)
- mov (-4,a2),d0
- mov d0,(16,a3)
- mov (a2),d0
- mov d0,(20,a3)
- mov d2,a1
- movbu (0x8050),d0
- movbu d0,(24,a3)
- movbu (37691,a1),d0
- movbu d0,(25,a3)
- movbu (37720,a1),d0
- movbu d0,(26,a3)
- movbu (37721,a1),d0
- movbu d0,(27,a3)
- movbu (37722,a1),d0
- movbu d0,(28,a3)
- movbu (37682,a1),d0
- movbu d0,(29,a3)
- movbu (38225,a1),d0
- movbu d0,(30,a3)
- movbu (37689,a1),d0
- movbu d0,(31,a3)
- mov 1,d0
- mov d0,(16,a0)
-9:
- ret [d2,d3,a2,a3],20
-
- .endif
-xb_lg:                            /* jmp from xb_dev in the frame of `call s_cl,[d2,a2],12`; a0 = context; d3/a3 live */
- mov a0,a2
- call SEL,[d2,a2],12              /* the stock selector (reads a0) */
- mov d0,d2                        /* its combiner */
- movbu (xb_ck),d0                 /* ft3: the textured COLOR development: combiner 1 (Grainy Film's blend) */
- cmp 0,d0
- beq 1f
- clr d0
- movbu d0,(xb_ck)
- mov 1,d2
-1:
- .if XB_LOG
- movm [d3,a3],(sp)
- add -4,sp                        /* (0) call slot for the leaves (above it: the saved d3, a3) */
- mov xb_lhdr,a0
- mov (20,a0),d0
- inc d0
- mov d0,(20,a0)
- mov (xb_lbuf),a0
- cmp 0,a0
- beq 9f
- mov (8,a0),d0
- cmp 0,d0
- beq 9f                           /* no capture marked yet */
- call xb_sbase,[],0
- cmp 0,a3
- beq 9f
- mov (4,a2),a1
- cmp 0,a1
- beq 9f
- movhu (14,a1),d0                 /* skip live view (+14 = 0x0030 / 0x0130) */
- and 0xfeff,d0
- cmp 0x30,d0
- bne 1f
- jmp 9f
-1:
- mov (24,a0),d0
- inc d0
- mov d0,(24,a0)
- mov (a3),d3
- cmp LB_NREC,d3
- bcc 5f
- mov d3,d0
- inc d3
- mov d3,(a3)
- asl 5,d0
- add 32,d0
- add a3,d0
- mov d0,a0
- movbu d2,(a0)
- movbu (16,a1),d0
- movbu d0,(1,a0)
- movhu (12,a1),d0
- movhu d0,(2,a0)
- movhu (14,a1),d0
- movhu d0,(4,a0)
- movbu (16,a1),d0
- cmp 3,d0
- beq 3f
- cmp 0,d0
- beq 2f
- cmp 15,d0
- bne 4f
-2:
- movhu (1756,a1),d0
- mov 1744,d3
- bra 6f
-3:
- movhu (1084,a1),d0
- mov 1086,d3
- bra 6f
-4:
- clr d0
- mov 17,d3
-6:
- movhu d0,(6,a0)
- mov (48,a2),d0
- mov d0,(8,a0)
- mov (8,a1),d0
- mov d0,(12,a0)
- movbu (0x8050),d0
- movbu d0,(16,a0)
- add 20,a0
- add d3,a1
- mov 12,d1
- call xb_cpy,[],0
-5:
- mov (4,a2),a1                    /* fg3 copies: A first kind-0 request (any stage: Grainy Film develops in 0x0100),
-                                     B first kind-3 stage 0x01xx (the Art pass), C first kind-3 stage 0 (final) */
- movbu (16,a1),d0
- cmp 0,d0
- bne 11f
- mov (4,a3),d0
- cmp 0,d0
- bne 9f
- mov 1,d0
- mov d0,(4,a3)
- mov LB_A,d1
- bra 8f
-11:
- cmp 3,d0
- bne 9f
- movhu (12,a1),d0
- mov d0,d1
- and 0xff00,d1
- cmp 0x0100,d1
- bne 12f
- mov (8,a3),d0
- cmp 0,d0
- bne 9f
- mov 1,d0
- mov d0,(8,a3)
- mov LB_B,d1
- bra 8f
-12:
- cmp 0,d0
- bne 9f
- mov (12,a3),d0
- cmp 0,d0
- bne 9f
- mov 1,d0
- mov d0,(12,a3)
- mov LB_C,d1
-8:
- add a3,d1
- mov d1,a0
- mov 1856,d1
- call xb_cpy,[],0
- mov xb_lhdr,a0
- mov 1,d0
- mov d0,(16,a0)
-9:
- add 4,sp
- movm (sp),[d3,a3]
- .endif
- mov d2,d0
- ret [d2,a2],12
-
-xb_lw:                            /* `calls` from ub_save (the half-press save, HLS_EVENT task): (0,sp) = return */
- .if XB_LOG
- add -16,sp                       /* (0) call slot, (4) handle */
- mov (xb_lbuf),a3
- cmp 0,a3
- bne 5f
- mov xb_lhdr,a3                   /* first save: the four slot buffers (malloc fails during a capture) */
- clr d2
-6:
- mov d2,d0
- asl 2,d0
- add 32,d0
- mov (d0,a3),a0
- cmp 0,a0
- bne 8f
- mov LB_SLOT,d0
- call malloc,[],4
- cmp 0,a0
- beq 9f                           /* try again at the next save */
- mov a0,a1
- mov LB_SLOT / 4,d1
- clr d0
-7:
- mov d0,(a1)
- add 4,a1
- add -1,d1
- bne 7b
- mov d2,d0
- asl 2,d0
- add 32,d0
- mov a0,(d0,a3)
-8:
- inc d2
- cmp LB_NSLOT,d2
- bne 6b
- mov 0x33474c47,d0                /* fg3: 'GLG3' (8 slots, header LB_HDR) */
- mov d0,(a3)
- mov LB_TOTAL,d0
- mov d0,(4,a3)
- mov a3,(xb_lbuf)
- bra 9f
-5:
- mov (16,a3),d0                   /* only when something new was logged */
- cmp 0,d0
- beq 9f
- clr d0
- mov d0,(16,a3)
- mov xb_glpath,a0
- mov xb_glmode,a1
- call fopen,[],4
- cmp 0,a0
- beq 9f
- mov a0,(4,sp)
- mov a0,a1
- mov LB_HDR,d1
- mov 1,d0
- mov a3,a0
- call fwrite,[d2,d3,a2,a3],24
- clr d3
-1:
- mov d3,d0
- asl 2,d0
- add 32,d0
- mov (d0,a3),a0
- mov (4,sp),a1
- mov LB_SLOT,d1
- mov 1,d0
- call fwrite,[d2,d3,a2,a3],24
- inc d3
- cmp LB_NSLOT,d3
- bne 1b
- mov (4,sp),a0
- call fclose,[d2,a2,a3],16
-9:
- add 16,sp
- rets
- .else
- rets
- .endif
 
  .set P_LIDX, 712
 
@@ -2478,52 +2075,16 @@ xb_vt:                            /* slice 1..10: slot byte, mode, first label, 
  .byte 0,2,0,0                    /* 10 */
 xb_va:                            /* axis 0..6: the page's label, 0xff the stock picture */
  .byte XL_SAT,XL_LUM,XL_HUE,0xff,0xff,XL_TINT,XL_TINT   /* Sat, Lum, Hue, (Extras: xb_vt), (Film), Tint, Tint */
- .if XB_LOG
-xb_glpath:
- .asciz "C:\\OM3MOD\\GLOG.BIN"
-xb_glmode:
- .asciz "w"
- .endif
 xb_lpath:
  .asciz "C:\\OM3MOD\\LABELS.BIN"
  .balign 2
-xb_gt:                            /* camera-route grain level of the last capture (xb_cap -> xb_dev), 0 none */
- .byte 0
-xb_tx:                            /* ft1: 1 = xb_su gave this still a texture, 2 = attached to xb_rq */
- .byte 0
-xb_tl:                            /* ft2: that still's Grain level (1 / 3: combiner 1 with key 11, 2: with GF II's key);
-                                     g2: its Film Grain strength 1..5 */
- .byte 0
-xb_tz:                            /* g2: that still's grain tile size 1..3 (Grain Size Fine / Medium / Coarse), + 8 black and white */
- .byte 0
-xb_ck:                            /* ft3: 1 = xb_lg answers combiner 1 for this configuration */
- .byte 0
-xb_fx1:                           /* ft4: Grain level when combiner 1's set-up gets COLOR's chroma back, 0 none */
- .byte 0
-xb_k3:                            /* ft7: 1 = the texture goes to a conversion pass (keep its stage) */
- .byte 0
  .if XB_OWNOFF
 xb_ownf:                          /* v0.25: 1 = this capture's COLOR shows its own settings (xb_cap) */
  .byte 0
  .endif
- .if XB_ART
-xb_sw:                            /* ft8b: 1 = this still got Grainy Film II's work list (xb_wl) */
- .byte 0
-xb_tart:                          /* ft8b: this still's Art Effect (xb_tex) */
- .byte 0
- .endif
- .balign 4
-xb_rq:                            /* ft2: the development request the texture went to */
- .long 0
-xb_S:                             /* ft1: the last still's context S (xb_su) */
- .long 0
- .if XB_LOG
-xb_lbuf:                          /* fg1: the log header once its buffers exist, else 0 */
- .long 0
-xb_lhdr:                          /* fg1: log header (fg3: LB_HDR B; +32 the slot buffers) */
- .space LB_HDR
- .endif
- .balign 2
+ .balign 8
+xb_fx1:                           /* per CPU: the register image xb_sel2 answered combiner 1 for, its Film Grain strength 1..5 */
+ .space 4 * 8
 xb_gstab:                         /* Grain 1..3 -> S: the camera's Low / Medium / High in grain contrast (v0.21) */
  .hword 28, 68, 112
 xb_G:                             /* grain weight by Y, 0..255 (grain/model.py: the MONO grain shape) */

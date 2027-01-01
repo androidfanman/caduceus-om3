@@ -32,7 +32,6 @@ SECTIONS {
   .hook_set     0x60b8798b : { *(.hook_set) }
   .hook_pmod    0x6129ba07 : { *(.hook_pmod) }
   .hook_rsp     0x611c3cb5 : { *(.hook_rsp) }
-  .hook_su      0x604b7730 : { *(.hook_su) }
   .hook_sel2    0x60504b5d : { *(.hook_sel2) }
   .hook_tch     0x612a8db3 : { *(.hook_tch) }     /* #75: a touch's idle re-arm, 30 s in Picture Mode */
   .hook_c1e     0x605053cc : { *(.hook_c1e) }
@@ -220,7 +219,6 @@ CR_CB1        = 0x60554a65;   /* the two still callbacks whose context has a cap
 CR_CB2        = 0x605522ea;
 wl_back       = 0x604b8d99;         /* ft8: after the work-list key read */
 xmp_back      = 0x60455d3e;         /* #115 the look in the photo: the XMP writer's `ret [d2],8` after its copy */
-su_stock      = 0x604b97db;
 prop_set      = 0x610cd5c4;   /* the data store's write (ds_get reads), marks the item changed: a1 0 as stock (call [d2,a2],16) */
 wb_shift      = 0x611d2941;
 sc_back       = 0x610cdf0b;
