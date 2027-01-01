@@ -35,6 +35,10 @@ export class History {
     return (this.cur = s);
   }
 
+  /** The current state as the page writes it after an undo or redo (its fields can come in another order), so the next
+   *  commit does not take that for an edit and clear redo. */
+  settle(state: string) { this.cur = state; }
+
   get current() { return this.cur; }
   get canUndo() { return this.undos.length > 0; }
   get canRedo() { return this.redos.length > 0; }

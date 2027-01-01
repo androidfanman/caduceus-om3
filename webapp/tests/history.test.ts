@@ -38,6 +38,15 @@ describe('History', () => {
     expect(h.undo()).toBe('b');
   });
 
+  it('keeps redo when the restored state is written differently', () => {
+    const h = new History('{"a":1,"b":1}');
+    h.commit('{"a":2,"b":1}'); h.undo();
+    h.settle('{"b":1,"a":1}');
+    expect(h.commit('{"b":1,"a":1}')).toBe(false);
+    expect(h.redo()).toBe('{"a":2,"b":1}');
+    expect(h.undo()).toBe('{"b":1,"a":1}');
+  });
+
   it('caps the number of undo steps, dropping the oldest', () => {
     const h = new History('s0', 200);
     for (let i = 1; i <= 250; i++) h.commit(`s${i}`);

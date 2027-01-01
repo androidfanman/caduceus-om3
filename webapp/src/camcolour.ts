@@ -53,7 +53,8 @@ function sliders12(look: Look, angle: number, steps: HueSteps = hueStepsNow()): 
   return out;
 }
 /** The share of the Hue turn a colour of chroma ch gets: the camera turns a pale colour less, in proportion to its chroma. */
-export const hueShare = (ch: number) => Math.min(1, ch / CAM.hueFull);
+export const HUE_FULL = CAM.hueFull;
+export const hueShare = (ch: number) => Math.min(1, ch / HUE_FULL);
 /** Each colour's weight in each of `bins` angles round the circle (12 x bins). It never changes, so it is kept. */
 const areaTables = new Map<number, Float64Array[]>();
 function areasOf(bins: number): Float64Array[] {
@@ -94,11 +95,14 @@ export function toLight(v: number): number {
   const x = clamp01(v) * SEGMENTS, i = Math.min(SEGMENTS - 1, Math.floor(x));
   return CURVE[i] + (CURVE[i + 1] - CURVE[i]) * (x - i);
 }
+/** The curve's segment at each of NEAR_N + 1 light levels: fromLight looks on from there. */
+const NEAR_N = 4096, NEAR = new Uint16Array(NEAR_N + 1);
+for (let i = 1, lo = 0; i <= NEAR_N; i++) { while (lo < SEGMENTS - 1 && CURVE[lo + 1] <= i / NEAR_N) lo++; NEAR[i] = lo; }
 export function fromLight(l: number): number {
   const x = clamp01(l);
-  let lo = 0, hi = SEGMENTS;
-  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (CURVE[mid] <= x) lo = mid; else hi = mid; }
-  return (lo + (x - CURVE[lo]) / (CURVE[hi] - CURVE[lo])) / SEGMENTS;
+  let lo = NEAR[(x * NEAR_N) | 0];
+  while (lo < SEGMENTS - 1 && CURVE[lo + 1] <= x) lo++;
+  return (lo + (x - CURVE[lo]) / (CURVE[lo + 1] - CURVE[lo])) / SEGMENTS;
 }
 const mul = (a: number[][], b: number[][]) => a.map((r) => [0, 1, 2].map((c) => r[0] * b[0][c] + r[1] * b[1][c] + r[2] * b[2][c]));
 function inverse(m: number[][]): number[][] {

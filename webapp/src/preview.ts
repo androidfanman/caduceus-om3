@@ -1,6 +1,7 @@
 import { bendSplit } from './split';
-import { CHROMA_MAX, fromLight, hueShare, lightMatrix, sliderBins, toLight } from './camcolour';
+import { CHROMA_MAX, HUE_FULL, fromLight, lightMatrix, sliderBins, toLight } from './camcolour';
 import { isBwSwap } from './curves';
+import { blueOf, cbOf, clamp, clamp01, crOf, dec, enc, greenOf, redOf, yOf } from './lab';
 // Approximate look preview on 8-bit sRGB images (Canvas 2D, CPU). A rough port of the repo's desktop sim
 // (sim/pipeline.py ColorEngine + grain, sim/film.py WB / tone levels / mono, sim/library_preview.py bloom), applied to
 // already-rendered JPEGs instead of raw files, so it is an approximation of an approximation: good for direction
@@ -57,19 +58,45 @@ const MONO_W: Record<string, [number, number, number]> = {
 const FULL_WIDTH = 5184;
 const BINS = 720;
 
-const DEC = new Float32Array(256).map((_, i) => {
-  const x = i / 255;
-  return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
-});
+const DEC = new Float32Array(256).map((_, i) => dec(i / 255));
+const UNIT = Float32Array.from({ length: 256 }, (_, i) => i / 255);
 const ENC_N = 4096;
-const ENC = new Float32Array(ENC_N + 1).map((_, i) => {
-  const x = i / ENC_N;
-  return x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
-});
-const enc = (x: number) => ENC[Math.max(0, Math.min(ENC_N, (x * ENC_N + 0.5) | 0))];
-const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const ENC = new Float32Array(ENC_N + 1).map((_, i) => enc(i / ENC_N));
+const fastEnc = (x: number) => ENC[Math.max(0, Math.min(ENC_N, (x * ENC_N + 0.5) | 0))];
 const LIGHT_N = 4096;
+/** Which of the BINS angles round the circle a colour is in. A quick arctangent (good to 0.002 of a bin) settles all but
+ *  the colours next to a bin's edge; those take the exact one. */
+function angleBin(cr: number, cb: number): number {
+  const x = Math.abs(cb), y = Math.abs(cr), z = x > y ? y / x : x / y, z2 = z * z;
+  let a = z * (0.99997726 + z2 * (-0.33262347 + z2 * (0.19354346 + z2 * (-0.11643287 + z2 * (0.05265332 - z2 * 0.01172120)))));
+  if (y >= x) a = Math.PI / 2 - a;
+  if (cb < 0) a = Math.PI - a;
+  if (cr < 0) a = 2 * Math.PI - a;
+  const at = a * (BINS / (2 * Math.PI)), bin = at | 0, part = at - bin;
+  if (part > 0.01 && part < 0.99) return bin;
+  let hd = (Math.atan2(cr, cb) * 180) / Math.PI;
+  if (hd < 0) hd += 360;
+  return Math.min(BINS - 1, (hd * (BINS / 360)) | 0);
+}
 let lightTable: Float32Array | undefined;                    // OM-3: JPEG value to light, made on first use
+
+/** What a picture size needs and no look changes (the lens's corners, the grain): the last few sizes are kept, up to
+ *  KEEP_FLOATS numbers in all. The newest always stays. */
+const KEEP_FLOATS = 20e6;
+const sizeCache = new Map<string, Float32Array[]>();      // the least used first
+function keptFor(key: string, make: () => Float32Array[]): Float32Array[] {
+  const have = sizeCache.get(key) ?? make();
+  sizeCache.delete(key); sizeCache.set(key, have);
+  let total = 0;
+  for (const v of sizeCache.values()) for (const a of v) total += a.length;
+  for (const [k, v] of sizeCache) {
+    if (total <= KEEP_FLOATS || k === key) break;
+    sizeCache.delete(k); for (const a of v) total -= a.length;
+  }
+  return have;
+}
+/** The working picture, used again by the next draw of the same size. */
+let workImg: Float32Array = new Float32Array(0), workBlur: Float32Array = new Float32Array(0);
 
 /** E-P7: per-hue-bin colour-engine response for a look: saturation multiplier, hue shift (radians), lightness. */
 function sectorLut(hue: number[], light: number[], sat: number[]) {
@@ -116,11 +143,12 @@ function blurredCopy(src: Float32Array, w: number, h: number, sw: number, sigma:
   const W = Math.max(4, Math.ceil(w / f)), H = Math.max(3, Math.ceil(h / f));
   let small = new Float32Array(W * H * 3);
   const cnt = new Float32Array(W * H);
-  for (let y = 0; y < h; y++) {
-    const Y = Math.min(H - 1, (y / f) | 0);
-    for (let x = 0; x < w; x++) {
-      const X = Math.min(W - 1, (x / f) | 0), o = (Y * W + X), i = (y * w + x) * 3;
-      small[o * 3] += src[i]; small[o * 3 + 1] += src[i + 1]; small[o * 3 + 2] += src[i + 2]; cnt[o]++;
+  const cell = Int32Array.from({ length: w }, (_, x) => Math.min(W - 1, (x / f) | 0));
+  for (let y = 0, i = 0; y < h; y++) {
+    const Y = Math.min(H - 1, (y / f) | 0) * W;
+    for (let x = 0; x < w; x++, i += 3) {
+      const o = Y + cell[x], q = o * 3;
+      small[q] += src[i]; small[q + 1] += src[i + 1]; small[q + 2] += src[i + 2]; cnt[o]++;
     }
   }
   for (let o = 0; o < W * H; o++) { const c = cnt[o] || 1; small[o * 3] /= c; small[o * 3 + 1] /= c; small[o * 3 + 2] /= c; }
@@ -143,17 +171,20 @@ function blurredCopy(src: Float32Array, w: number, h: number, sw: number, sigma:
     }
     small = out;
   }
-  const big = new Float32Array(w * h * 3);
-  for (let y = 0; y < h; y++) {
-    const fy = Math.min(H - 1, Math.max(0, (y + 0.5) / f - 0.5)), y0 = fy | 0, y1 = Math.min(H - 1, y0 + 1), ty = fy - y0;
-    for (let x = 0; x < w; x++) {
-      const fx = Math.min(W - 1, Math.max(0, (x + 0.5) / f - 0.5)), x0 = fx | 0, x1 = Math.min(W - 1, x0 + 1), tx = fx - x0;
-      const o = (y * w + x) * 3;
-      for (let c = 0; c < 3; c++) {
-        const a = small[(y0 * W + x0) * 3 + c] * (1 - tx) + small[(y0 * W + x1) * 3 + c] * tx;
-        const b = small[(y1 * W + x0) * 3 + c] * (1 - tx) + small[(y1 * W + x1) * 3 + c] * tx;
-        big[o + c] = a * (1 - ty) + b * ty;
-      }
+  if (workBlur.length !== w * h * 3) workBlur = new Float32Array(w * h * 3);
+  const big = workBlur, left = new Int32Array(w), right = new Int32Array(w), part = new Float64Array(w);
+  for (let x = 0; x < w; x++) {
+    const fx = Math.min(W - 1, Math.max(0, (x + 0.5) / f - 0.5)), x0 = fx | 0;
+    left[x] = x0 * 3; right[x] = Math.min(W - 1, x0 + 1) * 3; part[x] = fx - x0;
+  }
+  for (let y = 0, o = 0; y < h; y++) {
+    const fy = Math.min(H - 1, Math.max(0, (y + 0.5) / f - 0.5)), y0 = fy | 0, y1 = Math.min(H - 1, y0 + 1), ty = fy - y0, uy = 1 - ty;
+    const r0 = y0 * W * 3, r1 = y1 * W * 3;
+    for (let x = 0; x < w; x++, o += 3) {
+      const tx = part[x], ux = 1 - tx, a = r0 + left[x], b = r0 + right[x], c = r1 + left[x], d = r1 + right[x];
+      big[o] = (small[a] * ux + small[b] * tx) * uy + (small[c] * ux + small[d] * tx) * ty;
+      big[o + 1] = (small[a + 1] * ux + small[b + 1] * tx) * uy + (small[c + 1] * ux + small[d + 1] * tx) * ty;
+      big[o + 2] = (small[a + 2] * ux + small[b + 2] * tx) * uy + (small[c + 2] * ux + small[d + 2] * tx) * ty;
     }
   }
   return big;
@@ -182,11 +213,58 @@ export function cropRect(w: number, h: number, id: string): CropRect {
   return { x: Math.round((w - cw) / 2), y: Math.round((h - ch) / 2), w: cw, h: ch };
 }
 
+/** The picture through a 3 x 3 in the camera's light. `bytes`: the photo itself, when the picture is still just that. */
+function throughLight(img: Float32Array, [[a0, a1, a2], [b0, b1, b2], [c0, c1, c2]]: number[][], LIGHT: Float32Array, bytes: Uint8ClampedArray | null) {
+  const byByte = Float32Array.from(UNIT, (x) => LIGHT[(x * LIGHT_N + 0.5) | 0]);
+  for (let p = 0, q = 0, end = img.length; q < end; p += 4, q += 3) {
+    let r: number, g: number, b: number;
+    if (bytes) { r = byByte[bytes[p]]; g = byByte[bytes[p + 1]]; b = byByte[bytes[p + 2]]; }
+    else { r = LIGHT[(img[q] * LIGHT_N + 0.5) | 0]; g = LIGHT[(img[q + 1] * LIGHT_N + 0.5) | 0]; b = LIGHT[(img[q + 2] * LIGHT_N + 0.5) | 0]; }
+    img[q] = fromLight(a0 * r + a1 * g + a2 * b); img[q + 1] = fromLight(b0 * r + b1 * g + b2 * b); img[q + 2] = fromLight(c0 * r + c1 * g + c2 * b);
+  }
+}
+type Bins = ReturnType<typeof sliderBins>;
+/** The tone (luminance only), the 12 colours and mono, on the whole picture. */
+function colorEngine(img: Float32Array, tl: Float32Array | null, { satMul, shift, light }: Bins, cosS: Float64Array, sinS: Float64Array, om3: boolean, mw: [number, number, number] | null) {
+  const plain = satMul.every((v) => v === 1) && !shift.some((v) => v) && !light.some((v) => v);   // no colour changes: only the chroma's limit
+  const full = om3 ? HUE_FULL : 0;                       // the chroma from which a colour turns all the way
+  for (let q = 0, end = img.length; q < end; q += 3) {
+    const r = img[q], g = img[q + 1], b = img[q + 2];
+    let y = yOf(r, g, b), cb = cbOf(r, g, b), cr = crOf(r, g, b);
+    if (tl) y = tl[clamp((y * 1024 + 0.5) | 0, 0, 1024)];
+    const chroma = plain ? 0 : Math.sqrt(cb * cb + cr * cr);
+    if (chroma > 1e-5) {
+      const bin = angleBin(cr, cb), m = satMul[bin], turn = shift[bin];
+      if (light[bin]) y += light[bin] * (om3 ? chroma : Math.min(1, chroma / 0.25));
+      if (turn || m !== 1) {
+        const c0 = cb;
+        if (chroma < full && turn) {                      // OM-3: a pale colour turns less
+          // cos and sin as series: a turn is well under 1 radian, where these are exact to the last few digits
+          const t = turn * (chroma / full), t2 = t * t;
+          const cos = 1 - t2 / 2 * (1 - t2 / 12 * (1 - t2 / 30 * (1 - t2 / 56 * (1 - t2 / 90 * (1 - t2 / 132)))));
+          const sin = t * (1 - t2 / 6 * (1 - t2 / 20 * (1 - t2 / 42 * (1 - t2 / 72 * (1 - t2 / 110 * (1 - t2 / 156))))));
+          cb = m * (c0 * cos - cr * sin); cr = m * (c0 * sin + cr * cos);
+        } else { cb = c0 * cosS[bin] - cr * sinS[bin]; cr = c0 * sinS[bin] + cr * cosS[bin]; }
+      }
+    }
+    if (om3) { cb = clamp(cb, -CHROMA_MAX, CHROMA_MAX); cr = clamp(cr, -CHROMA_MAX, CHROMA_MAX); }
+    let R = clamp01(redOf(y, cr)), G = clamp01(greenOf(y, cb, cr)), B = clamp01(blueOf(y, cb));
+    if (mw) R = G = B = mw[0] * R + mw[1] * G + mw[2] * B;
+    img[q] = R; img[q + 1] = G; img[q + 2] = B;
+  }
+}
+function toBytes(img: Float32Array, d: Uint8ClampedArray) {
+  for (let p = 0, q = 0, end = img.length; q < end; p += 4, q += 3) {
+    d[p] = clamp01(img[q]) * 255 + 0.5; d[p + 1] = clamp01(img[q + 1]) * 255 + 0.5; d[p + 2] = clamp01(img[q + 2]) * 255 + 0.5; d[p + 3] = 255;
+  }
+}
+
 /** Render `look` from `src` (8-bit sRGB RGBA) into `dst` (same size). */
 export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: PreviewOptions) {
   const { width: w, height: h } = src;
   const s = src.data, d = dst.data, n = w * h;
-  const img = new Float32Array(n * 3);
+  if (workImg.length !== n * 3) workImg = new Float32Array(n * 3);
+  const img = workImg;
   const LIGHT = (lightTable ??= new Float32Array(LIGHT_N + 1).map((_, i) => toLight(i / LIGHT_N)));
   const mono = look.kind === 'mono';
   // 1. WB fine-tune (linear light)
@@ -195,20 +273,15 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
   const fwg = om3 ? filmWbGain(look.film_wb) : null;          // v0.28: the film's WB mode, as if shot in daylight
   const [gr, gg, gb] = fwg ?? (om3 ? [1, 1, 1] : [1 + WB_STEP * ab, 1 + WB_STEP * gm, 1 - WB_STEP * ab]);
   const mx = om3 ? lightMatrix(mono ? { ...look, mix: undefined, swap: undefined } : look) : null;   // OM-3 WB shift, colour mix, Channel Swap: in the camera's own light
-  const fall = om3 && !look.lens_correction ? lensFalloff(w, h) : null;           // OM-3 Vignette Correction Off: the lens's own corners
-  for (let i = 0; i < n; i++) {
-    const p = i * 4, q = i * 3;
-    if (fall || fwg || (!om3 && (ab || gm))) {
+  const fall = om3 && !look.lens_correction ? keptFor(`lens ${w} ${h}`, () => [lensFalloff(w, h)])[0] : null;           // OM-3 Vignette Correction Off: the lens's own corners
+  const recolored = fall || fwg || (!om3 && (ab || gm));
+  if (recolored) {
+    for (let i = 0, p = 0, q = 0; i < n; i++, p += 4, q += 3) {
       const f = fall ? fall[i] : 1;
-      img[q] = enc(DEC[s[p]] * gr * f); img[q + 1] = enc(DEC[s[p + 1]] * gg * f); img[q + 2] = enc(DEC[s[p + 2]] * gb * f);
-    } else {
-      img[q] = s[p] / 255; img[q + 1] = s[p + 1] / 255; img[q + 2] = s[p + 2] / 255;
+      img[q] = fastEnc(DEC[s[p]] * gr * f); img[q + 1] = fastEnc(DEC[s[p + 1]] * gg * f); img[q + 2] = fastEnc(DEC[s[p + 2]] * gb * f);
     }
-    if (mx) {
-      const r = LIGHT[(img[q] * LIGHT_N + 0.5) | 0], g = LIGHT[(img[q + 1] * LIGHT_N + 0.5) | 0], b = LIGHT[(img[q + 2] * LIGHT_N + 0.5) | 0];
-      for (let c = 0; c < 3; c++) img[q + c] = fromLight(mx[c][0] * r + mx[c][1] * g + mx[c][2] * b);
-    }
-  }
+  } else if (!mx) for (let p = 0, q = 0; q < n * 3; p += 4, q += 3) { img[q] = UNIT[s[p]]; img[q + 1] = UNIT[s[p + 1]]; img[q + 2] = UNIT[s[p + 2]]; }
+  if (mx) throughLight(img, mx, LIGHT, recolored ? null : s);
   // OM-3 split toning (Tone Balance) and RGB curves: the camera bends its gamma curves, before tone and the 12 colours
   if (om3 && (look.split || look.rgb)) bendSplit(img, n, look.split, OM3_CAL.split, look.tone_balance ?? 0, look.rgb);
   // 2. contrast advice + the look's tone (luminance), 3. 12-sector colour engine, 4. mono
@@ -229,31 +302,7 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
     const t = lut.shift[b], m = lut.satMul[b];
     if (t) { cosS[b] = m * Math.cos(t); sinS[b] = m * Math.sin(t); } else cosS[b] = m;   // most looks turn few colours
   }
-  for (let i = 0; i < n; i++) {
-    const q = i * 3;
-    const r = img[q], g = img[q + 1], b = img[q + 2];
-    let y = 0.299 * r + 0.587 * g + 0.114 * b;
-    let cb = -0.168736 * r - 0.331264 * g + 0.5 * b;
-    let cr = 0.5 * r - 0.418688 * g - 0.081312 * b;
-    if (tl) y = tl[Math.max(0, Math.min(1024, (y * 1024 + 0.5) | 0))];   // luminance only: Cb/Cr untouched
-    const chroma = Math.hypot(cb, cr);
-    if (chroma > 1e-5) {
-      let hd = (Math.atan2(cr, cb) * 180) / Math.PI;
-      if (hd < 0) hd += 360;
-      const bin = Math.min(BINS - 1, (hd * (BINS / 360)) | 0);
-      y += lut.light[bin] * (om3 ? chroma : Math.min(1, chroma / 0.25));
-      const c0 = cb, share = om3 ? hueShare(chroma) : 1;
-      if (share < 1 && lut.shift[bin]) {               // OM-3: a pale colour turns less
-        const t = lut.shift[bin] * share;
-        cb = lut.satMul[bin] * (c0 * Math.cos(t) - cr * Math.sin(t)); cr = lut.satMul[bin] * (c0 * Math.sin(t) + cr * Math.cos(t));
-      } else { cb = c0 * cosS[bin] - cr * sinS[bin]; cr = c0 * sinS[bin] + cr * cosS[bin]; }
-      if (om3) { cb = Math.max(-CHROMA_MAX, Math.min(CHROMA_MAX, cb)); cr = Math.max(-CHROMA_MAX, Math.min(CHROMA_MAX, cr)); }
-    }
-    let R = y + 1.402 * cr, G = y - 0.344136 * cb - 0.714136 * cr, B = y + 1.772 * cb;
-    R = clamp01(R); G = clamp01(G); B = clamp01(B);
-    if (mono) R = G = B = mw[0] * R + mw[1] * G + mw[2] * B;
-    img[q] = R; img[q + 1] = G; img[q + 2] = B;
-  }
+  colorEngine(img, tl, lut, cosS, sinS, om3, mono ? mw : null);
   // OM-3: Sharp and Film Grain are part of the camera's development, before Glow (Soft Focus), Halation, Shading, Border
   if (om3) om3Sharp(img, w, h, look.advice.sharpness ?? 0);
   if (om3 && look.film_grain) om3Grain(img, w, h, look.grain_strength ?? GRAIN_STRENGTH[Math.min(3, look.film_grain)], look.grain_size ?? 2, isBwSwap(look.swap));   // black and white: grey grain
@@ -274,9 +323,11 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
       // OM-3 (calibration card 2, 2026-11-18): the camera's Soft Focus copy is a blur of about sigma 48 camera pixels and
       // adds no light (Glow +3 / +5 fitted 0.18 / 0.33 against the firmware's 0.20 / 0.35, sigma 48, brightness -2 %)
       const bl = om3 ? blurredCopy(img, w, h, w / Math.max(1, Math.round((Math.max(w, h) * 24) / FULL_WIDTH)), 2) : blurredCopy(img, w, h, 160, 1.2);
-      const sh = BLOOM_SHARE[st], lift = om3 ? 1 : 1.08;
+      const sh = BLOOM_SHARE[st], lift = om3 ? 1 : 1.08, [t0, t1, t2] = tint;
       for (let i = 0; i < n * 3; i += 3) {
-        for (let c = 0; c < 3; c++) img[i + c] = clamp01((1 - sh) * img[i + c] + sh * Math.min(1, bl[i + c] * tint[c] * lift));
+        img[i] = clamp01((1 - sh) * img[i] + sh * Math.min(1, bl[i] * t0 * lift));
+        img[i + 1] = clamp01((1 - sh) * img[i + 1] + sh * Math.min(1, bl[i + 1] * t1 * lift));
+        img[i + 2] = clamp01((1 - sh) * img[i + 2] + sh * Math.min(1, bl[i + 2] * t2 * lift));
       }
     }
   }
@@ -288,18 +339,20 @@ export function renderLook(src: ImageData, dst: ImageData, look: Look, opt: Prev
   const gi = om3 ? 0 : GRAINS.indexOf(look.grain);
   const gain = gi > 0 ? (mono ? MONO_GRAIN : COLOUR_GRAIN)[gi] : 0;
   const scale = Math.min(1, w / FULL_WIDTH) * 2.2;   // a little stronger than full-res-viewed-small, so it stays visible
+  if (!gain) {
+    toBytes(img, d);
+    return;
+  }
   for (let i = 0; i < n; i++) {
     const q = i * 3, p = i * 4;
     let r = img[q], g = img[q + 1], b = img[q + 2];
-    if (gain) {
-      let st = (Math.imul(i, 2654435761) + 10) >>> 0;
-      for (let k = 0; k < 3; k++) { st ^= st << 13; st >>>= 0; st ^= st >>> 17; st ^= st << 5; st >>>= 0; }
-      const rnd = (st & 0xffff) - 32768;
-      const y = 0.299 * r + 0.587 * g + 0.114 * b;
-      const m = clamp01(((y * 255) - 36) / (120 - 36)) * 1023;
-      const noise = Math.max(-6682, ((gain * m) / 1024) * rnd / 1024) * scale / 65535;
-      r += noise; g += noise; b += noise;
-    }
+    let st = (Math.imul(i, 2654435761) + 10) >>> 0;
+    for (let k = 0; k < 3; k++) { st ^= st << 13; st >>>= 0; st ^= st >>> 17; st ^= st << 5; st >>>= 0; }
+    const rnd = (st & 0xffff) - 32768;
+    const y = yOf(r, g, b);
+    const m = clamp01(((y * 255) - 36) / (120 - 36)) * 1023;
+    const noise = Math.max(-6682, ((gain * m) / 1024) * rnd / 1024) * scale / 65535;
+    r += noise; g += noise; b += noise;
     d[p] = clamp01(r) * 255 + 0.5; d[p + 1] = clamp01(g) * 255 + 0.5; d[p + 2] = clamp01(b) * 255 + 0.5; d[p + 3] = 255;
   }
 }
@@ -350,15 +403,16 @@ function om3Halation(img: Float32Array, w: number, h: number, level: number, rad
   const E = new Float64Array(GW * GH), Bs = new Float64Array(GW * GH), N = new Float64Array(GW * GH);
   const FW = Math.ceil(Wc / 16), FH = Math.max(1, Math.ceil(Hc / 16));      // radius: 16 px cells
   const Ef = radius ? new Float64Array(FW * FH) : null, Yf = radius ? new Float64Array(FW * FH) : null, Nf = radius ? new Float64Array(FW * FH) : null;
-  const Yof = (q: number) => 255 * (0.299 * img[q] + 0.587 * img[q + 1] + 0.114 * img[q + 2]);
-  for (let y = 0; y < h; y++) {
-    const gy = Math.min(GH - 1, ((y + 0.5) * sc / 64) | 0);
-    for (let x = 0; x < w; x++) {
-      const g = gy * GW + Math.min(GW - 1, ((x + 0.5) * sc / 64) | 0), Y = Yof((y * w + x) * 3);
+  const across = (cells: number, px: number) => Int32Array.from({ length: w }, (_, x) => Math.min(cells - 1, ((x + 0.5) * sc / px) | 0));
+  const col = across(GW, 64), colF = across(FW, 16);
+  for (let y = 0, q = 0; y < h; y++) {
+    const row = Math.min(GH - 1, ((y + 0.5) * sc / 64) | 0) * GW, rowF = Math.min(FH - 1, ((y + 0.5) * sc / 16) | 0) * FW;
+    for (let x = 0; x < w; x++, q += 3) {
+      const g = row + col[x], Y = 255 * yOf(img[q], img[q + 1], img[q + 2]);
       if (Y > HL.T) E[g] += Y - HL.T;
       Bs[g] += Y; N[g]++;
       if (Ef) {
-        const f = Math.min(FH - 1, ((y + 0.5) * sc / 16) | 0) * FW + Math.min(FW - 1, ((x + 0.5) * sc / 16) | 0);
+        const f = rowF + colF[x];
         if (Y > HL.T) Ef[f] += Y - HL.T;
         Yf![f] += Y; Nf![f]++;
       }
@@ -441,17 +495,23 @@ function om3Halation(img: Float32Array, w: number, h: number, level: number, rad
     Wt = Yf!.map((b) => Math.min(255, HL.WMUL * (255 - b)));
   }
   if (!G.some((x) => x >= 1)) return 'none';
-  const lerp = (A: Float64Array, cx: number, cy: number) => {
-    const fx = Math.max(0, Math.min(CW - 1, (cx - CELL / 2) / CELL)), fy = Math.max(0, Math.min(CH - 1, (cy - CELL / 2) / CELL));
-    const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(CW - 1, x0 + 1), y1 = Math.min(CH - 1, y0 + 1), tx = fx - x0, ty = fy - y0;
-    return (A[y0 * CW + x0] * (1 - tx) + A[y0 * CW + x1] * tx) * (1 - ty) + (A[y1 * CW + x0] * (1 - tx) + A[y1 * CW + x1] * tx) * ty;
+  // each pixel's place between the cells' centers, the same for every row and column
+  const between = (len: number, cells: number) => {
+    const at = new Int32Array(len), next = new Int32Array(len), part = new Float64Array(len);
+    for (let i = 0; i < len; i++) {
+      const f = Math.max(0, Math.min(cells - 1, ((i + 0.5) * sc - CELL / 2) / CELL));
+      at[i] = f | 0; next[i] = Math.min(cells - 1, at[i] + 1); part[i] = f - at[i];
+    }
+    return { at, next, part };
   };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const cx = (x + 0.5) * sc, cy = (y + 0.5) * sc, g = lerp(G, cx, cy);
+  const X = between(w, CW), V = between(h, CH);
+  for (let y = 0; y < h; y++) for (let x = 0, r0 = V.at[y] * CW, r1 = V.next[y] * CW, ty = V.part[y]; x < w; x++) {
+    const a = r0 + X.at[x], b0 = r0 + X.next[x], a1 = r1 + X.at[x], b1 = r1 + X.next[x], tx = X.part[x];
+    const g = (G[a] * (1 - tx) + G[b0] * tx) * (1 - ty) + (G[a1] * (1 - tx) + G[b1] * tx) * ty;
     if (g <= 0) continue;
     const q = (y * w + x) * 3, r = img[q] * 255, gg = img[q + 1] * 255, b = img[q + 2] * 255;
-    let Y = 0.299 * r + 0.587 * gg + 0.114 * b, Cb = -0.168736 * r - 0.331264 * gg + 0.5 * b, Cr = 0.5 * r - 0.418688 * gg - 0.081312 * b;
-    const c = (g * lerp(Wt, cx, cy)) / 256;
+    let Y = yOf(r, gg, b), Cb = cbOf(r, gg, b), Cr = crOf(r, gg, b);
+    const c = (g * ((Wt[a] * (1 - tx) + Wt[b0] * tx) * (1 - ty) + (Wt[a1] * (1 - tx) + Wt[b1] * tx) * ty)) / 256;
     Y += ((255 - Y) * g * HL.KY) / 65536;
     if (!grey) { Cb = Math.max(-128, Math.min(127, Cb + (c * HL.KCB) / 256)); Cr = Math.max(-128, Math.min(127, Cr + (c * HL.KCR) / 256)); }   // black and white: no colour (firmware hl_c0)
     img[q] = clamp01((Y + 1.402 * Cr) / 255); img[q + 1] = clamp01((Y - 0.344136 * Cb - 0.714136 * Cr) / 255); img[q + 2] = clamp01((Y + 1.772 * Cb) / 255);
@@ -599,7 +659,18 @@ function grainTile(size: number): Float32Array[] {
 function om3Grain(img: Float32Array, w: number, h: number, strength: number, size: number, grey = false) {
   if (!strength) return;
   // black and white (grey): the firmware's grey tile (tg_own + 8), no Cb / Cr
-  const gy = GRAIN_GAIN[Math.min(5, strength)] / 1024, gc = grey ? 0 : 0.86 * 0.4375 * gy, tiles = grainTile(Math.max(1, Math.min(3, size)));
+  const gy = GRAIN_GAIN[Math.min(5, strength)] / 1024, gc = grey ? 0 : 0.86 * 0.4375 * gy, sized = clamp(size, 1, 3);
+  const [nY, nB, nR] = keptFor(`grain ${w} ${h} ${sized}`, () => grainFields(w, h, sized));
+  for (let i = 0, q = 0; i < w * h; i++, q += 3) {
+    const r = img[q], g = img[q + 1], b = img[q + 2];
+    const Y = clamp01(yOf(r, g, b) + gy * nY[i]);
+    const cb = cbOf(r, g, b) + gc * nB[i], cr = crOf(r, g, b) + gc * nR[i];
+    img[q] = clamp01(redOf(Y, cr)); img[q + 1] = clamp01(greenOf(Y, cb, cr)); img[q + 2] = clamp01(blueOf(Y, cb));
+  }
+}
+/** The grain over a w x h preview, Y, Cb and Cr. */
+function grainFields(w: number, h: number, size: number): Float32Array[] {
+  const tiles = grainTile(size);
   const sc = Math.max(1, FULL_WIDTH / Math.max(w, h));   // camera pixels per preview pixel
   // per plane: the mean of the tile over each preview pixel's footprint (rows summed, then a running sum along the row)
   const field = (t: Float32Array, TW: number, TH: number, k: number, ky = k) => {
@@ -619,11 +690,5 @@ function om3Grain(img: Float32Array, w: number, h: number, strength: number, siz
     }
     return out;
   };
-  const nY = field(tiles[0], GT_W, GT_H, 1), nB = field(tiles[1], GT_W / 2, GT_H, 2, 1), nR = field(tiles[2], GT_W / 2, GT_H, 2, 1);
-  for (let i = 0; i < w * h; i++) {
-    const q = i * 3, r = img[q], g = img[q + 1], b = img[q + 2];
-    const Y = clamp01(0.299 * r + 0.587 * g + 0.114 * b + gy * nY[i]);
-    const cb = -0.168736 * r - 0.331264 * g + 0.5 * b + gc * nB[i], cr = 0.5 * r - 0.418688 * g - 0.081312 * b + gc * nR[i];
-    img[q] = clamp01(Y + 1.402 * cr); img[q + 1] = clamp01(Y - 0.344136 * cb - 0.714136 * cr); img[q + 2] = clamp01(Y + 1.772 * cb);
-  }
+  return [field(tiles[0], GT_W, GT_H, 1), field(tiles[1], GT_W / 2, GT_H, 2, 1), field(tiles[2], GT_W / 2, GT_H, 2, 1)];
 }
