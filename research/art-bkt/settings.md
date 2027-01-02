@@ -26,18 +26,23 @@ Camera, film8 on the SD card build, RAW+JPEG, 9 brackets in three quick sets of 
 log, normal power-off. COLOR 1 on with COLOR 2 to 4 and FILM 2 to 4 (3 of 7), COLOR 1 on with COLOR 2 to 4 (3 of 4), FILM 2 on with
 COLOR 2 and COLOR 4 (3 of 3). Each of the 42 frames had its own look by eye, its own name and its own XMP look.
 
+Camera, rel2 on the SD card build, JPEG, COLOR 1 on, 89 photos in 6 brackets: COLOR 2 (Glow / Clarity 5), COLOR 3 (Border 5,
+Halation 5) and COLOR 4 (Color Mix, grain 5) in 3 quick brackets of 4, the same with all 20 films (2 of 24), and with 5 of the
+camera's profiles and filters too (1 of 29). No restart, no warning, normal power-off. Each setting only on its own profile's
+frames, and every name and XMP look right. Halation: no photo waited or lost its glow.
+
 | Setting | Photo code | State shared between photos | Risk found by reading | Emulator | Camera |
 |---|---|---|---|---|---|
 | Film Grain, Grain Size | `xb_wl`, `xb_tex`, `xb_dev`, `xb_sel2`, `xb_c1e` | `xb_fx1` per CPU; `TG_OWN` and the tile maker's variables while a texture is made; the 4-entry texture cache. The rest is in the job (`JOB_GRAIN`) | Was high: set-up and development shared state with no owner. Now low: two photos would have to make a texture at once. In the traces of 2 brackets only one CPU made them | `grain-photos-made-together-keep-their-own-texture` | No restart in 15 brackets with COLOR 1 to 4 (fix4). Grain only on the grain profiles' frames in 6 brackets (film7) |
 | Grain's processing choice | `fd_dec` | none: it reads the photo's own record | Low | `grain-photo-with-drive-priority-takes-detail` | |
-| Halation, Halation Radius | `xb_gs`, then `hr_run` | `HR_WRK` and `hr_*`, locked by `hr_busy` | Medium. A second photo waits, 3 s at most, then has no glow. Time and order with many frames unknown | `photo-passes-get-their-own-photos-job`: its own profile's level | |
-| Glow / Clarity | `xb_cap` flag 0x80, `xb_wt` | none | Low. Stock's Soft Focus pass: stock memory use with many frames unknown | | |
-| Border | `xb_gs`, then `BD_RUN` | none seen (no stored globals in `borders.s`) | Low | `photo-passes-get-their-own-photos-job` | |
+| Halation, Halation Radius | `xb_gs`, then `hr_run` | `HR_WRK` and `hr_*`, locked by `hr_busy` | Medium. A second photo waits, 3 s at most, then has no glow. Time and order with many frames unknown | `photo-passes-get-their-own-photos-job`: its own profile's level | Only on its own frames, none without glow, in 6 brackets. 3 of them had 2 such frames (rel2) |
+| Glow / Clarity | `xb_cap` flag 0x80, `xb_wt` | none | Low. Stock's Soft Focus pass: stock memory use with many frames unknown | | Only on its own frames in 6 brackets (rel2) |
+| Border | `xb_gs`, then `BD_RUN` | none seen (no stored globals in `borders.s`) | Low | `photo-passes-get-their-own-photos-job` | Only on its own frames in 6 brackets (rel2) |
 | Hue / Luminance | `hl_go` | none seen (values on the stack) | Low | | |
 | Saturation, Contrast, Highlight / Shadow / Midtone | stock's own COLOR values | not traced per frame | | | |
 | Split Toning, Tone Balance, RGB Curves | `st_run`, `cv_set` | `GS_DATA` per CPU, locked. Without the lock: `cv_pb`, not locked | Low. `cv_pb` is live view's (CPU 2 in every trace) and a photo has CPU 0's own area. To mix, one photo's build must break into another's while live view builds. The same on `main` | | |
 | Blacks / Whites | `tone`, `tw_go` | `tw_tab` per CPU, locked | Low | | |
-| Color Mix, Channel Swap, Black and White | `mx_go` | only a counter (`mx_n`) | Low | | |
+| Color Mix, Channel Swap, Black and White | `mx_go` | only a counter (`mx_n`) | Low | | Each frame its own mix in 6 brackets (rel2). Black and white on COLOR 1 only (film7, film8) |
 | WB shift, WB mode / Kelvin | `fw_wbg` | `jp_wb`, written at capture only | Low for a restart. WB shift per frame (`jp_frame`). WB mode / Kelvin: one for the shot | | |
 | Sharpness, Noise Filter, Shading Comp. | `xb_nr`, `jp_frame` | none | Low for a restart. Per frame, but Shading Comp. one for the shot | | |
 | Shading (vignette) | stock's own | not traced per frame | | | |

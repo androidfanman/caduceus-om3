@@ -43,9 +43,9 @@ Open points: `research/art-bkt/followups.md`.
 |---|---|---|
 | film7 | 11 brackets, 7 other saves: films with films, with COLOR and with Art Filters, RAW+JPEG | No restart. Every look right. XMP look wrong in 4 quickly taken grain frames |
 | film8 (`CADUCEUS.BIN` sha256 `2941764a0cfc`) | 9 brackets in quick sets: 7, 4 and 3 frames. One RAW developed on a film that was not on | No restart. Look, name and XMP right in all 43 photos |
+| rel2, without the trace code (`CADUCEUS.BIN` sha256 `e574a90e5087`) | 6 brackets, JPEG: 3 of 4, 2 of 24 (COLOR 1 to 4 and all films), 1 of 29 (5 of the camera's own too). Glow / Clarity, Border with Halation, Color Mix with grain on COLOR 2 to 4 | No restart. Look, name and XMP right in all 89 photos |
 
 **Limits**
 - Shading Comp. and WB mode / Kelvin are one value for the whole bracket. WB shift is per frame.
-- One freeze at power-off after 10 brackets (fix3 build), not explained, not seen in 7 later power-offs.
-- Not on a camera yet: Glow / Clarity, Border and Color Mix in a bracket, all 24 profiles or 48 frames, JPEG only with the
-  films, the firmware build.
+- One freeze at power-off after 10 brackets (fix3 build), not explained, not seen in 8 later power-offs.
+- Not on a camera yet: 48 frames (29 is the most), the firmware build.

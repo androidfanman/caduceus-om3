@@ -5,7 +5,7 @@
   already takes rows 768 to 1535 in `tg_dup` (1.5 ms against 23 ms). Not measured: its cost for many small blocks.
 - **Dropped:** one tile for a whole bracket. Each photo would get the same pattern, and 4.7 MB of image memory would be
   held between photos.
-- **Open:** one freeze at power-off after 10 brackets (fix3 build). Not seen again in 7 later power-offs (fix4 to film8). The trace
+- **Open:** one freeze at power-off after 10 brackets (fix3 build). Not seen again in 8 later power-offs (fix4 to rel2). The trace
   code that recorded what each task waited for is out again (last in commit `dcc4dba1`).
 - **Open:** WB mode and Kelvin per frame (`settings.md`, Limits). It needs the gains made again for each frame.
 
