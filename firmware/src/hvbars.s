@@ -1085,7 +1085,7 @@ mw_gen:
  add mw_hue,d0
  mov d0,(28,sp)
  mov (12,sp),d0                   /* the background: K, W, alpha */
- add -MW_IN,d0
+ add -MW_LOW,d0
  mov MW_SATK,d1
  mul d1,d0
  asr 10,d0
@@ -1325,7 +1325,7 @@ mw_gen:
  add 40,a0
  bra 53f
 51:
- add HS_RIM - MW_IN,d2
+ add HS_RIM - MW_LOW,d2
  bge 52f
  clr d2
 52:

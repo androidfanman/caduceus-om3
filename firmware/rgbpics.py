@@ -338,15 +338,16 @@ def streams():
 
 MX_ANG = (30, 150, -90)      # the Mix page's dots: red, green, blue where the camera's color wheel has them (y up)
 MX_DEG = 5                    # degrees a hue step, counterclockwise: red toward yellow, green toward cyan, blue toward purple
-MX_R, MX_RS64 = 79, 314       # a dot's radius at strength 0, a strength step x 64: keep in sync with colourmix.inc MXR, MXRS64
+MX_R, MX_RS64 = 84, 282       # halfway from MX_IN to the rim: a dot's radius at strength 0, a strength step x 64: keep in sync with colourmix.inc MXR, MXRS64
 MX_SIZE = 320                 # the wheel's picture, square
 MX_GREY = 219                 # the full colors' brightest channel, and the rim's gray
 MX_RIMSAT = 0.62              # the color's part in the rim, the rest is MX_GREY
 # the background (#306): solid, from the inner ring out. The color's part at saturation -10 and +10, the rest is gray, and
 # the whole then darkened. Inside the inner ring no value is reached: nothing is painted there.
 MX_SAT, MX_MID, MX_DIM = (0.05, 1.0), 200, 0.75
-MX_IN = 30                    # the inner ring's radius, a dot's at saturation -10
-MX_RING = (0.5, 255, 0.59)    # the white rings at saturation -10 and 0: half the line's width in pixels, its gray, how opaque
+MX_IN = 30                    # the inner ring's radius: the background's edge
+MX_LOW = 40                   # a dot's radius at saturation -10, as far from the inner ring as the one at +10 is from the rim
+MX_RING = (0.5, 255, 0.59)    # the white rings at the background's edge and at saturation 0: half the line's width in pixels, its gray, how opaque
 MX_TICK = (8, 2, 1)           # the tick at a color's start: half its length and width with its black edge, half its white's width
 MX_RIM = (148.5, 10.3)        # the wheel's radius and the rim's width, in pixels
 MX_SHADOW = (0.37, 11, 1.8)   # its alpha at the edge, its width in pixels, the power it fades with
@@ -407,7 +408,7 @@ def mixwheel():
         r, g, b = mix_hue(j, max(-color_mix.MAX, min(color_mix.MAX, d / MX_DEG)))
         hue.append(f' .byte {b}, {g}, {r}')
     reach = round(color_mix.MAX * MX_RS64 / 64)
-    assert MX_IN == MX_R - reach, 'the inner ring marks the lowest saturation'
+    assert MX_LOW == MX_R - reach, 'a dot sits on its own color'
     assert len(thin(MX_DIV)) <= 8 * (MX_TICK[1] + 0.5), 'mw_gen skips what is farther from an axis than a tick is wide'
     sat0, sat1 = (round(256 * s * MX_DIM) for s in MX_SAT)
     rims, edges, divs, rings = 10, 8 * MX_SHADOW[1] + 6, thin(MX_DIV), thin(MX_RING)
@@ -415,7 +416,7 @@ def mixwheel():
     return [f' .set {n}, {v}' for n, v in (
         ('MW_SIZE', MX_SIZE), ('MW_HALF', MX_SIZE - 1),     # MW_HALF: half pixels from the middle to the last pixel's
         ('MW_NEAR', (2 * (MX_IN - 1)) ** 2), ('MW_FAR', (edge0 + edges - 1) ** 2 // 16),  # the painted radii, in half pixels, squared
-        ('MW_IN', 16 * MX_IN), ('MW_ZERO', 16 * MX_R), ('MW_SAT0', sat0), ('MW_SAT1', sat1),
+        ('MW_IN', 16 * MX_IN), ('MW_LOW', 16 * MX_LOW), ('MW_ZERO', 16 * MX_R), ('MW_SAT0', sat0), ('MW_SAT1', sat1),
         ('MW_SATK', round(1024 * (sat1 - sat0) / (16 * 2 * reach))),
         ('MW_GREY0', round(256 * MX_MID * MX_DIM)), ('MW_GREYK', MX_MID),
         ('MW_RIM', rim0), ('MW_RIMN', rims), ('MW_EDGE', edge0), ('MW_DIVN', len(divs)), ('MW_RINGN', len(rings)),
@@ -427,7 +428,7 @@ def mixwheel():
         [f' .byte {round(math.atan(i / 256) * 256 / math.pi)}' for i in range(257)] + [' .balign 4']
 
 
-# the H / S / L page's wheel (#307): the 12 colors' sections. A dot is MX_IN out at a slider's lowest step and as far out as
+# the H / S / L page's wheel (#307): the 12 colors' sections. A dot is MX_LOW out at a slider's lowest step and as far out as
 # Color Mix's at its highest (hvbars.s hs_xy). The rim's colors, yellow first, clockwise: LookLab's wheel's.
 HS_RIM = ('f2d600', 'f59a00', 'f05a00', 'e0102a', 'd4157a', '7a33cc', '1f5fe0', '1d96e0', '16c0d0', '18b583', '2fae3a', '9cc414')
 HS_STEPS = 11                 # a slider's, -5 to +5
@@ -450,7 +451,7 @@ def hslwheel():
                 tab.append([min(255, max(0, x + mkhbar.HV_DY[c][l])) for x in mkhbar.HV_S[c][h][s]])
             tab.append(list(bytes.fromhex(HS_RIM[c])))
     return [f' .set {n}, {v}' for n, v in (
-        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_IN), ('HS_RS64', round(64 * step)), ('HS_RIM', round(16 * (MX_RIM[0] - MX_RIM[1] - 0.5))),
+        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', round(16 * (MX_RIM[0] - MX_RIM[1] - 0.5))),
         ('HS_STEPK', round(1024 * 256 / (16 * step))), ('HS_TABN', 12 * 4 * (HS_STEPS + 1)))] + \
         [' .balign 4', 'hs_unit:'] + [f' .short {x}, {y}' for x, y in unit] + \
         ['hs_tab:'] + [f' .byte {b}, {g}, {r}, 0' for r, g, b in tab]

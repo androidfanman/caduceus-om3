@@ -902,14 +902,14 @@ OPEN_MIX = f's1 wait wait ok wait ok wait {PM_DOWN("Color Mix")}'
 # CPU 1 draws our dots on the Color Mix page's wheel (hvbars.s hv_mx), which om-emu does not run: it shows the camera's
 # own wheel. These check what CPU 0 hands it in hv_mxs. That is 1 on the page, the chosen color, then each dot's x, y
 # from the center, y up. The numbers are kept apart
-# from rgbpics.py's on purpose. A hue step is 5 degrees. The radius is 79 + 314 / 64 a strength step,
-# 30 at -10 (the inner ring) and 128 at +10. Our own layer must
+# from rgbpics.py's on purpose. A hue step is 5 degrees. The radius is 84 + 282 / 64 a strength step,
+# 40 at -10 and 128 at +10, as far from the inner ring as from the rim. Our own layer must
 # be clear over the wheel: the camera's own wheel shows, with the same luma as on the Color wheel page.
 def MIX_DOTS(chosen, *mix):
     """hv_mxs for the chosen color (0..2) and hue, strength of red, green, blue."""
     out = [1, chosen]
     for j, start in enumerate((30, 150, -90)):
-        a, r = math.radians(start + 5 * mix[2 * j]), 79 + (mix[2 * j + 1] * 314 + 32 >> 6)
+        a, r = math.radians(start + 5 * mix[2 * j]), 84 + (mix[2 * j + 1] * 282 + 32 >> 6)
         out += [round(1024 * f(a)) * r + 512 >> 10 for f in (math.cos, math.sin)]
     return f'expect:mem:{{hv_mxs}}={"".join((v & 0xffffffff).to_bytes(4, "little").hex() for v in out)}'
 MIX_DOTS_OFF = 'expect:mem:{hv_mxs}=00000000'
@@ -918,7 +918,7 @@ MIX_DOTS_FOLLOW = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} sub+1 wait {MIX_
                    f'{"main-1 wait " * 10}{MIX_DOTS(2, 1, 1, 0, 0, 0, -10)} main-1 wait {MIX_DOTS(2, 1, 1, 0, 0, 0, -10)} '
                    f'info wait {"sub-1 wait " * 10}{MIX_DOTS(1, 1, 1, -10, 0, 0, -10)} sub-1 wait {MIX_DOTS(1, 1, 1, -10, 0, 0, -10)} '
                    f'info wait {MIX_DOTS(0, 1, 1, -10, 0, 0, -10)} poweroff')
-# red's dot stays on the inner ring (Sat -10), then on the outer one (Sat 0), at every Hue
+# red's dot stays at its lowest radius (Sat -10), then on the outer ring (Sat 0), at every Hue
 MIX_DOTS_RINGS = (f'{OPEN_MIX} {"main-1 wait " * 10}{"sub-1 wait " * 10}'
                   + ' '.join(f'{MIX_DOTS(0, h, -10, 0, 0, 0, 0)} sub+1 wait' for h in range(-10, 11)) + ' ' + 'main+1 wait ' * 10
                   + ' '.join(f'{MIX_DOTS(0, h, 0, 0, 0, 0, 0)} sub-1 wait' for h in range(10, -11, -1)) + ' poweroff')
@@ -5567,7 +5567,7 @@ def run_mixwheel(emu, build, out, card0):
 
 def run_hslwheel(emu, build, out, card0):
     """mw_gen's three H / S / L wheels against the same ones from their geometry: in each color's 30 degrees the step's 11 colors,
-    the other two at 0 (card/mkhbar.py rgba), from the inner ring to the highest dot, and the rim."""
+    the other two at 0 (card/mkhbar.py rgba), from the lowest dot's radius to the highest's, and the rim."""
     import numpy as np
     import rgbpics as rp
     d = out / HSLWHEEL
@@ -5592,7 +5592,7 @@ def run_hslwheel(emu, build, out, card0):
             steps = np.array([(mkhbar.rgba(c, *(v if i == f else 0 for i in range(3))) >> np.array([24, 16, 8])) & 255 for v in range(-5, 6)])
             rim = np.array(list(bytes.fromhex(rp.HS_RIM[c])))
             for i in range(3):
-                inside = np.interp(r, np.linspace(30, 128, 11), steps[:, i])
+                inside = np.interp(r, np.linspace(40, 128, 11), steps[:, i])
                 at = cover(r - rp.MX_RIM[0] + rp.MX_RIM[1])
                 color[..., i] = np.where(section == c, inside * (1 - at) + rim[i] * at, color[..., i])
         errors += [f'{name}: {e}' for e in wheel_errors(res[name], color, cover(r - rp.MX_IN), [*((g, white) for g in rings), (lines, gray)], {
@@ -5602,7 +5602,7 @@ def run_hslwheel(emu, build, out, card0):
 
 def run_hsldots(emu, build, out, card0):
     """What hv_wbg (CPU 1's renderer, run here with the graphics engine's calls stubbed) draws on the H / S / L page: the step's
-    picture, the line's 13 points, then each dot, the chosen color's 11 steps and its dot, 30 pixels out at -5, 79 at 0 and
+    picture, the line's 13 points, then each dot, the chosen color's 11 steps and its dot, 40 pixels out at -5, 84 at 0 and
     128 at +5. Without one chosen color, or off the page, the camera's own wheel."""
     d = out / HSLDOTS
     d.mkdir(parents=True, exist_ok=True)
@@ -5646,7 +5646,7 @@ def run_hsldots(emu, build, out, card0):
                 errors.append(f"{name}: not the camera's wheel: {drawn}")
             continue
         def place(c, v, left=0.0, down=0.0):
-            a, out_ = math.radians(90 - 30 * c), 30 + 9.8 * v
+            a, out_ = math.radians(90 - 30 * c), 40 + 8.8 * v
             return center + (out_ * math.cos(a) + left) * scale, 300 + out_ * math.sin(a) + down
         want = [(351 + c, *place(c, v, -10, -14)) for c, v in enumerate(values)]
         want += [(375, *place(chosen, v, -5, -11)) for v in range(11)]
