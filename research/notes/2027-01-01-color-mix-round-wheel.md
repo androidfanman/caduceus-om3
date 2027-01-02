@@ -1,0 +1,25 @@
+---
+date: 2027-01-01
+status: emulator
+areas: [tone-colour]
+branch: feature/color-mix-round-wheel
+issues: [306, 303]
+---
+
+## The round Color Mix wheel: rings, ticks and joined dots (#306)
+Replaces the look of [the wheel as one picture](2026-12-23-color-mix-wheel-as-one-picture.md). How the picture is made, kept and freed is
+unchanged. **Not camera-tested.** om-emu does not run the renderer on CPU 1, so the look, the speed and the time the painting takes show on the camera only.
+
+- **The shape** is a circle of radius 148.5 with the rim 10.3 pixels wide, no longer 12 flat sides. The rim keeps its muted colors (`MX_RIMSAT`).
+- **The background** is solid. It runs from gray at the inner ring to the full hue at the rim, then all of it is darkened to 75 % (`MX_SAT`,
+  `MX_MID`, `MX_DIM`). Inside the inner ring no value is reached, so nothing is painted there.
+- **Dots:** radius 79 + 314 / 64 a Sat step: 30 at -10, 79 at 0, 128 at +10 (`MX_R`, `MX_RS64`). At +10 a dot ends just inside the rim.
+  `mx_pub` rounds to the nearest pixel now. It cut off before, which put a dot up to a pixel inside its ring.
+- **Marks:** white rings at Sat 0 and -10, and a white tick with a black edge at each color's start. They replace the start rings.
+- **Lines between the dots:** `hv_mx` puts the three dots into the view's 13-point path, round and round, and draws it twice: 5 pixels
+  in the view's dark line paint, then 2 pixels in white. The white is the view's own fill paint, 0x62f4916c, set opaque and back to half alpha after,
+  because the H/S/L page fills its shape with it. No path, paint or picture is made for a click.
+- **Line joins** are set to bevel for these lines and back to miter. A miter would stick out past a dot where two lines meet at a sharp angle.
+- **The row's cell:** light lines between the thirds, and black lines joining the dots.
+- **LookLab** keeps its wheel until #310. `webapp/tests/mixwheel.test.ts` compares only the numbers both still share.
+- **Tests:** `mix-page-wheel-painted-as-designed` (the picture), `mix-page-dots-follow-the-dials-and-info`, `mix-page-dots-stay-on-their-rings`.

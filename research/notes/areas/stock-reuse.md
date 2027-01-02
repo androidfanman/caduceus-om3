@@ -113,6 +113,9 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - vgModifyPathCoords 0x617b4a5b: `[d2,d3,a2,a3],28`, d0 path, d1 first segment, a0 floats, a1 count. Camera-tested (same entry).
 - vgScale 0x617b422b and vgSetf 0x617b4277: `[d2,d3],12`, d0 / d1 the arguments. Camera-tested (same entry).
 - vgTranslate 0x617b4211: `[d2,d3],12`, d0 / d1 the floats x / y. vgLoadIdentity 0x617b41b3: `[],4`, no arguments. Camera-tested (same entry).
+- vgSetColor 0x617b4c29: `[d2,d3],12`, d0 paint, d1 the color, R in the top byte, alpha in the low one. Emulator does not run it, not camera-tested ([round wheel](../2027-01-01-color-mix-round-wheel.md)).
+- The wheel view's fill paint *(0x62f4916c), white at half alpha, made as the view opens and freed with it. The H/S/L page fills its shape with it, so a user of it puts the color back (same entry).
+- vgSeti 0x1112 is the line join (0x1800 miter, 0x1801 round, 0x1802 bevel). The wheel's renderer never sets it, so it is the miter there (analysis, same entry).
 - vgSetPaint 0x617b4bf0: `[d2,d3],12`, d0 paint, d1 what it is for (1 lines, 2 fills). vgDrawPath 0x617b4b85: `[d2,d3,a2],20`, d0 path, d1 the same. Both addresses are past the routine's own prologue. Camera-tested (same entry).
 - Floats in d0 and d1, result d0, `[],0`: from a whole number 0x6004c256, add 0x6004c188, multiply 0x6004c1ad. Round to a whole float 0x61051866, `[d2,d3],12`. Camera-tested (same entry).
 
