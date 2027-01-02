@@ -435,6 +435,8 @@ HS_STEPS = 11                 # a slider's, -5 to +5
 # the Split toning page's wheel (#308), in the same picture: its background from gray to SP_DIM of the band's colors, and its rings and dot
 SP_GRAY, SP_DIM = 112, 0.75     # the gray at strength 0: MX_DIM of 150. The colors at 10, as mw_gen has them
 SP_CELL = 40                  # a ring's or the dot's square
+HS_PART = 280                 # a step's colors, square: they end under the band
+SP_X = MX_SIZE + HS_PART       # the small ones, in the column right of them: a ring in each color, a white one, the dot, a gray square
 SP_RING = ((17, 11), (16, 12), (15, 12.6))   # a ring's radii, outside and inside: black, over it white, over it its color
 SP_DOT = (8, 6.5)             # the dot's, black, then white
 HS_SLOT = 14                  # its place in the camera's table of 15 pictures. Color Mix's is 0. No page of this graphics mode uses either
@@ -460,13 +462,16 @@ def hslwheel():
         alpha = max(black, white)
         return round(255 * alpha) | round(255 * white * (1 - hue) / alpha if alpha else 0) << 8 | round(255 * hue / alpha if alpha else 0) << 16
 
+    near, far = (HS_PART - MX_SIZE) // 2, (HS_PART + MX_SIZE) // 2     # a part's middle from part 0's
+    parts = (1, (far, near)), (2, (near, far)), (3, (far, far))
+    assert 2 * (rim + 16) <= 16 * HS_PART and SP_X + SP_CELL <= 2 * MX_SIZE and 15 * SP_CELL <= 2 * MX_SIZE
     cells = [cell(i) for i in range(math.ceil((SP_RING[0][0] + 0.5) ** 2 / 2))]
     unit = [(round(1024 * math.cos(math.radians(90 - 30 * c))), round(1024 * math.sin(math.radians(90 - 30 * c)))) for c in range(12)]
     return [f' .set {n}, {v}' for n, v in (
-        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', rim), ('HS_BACK', rim + 24), ('HS_RAD0', first),
-        ('HS_RADB', 4 * 48 * ((rim + 24 - first) // 8 + 2)),
+        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', rim), ('HS_BACK', rim + 16), ('HS_RAD0', first),
+        ('HS_RADB', 4 * 48 * ((rim + 16 - first) // 8 + 2)),
         ('HS_STEPK', round(1024 * 256 / (16 * step))),
-        ('SP_GRAY', SP_GRAY), ('SP_CELL', SP_CELL), ('SP_CELLN', len(cells)), ('SP_DOTN', math.ceil((SP_DOT[0] + 0.5) ** 2 / 2)), ('SP_DOT', 13),
+        ('SP_GRAY', SP_GRAY), ('SP_CELL', SP_CELL), ('SP_CELLN', len(cells)), ('SP_DOTN', math.ceil((SP_DOT[0] + 0.5) ** 2 / 2)), ('SP_DOT', 13), ('SP_GRAYN', 14), ('SP_X', SP_X), ('HS_PART', HS_PART), *((f'HS_P{i}', 4 * (x + 2 * MX_SIZE * y)) for i, (x, y) in parts),
         ('SP_RING', round((SP_RING[0][0] + SP_RING[0][1]) / 2)))] + \
         [' .balign 4', 'hs_unit:'] + [f' .short {x}, {y}' for x, y in unit] + \
         ['hs_rim:'] + [f' .long 0x{c}ff' for c in (*HS_RIM, 'ffffff')] + ['mw_cell:'] + [f' .long 0x{v:x}' for v in cells]

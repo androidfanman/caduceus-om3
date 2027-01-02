@@ -5447,9 +5447,9 @@ def run_grainmix(emu, build, out, card0):
 
 
 def wheel_call(build, name, dest, wheel):
-    """run_ncall's call of mw_gen: the picture of `wheel` (0 Color Mix's, 1 the H / S / L page's, two parts wide and three high) to dest."""
+    """run_ncall's call of mw_gen: the picture of `wheel` (0 Color Mix's, 1 the H / S / L page's, two wheels wide and high) to dest."""
     import rgbpics as rp
-    size, block = 4 * rp.MX_SIZE ** 2 * (6 if wheel else 1), 0x10000
+    size, block = 4 * rp.MX_SIZE ** 2 * (4 if wheel else 1), 0x10000
     return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': 1, 'regs': {'a0': dest, 'd0': wheel},
             'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f068']],
             'read': [[dest + a, min(block, size - a)] for a in range(0, size, block)]}
@@ -5539,8 +5539,8 @@ def run_mixwheel(emu, build, out, card0):
     seen = (int(o['regs']['d0'], 16), o['count'][0], *(int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem']))
     if seen != (width, 1, width, dest, handle, dest):
         errors.append(f"the H / S / L page's picture: result, paintings, its place and memory, Color Mix's: {seen}")
-    if int(res['its height']['regs']['d0'], 16) != 3 * n:
-        errors.append(f"the H / S / L page's picture is {int(res['its height']['regs']['d0'], 16)} high, not {3 * n}")
+    if int(res['its height']['regs']['d0'], 16) != width:             # the camera showed nothing of one of 640 x 960
+        errors.append(f"the H / S / L page's picture is {int(res['its height']['regs']['d0'], 16)} high, not {width}")
     for name, want in asked.items():
         o = res[name]
         image, memory = (int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem'])
@@ -5588,7 +5588,11 @@ def run_hslwheel(emu, build, out, card0):
     if isinstance(res, str):
         return HSLWHEEL, [res]
     n, picture = rp.MX_SIZE, wheel_pixels(res['wheel'])
-    band, *steps_colors, small = (picture[j * n:(j + 1) * n, i * n:(i + 1) * n] for j in range(3) for i in range(2))
+    split, p = picture[:n, :n], rp.HS_PART                           # the band, with the Split toning page's colors in it
+    steps_colors = [np.pad(picture[y:y + p, x:x + p], (((n - p) // 2,) * 2,) * 2 + ((0, 0),)) for x, y in ((n, 0), (0, n), (n, n))]
+    small, rest = picture[:, rp.SP_X:].copy(), picture.copy()
+    for x, y, w, h in ((0, 0, n, n), (n, 0, p, p), (0, n, p, p), (n, n, p, p), (rp.SP_X, 0, rp.SP_CELL, 15 * rp.SP_CELL)):
+        rest[y:y + h, x:x + w] = 0
     x, y, r, deg, cover = wheel_grid()
     section = ((90 - deg + 15) // 30 % 12).astype(int)
     half, white, opaque = rp.MX_RING
@@ -5598,16 +5602,22 @@ def run_hslwheel(emu, build, out, card0):
     away = r * np.sin(np.minimum(away, np.radians(30) - away))      # from the nearest line between two sections
     lines = line * cover(div - away) * (r >= rp.MX_IN)
     errors = []
-    if band[..., 3][r < rp.MX_RIM[0] - rp.MX_RIM[1] - 1].any():
-        errors.append('the band covers the colors')
+    if rest.any():
+        errors.append('something between the parts')
     if res['wheel']['steps'] > 17e6:                                 # Color Mix's takes 16.4 million. 32 million was a lag on the camera
         errors.append(f"painting takes {res['wheel']['steps']} instructions, more than Color Mix's wheel")
-    for f, (name, under) in enumerate(zip(('Hue', 'Saturation', 'Luminance', 'Split toning'), steps_colors)):
-        if under[..., 3][r > rp.MX_RIM[0] - rp.MX_RIM[1] + 2].any():
-            errors.append(f'{name}: its colors go on past the band')
-        over, below = band[..., 3:] / 255, under[..., 3:] / 255
-        whole = over + below * (1 - over)
-        got = np.dstack([(band[..., :3] * over + under[..., :3] * below * (1 - over)) / np.maximum(whole, 1e-6), 255 * whole])
+    for f, (name, over) in enumerate(zip(('Hue', 'Saturation', 'Luminance', 'Split toning'), (*steps_colors, None))):
+        if f == 3:                                                   # over the gray square, twice as large
+            m = (n - 2 * rp.SP_CELL) // 2
+            under, top = np.zeros_like(split), split
+            under[m:-m, m:-m] = small[14 * rp.SP_CELL, 0]
+        else:
+            under, top = split, over
+            if top[..., 3][r > rp.MX_RIM[0] - rp.MX_RIM[1] + 1].any():
+                errors.append(f'{name}: its colors cover the band')
+        a, b = top[..., 3:] / 255, under[..., 3:] / 255
+        whole = a + b * (1 - a)
+        got = np.dstack([(top[..., :3] * a + under[..., :3] * b * (1 - a)) / np.maximum(whole, 1e-6), 255 * whole])
         color = np.zeros((*r.shape, 3))
         for c in range(12):
             rim = np.array(list(bytes.fromhex(rp.HS_RIM[c])))
@@ -5620,11 +5630,12 @@ def run_hslwheel(emu, build, out, card0):
                 at = cover(r - rp.MX_RIM[0] + rp.MX_RIM[1])
                 color[..., i] = np.where(section == c, inside * (1 - at) + rim[i] * at, color[..., i])
         errors += [f'{name}: {e}' for e in wheel_errors(got, color, np.ones(r.shape) if f == 3 else cover(r - rp.MX_IN), [*((g, white) for g in rings), (lines, gray)], {
-            'the inner ring': (rings[0] > 0.3, 12), 'the outer ring': (rings[1] > 0.3, 12), 'the lines': (lines > 0.3, 20)}, clear=f != 3)]
+            'the inner ring': (rings[0] > 0.3, 12 if f == 3 else 20),     # a step's lies over Split toning's: its outer half pixel twice
+            'the outer ring': (rings[1] > 0.3, 12), 'the lines': (lines > 0.3, 20)}, clear=f != 3)]
     # the rings, each color's and the white one, and the dot: black, white over it, the ring's color over that
     m = rp.SP_CELL
     y, x = np.mgrid[0:m, 0:m] - (m - 1) / 2
-    at, want = np.hypot(x, y), np.zeros((n, n, 4))
+    at, want = np.hypot(x, y), np.zeros((2 * n, m, 4))
     for k, rim in enumerate((*rp.HS_RIM, 'ffffff', None)):
         black, white = rp.SP_DOT
         layers = [(cover(black - at), 0), (cover(white - at), 255)] if rim is None else [
@@ -5633,11 +5644,12 @@ def run_hslwheel(emu, build, out, card0):
         for part, v in layers[1:]:
             part = (part / np.maximum(alpha, 1e-6))[..., None]
             color = color * (1 - part) + np.multiply(part, v)
-        want[k // 8 * m:(k // 8 + 1) * m, k % 8 * m:(k % 8 + 1) * m] = np.dstack([color * (alpha > 0)[..., None], 255 * alpha])
+        want[k * m:(k + 1) * m] = np.dstack([color * (alpha > 0)[..., None], 255 * alpha])
+    want[14 * m:15 * m] = (*[rp.SP_GRAY] * 3, 255)                    # the gray square
     off = abs(small - want)
     off[..., :3] *= (want[..., 3:] > 25)
-    if off[:2 * m].max() > 40 or off[:2 * m][want[:2 * m, :, 3] > 0].mean() > 4 or small[2 * m:].any():
-        errors.append(f'the rings and the dot: {off.max():.0f} off at most, {off[:2 * m][want[:2 * m, :, 3] > 0].mean():.1f} on average')
+    if off.max() > 40 or off[want[..., 3] > 0].mean() > 4:
+        errors.append(f'the rings, the dot, and the gray: {off.max():.0f} off at most, {off[want[..., 3] > 0].mean():.1f} on average')
     return HSLWHEEL, errors
 
 
@@ -5665,10 +5677,11 @@ def wheel_draws(sym, name, chosen, values, kind, center, scale, mem, places=Fals
 
 
 def run_hsldots(emu, build, out, card0):
-    """What hv_wbg (CPU 1's renderer, run here with the graphics engine's calls stubbed) draws on the H / S / L page: the step's
-    colors, the band over them, the line's 13 points, then each dot, the chosen color's 11 steps and its dot, 40 pixels out at -5, 84 at 0 and
+    """What hv_wbg (CPU 1's renderer, run here with the graphics engine's calls stubbed) draws on the H / S / L page: the band, the
+    step's colors over it, the line's 13 points, then each dot, the chosen color's 11 steps and its dot, 40 pixels out at -5, 84 at 0 and
     128 at +5. Without one chosen color, or off the page, the camera's own wheel. Our pictures' places in the camera's table are
     ones that none of its pages in this graphics mode uses."""
+    import rgbpics as rp
     d = out / HSLDOTS
     d.mkdir(parents=True, exist_ok=True)
     sym, log, views = elf_symbols(build / 'p.elf'), 0x70800000, 0x612e090c
@@ -5702,10 +5715,10 @@ def run_hsldots(emu, build, out, card0):
         want = [(351 + c, *place(c, v, -10, -14)) for c, v in enumerate(values)]
         want += [(375, *place(chosen, v, -5, -11)) for v in range(11)]
         want += [(363 + chosen, *place(chosen, values[chosen], -10, -14))]
-        under = field + 1
+        k, near = field + 1, rp.MX_SIZE
         parts = [struct.unpack_from('<3I', raw, 4 + 12 * i) for i in range(2)]
-        if parts != [(handle, 320 * (under & 1), 320 * (under >> 1)), (handle, 0, 0)]:
-            errors.append(f"{name}: not the step's colors, then the band: {parts}")
+        if parts != [(handle, 0, 0), (handle, near * (k & 1), near * (k >> 1))]:
+            errors.append(f"{name}: not the band, then the step's colors: {parts}")
             continue
         drawn = drawn[1:]
         if [x[0] for x in drawn] != [handle, *(w[0] for w in want)]:
@@ -5763,7 +5776,7 @@ def run_splitdots(emu, build, out, card0):
             if n == 0x7a:
                 moved.append((x, y))
             elif n == handle:
-                drawn.append(((a, b), moved[-2] if a >= rp.MX_SIZE and b >= 2 * rp.MX_SIZE else None))
+                drawn.append(((a, b), moved[-2] if a == rp.SP_X and b < 14 * rp.SP_CELL else None))
             else:
                 drawn.append((n, (x, y)))
         if stock:
@@ -5774,8 +5787,8 @@ def run_splitdots(emu, build, out, card0):
             a, out_ = math.radians(90 - 30 * c), 40 + 8.8 * v
             return (0, 0) if c == none else (out_ * math.cos(a), out_ * math.sin(a))
         view = lambda p, left=0, down=0: (center + (p[0] + left) * scale, 300 + p[1] + down)
-        cell = lambda k: (rp.MX_SIZE + k % 8 * rp.SP_CELL, 2 * rp.MX_SIZE + k // 8 * rp.SP_CELL)
-        tints, want = ((sc, ss), (hc, hs)), [((0, 2 * rp.MX_SIZE), None), ((0, 0), None)]
+        cell = lambda k: (rp.SP_X, k * rp.SP_CELL)
+        tints, want = ((sc, ss), (hc, hs)), [(cell(14), None), ((0, 0), None)]
         s, h = flat(sc, ss), flat(hc, hs)
         if step == 2:
             dot = tuple(p + (q - p) * (bal + 5) / 10 for p, q in zip(s, h))
