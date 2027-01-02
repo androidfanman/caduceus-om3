@@ -104,9 +104,9 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 
 ## Wheel view (command 13, CPU 1)
 - Highlight & Shadow header digits: the left value's ten digit records at 0x614664b8 (`HS_LDIG`), the right value's at 0x614666e0 (`HS_RDIG`), 16 bytes each, pictures 10772 (0) and 1121..1129 (1..9). The container's class is 0x61466f24 (`HD_VT`), its 12 objects' pointers at +796. Stock knows -7..+7 and redraws a digit only when its number changes. There is no "10" picture. Emulator ([#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md)).
-- Wheel picture draw 0x61051804: `call ..,[d2,d3,a2],32`, d0 2, d1 sprite, a0 / a1 float x / y, (4,sp) horizontal scale. 350 is the wheel, 351..362 the dots, 12 more the chosen dot. Camera-tested ([Color Mix wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
+- Wheel picture draw 0x61051804: `call ..,[d2,d3,a2],32`, d0 2, d1 sprite, a0 / a1 float x / y, (4,sp) horizontal scale. 350 is the wheel, 351..362 the dots, 12 more the chosen dot, 375 the small dot of a step. Camera-tested ([Color Mix wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
 - The view's 13-point path *(0x62f49160) and dark line paint *(0x62f49164), made as it opens. Camera-tested (same entry).
-- The view's 15 picture handles 0x62f490d4 and their memory 0x62f49110: zeroed as it opens (0x61050337), freed as it closes (0x61050591). Slot 0 is unused here. Camera-tested (same entry).
+- The view's 15 picture handles 0x62f490d4 and their memory 0x62f49110: zeroed once as the graphics task starts (0x61050337), all freed each time the graphics close (0x61050591). The view table 0x612e090c (21 views, 8 bytes: list, count) says who uses which. In the wheel's graphics mode (11): slot 2 the mode's own (view 10), 1 the wheel's, 3 to 13 the Color Filter page's. Only 0 and 14 are free: Color Mix's wheel takes 0 (camera-tested, same entry), the H/S/L wheel 14 (camera-tested, [round H/S/L wheel](../2027-01-01-hsl-round-wheel.md)).
 - Graphics memory 0x6104e12a: `[d2],8`, d0 bytes, d1 alignment, returns a0 (0 none). The view frees it as it closes, with or without a picture on it (0x610505a9). Camera-tested (same entry).
 - vgCreateImageStandardDataDMP 0x617b552c: `[d2,d3,a2,a3],36`, d0 format (1 = A, B, G, R bytes), d1 / a1 width / height in 16s / 8s, a0 pixels aligned to 128, (4,sp) bytes, (8,sp) 7. Returns d0 the handle, or 0, 0x1001 or 0x1004 on failure. Camera-tested (same entry).
 - vgDrawSubImageDMP 0x617b53c4: `[d2,d3,a2,a3],32`, d0 picture, d1 / a0 x / y, a1 width, (4,sp) height. Camera-tested (same entry).
@@ -114,7 +114,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - vgScale 0x617b422b and vgSetf 0x617b4277: `[d2,d3],12`, d0 / d1 the arguments. Camera-tested (same entry).
 - vgTranslate 0x617b4211: `[d2,d3],12`, d0 / d1 the floats x / y. vgLoadIdentity 0x617b41b3: `[],4`, no arguments. Camera-tested (same entry).
 - vgSetColor 0x617b4c29: `[d2,d3],12`, d0 paint, d1 the color, R in the top byte, alpha in the low one. Camera-tested ([round wheel](../2027-01-01-color-mix-round-wheel.md)).
-- The wheel view's fill paint *(0x62f4916c), white at half alpha, made as the view opens and freed with it. The H/S/L page fills its shape with it, so a user of it puts the color back (same entry).
+- The wheel view's fill paint *(0x62f4916c), white at half alpha, made as the view opens and freed with it. Split toning fills its shape with it, so a user of it puts the color back (same entry).
 - vgSeti 0x1112 is the line join (0x1800 miter, 0x1801 round, 0x1802 bevel). The wheel's renderer never sets it, so it is the miter there (analysis, same entry).
 - vgSetPaint 0x617b4bf0: `[d2,d3],12`, d0 paint, d1 what it is for (1 lines, 2 fills). vgDrawPath 0x617b4b85: `[d2,d3,a2],20`, d0 path, d1 the same. Both addresses are past the routine's own prologue. Camera-tested (same entry).
 - Floats in d0 and d1, result d0, `[],0`: from a whole number 0x6004c256, add 0x6004c188, multiply 0x6004c1ad. Round to a whole float 0x61051866, `[d2,d3],12`. Camera-tested (same entry).
@@ -204,7 +204,7 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x61042760 | hook_crf | The subject frame drawing's ratio compare (CPU 3). | cr_sf hands XPan / 21:9 16:9's row and 5:4 4:3's, so the face / eye frames draw at the crops (#197). | crop.s |
 | 0x610427a0 | hook_csf | The frame hand-over after its row pick (CPU 3): mov d1,(12,sp); movhu (16,sp),d3. | cr_sfr cuts the subject frames to the crop's strip. | crop.s |
 | 0x61050bbb | hook_hv | The command 13 renderer calls 0x610502fc,[],16 just before its frame swap, then ret [a2,a3],28. | hv_c13 draws the sliders' gradients when the guide shows the published buffer. | hvbars.s |
-| 0x61050dbf | hook_hvw | Command 13's wheel drawing calls 0x61051804,[d2,d3,a2],32 for the background picture (sprite 350). | hv_wbg skips it on the Color Mix page and draws the Color Mix wheel instead. | hvbars.s |
+| 0x61050dbf | hook_hvw | Command 13's wheel drawing calls 0x61051804,[d2,d3,a2],32 for the background picture (sprite 350). | hv_wbg skips it on the Color Mix and H/S/L pages and draws our wheels instead. | hvbars.s |
 | 0x61050dcf | hook_hvb | Command 13's wheel drawing calls vg_seti,[d2,d3],12 after the background picture (sprite 350). | hv_bg dims the wheel background for Split toning's Balance step. | hvbars.s |
 | 0x61083040 | hook_dsk | The key dispatcher: mov d3,d0, call 0x610830c9,[d2,d3,a2,a3],20. | ds_k1 records the key event and the key handler's questions, then the stock code. | dialswap.s |
 | 0x61083052 | hook_dsv | mov d0,d2, mov d3,d0, call 0x610831c2,[d2,d3],8. | ds_val logs the button's function code and setting, then goes on. | dialswap.s |

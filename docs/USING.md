@@ -93,6 +93,8 @@ curves once the camera has taken `CURVES.BIN` (from v0.30); changing them on a f
 2. The **H / S / L bar** under the wheel shows the chosen colour's **Hue**, **Saturation** and **Lightness** together.
    It opens on **Hue**; **INFO** steps Hue → Saturation → Lightness.
 3. The **front dial** picks the colour, the **rear dial** sets the value.
+4. Each step has its own wheel. A dot sits on the color its slider gives: −5 near the middle, 0 on the ring halfway,
+   +5 near the rim. The wheel shows one slider at a time, as if the other two were at 0.
 
 The 12 colours run clockwise from Yellow at 12 o'clock: Yellow, Orange, Orange-red, Red, Magenta, Violet, Blue,
 Blue-cyan, Cyan, Green-cyan, Green, Yellow-green.
