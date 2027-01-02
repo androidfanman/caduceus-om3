@@ -436,27 +436,17 @@ HS_SLOT = 14                  # its place in the camera's table of 15 pictures. 
 
 
 def hslwheel():
-    """The numbers and tables of hvbars.s's H / S / L wheel: HS_*, hs_unit each color's direction x 1024 (x, y up), hs_tab per
-    step of the page (Hue, Saturation, Luminance) and color the slider's 11 steps with the other two at 0, then the rim: B, G, R, 0. HS_RIM / HS_BACK, in 1/16 pixels, where the band starts and a
-    step's colors end, under it."""
-    import mkhbar
-    reach = 2 * round(color_mix.MAX * MX_RS64 / 64)
-    step = reach / (HS_STEPS - 1)
+    """The numbers and tables of hvbars.s's H / S / L wheel: HS_*, hs_unit each color's direction x 1024 (x, y up), hs_rim its color on
+    the band: B, G, R. HS_RIM / HS_BACK, in 1/16 pixels: where the band starts, and where a step's colors end, under it."""
+    step = 2 * round(color_mix.MAX * MX_RS64 / 64) / (HS_STEPS - 1)
     rim = round(16 * (MX_RIM[0] - MX_RIM[1] - 0.5))
-    zero = HS_STEPS // 2
     unit = [(round(1024 * math.cos(math.radians(90 - 30 * c))), round(1024 * math.sin(math.radians(90 - 30 * c)))) for c in range(12)]
-    tab = []
-    for field in range(3):
-        for c in range(12):
-            for v in range(HS_STEPS):
-                h, s, l = (v if f == field else zero for f in range(3))
-                tab.append([min(255, max(0, x + mkhbar.HV_DY[c][l])) for x in mkhbar.HV_S[c][h][s]])
-            tab.append(list(bytes.fromhex(HS_RIM[c])))
     return [f' .set {n}, {v}' for n, v in (
-        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', rim), ('HS_BACK', rim + 24), ('HS_COLN', 4 * (HS_STEPS + 1)),
-        ('HS_STEPK', round(1024 * 256 / (16 * step))), ('HS_TABN', 12 * 4 * (HS_STEPS + 1)))] + \
+        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', rim), ('HS_BACK', rim + 24),
+        ('HS_STEPK', round(1024 * 256 / (16 * step))))] + \
         [' .balign 4', 'hs_unit:'] + [f' .short {x}, {y}' for x, y in unit] + \
-        ['hs_tab:'] + [f' .byte {b}, {g}, {r}, 0' for r, g, b in tab]
+        ['hs_rim:'] + [' .byte ' + ', '.join(map(str, reversed(bytes.fromhex(c)))) for c in HS_RIM] + [' .balign 4']
+
 
 def mixnumbers():
     """-> mixnum.inc's lines and mixmat.inc's: the Color Mix's numbers (research/sl-steps/color_mix.py) for mx_mat and mx_new."""

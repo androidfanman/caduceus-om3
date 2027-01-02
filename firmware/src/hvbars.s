@@ -941,7 +941,7 @@ mw_img:
 1:
  mov d0,a0
  mov (12,sp),d0
- call mw_gen,[d2,d3,a2,a3],76
+ call mw_gen,[d2,d3,a2,a3],88
  mov a2,(WH_MEMS,a3)
  mov d3,(4,sp)
  mov 7,d0
@@ -964,15 +964,17 @@ mw_img:
 9:
  ret [d2,d3,a2,a3],36
 
-/* mw_gen: `call mw_gen,[d2,d3,a2,a3],76`, a0 = where, d0 = the wheel, 0 Color Mix's, 1 the H / S / L page's: paints it, words (alpha
+/* mw_gen: `call mw_gen,[d2,d3,a2,a3],88`, a0 = where, d0 = the wheel, 0 Color Mix's, 1 the H / S / L page's: paints it, words (alpha
  * the low byte, then B, G, R), y up. A pixel is hue x K / 256 + W / 256. Color Mix, MW_SIZE x MW_SIZE: the background between gray
  * and the angle's full color by the radius, clear inside the inner ring, then the rim, the two rings, the lines between the
  * thirds and the ticks over it (mw_ln), then the outer edge and its shadow. Locals, x and y in half pixels from the middle:
  * (4) x, (8) y, (12) the radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's place, (32) the wheel.
  * H / S / L: four parts of that size, two by two (mw_part), all painted from one pass over the pixels: 0 the band on the outside, one
- * for the three steps, 1..3 each step's colors, which end just under the band. The hue's place is a color of hs_tab or, between
- * two of them, (36), with K = 1 and W = 0. The 12 colors' sections, no ticks. (40) the distance from the line between two of
- * them, in 1/8 pixels, (44) 4 x the part, (48) its step's color in hs_tab, (52) the way to the next, of 256, (56) the section. */
+ * for the three steps, 1..3 each step's colors, which end just under the band. The colors are the bars' own (hv_s, hv_dy), the
+ * other two sliders at 0. The 12 colors' sections, no ticks. (36) the pixel, alpha 255, its color the hue's place with K = 1 and
+ * W = 0, (40) the distance from the line between two sections, in 1/8 pixels, (44) 4 x the part, (48) the section's color at 0
+ * in hv_s, (52) the way to the next step, of 256, (56) the band's color, (60) the step, -5..5, (64) Luminance's change,
+ * (68) 0: no line, ring or edge near, the color alone. */
  .macro MW_CIRCLE at              /* a white ring at radius \at, in 1/16 pixels */
  mov (12,sp),d0
  add -(\at),d0
@@ -1001,19 +1003,29 @@ mw_img:
  add d3,d0
  lsr 8,d0
  .endm
-/* HS_CH: the channel \at of the pixel's color -> (36 + \at,sp): from the step's at a0 to the next one's, d2 of 256. */
+/* HS_CH: the channel \at (0 R, 1 G, 2 B) of the colors at a0 and a1, d2 of 256 of the way, d3 brighter, 0..255 -> the pixel's. */
  .macro HS_CH at
- movbu (\at,a0),d0
- movbu (\at + 4,a0),d1
+ movhu (2 * \at,a0),d0
+ exth d0
+ movhu (2 * \at,a1),d1
+ exth d1
  sub d0,d1
  mul d2,d1
  asr 8,d1
  add d1,d0
- movbu d0,(36 + \at,sp)
+ add d3,d0
+ cmp 255,d0
+ bls 86f
+ asr 31,d0                        /* below 0: 0, above 255: 255 */
+ not d0
+86:
+ movbu d0,(39 - \at,sp)
  .endm
 mw_gen:
  mov a0,a3
  mov d0,(32,sp)
+ mov 255,d0
+ mov d0,(36,sp)
  mov 16,d0
  mov d0,(12,sp)
  mov -MW_HALF,d0
@@ -1298,7 +1310,7 @@ mw_gen:
  bgt 22f
  jmp 1b
 22:
- ret [d2,d3,a2,a3],76
+ ret [d2,d3,a2,a3],88
 40:                               /* H / S / L: the section, from the first 45 degrees' (a line at 15 and one at 45) */
  mov (4,sp),d2
  cmp 0,d2
@@ -1368,10 +1380,16 @@ mw_gen:
  bcs 49f
  add -12,d0
 49:
- mov HS_COLN,d1
+ mov d0,d1
+ add d1,d1
+ add d0,d1
+ add hs_rim,d1
+ mov d1,(56,sp)
+ mov d0,d3
+ mov 11 * 11 * 6,d1
  mul d1,d0
- add hs_tab + 2 * HS_TABN,d0      /* Luminance's, part 3, comes first */
- mov d0,(56,sp)
+ add hv_s + (5 * 11 + 5) * 6,d0
+ mov d0,(48,sp)
  mov (12,sp),d2                   /* how far out: the step, and the way to the next of 256 */
  add -MW_LOW,d2
  bge 52f
@@ -1386,37 +1404,79 @@ mw_gen:
 54:
  mov d2,d0
  lsr 8,d0
- asl 2,d0
- mov (56,sp),d1
- add d1,d0
- mov d0,(48,sp)
  and 255,d2
  mov d2,(52,sp)
+ mov 11,d1                        /* Luminance's change there */
+ mul d1,d3
+ add d0,d3
+ add d3,d3
+ add hv_dy,d3
+ mov d3,a0
+ add -5,d0
+ mov d0,(60,sp)
+ movhu (a0),d0
+ exth d0
+ movhu (2,a0),d1
+ exth d1
+ sub d0,d1
+ mul d2,d1
+ asr 8,d1
+ add d1,d0
+ mov d0,(64,sp)
+ mov 1,d3                         /* the color alone? */
+ mov (40,sp),d0
+ cmp MW_DIVN,d0
+ bcs 51f
+ mov (12,sp),d0
+ cmp MW_IN + 2 * MW_RINGN,d0
+ bcs 51f
+ add 2 * MW_RINGN - MW_ZERO,d0
+ cmp 4 * MW_RINGN,d0
+ bcs 51f
+ clr d3
+51:
+ mov d3,(68,sp)
  mov 12,d0
  mov d0,(44,sp)
 55:                               /* each part's pixel: 3, 2, 1, 0 */
  mov (12,sp),d2
- mov 256,d0
- mov d0,(20,sp)
- clr d0
- mov d0,(24,sp)
- clr d1
  mov (44,sp),d0
  cmp 0,d0
  beq 57f
  cmp HS_BACK,d2
  bcc 59f
- mov (48,sp),d0
+ clr d1                           /* d1 = from a step's color to the next one's */
+ mov (64,sp),d3
+ cmp 12,d0
+ beq 56f
+ clr d3
+ mov 6,d1
+ cmp 8,d0
+ beq 56f
+ mov 11 * 6,d1
+56:
+ mov (60,sp),d0
+ mul d1,d0
+ mov (48,sp),d2
+ add d2,d0
  mov d0,a0
- add -HS_TABN,d0
- mov d0,(48,sp)
+ add d1,d0
+ mov d0,a1
  mov (52,sp),d2
  HS_CH 0
  HS_CH 1
  HS_CH 2
+ mov (36,sp),d1
+ mov (68,sp),d0
+ cmp 0,d0
+ beq 53f
  mov sp,a0
- add 36,a0
+ add 37,a0
  mov a0,(28,sp)
+ mov 256,d0
+ mov d0,(20,sp)
+ clr d0
+ mov d0,(24,sp)
  jmp 31b
 57:                               /* the band: its alpha, none to all over the pixel at its inner edge */
  add -HS_RIM,d2
@@ -1428,10 +1488,15 @@ mw_gen:
 58:
  mov d2,(16,sp)
  mov (56,sp),d0
- add HS_COLN - 4,d0
  mov d0,(28,sp)
+ mov 256,d0
+ mov d0,(20,sp)
+ clr d0
+ mov d0,(24,sp)
  jmp 15b
 59:                               /* nothing of this part here */
+ clr d1
+53:
  jmp 19b
 
  .balign 4

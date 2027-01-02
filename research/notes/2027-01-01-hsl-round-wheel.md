@@ -11,11 +11,13 @@ Our own wheel replaces the camera's 12-sided picture on the color wheel page, as
 and the dots' places are checked in om-emu. It does not run the renderer on CPU 1, so the look, the speed and the memory use still need the camera.
 
 - **A band and three backgrounds.** The colored band, with its edge and shadow, is there once. Under it goes the step's background: in each color's
-  30 degrees the step's 11 colors with the other two sliders at 0 (`hs_tab`, from `card/mkhbar.py`, the bar's own colors), white rings at the
+  30 degrees the step's 11 colors with the other two sliders at 0 (the bars' own tables `hv_s` and `hv_dy`, no copy of them), white rings at the
   clear middle's edge and at 0, light lines between the colors. A background ends 1.5 pixels under the band.
 - **One picture holds all four,** two by two, 640 x 640 (1.6 MB), in one slot. Two parts of it are drawn a frame.
-- **Painted once,** in one pass over the pixels for all four parts, the first time the page shows after the graphics open (`mw_img`). 35.5 million
+- **Painted once,** in one pass over the pixels for all four parts, the first time the page shows after the graphics open (`mw_img`). 32.0 million
   instructions in om-emu, against 16.4 million for Color Mix's. INFO from step to step then paints nothing.
+- **Color Mix keeps its own band.** Its band shows its own hues, which change along the circle and are muted. This one has 12 flat colors. A shared one would
+  change Color Mix's look, and would paint both pages' wheels when either opens. Split Tone (#308) has this band's 12 colors, so it can use this one.
 - **Memory (analysis):** the graphics engine's region is 22 MB (0x6104fc7b), less 512 KB. The view's own pictures take 640 KB. If the engine has no
   memory, the line and dots show without a background.
 - **Camera, build `out-307c`** (SD card build, 2027-01-01, package sha256 98aaae1b134b8ed2d47cc1ec9900515e5c49b22c43299afca6ef880e54de2f07): Saturation's and

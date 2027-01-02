@@ -5460,7 +5460,7 @@ def wheel_call(build, name, dest, wheel):
     import rgbpics as rp
     size, block = 4 * (rp.MX_SIZE * (1 + wheel)) ** 2, 0x10000
     return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': 1, 'regs': {'a0': dest, 'd0': wheel},
-            'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f04c']],
+            'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f058']],
             'read': [[dest + a, min(block, size - a)] for a in range(0, size, block)]}
 
 
@@ -5519,7 +5519,7 @@ def run_mixwheel(emu, build, out, card0):
     # mw_img with stand-ins for the painting and the graphics engine: one that refuses the picture is asked once
     sym, slots = elf_symbols(build / 'p.elf'), ['0x62f490d4', '0x62f49110']
     create = lambda v: ['0x617b552c', 'fccc' + v.to_bytes(4, 'little').hex() + 'dff024']        # mov v,d0; ret [d2,d3,a2,a3],36
-    stubs = [[f"{sym['mw_gen']:#x}", 'dff04c'], ['0x6104e12a', 'fcdc' + dest.to_bytes(4, 'little').hex() + 'df8008']]
+    stubs = [[f"{sym['mw_gen']:#x}", 'dff058'], ['0x6104e12a', 'fcdc' + dest.to_bytes(4, 'little').hex() + 'df8008']]
     clear = [[a, '00000000'] for a in slots]
     no_memory = ['0x6104e12a', 'fcdc00000000df8008']                        # mov 0,a0; ret [d2],8
     def ask(name, *mem):
