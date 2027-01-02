@@ -1,6 +1,6 @@
 ---
 date: 2027-01-01
-status: emulator
+status: camera-tested
 areas: [tone-colour]
 branch: feature/hsl-round-wheel
 issues: [307, 303]
@@ -8,7 +8,7 @@ issues: [307, 303]
 
 ## The round H/S/L wheel: each step's own colors (#307)
 Our own wheel replaces the camera's 12-sided picture on the color wheel page, as on [Color Mix](2027-01-01-color-mix-round-wheel.md). The pictures
-and the dots' places are checked in om-emu. It does not run the renderer on CPU 1, so the look, the speed and the memory use still need the camera.
+and the dots' places are checked in om-emu. It does not run the renderer on CPU 1, so the look and the speed show on the camera only.
 
 - **A band and three backgrounds.** The colored band, with its edge and shadow, is there once. Under it goes the step's background: in each color's
   30 degrees the step's 11 colors with the other two sliders at 0 (the bars' own tables `hv_s` and `hv_dy`, no copy of them), white rings at the
@@ -20,6 +20,9 @@ and the dots' places are checked in om-emu. It does not run the renderer on CPU 
 - **Camera, build `out-307f`** (SD card build, 2027-01-01, package sha256 18dca0d92731c3d4f8a9c72507e66ffbf0dcb4d431860bf8fb7b0b1104589b8f): all three
   backgrounds show, and the viewfinder is right. The page opened with a bit of lag the first time. That build took 32.0 million instructions,
   each pixel on its own.
+- **Camera, build `out-307g`** (SD card build, 2027-01-01, package sha256 41a562607fe98df7fc976e0be0eebbb28758bd6e42bbdd247ae08da945cdad37):
+  no lag when H/S/L or Color Mix opens, all three backgrounds show, and both wheels are right after the Color Filter page. The firmware build, made from
+  the same code, was not flashed.
 - **Color Mix keeps its own band.** Its band shows its own hues, which change along the circle and are muted. This one has 12 flat colors. A shared one would
   change Color Mix's look, and would paint both pages' wheels when either opens. Split Tone (#308) has this band's 12 colors, so it can use this one.
 - **Memory (analysis):** the graphics engine's region is 22 MB (0x6104fc7b), less 512 KB. The view's own pictures take 640 KB. If the engine has no
