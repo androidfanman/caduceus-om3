@@ -1,6 +1,6 @@
 ---
 date: 2027-01-01
-status: emulator
+status: camera-tested
 areas: [tone-colour]
 branch: feature/split-tone-round-wheel
 issues: [308, 303]
@@ -51,7 +51,7 @@ Build `out-308g`, package sha256 8af83ffe393c6bff857c8cc2bcc6c3d14e9644a2fce1f73
   H/S/L since #313. `out-mix-wheel7` also restarted at a fast dial, with new paths and paints at each click ([Color Mix wheel](2026-12-23-color-mix-wheel-as-one-picture.md)).
 - **Film 1 was on,** and the dial turned at a normal speed. It happened once. Before `out-308g` Split Tone did not redraw at all on a film's clicks. 72 clicks there ran without
   a fault in om-emu, which covers CPU 0 alone.
-- **Build `out-308i`** (package sha256 8d4aab68f43c95bf45721b24e7f13b9deaa8eb18cc4f09ac69c5b78213093cff, emulator only): **one wheel in memory,** 320 x 400 (512 KB, and 21 KB for the painter), where 640 x 640 held
+- **Build `out-308i`** (package sha256 8d4aab68f43c95bf45721b24e7f13b9deaa8eb18cc4f09ac69c5b78213093cff, camera-tested): **one wheel in memory,** 320 x 400 (512 KB, and 21 KB for the painter), where 640 x 640 held
   all four. It holds the colors of the H/S/L step or of Split Tone on the screen, inside the one band, and over the wheel the small pictures, eight and seven in a row. Another step, or the other
   page, paints the colors again in the same memory, after `vgFinish` (`hs_now`). The colors go into the band's in the picture itself, so one layer is drawn, not two, and the
   inner ring's outer half pixel is right on H/S/L too.
@@ -60,3 +60,9 @@ Build `out-308g`, package sha256 8af83ffe393c6bff857c8cc2bcc6c3d14e9644a2fce1f73
   falls if `low_kb` was large before a restart, or stays as large with the old picture.
 - **Tests:** `hsl-page-wheels-painted-as-designed` paints the four over each other and checks that only the colors change. `mix-page-wheel-painted-as-designed` checks when
   `mw_img` paints, and that it asks for no new memory for other colors. `graphics-memory-largest-free-block-and-its-lowest` is new. om-emu does not run the renderer, so it cannot show the restart.
+- **Camera, build `out-308i`** (SD card build, 2027-01-02): **passed, no issues.** No restart on Film 1 with the dial turned on Split Tone and H/S/L. The log says
+  `graphics-memory: block_kb=1293 low_kb=1293`, then `block_kb=1505 low_kb=1363` in a later power-on.
+- **What that says about the cause:** the old picture took 1,067 KB more, so about 230 KB would have been free (computed). Between the two logs the free block moved by 212 KB. That fits the
+  guess but does not prove it: the restart came once, and `out-308g` did not log its memory.
+- **Balance with one color for both tints is not without effect** (computed from `st_run`'s formula). It moves the brightness at which the tint is strongest. Blue at strength 10 on both
+  peaks at 70 of 255, and -5 or +5 changes the curve by up to 32, a step by up to 5. So Balance stays free there. It does nothing only with both strengths at 0.
