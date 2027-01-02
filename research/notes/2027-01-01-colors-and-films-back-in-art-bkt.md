@@ -2,7 +2,7 @@
 date: 2027-01-01
 status: camera-tested
 areas: [films, grain, stock-reuse]
-branch: experiment/art-bkt-restart-301
+branch: feature/art-bkt-profiles
 issues: [301, 114, 134]
 ---
 
