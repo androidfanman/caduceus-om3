@@ -437,15 +437,18 @@ HS_SLOT = 14                  # its place in the camera's table of 15 pictures. 
 
 def hslwheel():
     """The numbers and tables of hvbars.s's H / S / L wheel: HS_*, hs_unit each color's direction x 1024 (x, y up), hs_rim its color on
-    the band: B, G, R. HS_RIM / HS_BACK, in 1/16 pixels: where the band starts, and where a step's colors end, under it."""
+    the band, a pixel's word. HS_RIM / HS_BACK, in 1/16 pixels: where the band starts, and where a step's colors end, under it.
+    HS_RAD0 the first radius with colors, HS_RADB the bytes of them all."""
     step = 2 * round(color_mix.MAX * MX_RS64 / 64) / (HS_STEPS - 1)
     rim = round(16 * (MX_RIM[0] - MX_RIM[1] - 0.5))
+    first = 16 * (MX_IN - 1)
     unit = [(round(1024 * math.cos(math.radians(90 - 30 * c))), round(1024 * math.sin(math.radians(90 - 30 * c)))) for c in range(12)]
     return [f' .set {n}, {v}' for n, v in (
-        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', rim), ('HS_BACK', rim + 24),
+        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', rim), ('HS_BACK', rim + 24), ('HS_RAD0', first),
+        ('HS_RADB', 4 * 36 * ((rim + 24 - first) // 8 + 2)),
         ('HS_STEPK', round(1024 * 256 / (16 * step))))] + \
         [' .balign 4', 'hs_unit:'] + [f' .short {x}, {y}' for x, y in unit] + \
-        ['hs_rim:'] + [' .byte ' + ', '.join(map(str, reversed(bytes.fromhex(c)))) for c in HS_RIM] + [' .balign 4']
+        ['hs_rim:'] + [f' .long 0x{c}ff' for c in HS_RIM]
 
 
 def mixnumbers():

@@ -929,6 +929,10 @@ mw_img:
  mul d0,d0
  asl 2,d0
  mov d0,d3
+ mov (12,sp),d1                   /* and the H / S / L page's colors by the radius (mw_gen) */
+ mov HS_RADB,d2
+ mul d2,d1
+ add d1,d0
  mov 128,d1
  call vg_mem,[d2],8
  mov a0,a2
@@ -941,7 +945,7 @@ mw_img:
 1:
  mov d0,a0
  mov (12,sp),d0
- call mw_gen,[d2,d3,a2,a3],88
+ call mw_gen,[d2,d3,a2,a3],104
  mov a2,(WH_MEMS,a3)
  mov d3,(4,sp)
  mov 7,d0
@@ -964,17 +968,19 @@ mw_img:
 9:
  ret [d2,d3,a2,a3],36
 
-/* mw_gen: `call mw_gen,[d2,d3,a2,a3],88`, a0 = where, d0 = the wheel, 0 Color Mix's, 1 the H / S / L page's: paints it, words (alpha
+/* mw_gen: `call mw_gen,[d2,d3,a2,a3],104`, a0 = where, d0 = the wheel, 0 Color Mix's, 1 the H / S / L page's: paints it, words (alpha
  * the low byte, then B, G, R), y up. A pixel is hue x K / 256 + W / 256. Color Mix, MW_SIZE x MW_SIZE: the background between gray
  * and the angle's full color by the radius, clear inside the inner ring, then the rim, the two rings, the lines between the
  * thirds and the ticks over it (mw_ln), then the outer edge and its shadow. Locals, x and y in half pixels from the middle:
  * (4) x, (8) y, (12) the radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's place, (32) the wheel.
- * H / S / L: four parts of that size, two by two (mw_part), all painted from one pass over the pixels: 0 the band on the outside, one
- * for the three steps, 1..3 each step's colors, which end just under the band. The colors are the bars' own (hv_s, hv_dy), the
- * other two sliders at 0. The 12 colors' sections, no ticks. (36) the pixel, alpha 255, its color the hue's place with K = 1 and
- * W = 0, (40) the distance from the line between two sections, in 1/8 pixels, (44) 4 x the part, (48) the section's color at 0
- * in hv_s, (52) the way to the next step, of 256, (56) the band's color, (60) the step, -5..5, (64) Luminance's change,
- * (68) 0: no line, ring or edge near, the color alone. */
+ * H / S / L: four parts of that size, two by two (mw_part): 0 the band on the outside, one for the three steps, 1..3 each step's
+ * colors, which end just under the band. The colors are the bars' own (hv_s, hv_dy), the other two sliders at 0: worked out once
+ * for each half pixel of radius, 12 sections x 3 parts of words, into HS_RADB bytes after the picture. One pass over the upper right
+ * quarter paints the four, mirrored. The 12 colors' sections, no ticks. (36) a color, alpha 255, (40) the distance from the line
+ * between two sections, in 1/8 pixels, (44) 4 x the part, (48) the section's colors at this radius, (52) the radius's, (56) the
+ * band's color, (68) what is here: 0 a step's color alone, 1 more, 2 nothing, 3 the band's color alone, (72) the quarter: 1 left,
+ * 2 down, (76) the section in the upper right one, (80) the pixel there, (84) the radii. While those are made, (48) the color at
+ * 0 in hv_s, (52) the way to the next step, of 256, (60) the step, -5..5, (64) Luminance's change, (76) the section. */
  .macro MW_CIRCLE at              /* a white ring at radius \at, in 1/16 pixels */
  mov (12,sp),d0
  add -(\at),d0
@@ -1024,14 +1030,21 @@ mw_img:
 mw_gen:
  mov a0,a3
  mov d0,(32,sp)
- mov 255,d0
- mov d0,(36,sp)
  mov 16,d0
  mov d0,(12,sp)
  mov -MW_HALF,d0
  mov d0,(8,sp)
+ mov (32,sp),d1
+ cmp 0,d1
+ beq 1f
+ jmp 70f
 1:
  mov -MW_HALF,d0
+ mov (32,sp),d1
+ cmp 0,d1
+ beq 22f
+ mov 1,d0
+22:
  mov d0,(4,sp)
 2:
  mov (4,sp),d0
@@ -1050,10 +1063,9 @@ mw_gen:
  mov (32,sp),d0
  cmp 0,d0
  beq 26f
- mov d1,(4 * MW_SIZE,a3)          /* in all four parts */
- mov d1,(8 * MW_SIZE * MW_SIZE,a3)
- mov d1,(8 * MW_SIZE * MW_SIZE + 4 * MW_SIZE,a3)
- mov d1,(44,sp)
+ mov 2,d0
+ mov d0,(68,sp)
+ jmp 60f
 26:
  jmp 19f
 20:
@@ -1283,10 +1295,12 @@ mw_gen:
  mov d1,(a0)
  mov (44,sp),d0
  cmp 0,d0
- beq 29f
+ beq 27f
  add -4,d0
  mov d0,(44,sp)
  jmp 55f
+27:
+ jmp 69f
 28:
  mov d1,(a3)
 29:
@@ -1301,7 +1315,7 @@ mw_gen:
  mov (32,sp),d0
  cmp 0,d0
  beq 27f
- add 4 * MW_SIZE,a3               /* past the part beside this one */
+ add 6 * MW_SIZE,a3               /* to the middle of the next row */
 27:
  mov (8,sp),d0
  add 2,d0
@@ -1310,20 +1324,10 @@ mw_gen:
  bgt 22f
  jmp 1b
 22:
- ret [d2,d3,a2,a3],88
+ ret [d2,d3,a2,a3],104
 40:                               /* H / S / L: the section, from the first 45 degrees' (a line at 15 and one at 45) */
  mov (4,sp),d2
- cmp 0,d2
- bge 41f
- not d2
- inc d2
-41:
  mov (8,sp),d3
- cmp 0,d3
- bge 42f
- not d3
- inc d3
-42:
  mov 0,a0
  cmp d2,d3
  bls 43f
@@ -1360,123 +1364,137 @@ mw_gen:
  sub d1,d0
  mov d0,d1
 46:
- mov (4,sp),d0
- cmp 0,d0
+ mov d1,(76,sp)
+ mov (12,sp),d2
+ mov d2,d0                        /* the radius's colors */
+ add -HS_RAD0,d0
  bge 47f
- mov 6,d0
- sub d1,d0
- mov d0,d1
+ clr d0
 47:
- mov (8,sp),d0
- cmp 0,d0
- bge 48f
- mov 12,d0
- sub d1,d0
- mov d0,d1
-48:
- mov 15,d0                        /* the colors: from the top, clockwise */
- sub d1,d0
- cmp 12,d0
- bcs 49f
- add -12,d0
-49:
- mov d0,d1
- add d1,d1
- add d0,d1
- add hs_rim,d1
- mov d1,(56,sp)
- mov d0,d3
- mov 11 * 11 * 6,d1
+ lsr 3,d0
+ mov 12 * 12,d1
  mul d1,d0
- add hv_s + (5 * 11 + 5) * 6,d0
- mov d0,(48,sp)
- mov (12,sp),d2                   /* how far out: the step, and the way to the next of 256 */
- add -MW_LOW,d2
- bge 52f
- clr d2
-52:
- mov HS_STEPK,d0
- mul d0,d2
- lsr 10,d2
- cmp 2560,d2
- bls 54f
- mov 2560,d2
-54:
- mov d2,d0
- lsr 8,d0
- and 255,d2
- mov d2,(52,sp)
- mov 11,d1                        /* Luminance's change there */
- mul d1,d3
- add d0,d3
- add d3,d3
- add hv_dy,d3
- mov d3,a0
- add -5,d0
- mov d0,(60,sp)
- movhu (a0),d0
- exth d0
- movhu (2,a0),d1
- exth d1
- sub d0,d1
- mul d2,d1
- asr 8,d1
+ mov (84,sp),d1
  add d1,d0
- mov d0,(64,sp)
- mov 1,d3                         /* the color alone? */
+ mov d0,(52,sp)
+ mov 1,d3                         /* what is here */
  mov (40,sp),d0
  cmp MW_DIVN,d0
  bcs 51f
- mov (12,sp),d0
- cmp MW_IN + 2 * MW_RINGN,d0
- bcs 51f
+ mov d2,d0
+ add -HS_BACK,d0
+ cmp 2 * MW_EDGE - HS_BACK,d0
+ bcc 48f
+ mov 3,d3
+ bra 51f
+48:
+ mov d2,d0
+ add -(MW_IN + 2 * MW_RINGN),d0
+ cmp HS_RIM - MW_IN - 2 * MW_RINGN,d0
+ bcc 51f
+ mov d2,d0
  add 2 * MW_RINGN - MW_ZERO,d0
  cmp 4 * MW_RINGN,d0
  bcs 51f
  clr d3
 51:
  mov d3,(68,sp)
+60:                               /* the four quarters' pixels: 3, 2, 1, 0 */
+ mov a3,(80,sp)
+ mov 3,d0
+ mov d0,(72,sp)
+61:
+ mov (76,sp),d1
+ mov (80,sp),a3
+ mov (72,sp),d2
+ btst 1,d2
+ beq 62f
+ mov 6,d0
+ sub d1,d0
+ mov d0,d1
+ mov (4,sp),d0
+ asl 2,d0
+ sub d0,a3
+62:
+ btst 2,d2
+ beq 63f
+ mov 12,d0
+ sub d1,d0
+ mov d0,d1
+ mov (8,sp),d0
+ mov 8 * MW_SIZE,d3
+ mul d3,d0
+ sub d0,a3
+63:
+ clr d3
+ mov (68,sp),d2
+ cmp 2,d2
+ beq 67f
+ mov 15,d0                        /* the colors: from the top, clockwise */
+ sub d1,d0
+ cmp 12,d0
+ bcs 64f
+ add -12,d0
+64:
+ asl 2,d0
+ mov d0,d1
+ add hs_rim,d1
+ mov d1,(56,sp)
+ mov d0,d1
+ add d1,d1
+ add d1,d0
+ mov (52,sp),d1
+ add d1,d0
+ mov d0,(48,sp)
+ cmp 1,d2
+ beq 54f
+ cmp 0,d2
+ bne 66f
+ mov d0,a0
+ mov d3,(a3)
+ mov (a0),d0
+ mov d0,(4 * MW_SIZE,a3)
+ mov (4,a0),d0
+ mov d0,(8 * MW_SIZE * MW_SIZE,a3)
+ mov (8,a0),d0
+ mov d0,(8 * MW_SIZE * MW_SIZE + 4 * MW_SIZE,a3)
+ bra 69f
+66:
+ mov (56,sp),a0
+ mov (a0),d0
+ mov d0,(a3)
+ bra 68f
+67:
+ mov d3,(a3)
+68:
+ mov d3,(4 * MW_SIZE,a3)
+ mov d3,(8 * MW_SIZE * MW_SIZE,a3)
+ mov d3,(8 * MW_SIZE * MW_SIZE + 4 * MW_SIZE,a3)
+69:
+ mov (72,sp),d0
+ add -1,d0
+ mov d0,(72,sp)
+ bge 61b
+ mov (80,sp),a3
+ jmp 29b
+54:
  mov 12,d0
  mov d0,(44,sp)
 55:                               /* each part's pixel: 3, 2, 1, 0 */
+ mov 256,d0
+ mov d0,(20,sp)
+ clr d0
+ mov d0,(24,sp)
  mov (12,sp),d2
  mov (44,sp),d0
  cmp 0,d0
  beq 57f
  cmp HS_BACK,d2
  bcc 59f
- clr d1                           /* d1 = from a step's color to the next one's */
- mov (64,sp),d3
- cmp 12,d0
- beq 56f
- clr d3
- mov 6,d1
- cmp 8,d0
- beq 56f
- mov 11 * 6,d1
-56:
- mov (60,sp),d0
- mul d1,d0
- mov (48,sp),d2
- add d2,d0
- mov d0,a0
+ mov (48,sp),d1
  add d1,d0
- mov d0,a1
- mov (52,sp),d2
- HS_CH 0
- HS_CH 1
- HS_CH 2
- mov (36,sp),d1
- mov (68,sp),d0
- cmp 0,d0
- beq 53f
- mov sp,a0
- add 37,a0
- mov a0,(28,sp)
- mov 256,d0
- mov d0,(20,sp)
- clr d0
- mov d0,(24,sp)
+ add 1 - 4,d0
+ mov d0,(28,sp)
  jmp 31b
 57:                               /* the band: its alpha, none to all over the pixel at its inner edge */
  add -HS_RIM,d2
@@ -1488,16 +1506,113 @@ mw_gen:
 58:
  mov d2,(16,sp)
  mov (56,sp),d0
+ inc d0
  mov d0,(28,sp)
- mov 256,d0
- mov d0,(20,sp)
- clr d0
- mov d0,(24,sp)
  jmp 15b
 59:                               /* nothing of this part here */
  clr d1
-53:
  jmp 19b
+
+70:                               /* the colors by the radius */
+ mov 255,d0
+ mov d0,(36,sp)
+ mov a3,a2
+ add 16 * MW_SIZE * MW_SIZE,a2
+ mov a2,(84,sp)
+ mov HS_RAD0 + 4,d0
+ mov d0,(12,sp)
+71:
+ mov (12,sp),d2                   /* how far out: the step, and the way to the next of 256 */
+ add -MW_LOW,d2
+ bge 72f
+ clr d2
+72:
+ mov HS_STEPK,d0
+ mul d0,d2
+ lsr 10,d2
+ cmp 2560,d2
+ bls 73f
+ mov 2560,d2
+73:
+ mov d2,d0
+ lsr 8,d0
+ add -5,d0
+ mov d0,(60,sp)
+ and 255,d2
+ mov d2,(52,sp)
+ clr d0
+74:
+ mov d0,(76,sp)
+ mov d0,d3
+ mov 11 * 11 * 6,d1
+ mul d1,d0
+ add hv_s + (5 * 11 + 5) * 6,d0
+ mov d0,(48,sp)
+ mov 11,d1                        /* Luminance's change there */
+ mul d1,d3
+ mov (60,sp),d0
+ add d0,d3
+ add d3,d3
+ add hv_dy + 5 * 2,d3
+ mov d3,a0
+ mov (52,sp),d2
+ movhu (a0),d0
+ exth d0
+ movhu (2,a0),d1
+ exth d1
+ sub d0,d1
+ mul d2,d1
+ asr 8,d1
+ add d1,d0
+ mov d0,(64,sp)
+ mov 4,d0
+75:
+ mov d0,(44,sp)
+ clr d3                           /* d1 = from a step's color to the next one's */
+ mov 11 * 6,d1
+ cmp 4,d0
+ beq 76f
+ mov 6,d1
+ cmp 8,d0
+ beq 76f
+ clr d1
+ mov (64,sp),d3
+76:
+ mov (60,sp),d0
+ mul d1,d0
+ mov (48,sp),d2
+ add d2,d0
+ mov d0,a0
+ add d1,d0
+ mov d0,a1
+ mov (52,sp),d2
+ HS_CH 0
+ HS_CH 1
+ HS_CH 2
+ mov (36,sp),d0
+ mov d0,(a2)
+ add 4,a2
+ mov (44,sp),d0
+ add 4,d0
+ cmp 16,d0
+ bne 75b
+ mov (76,sp),d0
+ inc d0
+ cmp 12,d0
+ bne 74b
+ mov (12,sp),d0
+ add 8,d0
+ mov d0,(12,sp)
+ cmp HS_BACK + 8,d0
+ bge 77f
+ jmp 71b
+77:
+ mov 16,d0
+ mov d0,(12,sp)
+ mov 1,d0
+ mov d0,(8,sp)
+ add 4 * MW_SIZE * MW_SIZE + 2 * MW_SIZE,a3
+ jmp 1b
 
  .balign 4
 mw_part:                          /* from a pixel of part 0 to the same one of each part */

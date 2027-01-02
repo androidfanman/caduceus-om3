@@ -14,8 +14,12 @@ and the dots' places are checked in om-emu. It does not run the renderer on CPU 
   30 degrees the step's 11 colors with the other two sliders at 0 (the bars' own tables `hv_s` and `hv_dy`, no copy of them), white rings at the
   clear middle's edge and at 0, light lines between the colors. A background ends 1.5 pixels under the band.
 - **One picture holds all four,** two by two, 640 x 640 (1.6 MB), in one slot. Two parts of it are drawn a frame.
-- **Painted once,** in one pass over the pixels for all four parts, the first time the page shows after the graphics open (`mw_img`). 32.0 million
-  instructions in om-emu, against 16.4 million for Color Mix's. INFO from step to step then paints nothing.
+- **Painted once,** in one pass for all four parts, the first time the page shows after the graphics open (`mw_img`). INFO from step to step then
+  paints nothing. 11.5 million instructions in om-emu, against 16.4 million for Color Mix's. The pass covers a quarter of the wheel and mirrors it, and
+  the colors are worked out once for each half pixel of radius, into 32 KB after the picture.
+- **Camera, build `out-307f`** (SD card build, 2027-01-01, package sha256 18dca0d92731c3d4f8a9c72507e66ffbf0dcb4d431860bf8fb7b0b1104589b8f): all three
+  backgrounds show, and the viewfinder is right. The page opened with a bit of lag the first time. That build took 32.0 million instructions,
+  each pixel on its own.
 - **Color Mix keeps its own band.** Its band shows its own hues, which change along the circle and are muted. This one has 12 flat colors. A shared one would
   change Color Mix's look, and would paint both pages' wheels when either opens. Split Tone (#308) has this band's 12 colors, so it can use this one.
 - **Memory (analysis):** the graphics engine's region is 22 MB (0x6104fc7b), less 512 KB. The view's own pictures take 640 KB. If the engine has no
