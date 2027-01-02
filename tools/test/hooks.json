@@ -360,10 +360,6 @@
    "addr": "0x61050bbb",
    "len": 5
   },
-  "hook_hvb": {
-   "addr": "0x61050dcf",
-   "len": 7
-  },
   "hook_hvw": {
    "addr": "0x61050dbf",
    "len": 5

@@ -24,7 +24,7 @@ LABELS = ['NR', 'NR Std', 'NR Low', 'NR Off', 'NR High',          # slice 1: 0 c
           'Vig Cam', 'Vig Off',                                 # slice 8 (VigFix, v0.21): 0 camera, 1 off
           'Grain',                                              # slice 9 (v0.21): the readout shows 0..3
           'Sharp', 'Sharp Off',                                 # slice 10 (v0.22): -4..+2 (readout), -5 Off
-          'Sat', 'Lum', 'Hue', 'Tint']                        # wheel pages: keep them last (build.py encodes LABELS[XL_W0:])
+          'Sat', 'Lum', 'Hue', 'Tint', 'Bal']                        # wheel pages: keep them last (build.py encodes LABELS[XL_W0:])
 
 
 def font(size):

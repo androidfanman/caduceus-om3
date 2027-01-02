@@ -62,7 +62,6 @@ SECTIONS {
   .hook_pmp     0x6119a063 : { *(.hook_pmp) }     /* #137 Picture Mode on a button: the camera application's GUI post -> pm_post */
   .hook_xmp     0x60455d39 : { *(.hook_xmp) }     /* #115 the look in the photo: the JPEG XMP writer after its packet copy -> xm_g */
   .hook_hvw     0x61050dbf : { *(.hook_hvw) }     /* the wheel drawing's background picture -> hv_wbg (Color Mix draws its own) */
-  .hook_hvb     0x61050dcf : { *(.hook_hvb) }     /* hsl-swatches: the wheel drawing after its background -> hv_bg (Balance) */
   .hook_hv      0x61050bbb : { *(.hook_hv) }      /* hsl-swatches: command 13's frame swap -> hv_c13 (the bars' colours) */
   .hook_tone    0x605197d7 : { *(.hook_tone) }
   .hook_fx      0x60555e50 : { *(.hook_fx) }
@@ -462,7 +461,7 @@ cc_swap       = 0x610502fc;         /* the renderers' eglSwapBuffers of their su
 cc_w          = 0x62f490cc;         /* the Color Creator surface's width / height (the renderer's vgClear) */
 cc_h          = 0x62f490d0;
 c3d_wheel_bg  = 0x61050dc4;         /* command 13's wheel drawing after its background picture (hv_wbg) */
-c3d_wheel_end = 0x61051122;         /* command 13's wheel drawing: its `add 484,sp; ret` (hv_bg) */
+c3d_wheel_end = 0x61051122;         /* command 13's wheel drawing: its `add 484,sp; ret` (hvbars.s) */
 wh_sprite     = 0x61051804;         /* a wheel picture: [d2,d3,a2],32; d0 2, d1 its number, a0 / a1 the floats x / y, (4,sp) the horizontal scale */
 WH_PATH       = 0x62f49160;         /* the wheel's 13-point path, its dark line paint (both made when the wheel's view opens) */
 WH_LINE       = 0x62f49164;

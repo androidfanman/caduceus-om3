@@ -10,11 +10,10 @@
  * CPU 0 (hb_rd, st_rd; om-emu: before the camera sends the view's UPDATE, on every step) writes the stops into the
  * array not published (hv_sa / hv_sb; 3 sliders x 11 x {offset, R, G, B, A}, floats; mkhbar.hv_body), then publishes
  * through the uncached alias: +8 the array, +4 the stream buffer it goes with, +0 the kind (0 nothing, 1 H / S / L, 2
- * Split toning, 3 its Balance step; pg_rd's pages 0). CPU 1 (C3D_MAIN) paints them at the end of command 13's renderer, before its frame
+ * Split toning; pg_rd's pages 0). CPU 1 (C3D_MAIN) paints them at the end of command 13's renderer, before its frame
  * swap, when the guide shows that buffer. */
 .section .ext15,"ax"
  .set HV_UC, 0x40000000           /* cached -> uncached alias */
- .equ HV_DIM, 0x3ecccccd          /* 0.4: the wheel's alpha on Balance */
  .set HV_SLEN, 4 * 5 * HV_NB      /* a slider's stops */
  .balign 4
 hv_buf:
@@ -23,6 +22,8 @@ hv_style:                         /* bz_evq's answer at the bar's last new pictu
  .long 0                          /* whose windows are at the rear screen's places on the view (camera, 2026-12-15) */
 hv_fld:                           /* the H / S / L page's step (hv_hsl): 0 Hue, 1 Saturation, 2 Luminance */
  .long 0
+hv_sp:                            /* the Split toning page's (hv_split): st_v, then st_fv (stwheel.s) */
+ .long 0, 0
 hv_sa:
  .space 3 * HV_SLEN
 hv_sb:
@@ -339,12 +340,11 @@ hv_split:
  inc d0
  cmp 11,d0
  bne 3b
+ mov (st_v),d0
+ mov d0,(hv_sp + HV_UC)
+ mov (st_fv),d0
+ mov d0,(hv_sp + 4 + HV_UC)
  mov 2,d1
- movbu (st_v + 2),d0
- cmp 2,d0
- bne 4f
- mov 3,d1                         /* Balance: the wheel dimmed (hv_bg) */
-4:
  bra hv_pub
 
 /* hv_mix: `call hv_mix,[d2,d3],24`, d0 = RGBA a, d1 = RGBA b, a0 = the step n (0..10) -> d0 = a + (b - a) n / 10 per
@@ -514,61 +514,37 @@ hv_grd:
 9:
  ret [d2,d3,a2,a3],56
 
-/* hv_bg <- command 13's wheel drawing (0x61050dcf, `call vg_seti,[d2,d3],12`: the first call after the wheel's
- * background picture, sprite 350; d0, d1 vgSeti's). Split toning's Balance step: the background alone, at HV_DIM
- * (VG_BLEND_MODE 0x1104 = DST_IN 0x2004 over the whole 928 x 600 surface, then SRC_OVER 0x2001 again), and on to the
- * drawing's epilogue (0x61051122), past the colours' shape, dots and lines. Else vgSeti, as stock. */
-hv_bg:
- mov (hv_buf + HV_UC),d2
- cmp 3,d2
- bne 9f
- mov (hv_buf + 4 + HV_UC),d2
- mov (GDESC + 16),d3
- cmp d2,d3
- bne 9f
- add 12,sp                        /* this call's frame: the renderer's own from here */
- mov 0x1100,d0
- mov 0x1402,d1
- call vg_seti,[d2,d3],12
- call vg_ident,[],4
- mov 0x1100,d0
- mov 0x1400,d1
- call vg_seti,[d2,d3],12
- call vg_ident,[],4
- mov 0x1104,d0
- mov 0x2004,d1
- call vg_seti,[d2,d3],12
- mov hv_dim,d0
- mov hv_grad,d1
- mov hv_all,a1
- call hv_grd,[d2,d3,a2,a3],56
- mov 0x1104,d0
- mov 0x2001,d1
- call vg_seti,[d2,d3],12
- jmp c3d_wheel_end
-9:
- jmp vg_seti
-
 /* hv_wbg <- command 13's wheel drawing (0x61050dbf: the background picture's `call wh_sprite,[d2,d3,a2],32`): that call,
- * except on the two pages that draw a wheel of their own instead: Color Mix (hv_mx), and H / S / L (hv_hs) with one
- * color chosen. Not hv_c13's test of the guide's buffer: it fails while a new bar is made and at the half-press, and the
+ * except on the pages that draw a wheel of their own instead: Color Mix (hv_mx), and with one color chosen H / S / L (hv_hs)
+ * and Split toning (hv_st), its Balance step always. Not hv_c13's test of the guide's buffer: it fails while a new bar is made and at the half-press, and the
  * camera's wheel would show for a frame. d0, d1, a0, a1, a2 are the call's or read after it, d2, d3, a3 are not. */
 hv_wbg:
  mov (hv_mxs + HV_UC),d2
  cmp 0,d2
  bne hv_mx
  mov (hv_buf + HV_UC),d2
- cmp 1,d2
- bne 1f
+ cmp 0,d2
+ beq 1f
  mov (36,sp),a3
- movbu (a3),d2
- cmp 12,d2
- bcs hv_hs
+ movbu (a3),d3
+ cmp 1,d2
+ beq 2f
+ movbu (hv_sp + 2 + HV_UC),d2
+ cmp 2,d2
+ beq hv_st
+ cmp 12,d3
+ bcs hv_st
 1:
  call wh_sprite,[d2,d3,a2],32
  jmp c3d_wheel_bg
+2:
+ cmp 12,d3
+ bcs hv_hs
+ bra 1b
 
-/* Both wheels draw on the renderer's own frame: (28,sp) the center's x, (32,sp) the horizontal scale, (36,sp) -> the
+ .include "mixwheel.inc"          /* firmware/rgbpics.py mixwheel, hslwheel */
+
+/* The wheels draw on the renderer's own frame: (28,sp) the center's x, (32,sp) the horizontal scale, (36,sp) -> the
  * chosen color, (40,sp) -> the 12 colors' values (0..10), (204..307,sp) the 13 points of its path; (4..24,sp) free. The
  * surface's y runs up, the center at 300. */
  .set HV_MXPT, 204
@@ -583,6 +559,7 @@ hv_wbg:
  .equ HV_MWX, 0xc3200000          /* -160.0 */
  .equ HV_EDGEW, 0x40a00000        /* 5.0, the line with its black edge */
  .equ HV_LINEW, 0x40000000        /* 2.0, its white */
+ .equ SP_MID, 0xc1a00000          /* -20.0 = -SP_CELL / 2 */
  .set HV_WHITE, 0xffffffff
  .set HV_FILL, 0xffffff80         /* the fill's own color, as the view opens: white, half see-through */
  .set VG_JOIN, 0x1112
@@ -705,6 +682,7 @@ hv_hs:
  inc d2
  cmp HV_DOT0 + 12,d2
  bne 3b
+hv_sel:                           /* the chosen color's steps, then its dot, at its point of the path */
  mov (36,sp),a0
  movbu (a0),d3
  asl 2,d3
@@ -738,6 +716,211 @@ hv_hs:
  call hv_dot,[d2,d3],20
  jmp c3d_wheel_end
 
+/* hv_st <- hv_wbg (CPU 1) on the Split toning page (hv_sp): its colors under the band. Shadows and Highlights: the other tint
+ * as a ring, the page's own as its color's dot if another color is chosen, then the chosen one's steps and dot (hv_sel), at
+ * strength 0 unless it is the tint. Balance: the line between the two tints' rings (not one too short to show), the rings, and the
+ * white dot at the value, -5 on Shadows, +5 on Highlights. Locals: (4), (8) Shadows' x, y from the wheel's middle, (12), (16)
+ * from there to Highlights', in pixels. */
+hv_st:
+ mov 1,d0
+ mov 4,d1
+ call hv_pic,[d2,d3,a2,a3],28
+ mov sp,a2
+ add HV_MXPT,a2
+ movbu (hv_sp + 2 + HV_UC),d3
+ cmp 2,d3
+ beq 3f
+ mov 1,d2                         /* the other tint */
+ sub d3,d2
+ mov d2,d0
+ call sp_xy,[d2,d3],12
+ call hv_at,[d2,d3],16
+ mov d2,d0
+ call sp_ring,[d2,d3],16
+ mov hv_sp + HV_UC,a0             /* the page's own */
+ add d3,a0
+ movbu (a0),d2
+ mov (36,sp),a1
+ movbu (a1),d1
+ clr d0
+ cmp d1,d2
+ bne 1f
+ add d3,a0
+ movbu (4,a0),d0                  /* its strength */
+ bra 2f
+1:
+ cmp 12,d2
+ bcc 2f
+ mov d3,d0
+ call sp_xy,[d2,d3],12
+ call hv_at,[d2,d3],16
+ add -8,a2
+ mov d2,d0
+ add HV_DOT0,d0
+ mov HV_DOTX,d1
+ mov HV_DOTY,a0
+ call hv_dot,[d2,d3],20
+ clr d0
+2:
+ mov (36,sp),a1
+ movbu (a1),d1
+ asl 2,d1
+ mov d1,d2
+ add hs_unit,d1
+ mov d1,a1
+ call hs_xy,[d2,d3],12
+ mov sp,a2
+ add HV_MXPT,a2
+ add d2,a2
+ add d2,a2
+ call hv_at,[d2,d3],16
+ jmp hv_sel
+3:
+ clr d0
+ call sp_xy,[d2,d3],12
+ mov d0,(4,sp)
+ mov d1,(8,sp)
+ mov 1,d0
+ call sp_xy,[d2,d3],12
+ mov (4,sp),d2
+ sub d2,d0
+ mov d0,(12,sp)
+ mov (8,sp),d2
+ sub d2,d1
+ mov d1,(16,sp)
+ mul d0,d0                        /* how far apart */
+ mul d1,d1
+ add d1,d0
+ clr d2
+4:
+ inc d2
+ mov d2,d1
+ mul d1,d1
+ cmp d0,d1
+ bcs 4b
+ cmp 2 * SP_RING,d2
+ bls 6f                           /* the rings meet: no line */
+ mov SP_RING * 1024,d3            /* from ring to ring */
+ clr d0
+ mov d0,mdr
+ divu d2,d3
+ call sp_on,[d2,d3],16
+ mov 1024,d0
+ sub d3,d0
+ mov d0,d3
+ call sp_on,[d2,d3],16
+ mov 11,d2                        /* the path's other points: there and back */
+5:
+ mov (-16,a2),d0
+ mov d0,(a2)
+ mov (-12,a2),d0
+ mov d0,(4,a2)
+ add 8,a2
+ add -1,d2
+ bne 5b
+ mov sp,a0
+ add HV_MXPT,a0
+ call hv_line,[d2],8
+ mov sp,a2
+ add HV_MXPT,a2
+6:
+ clr d3
+ call sp_on,[d2,d3],16
+ clr d0
+ call sp_ring,[d2,d3],16
+ mov 1024,d3
+ call sp_on,[d2,d3],16
+ mov 1,d0
+ call sp_ring,[d2,d3],16
+ movbu (hv_sp + 5 + HV_UC),d3     /* Balance, 0..10 */
+ mov HV_TENTH,d0
+ mul d0,d3
+ add 32,d3
+ lsr 6,d3
+ call sp_on,[d2,d3],16
+ mov SP_DOT,d0
+ call hv_cell,[d2,d3],16
+ jmp c3d_wheel_end
+
+/* sp_on: `call sp_on,[d2,d3],16` from hv_st on Balance (its locals, 16 further on), d3 = how far from Shadows' tint to
+ * Highlights', of 1024 -> that point, as hv_at (its frame). */
+sp_on:
+ mov (16 + 16,sp),d1
+ mul d3,d1
+ add 512,d1
+ asr 10,d1
+ mov (8 + 16,sp),d0
+ add d0,d1
+ mov (12 + 16,sp),d0
+ mul d3,d0
+ add 512,d0
+ asr 10,d0
+ mov (4 + 16,sp),d2
+ add d2,d0
+ jmp hv_at
+
+/* sp_xy: `call sp_xy,[d2,d3],12`, d0 = a tint, 0 Shadows, 1 Highlights -> d0, d1 = its x, y from the wheel's middle, as hs_xy
+ * (its frame), 0, 0 without a strength. Uses a0, a1. */
+sp_xy:
+ mov hv_sp + HV_UC,a0
+ add d0,a0
+ movbu (a0),d1
+ cmp 12,d1
+ bcc 1f
+ add d0,a0
+ movbu (4,a0),d0                  /* its strength */
+ asl 2,d1
+ add hs_unit,d1
+ mov d1,a1
+ jmp hs_xy
+1:
+ clr d0
+ clr d1
+ ret [d2,d3],12
+
+/* sp_ring: `call sp_ring,[d2,d3],16` from hv_st, d0 = a tint, 0 Shadows, 1 Highlights: its ring at the point before a2, as
+ * hv_cell (its frame): its color's, white without a strength. */
+sp_ring:
+ mov hv_sp + HV_UC,a0
+ add d0,a0
+ movbu (a0),d0                    /* ST_NONE is the white one's place too */
+
+/* hv_cell: `call hv_cell,[d2,d3],16` from hv_st (its frame, 16 further on): the picture's small part d0 (mw_cell), its middle at the
+ * point before a2. Leaves the matrix mode at the pictures'. a2 back at that point. Uses d0, d1, a0, a1, MDR. */
+hv_cell:
+ mov d0,d3
+ add -8,a2
+ mov 0x1100,d0
+ mov 0x1401,d1
+ call vg_seti,[d2,d3],12
+ call vg_ident,[],4
+ mov (a2),d0
+ mov (4,a2),d1
+ call vg_trans,[d2,d3],12
+ mov (32 + 16,sp),d0
+ mov 0x3f800000,d1
+ call vg_scale,[d2,d3],12
+ mov SP_MID,d0
+ mov d0,d1
+ call vg_trans,[d2,d3],12
+ mov (WH_IMG0 + HS_SLOT),d0
+ cmp 0,d0
+ beq 9f
+ mov SP_CELL,a1
+ mov a1,(4,sp)
+ mov a1,d2
+ mov d3,d1
+ and 7,d1
+ mul d2,d1
+ add MW_SIZE,d1
+ lsr 3,d3
+ mul d2,d3
+ add 2 * MW_SIZE,d3
+ mov d3,a0
+ call vg_dsub,[d2,d3,a2,a3],32
+9:
+ ret [d2,d3],16
+
 /* hs_xy: `call hs_xy,[d2,d3],12`, d0 = a value's step (0..10), a1 = its color's hs_unit -> d0, d1 = the dot's x, y from
  * the wheel's middle, in pixels: HS_R0 + HS_RS64 / 64 a step out. Keeps the rest but MDR. */
 hs_xy:
@@ -761,7 +944,7 @@ hs_xy:
  mov d3,d1
  ret [d2,d3],12
 
-/* hv_at: `call hv_at,[d2,d3],16` from hv_mx / hv_hs (their frame, 16 further on), d0, d1 = x, y from the wheel's middle ->
+/* hv_at: `call hv_at,[d2,d3],16` from a wheel's routine (its frame, 16 further on), d0, d1 = x, y from the wheel's middle ->
  * the point on the view at a2 (two floats), a2 past it. Uses d0, d1, a0, a1, MDR. */
 hv_at:
  mov d1,d2
@@ -801,7 +984,7 @@ hv_dot:
  ret [d2,d3],20
 
 /* hv_pic: `call hv_pic,[d2,d3,a2,a3],28` from hv_mx / hv_hs (their frame, 28 further on), d0 = the wheel: 0 Color Mix's, 1 the
- * H / S / L page's, d1 = the part that goes under the band, 1..3 a step's colors, 0 none (Color Mix's is whole): the wheel in its
+ * H / S / L page's, d1 = the part that goes under the band, 1..3 a step's colors, 4 Split toning's, 0 none (Color Mix's is whole): the wheel in its
  * place, nothing if there is no picture. Leaves the matrix mode at the paths', reset. */
 hv_pic:
  mov d1,d3
@@ -837,7 +1020,7 @@ hv_pic:
  call vg_ident,[],4
  ret [d2,d3,a2,a3],28
 
-/* hv_part: `call hv_part,[],8`, d2 = the picture, d0 = its part, 0..3 (mw_part): drawn with the matrix as it is. Keeps d2, d3, a2, a3.
+/* hv_part: `call hv_part,[],8`, d2 = the picture, d0 = its part, 0..4 (mw_part): drawn with the matrix as it is. Keeps d2, d3, a2, a3.
  * Uses d0, d1, a0, a1, MDR. */
 hv_part:
  mov MW_SIZE,a1
@@ -847,11 +1030,14 @@ hv_part:
  beq 1f
  mov MW_SIZE,d1
 1:
- mov 0,a0
- btst 2,d0
- beq 2f
- mov a1,a0
+ mov 0,a0                         /* a row of parts up for each two */
 2:
+ cmp 2,d0
+ bcs 3f
+ add a1,a0
+ add -2,d0
+ bra 2b
+3:
  mov d2,d0
  call vg_dsub,[d2,d3,a2,a3],32
  ret [],8
@@ -900,8 +1086,6 @@ hv_mxl:
  call vg_draw,[d2,d3,a2],20
  ret [],4
 
- .include "mixwheel.inc"          /* firmware/rgbpics.py mixwheel, hslwheel */
-
 /* mw_img: `call mw_img,[d2,d3,a2,a3],36` (CPU 1), d0 = the wheel: 0 Color Mix's, 1 the H / S / L page's -> d0 = its picture, 0 if
  * there is none. The first call after the graphics open paints it (mw_gen) into memory of the graphics engine's and leaves both
  * in the camera's tables, as the camera does with its own art, so the camera frees them as it closes the graphics. The memory
@@ -913,7 +1097,7 @@ mw_img:
  mov MW_SIZE,d1
  cmp 0,d0
  beq 1f
- add d1,d1                        /* two parts by two */
+ add d1,d1                        /* two parts wide */
  mov HS_SLOT,d0
 1:
  mov d1,(16,sp)
@@ -926,13 +1110,19 @@ mw_img:
  cmp 0,d1
  bne 9f
  mov (16,sp),d0
- mul d0,d0
+ mov d0,d2
+ mov (12,sp),d1
+ cmp 0,d1
+ beq 2f
+ add MW_SIZE,d2                   /* three high */
+2:
+ mul d2,d0
  asl 2,d0
  mov d0,d3
- mov (12,sp),d1                   /* and the H / S / L page's colors by the radius (mw_gen) */
- mov HS_RADB,d2
- mul d2,d1
- add d1,d0
+ cmp 0,d1
+ beq 3f
+ add HS_RADB,d0                   /* and the colors by the radius (mw_gen) */
+3:
  mov 128,d1
  call vg_mem,[d2],8
  mov a0,a2
@@ -952,7 +1142,7 @@ mw_img:
  mov d0,(8,sp)
  mov 1,d0                         /* VG_sRGBA_8888: A, B, G, R in memory, the bottom row first */
  mov (16,sp),d1
- mov d1,a1
+ mov d2,a1
  mov a2,a0
  call vg_cimgd,[d2,d3,a2,a3],36
  cmp 0,d0                         /* the loader's own checks (0x6105161a): none, or an error's number */
@@ -973,13 +1163,14 @@ mw_img:
  * and the angle's full color by the radius, clear inside the inner ring, then the rim, the two rings, the lines between the
  * thirds and the ticks over it (mw_ln), then the outer edge and its shadow. Locals, x and y in half pixels from the middle:
  * (4) x, (8) y, (12) the radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's place, (32) the wheel.
- * H / S / L: four parts of that size, two by two (mw_part): 0 the band on the outside, one for the three steps, 1..3 each step's
- * colors, which end just under the band. The colors are the bars' own (hv_s, hv_dy), the other two sliders at 0: worked out once
- * for each half pixel of radius, 12 sections x 3 parts of words, into HS_RADB bytes after the picture. One pass over the upper right
- * quarter paints the four, mirrored. The 12 colors' sections, no ticks. (36) a color, alpha 255, (40) the distance from the line
+ * H / S / L: six parts of that size, two wide (mw_part): 0 the band on the outside, one for all, 1..3 each step's
+ * colors, which end just under the band, 4 the Split toning page's, also inside the inner ring, 5 that page's small ones (mw_cell).
+ * A step's colors are the bars' own (hv_s, hv_dy), the other two sliders at 0, Split toning's go from gray to 3 / 4 of the band's: worked
+ * out once for each half pixel of radius, 12 sections x 4 parts of words, into HS_RADB bytes after the picture. One pass over the
+ * upper right quarter paints the five, mirrored. The 12 colors' sections, no ticks. (36) a color, alpha 255, (40) the distance from the line
  * between two sections, in 1/8 pixels, (44) 4 x the part, (48) the section's colors at this radius, (52) the radius's, (56) the
- * band's color, (68) what is here: 0 a step's color alone, 1 more, 2 nothing, 3 the band's color alone, (72) the quarter: 1 left,
- * 2 down, (76) the section in the upper right one, (80) the pixel there, (84) the radii. While those are made, (48) the color at
+ * band's color, (68) what is here: 0 a step's color alone, 1 more, 2 nothing, 3 the band's color alone, 4 part 4's gray alone, (72) the quarter: 1 left,
+ * 2 down, (76) the section in the upper right one, (80) the pixel there, (84) the radii. While those are made, (56) Split toning's way to the full tint, of 256, (48) the color at
  * 0 in hv_s, (52) the way to the next step, of 256, (60) the step, -5..5, (64) Luminance's change, (76) the section. */
  .macro MW_CIRCLE at              /* a white ring at radius \at, in 1/16 pixels */
  mov (12,sp),d0
@@ -1064,6 +1255,10 @@ mw_gen:
  cmp 0,d0
  beq 26f
  mov 2,d0
+ cmp MW_NEAR,d2
+ bcc 24f
+ mov 4,d0
+24:
  mov d0,(68,sp)
  jmp 60f
 26:
@@ -1372,7 +1567,7 @@ mw_gen:
  clr d0
 47:
  lsr 3,d0
- mov 12 * 12,d1
+ mov 12 * 16,d1
  mul d1,d0
  mov (84,sp),d1
  add d1,d0
@@ -1428,6 +1623,8 @@ mw_gen:
 63:
  clr d3
  mov (68,sp),d2
+ cmp 4,d2
+ beq 65f
  cmp 2,d2
  beq 67f
  mov 15,d0                        /* the colors: from the top, clockwise */
@@ -1440,9 +1637,7 @@ mw_gen:
  mov d0,d1
  add hs_rim,d1
  mov d1,(56,sp)
- mov d0,d1
- add d1,d1
- add d1,d0
+ asl 2,d0
  mov (52,sp),d1
  add d1,d0
  mov d0,(48,sp)
@@ -1458,15 +1653,24 @@ mw_gen:
  mov d0,(8 * MW_SIZE * MW_SIZE,a3)
  mov (8,a0),d0
  mov d0,(8 * MW_SIZE * MW_SIZE + 4 * MW_SIZE,a3)
+ mov (12,a0),d0
+ mov d0,(16 * MW_SIZE * MW_SIZE,a3)
  bra 69f
+65:
+ mov SP_GRAY * 0x1010100 + 255,d1
+ bra 64f
 66:
  mov (56,sp),a0
  mov (a0),d0
  mov d0,(a3)
+ clr d1
  bra 68f
 67:
+ clr d1
+64:
  mov d3,(a3)
 68:
+ mov d1,(16 * MW_SIZE * MW_SIZE,a3)
  mov d3,(4 * MW_SIZE,a3)
  mov d3,(8 * MW_SIZE * MW_SIZE,a3)
  mov d3,(8 * MW_SIZE * MW_SIZE + 4 * MW_SIZE,a3)
@@ -1478,9 +1682,9 @@ mw_gen:
  mov (80,sp),a3
  jmp 29b
 54:
- mov 12,d0
+ mov 16,d0
  mov d0,(44,sp)
-55:                               /* each part's pixel: 3, 2, 1, 0 */
+55:                               /* each part's pixel: 4, 3, 2, 1, 0 */
  mov 256,d0
  mov d0,(20,sp)
  clr d0
@@ -1495,7 +1699,13 @@ mw_gen:
  add d1,d0
  add 1 - 4,d0
  mov d0,(28,sp)
+ mov (44,sp),d0
+ cmp 16,d0
+ beq 56f
  jmp 31b
+56:
+ mov 255,d0                       /* Split toning's go on inside the inner ring */
+ jmp 14b
 57:                               /* the band: its alpha, none to all over the pixel at its inner edge */
  add -HS_RIM,d2
  ble 59f
@@ -1516,8 +1726,10 @@ mw_gen:
 70:                               /* the colors by the radius */
  mov 255,d0
  mov d0,(36,sp)
+ mov a3,a0
+ call mw_cells,[d2,d3,a2,a3],32
  mov a3,a2
- add 16 * MW_SIZE * MW_SIZE,a2
+ add 24 * MW_SIZE * MW_SIZE,a2
  mov a2,(84,sp)
  mov HS_RAD0 + 4,d0
  mov d0,(12,sp)
@@ -1534,6 +1746,11 @@ mw_gen:
  bls 73f
  mov 2560,d2
 73:
+ mov d2,d0                        /* a tenth of it */
+ mov 205,d1
+ mul d1,d0
+ lsr 11,d0
+ mov d0,(56,sp)
  mov d2,d0
  lsr 8,d0
  add -5,d0
@@ -1596,6 +1813,31 @@ mw_gen:
  add 4,d0
  cmp 16,d0
  bne 75b
+ mov (76,sp),d0                   /* Split toning's: from gray to 3 / 4 of the band's */
+ asl 2,d0
+ add hs_rim,d0
+ mov d0,a0
+ mov sp,a1
+ add 36,a1
+ mov 3,d3
+78:
+ inc a0
+ inc a1
+ movbu (a0),d0
+ mov 3,d1
+ mul d1,d0
+ lsr 2,d0
+ add -SP_GRAY,d0
+ mov (56,sp),d1
+ mul d1,d0
+ asr 8,d0
+ add SP_GRAY,d0
+ movbu d0,(a1)
+ add -1,d3
+ bne 78b
+ mov (36,sp),d0
+ mov d0,(a2)
+ add 4,a2
  mov (76,sp),d0
  inc d0
  cmp 12,d0
@@ -1616,7 +1858,94 @@ mw_gen:
 
  .balign 4
 mw_part:                          /* from a pixel of part 0 to the same one of each part */
- .long 0, 4 * MW_SIZE, 8 * MW_SIZE * MW_SIZE, 8 * MW_SIZE * MW_SIZE + 4 * MW_SIZE
+ .long 0, 4 * MW_SIZE, 8 * MW_SIZE * MW_SIZE, 8 * MW_SIZE * MW_SIZE + 4 * MW_SIZE, 16 * MW_SIZE * MW_SIZE
+
+/* mw_cells: `call mw_cells,[d2,d3,a2,a3],32` from mw_gen, a0 = the H / S / L page's picture: clears its parts 4 and 5 and paints
+ * part 5's small ones, SP_CELL pixels square, 8 a row (mw_cell, by the distance from the middle): 0..11 a ring in each of the band's colors,
+ * ST_NONE the white one, SP_DOT the white dot. Locals: (4) which one, (8) its color. Uses d0, d1, a0, a1, MDR. */
+ .macro SP_CH at                  /* the color's channel \at, with the black and white round it */
+ movbu (\at,a1),d0
+ movbu (2,a0),d1
+ mul d1,d0
+ lsr 8,d0
+ movbu (1,a0),d1
+ add d1,d0
+ movbu d0,(\at,a2)
+ .endm
+mw_cells:
+ mov a0,a3
+ add 16 * MW_SIZE * MW_SIZE,a3
+ mov a3,a2
+ clr d0
+ mov MW_SIZE * MW_SIZE / 2,d1
+1:
+ mov d0,(a2)
+ mov d0,(4,a2)
+ mov d0,(8,a2)
+ mov d0,(12,a2)
+ add 16,a2
+ add -1,d1
+ bne 1b
+ add 4 * MW_SIZE,a3
+ mov d0,(4,sp)
+ mov hs_rim,d0
+ mov d0,(8,sp)
+2:
+ mov a3,a2
+ mov 1 - SP_CELL,d3               /* in half pixels */
+3:
+ mov 1 - SP_CELL,d2
+4:
+ mov d2,d0
+ mul d0,d0
+ mov d3,d1
+ mul d1,d1
+ add d1,d0
+ lsr 3,d0
+ cmp SP_CELLN,d0
+ bcc 7f
+ mov (4,sp),d1
+ cmp SP_DOT,d1
+ beq 5f
+ cmp SP_DOTN,d0                   /* a ring */
+ bcs 7f
+ bra 6f
+5:
+ cmp SP_DOTN,d0
+ bcc 7f
+6:
+ asl 2,d0
+ add mw_cell,d0
+ mov d0,a0
+ mov (8,sp),a1
+ SP_CH 1
+ SP_CH 2
+ SP_CH 3
+ movbu (a0),d0
+ movbu d0,(a2)
+7:
+ add 4,a2
+ add 2,d2
+ cmp SP_CELL,d2
+ blt 4b
+ add 8 * MW_SIZE - 4 * SP_CELL,a2
+ add 2,d3
+ cmp SP_CELL,d3
+ blt 3b
+ mov (8,sp),d0
+ add 4,d0
+ mov d0,(8,sp)
+ add 4 * SP_CELL,a3
+ mov (4,sp),d0
+ inc d0
+ mov d0,(4,sp)
+ cmp 8,d0
+ bne 8f
+ add 8 * MW_SIZE * SP_CELL - 32 * SP_CELL,a3
+8:
+ cmp SP_DOT,d0
+ bls 2b
+ ret [d2,d3,a2,a3],32
 
 /* mw_ax: `call mw_ax,[],4` from mw_gen (its locals, 4 further on): Color Mix's line between two thirds and the tick across from
  * it. d2 = the distance across from both, in 1/8 pixels, signed, below MW_TICKN either way, d1 = along, above 0 on the
@@ -1716,18 +2045,7 @@ hv_mxid:                          /* the color wheel's red, green and blue dots 
 hv_mxs:                           /* the Color Mix page, CPU 0 to CPU 1 (mx_pub): 1 = on it, the chosen color, then x, y a dot */
  .space 32
 
-hv_all:                           /* 0, 0 .. 928, 600 in S_16 quarter pixels, as hv_xy's rectangles */
- .short 0, 0, 3712, 0, 3712, 2400, 0, 2400
- .balign 4
-hv_dim:                           /* HV_NB stops, all one alpha */
- .irp at, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0
- .float \at, 0.0, 0.0, 0.0
- .long HV_DIM
- .endr
-
 .section .hook_hvw,"ax"
  jmp hv_wbg                       /* stock 0x61050dbf: call 0x61051804,[d2,d3,a2],32 (5 B) */
-.section .hook_hvb,"ax"
- call hv_bg,[d2,d3],12            /* stock 0x61050dcf: call vg_seti,[d2,d3],12 (7 B) */
 .section .hook_hv,"ax"
  jmp hv_c13                       /* stock 0x61050bbb: call 0x610502fc,[],16 (5 B) */
