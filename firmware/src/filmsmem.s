@@ -519,12 +519,6 @@ pm_save:                          /* `call pm_save,[d2,d3,a2,a3],24` from gx_map
 ub_save:                          /* `call ub_save,[d2,d3,a2,a3],24` from ed_trig (owner,
                                    * 2026-11-13: no card copies), a2 = P -> d0 status 1 */
  call ub_put,[d2,d3,a2,a3],20
- mov (XPTR,a2),a1                 /* code block +72 after each half-press save */
- cmp 0,a1
- beq 7f
- add 72,a1
- calls (a1)
-7:
  mov 1,d0
  ret [d2,d3,a2,a3],24
 

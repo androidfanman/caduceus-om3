@@ -434,7 +434,7 @@ ck_fixall:
  bcs 1b
  ret [d2,d3,a2,a3],20
 
-/* ck_rec <- cv_rec (`call cv_rec,[d2,d3,a2,a3],20`: pf_put1, ss_slot: COLOR k's slot <- a record), a2 = P, d2 = k,
+/* ck_rec <- cv_rec (`call cv_rec,[d2,d3,a2,a3],20`: pf_put1, ss_slot: slot k <- a record), a2 = P, d2 = k (slot.inc),
  * a3 = the record or 0: live[k] <- ed[r] for EDITS record r, else zero (as before), then the parts that follow take
  * the built-in of the record's film (EDITS record r < 20 = film r; LOOKS record j = film j as built). */
 ck_rec:

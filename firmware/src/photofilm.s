@@ -41,8 +41,8 @@ ex_hook:                          /* jmp from 0x60457578 in the EXIF fill's fram
 /* ex_fill: `call ex_fill,[d2,d3,a2,a3],20`, a0 = the EXIF block */
 ex_fill:
  mov a0,(ex_blk)
- clr d0                           /* a new shot: its first frame has the profile that is on */
- movbu d0,(bk_on)
+ clr d0                           /* a photo is saved next, not an edit */
+ movbu d0,(en_save)
  mov (lg_np),d0                   /* dl8: photos this power-on, for the debug log (our RAM only) */
  inc d0
  mov d0,(lg_np)
@@ -78,12 +78,7 @@ ex_fill:
 12:
  cmp 11,d0
  bne 80f
- mov KEY_COLOR_PROFILE,d0
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ call jp_on,[d2,d3],12
  cmp 5,d0
  bcc 80f
  mov d0,d2                        /* COLOR k */
@@ -202,45 +197,63 @@ ex_desc:
  bne 9b
  ret [d2,d3,a2,a3],20
 
-/* ART BKT: the EXIF fill runs once per shot, so every frame had the first one's film name and photo code. Only the first
- * frame has the profile that is on. The rest are ticks, and no COLOR or film can be ticked (#114).
- * bk_text <- .hook_bktx (0x60548ca2, a2 = the record with frame k's own profile in, k > 0): stock's blanks back, and bk_on
- * for bk_own. Keeps d1, which stock goes on with. */
-bk_on:
- .byte 0                          /* 1 = the shot has gone past its first frame */
- .balign 4
+/* ART BKT: the EXIF fill runs once per shot, so every frame had the first one's film name and photo code, and the settings
+ * the camera reads once. Only the first frame has the profile that is on.
+ * bk_text <- .hook_bktx (0x60548ca2, a2 = the record with frame k's own profile in, k > 0): the frame's own settings
+ * (jp_frame) and its text (bk_name). Keeps d1, which stock goes on with. */
 bk_text:
  add -8,sp                        /* (0) call slot, (4) d1 */
  mov d1,(4,sp)
- mov 1,d0
- movbu d0,(bk_on)
  mov a2,a0
- call ex_blank,[d2,d3,a2,a3],20
+ call jp_frame,[d2,d3,a2,a3],24
+ mov a2,a0
+ call bk_name,[d2,d3,a2,a3],24
  mov (4,sp),d1
  add 8,sp
  movhu (BKT_HALF),d0              /* stock's own, where the hook sits */
  jmp bk_text_on
 
-/* bk_own: `call bk_own,[],0` -> Z clear when the photo being saved is an ART BKT frame on another profile than the one on:
- * its XMP gets no look. By the photo's own record (cr_xsp), as the first frame may be saved after the next one starts.
- * Uses d0, a0. */
-bk_own:
- movbu (bk_on),d0
- cmp 0,d0
- beq 9f
- mov (cr_xsp),a0
- cmp 0,a0
- beq 9f
- movbu (PR_MODE,a0),d0
+/* bk_name: `call bk_name,[d2,d3,a2,a3],24`, a0 = the record with the frame's profile in: a film's name and photo code, as ex_fill
+ * writes them for a single photo, or stock's blanks (a COLOR has no name there either). Local (4) the record. */
+bk_name:
+ mov a0,(4,sp)
+ mov a0,a3
+ call ex_blank,[d2,d3,a2,a3],20
+ movbu (PR_MODE,a3),d0
  cmp FE_ENGINE_COLOR,d0
+ bne 9f
+ movbu (PR_COLOR,a3),d0
+ add -FE_COLOR0,d0
+ cmp FE_N,d0
+ bcc 9f
+ mov d0,d3                        /* film j, in its own slot since the shot's list (bs_rec) */
+ call bs_has,[],0
+ cmp SLOT_END,d0
+ bcc 9f
+ mov d0,d2
+ mov d3,d1                        /* (PVAL takes d3) */
+ PVAL 9f
+ mov d1,d3
+ mov d3,d0
+ call ex_name,[d2,d3,a2,a3],20
+ call ex_cd1,[d2,d3,a2,a3],20
+ mov (4,sp),a0
+ call ex_desc,[d2,d3,a2,a3],20
+ mov (4,sp),a2
+ add PR_COMMENT,a2
+ mov PR_COMMENT_N,d3
+ mov ex_code,a0
+ call ex_put,[],0
 9:
- retf [],0
+ ret [d2,d3,a2,a3],24
 
 /* A RAW Data Edit copy names the film it was developed with, not its photo's. The source photo's record goes over the
  * copy's after the develop fill, so the profile is kept from the fill to the copy's text.
  * en_fill <- .hook_enfill (0x618e60c6, the fill's end: a3 = the record, (48,sp) -> the kind of edit).
  * en_text <- .hook_entext (0x618e57c3, the copy's record a3 with the photo's description in, (4,sp) -> the kind): only
  * after a fill for the same kind, so a develop that was canceled does not name the next edit. */
+ .global en_save
+ .set EN_ON, 255                  /* an edit with no develop fill: the profile that is on */
 en_fill:
  movhu d0,(PR_LAST,a3)            /* stock's store, where the hook sits */
  mov (48,sp),a0
@@ -258,8 +271,8 @@ en_fill:
  jmp en_fill_on
 
 en_text:
- clr d1                           /* an edit, no ART BKT frame */
- movbu d1,(bk_on)
+ mov EN_ON,d1
+ movbu d1,(en_save)
  mov (4,sp),a0
  movhu (a0),d0
  movbu (en_set),d1
@@ -270,6 +283,9 @@ en_text:
  movhu (en_kind),d1
  cmp d1,d0
  bne 1f
+ movbu (en_color),d1
+ inc d1
+ movbu d1,(en_save)
  mov a3,a0
  call en_name,[d2,d3,a2,a3],20
 1:
@@ -382,11 +398,15 @@ ex_nocode:
  * half-press before the shot, ex_live), else as built (its LOOKS.BIN record). Bytes 57..62 carry Halation, Tone
  * Balance and the WB (spare until v0.28: older readers skip them). Split toning stays in v0.26 steps for older
  * readers: the strength code v < 0 (an odd number of half steps, 2 |v| - 1) is written as |v| - 1 with its half step
- * in byte 63 (bit 0 Shadows, bit 1 Highlights). */
+ * in byte 63 (bit 0 Shadows, bit 1 Highlights).
+ * #301: d2 = a film's own slot (SLOT_FILM + j): the film as that holds it. */
 ex_cd1:
+ cmp SLOT_FILM,d2
+ bcc 6f
  mov (ex_rk),d0                   /* om3.2: COLOR k's curves slot first (d2, d3 are still k, j): its 24 values (18 */
  cmp d2,d0                        /* curve, 6 mix) -> ex_nb + 32.., 12 bytes; its grain byte G -> ex_nb + 44. COLOR k */
  bne 1f                           /* now (live[k]), else the film's built-in curves, mix and (card grain) G */
+6:
  mov d2,d0
  call cv_lk,[],0
  movbu (24,a0),d1                 /* photo-code-4: its Channel Swap 0..5, or 6 black and white (the flags' bits 3..5) */
@@ -422,6 +442,13 @@ ex_cd1:
  cmp a3,a1
  bne 3b
  call ex_mix,[d2,d3,a2,a3],20     /* the mix, and bytes 46, 47 */
+ cmp SLOT_FILM,d2
+ bcs 4f
+ mov d2,d0
+ call slot_at,[],0
+ add BS_RECORD,a0
+ bra 2f
+4:
  mov (ex_rk),d0
  cmp d2,d0
  bne 1f
@@ -552,6 +579,8 @@ ex_sok:
 en_set:                           /* 1: a develop fill waits for its copy's text; its COLOR number (0: not a COLOR), kind */
  .byte 0
 en_color:
+ .byte 0
+en_save:                          /* what jp_save goes by: 0 = the photo's record, EN_ON, else the edit's COLOR number + 1 */
  .byte 0
  .balign 2
 en_kind:

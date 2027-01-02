@@ -89,7 +89,6 @@ lg_pr:                            /* jmp from pr_ed, pr_hook's frame: as `call e
  call ck_card,[d2,d3,a2,a3],24    /* v0.30 test 9: CURVES.BIN, after el_card's films */
  call fnl_cm,[d2,d3,a2,a3],24     /* k4: cm_hp (P / A / S / M, their films and choice now, kept in M); #31: then fnl_hp,
                                    * the Fn lever's Drive / Subject Detection from the first release on (fnlever.s) */
- call ab_clr,[d2,d3,a2,a3],20     /* #114: no COLOR 1-4 tick left in ART BKT (abkt.s) */
  call pi_fchp,[d2,d3,a2,a3],24    /* peaking from the menu's pk_hp, then Film ISO's pi_hp (isocard.s): one call for
                                      both, .ext13 is full */
  call lg_write,[d2,d3,a2,a3],40

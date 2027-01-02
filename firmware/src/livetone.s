@@ -147,14 +147,16 @@ gs_c:
  call GS_COPY,[d2,d3,a2,a3],32
  jmp GS_BACK
 
-/* gs_look: `call gs_look,[d2,d3,a2,a3],20`, a2 = P, d0 = COLOR k (0..3), a1 = where to -> COLOR k's tone inputs in six
+/* gs_look: `call gs_look,[d2,d3,a2,a3],20`, a2 = P, d0 = a slot (slot_p), a1 = where to -> its tone inputs in six
  * words (Tone Balance and the last curve value pair; split toning; the curves' other 16 bytes), d0 != 0 when a
  * strength or a curve point is set. The slot read in whole words (P is uncached). Uses d0, d1, a0. */
 gs_look:
  mov a1,a3
- mov d0,d1
- asl 6,d1
- add d1,a2
+ mov d0,d2
+ call slot_p,[],0
+ mov a0,a2
+ add -SLOT_BASE,a2
+ mov d2,d0
  call cv_lk,[],0
  mov (SLOT_BASE + SLOT_TONE_BALANCE - 1,a2),d0
  lsr 8,d0

@@ -436,7 +436,7 @@ st_all:
 9:
  ret [d2,d3,a2,a3],132
 
-/* cv_set: `call cv_set,[d2,d3,a2,a3],20`, d0 = COLOR k (0..3), a0 = the area (gs_own) -> d0 = its channels with a point
+/* cv_set: `call cv_set,[d2,d3,a2,a3],20`, d0 = slot k (slot.inc), a0 = the area (gs_own) -> d0 = its channels with a point
  * set (bit c); their blocks into the area + 64 c and its pointer c (+GS_CVPP) = that block, else 0. Uses d0, d1, a0,
  * a1, MDR. */
 cv_set:
@@ -507,10 +507,13 @@ cv_rid:
  ret [],0
 
 /* cv_lk: `call cv_lk,[],0`, d0 = k -> a0 = live[k]; #203: slot 4's (FL_FSLOT) are its film j's own, ed[j] (P+LIDX+4 =
- * j + 1; ed[] follows live[]). Uses d0, d1, a0, MDR. */
+ * j + 1; ed[] follows live[]), a film's own slot's (SLOT_FILM on) are in its entry (bs_cv). Uses d0, d1, a0, MDR. */
 cv_lk:
  cmp FL_FSLOT,d0
- bne 1f
+ bcs 1f
+ beq 3f
+ jmp bs_cv                        /* film j's own slot (bktfilms.s) */
+3:
  movhu (STATE),d0
  add -1,d0
  mov d0,a0

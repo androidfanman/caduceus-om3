@@ -795,15 +795,12 @@ cm_gnow:
  .set SS_SZ, SS_ED + TW_LEN         /* + the set's own film changes (an EDITS image, 1648 B) */
  .set SS_LEN, 16 + 6 * SS_SZ      /* 11896: ends at M + 0x3FE78 */
 
-/* ss_slot: `call ss_slot,[d2,d3,a2,a3],20`, a2 = P, d2 = k, a3 = a record (0 = neutral): COLOR k's slot <- the record,
+/* ss_slot: `call ss_slot,[d2,d3,a2,a3],20`, a2 = P, d2 = slot k (slot.inc, also BS_SHOT, BS_LEFT), a3 = a record (0 = neutral): it <- the record,
  * as pf_put1 fills it, without the camera's 18 settings (no settings-manager call). */
 ss_slot:
- call cv_rec,[d2,d3,a2,a3],20     /* rgb-curves: the record's curves into COLOR k's */
+ call cv_rec,[d2,d3,a2,a3],20     /* rgb-curves: the record's curves into the slot's */
  mov d2,d0
- asl 6,d0
- add 32,d0
- mov a2,a0
- add d0,a0                        /* slot entry */
+ call slot_p,[],0                /* slot entry */
  mov a3,a1
  mov 24,d1
 2:

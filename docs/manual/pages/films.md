@@ -42,4 +42,4 @@ Your films, your changes and the film you were using are all kept in the camera,
 You can replace the 20 films with others, or make your own, on your computer. {{see:looklab}}
 
 !! {{i:Films, lost after a reset}}After a reset in the Setup Menu, the camera may need the films again. Keep a card with **OM3MOD/FILMS.BIN**, or a backup from LookLab.
-!! {{i:ART BKT;Bracketing, ART BKT}}ART bracketing (ART BKT) does not offer COLOR 1-4 or the films.
+!! {{i:ART BKT;Bracketing, ART BKT}}ART bracketing (ART BKT) takes COLOR 1-4 and the films too, each photo with its own look. Tick them in the ART BKT settings, after the camera's own.

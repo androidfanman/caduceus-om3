@@ -28,6 +28,7 @@
  .set SID_STANDARD_MODE, 898      /* the standard family (Natural, Vivid ...): its last choice */
  .set SID_ART_MODE, 899
  .set SID_CRT_MODE, 900
+ .set SID_COLOR_1_BKT, 1047       /* COLOR 1's tick in ART BKT Setting */
  .set SID_COLOR_1_SHOWN, 1072     /* COLOR 1's tick in Picture Mode Settings; COLOR 2..4: + 1..3 */
  .set SID_COLOR_MODE, 901         /* its value: COLOR 1-4, or our films FV0 + j */
  .set SID_MONO_MODE, 988

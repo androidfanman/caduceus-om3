@@ -55,8 +55,13 @@ fl_shn:
  ret [a2],8
 
 /* fl_hid: `call fl_hid,[d2,d3,a2,a3],20`, a2 = P, d0 = film j -> d0 = 1 when it is not ticked (FO_HIDDEN of its EDITS
- * record, while that record is in use, as fo_rec), else 0. Clobbers d1, a0, a1. */
+ * record, while that record is in use, as fo_rec), else 0. fl_bkd: the same, 1 when ART BKT takes it. Clobbers d1, a0, a1. */
+fl_bkd:
+ mov FO_BKT_BIT,d3
+ bra 1f
 fl_hid:
+ mov FO_HIDDEN_BIT,d3
+1:
  mov (TORG,a2),a1
  cmp 0,a1
  beq 8f
@@ -66,8 +71,8 @@ fl_hid:
  mov a1,a0
  add d0,a0
  movbu (TWO + 16 + FO_HIDDEN,a0),d0
- cmp 1,d0
- bne 8f
+ and d3,d0
+ beq 9f
  mov 1,d1
  asl d2,d1
  mov (TWO + 12,a1),d0             /* valid */
@@ -85,12 +90,25 @@ fl_hid:
  * tick page's OK (mode 3) or a dial step turns film j's tick over, mode 0 (a value) does nothing. The flag goes into its
  * EDITS record, so each custom mode has its own, as stock's ticks. A record made for it starts with the film's own
  * curves, not what an older record left. Then what stock does after COLOR 1's tick (after_set, tell_set): the camera
- * leaves a hidden profile that is on. Keeps d2, d3, a2, a3; d0 = 0. Stores: the EDITS image, its save byte, P+DIRTY. */
+ * leaves a hidden profile that is on. d0 = FLK - FLT + j: the same for film j's tick in ART BKT Setting. Keeps d2, d3, a2,
+ * a3; d0 = 0. Stores: the EDITS image, its save byte, P+DIRTY. */
 fl_tick:
  movm [d2,d3,a2,a3],(sp)
- add -12,sp                       /* (0) call slot, (4) return, (8) j */
+ add -20,sp                       /* (0) call slot, (4) return, (8) j, (12) the tick's bit, (16) COLOR 1's tick */
  mov mdr,d2
  mov d2,(4,sp)
+ mov FO_HIDDEN_BIT,d2
+ mov d2,(12,sp)
+ mov SID_COLOR_1_SHOWN,d2
+ mov d2,(16,sp)
+ cmp FLK - FLT,d0
+ bcs 1f
+ add FLT - FLK,d0
+ mov FO_BKT_BIT,d2
+ mov d2,(12,sp)
+ mov SID_COLOR_1_BKT,d2
+ mov d2,(16,sp)
+1:
  mov d0,(8,sp)
  cmp 0,d1
  beq 9f
@@ -102,6 +120,30 @@ fl_tick:
  cmp 0,d0
  beq 9f
  mov (8,sp),d0
+ call fl_mat,[d2,d3,a2,a3],20
+ movbu (FO_HIDDEN,a0),d0
+ mov (12,sp),d1
+ xor d1,d0
+ movbu d0,(FO_HIDDEN,a0)
+ mov (TORG,a2),a0
+ mov 1,d0
+ movbu d0,(TWO + TW_LEN,a0)       /* EDITS.BIN to save */
+ movbu d0,(DIRTY,a2)
+ mov (16,sp),d0
+ call after_set,[d2,d3,a2,a3],32
+ mov (16,sp),d0
+ call tell_set,[d2],8
+9:
+ mov (4,sp),d1
+ mov d1,mdr
+ add 20,sp
+ movm (sp),[d2,d3,a2,a3]
+ clr d0
+ rets
+
+/* fl_mat: `call fl_mat,[d2,d3,a2,a3],20`, fo_mat for a tick: a record made for it starts with the film's own curves. As
+ * fo_mat: a2 = P, d0 = film j -> a0 = its EDITS record. Clobbers d0, d1, a1. */
+fl_mat:
  mov d0,d2
  call fo_rec,[d2,d3,a2,a3],20
  cmp 0,d1
@@ -124,24 +166,7 @@ fl_tick:
 1:
  mov d2,d0
  call fo_mat,[d2,d3,a2,a3],20
- movbu (FO_HIDDEN,a0),d0
- xor 1,d0
- movbu d0,(FO_HIDDEN,a0)
- mov (TORG,a2),a0
- mov 1,d0
- movbu d0,(TWO + TW_LEN,a0)       /* EDITS.BIN to save */
- movbu d0,(DIRTY,a2)
- mov SID_COLOR_1_SHOWN,d0
- call after_set,[d2,d3,a2,a3],32
- mov SID_COLOR_1_SHOWN,d0
- call tell_set,[d2],8
-9:
- mov (4,sp),d1
- mov d1,mdr
- add 12,sp
- movm (sp),[d2,d3,a2,a3]
- clr d0
- rets
+ ret [d2,d3,a2,a3],20
 
 /* fe_star <- .hook_festar (0x61247500: mov (24,sp),d0; mov 1,d1; and a byte of sub d1,d0), the shooting screen's '*'
  * for an edited COLOR: picture 52 + its COLOR number (24,sp), which stock has for 1 to 4. A film's is COLOR 1's.
@@ -309,7 +334,8 @@ fe_ev:
 
 /* fe_evr: `call fe_evr,[d2,d3,a2,a3],28`, d0 = a COLOR number (1 to 4, a film's 5 to 24) -> a0 = the record (LOOKS.BIN
  * layout) that holds a film's own values (fo_rec: its EDITS record, else the film as built), or 0 and d0 = the COLOR
- * number whose camera settings hold them (#203: COLOR k always holds its own). Locals (4) number. */
+ * number whose camera settings hold them (#203: COLOR k always holds its own). Locals (4) number. Stores: a film's bs_tab
+ * entry. */
 fe_evr:
  mov d0,(4,sp)
  add -FE_COLOR0,d0
@@ -323,6 +349,9 @@ fe_evr:
  call fl_has,[],0
  cmp 0,d0
  beq 9f
+ mov d2,d0
+ mov BS_SHOT,d1                   /* no shot in playback */
+ call bs_put,[d2,d3,a2,a3],28     /* its Extras for the development (jp_n), as it need not be in slot 4 */
  mov d2,d0
  call fo_rec,[d2,d3,a2,a3],20
  ret [d2,d3,a2,a3],28

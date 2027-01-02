@@ -34,7 +34,7 @@ s_lv6:
  jmp lv_skip                      /* 0x6046b94f */
 
 /* slot_any: `call slot_any,[d2,d3,a2],16`, d1 want << 8 | mask, a0 byte offset in the block -> d0 1 when P is valid
- * and some COLOR slot k (0..3) has (P + a0 + 64k) & mask == want, else 0. Uses d0, d1. Used by wb_get and hl_pp, each
+ * and some slot k (0..3, FL_FSLOT) has (P + a0 + 64k) & mask == want, else 0. Uses d0, d1. Used by wb_get and hl_pp, each
  * behind a SEC_READY gate right before the call (d0 is the gate's register, so the arguments are in d1 and a0). */
 slot_any:
  mov d1,d0
@@ -42,7 +42,7 @@ slot_any:
  extbu d1                         /* mask */
  PVAL 9f
  add a0,a2
- mov 4,d2
+ mov FL_FSLOT + 1,d2           /* COLOR 1..4's and the film's (#301: a film's Hue / Luminance needs no COLOR's) */
 1:
  movbu (a2),d3
  and d1,d3
@@ -112,13 +112,9 @@ st_run:
  bne s9
  PVAL s9                          /* a2 = P (uses d3, a2) */
  mov a2,(88,sp)                   /* P */
- mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12           /* keeps a2/a3 */
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
+ call jp_req,[d2,d3],12           /* #301: the photo's own slot (a1 = R); keeps a2/a3 */
  mov (88,sp),a2
- cmp 5,d0
+ cmp SLOT_END,d0
  bcc s9
  mov d0,(96,sp)                   /* rgb-curves: k */
  mov d0,(60,sp)                   /* k for gs_put ((96) is cv_set's mask later) */
@@ -129,9 +125,10 @@ st_run:
  add GS_CVLK,a1
  mov (96,sp),d0
  call gs_look,[d2,d3,a2,a3],20
- mov (96,sp),d2
- asl 6,d2
- add d2,a2                        /* a2 = P + 64k: the slot is at +32 */
+ mov (96,sp),d0
+ call slot_p,[],0
+ mov a0,a2
+ add -SLOT_BASE,a2                /* the slot is at +32 */
  clr d2                           /* any strength? */
  mov sp,a1
  add 32,a1                        /* a1 = Ks R */

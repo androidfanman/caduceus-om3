@@ -1954,15 +1954,62 @@ def ck_line(mem, card, matches, on_builtin, with_values):
             '^curves-mix: colors="' + re.escape(', '.join(words)) + '"$']
 
 
-# #114 fix114-2 (owner, 2026-11-27): ART BKT takes no COLOR 1-4. The camera keeps the ART BKT ticks in setting 35668,
-# a word per picture-mode code from 0x62952724 (COLOR 1-4 = codes 0x417..0x41a), each COLOR's also in setting 63521
-# (a byte each from 0x62959a43). Shooting Menu 2 > 3. Bracketing > ART BKT > ART BKT Setting (from the menu as a blank
-# camera opens it after a half-press: Setup 1). On v0.41-beta3 the list's 36th row (down 35 from the top) is COLOR 1;
-# without COLOR 1-4 the list has 44 rows and its 36th is Color Creator (code 0x249), the row after Monochrome Profile 4.
+# ART BKT's list of profiles (#301). The camera keeps the ART BKT ticks in setting 35668,
+# a word per picture-mode code from 0x62952724 (COLOR 1-4 = codes 0x417..0x41a). ABKT_LIST: Shooting Menu 2 > 3. Bracketing >
+# ART BKT > ART BKT Setting, from the menu as a blank camera opens it after a half-press (Setup 1). COLOR 1 is the list's 36th
+# row (down 35 from the top), the films come after the camera's 48.
 ABKT_TICK = lambda code: 0x62952724 + 4 * code
-ABKT_COLOR1, ABKT_CREATOR = 0x417, 0x249
+ABKT_COLOR1 = 0x417
+FILM_TICKS_ARE = lambda n, v: ED_REC_IS(n - 1, 63, v)   # FILM n's ticks in EDITS.BIN (native.inc, FO_HIDDEN): 1 hidden, 2 ART BKT
 ABKT_LIST = 'menu wait' + ' right wait' * 17 + ' down wait' * 4 + ' ok wait down wait ok wait'
 ABKT_OUT = ' menu wait menu wait menu wait menu wait'
+# The list's settings in its order, the films' left out (0x61529a18). ABKT_ON turns ART BKT on, from the shooting screen.
+ABKT_IDS = (412, 1033, 413, 414, 1034, 415, 416, 1035, 417, 1036, 1037, 418, 1038, 419, 1039, 420, 421, 1040, 422, 1041, 464, 1042,
+            672, 1043, 1044, 673, 1045, 1046, 1463, 1464, 1476, 1051, 1052, 1053, 1054, 1047, 1048, 1049, 1050, 585, 405, 406, 407,
+            408, 409, 410, 411, 865)
+ABKT_ON = 'menu wait' + ' right wait' * 17 + ' down wait' * 4 + ' ok wait ok wait wait up wait ok wait wait' + ABKT_OUT
+ABKT_MAX, ABKT_ROW = 48, 44
+
+
+def ABKT_TICK_FILMS(films, looks):
+    """FILM n's EDITS record as the list's tick makes it: the film as built, its ticks, its check"""
+    built = {n: looks[32 + 64 * (n - 1):32 + 64 * n] for n in films}
+    pokes = [f'{EDITS_TWO + 16 + 68 * (n - 1)}={(b[:63] + bytes([2]) + struct.pack("<I", zlib.crc32(b))).hex()}' for n, b in built.items()]
+    return ' '.join(f'pokepp:{P_TORG}+{x}' for x in [f'{EDITS_TWO + 12}={struct.pack("<I", sum(1 << n - 1 for n in films)).hex()}', *pokes])
+
+
+def ABKT_RESET(looks):
+    """FILM 1 with an ART BKT tick, its Contrast a step up, then its reset (OK held on its name)"""
+    contrast, used = _SB(looks[32 + 41]), f'expect:pp:{P_TORG}+{EDITS_TWO + 12}=01'     # (the record in use: one a reset drops is not)
+    return (f's1 wait wait {ABKT_TICK_FILMS([1], looks)} {PICK_FILM_1} s1 wait wait {CONTRAST_UP} {ED_REC_IS(0, 41, contrast + 1)} '
+            f'{FILM_TICKS_ARE(1, 2)} ok wait ok wait hold:ok wait wait {ED_REC_IS(0, 41, contrast)} {FILM_TICKS_ARE(1, 2)} {used} menu wait s1 wait wait '
+            f'{FILM_TICKS_ARE(1, 2)} poweroff')
+
+
+def abkt_film_row(n, looks):
+    """FILM n's row in a shot's list, as the camera writes a COLOR's (0x60560e9c)"""
+    b = [_SB(v) for v in looks[32 + 64 * (n - 1):32 + 64 * n]]
+    row = bytearray(ABKT_ROW)
+    row[0], row[13] = 11, 4 + n                                            # a COLOR's engine mode, FILM n's COLOR number
+    struct.pack_into('<hh', row, 2, b[41], b[42])                         # Contrast, Sharpness
+    struct.pack_into('<12h', row, 14, *b[24:36])                          # the saturations
+    struct.pack_into('<3b', row, 38, b[44], b[46], b[45])                 # Shadows, Highlights, Midtones
+    struct.pack_into('<b', row, 43, b[43])                                # Shading
+    return bytes(row)
+
+
+def ABKT_SHOT(ticked, films, looks, on=None):
+    """A shot with ART BKT on and these ticks, COLOR 1 or FILM `on` on: after the camera's rows come the films', each once
+    and no more than ABKT_MAX rows in all. A menu's list is 1, 2, ... and a 0 (the other one: BKTCOUNT)."""
+    stock_rows = len([i for i in ticked if on or i != 1047])
+    rows = [abkt_film_row(n, looks) for n in sorted(films) if n != on][:ABKT_MAX - 1 - stock_rows]
+    numbers = lambda n: struct.pack(f'<{n + 1}H', *range(1, n + 1), 0).hex()
+    record = b''.join(rows) + (b'\0' if stock_rows + len(rows) < ABKT_MAX - 1 else b'')
+    ticks = 'setv:' + ','.join(f'{i}={int(i in ticked)}' for i in ABKT_IDS)
+    return (f's1 wait wait {ABKT_TICK_FILMS(films, looks)} {PICK_FILM_2 if on else ""} s1 wait wait {ticks} {ABKT_ON} '
+            f'atmem:60560d76:a1+{ABKT_ROW * (stock_rows + 1):x}={record.hex()} '
+            f'atmem:60cebead:a2+0={numbers(stock_rows + len(rows))} '
+            's2 wait wait wait expect:atmem')
 # Film ISO (firmware/src/isocard.s, isoblock.s): card files OM3MOD/CODE.BIN (the code, from the build) and
 # OM3MOD/FILMISO.BIN (each film's own ISO, card/mkfilmiso.py; LookLab writes the same). The films are the release's
 # LOOKS.BIN, with made-up ISOs. Settings: 1701 = the ISO as picked, 6 = the ISO in use (Sv x 256: 800 = 2048,
@@ -3082,21 +3129,18 @@ TESTS = {
         Boot(f'wait wait {BORDER_LINE_OFF_VIDEO} s1 wait wait {BORDER_LINE_OFF_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
     ],
     # screen info: unticking Shooting Mode on Information 1 saves the mask in M and the mode icon goes after the half-press.
-    # #114 fix114-2: a COLOR 1 / COLOR 3 tick left in ART BKT (from an older build) is cleared at the half-press, both
-    # its copies (35668 and the mirror 63521); the rows without a tick stay untouched.
-    'art-bkt-color-tick-cleared-at-half-press': [
-        Boot(f'wait wait poke:{ABKT_TICK(ABKT_COLOR1):x}=01000000 poke:{ABKT_TICK(ABKT_COLOR1 + 2):x}=01000000 '
-             f'poke:62959a43=01 poke:62959a45=01 s1 wait wait '
-             f'expect:mem:{ABKT_TICK(ABKT_COLOR1):x}={"00" * 16} '
-             f'expect:mem:62959a43=00000000 expect:mem:{ABKT_TICK(0x19c):x}=01000000 poweroff'),
+    # #301: ART BKT Setting lists COLOR 1 to 4 again (rows 36 to 39) and then the films, FILM 20 last. The ticks stay over a
+    # power-off, the films' in EDITS.BIN beside their ticks in Picture Mode Settings.
+    'art-bkt-list-ticks-colors-and-films': [
+        Boot(f's1 wait wait {ABKT_LIST} up wait ok wait {FILM_TICKS_ARE(20, 2)} {"up wait " * 14}ok wait {FILM_TICKS_ARE(6, 2)} '
+             f'{FILM_TICKS_ARE(5, 0)} {"up wait " * 18}ok wait expect:mem:{ABKT_TICK(ABKT_COLOR1):x}=01000000{ABKT_OUT} s1 wait wait poweroff'),
+        Boot(f's1 wait wait {FILM_TICKS_ARE(20, 2)} {FILM_TICKS_ARE(6, 2)} {FILM_TICKS_ARE(5, 0)} '
+             f'expect:mem:{ABKT_TICK(ABKT_COLOR1):x}=01000000 {ABKT_LIST} up wait ok wait {FILM_TICKS_ARE(20, 0)} {FILM_TICKS_ARE(6, 2)} poweroff'),
     ],
-    # #114 fix114-2: the ART BKT Setting list has no COLOR 1-4 rows: its 36th row (where COLOR 1 was) is Color Creator,
-    # and OK there ticks Color Creator, not a COLOR (beta3: COLOR 1).
-    'art-bkt-list-skips-color-profiles': [
-        Boot(f's1 wait wait {ABKT_LIST}' + ' down wait' * 35 + f' ok wait'
-             f' expect:mem:{ABKT_TICK(ABKT_CREATOR):x}=01000000 expect:mem:{ABKT_TICK(ABKT_COLOR1):x}=00000000'
-             f'{ABKT_OUT} poweroff'),
-    ],
+    # #301, #134: the list of frames in a shot's record, and a menu's count of them, for what is ticked. COLOR 1 is on.
+    'art-bkt-shot-takes-the-ticked-films': [Boot(ABKT_SHOT([1048], [19, 20], newest_looks().read_bytes()))],
+    'art-bkt-shot-takes-the-film-that-is-on-once': [Boot(ABKT_SHOT([1048], [3, 2], newest_looks().read_bytes(), on=2))],
+    'film-reset-keeps-its-art-bkt-tick': [Boot(ABKT_RESET(newest_looks().read_bytes()))],
     'screen-info-hides-a-ticked-off-item': [
         Boot(f's1 wait wait {SI_MODE_ON} {SI_HIDE_MODE} {SI_MASK1} s1 wait wait {SI_MODE_OFF} poweroff'),
     ],
@@ -5371,7 +5415,8 @@ def run_grainmix(emu, build, out, card0):
         mem = [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'f01c'], ['B+0x10', 'dc'],
                ['B+0x11', f"={sym['s_c1e']:#x}-(B+0x10)"], ['B+0x200', '00' * 0x100],
                *[[f'B+0x200+{o}', word(v)] for o, v in image.items()],
-               [fx1, f'{strength:02x}'], [f"{sym['tg_bad']:#x}", '01' if bad else '00']]
+               *[[f'{fx1}+{8 * cpu}', '=B+0x200'] for cpu in range(4)],
+               *[[f'{fx1}+{8 * cpu + 4}', f'={strength}'] for cpu in range(4)], [f"{sym['tg_bad']:#x}", '01' if bad else '00']]
         return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 20000, 'mem': mem,
                 'regs': {'a2': 'B+0x200', 'd0': '1024'}, 'read': [['B+0x200', 0x100]],
                 'restore': [[f"{sym['tg_bad']:#x}", '00']]}
@@ -6704,13 +6749,13 @@ def pics_as_drawn(emu, build, out, card0, HLRZPICS, ids):
 # camera off with Low ISO Processing = Drive Priority, and saved with Detail Priority. The camera's per-photo choice
 # 0x6055aa5c (a0 = the request: +20 the capture, +186 its kind; capture+38216 the sequence type, 0 Single;
 # capture+38249 Low ISO Processing, 0 Drive / 1 Detail) -> 1 Detail processing, 0 Drive Priority's. fix91-1 (fd_dec,
-# behind the section gates fd_g1 / fd_g2) answers 1 for a photo with our grain (fd_g, set by xb_cap) where the camera
+# behind the section gates fd_g1 / fd_g2) answers 1 for a photo whose record's own profile has our grain (#301) where the camera
 # chose 0, at both of its call sites (0x6054fffd, 0x60558041). Run natively from the hook sites on a fake request, so a
 # build without the fix (the stock call there) answers 0 for Drive Priority + grain. The crash itself needs a still:
 # camera-only (research/TESTING.md, "Past regressions").
 FDDRIVE = 'grain-photo-with-drive-priority-takes-detail'
 FDDRIVE_SITES = {1: (0x6054fffd, 0x60550004), 2: (0x60558041, 0x60558046)}
-FDDRIVE_CASES = [   # name, site, sequence type (capture+38216), Low ISO Processing (+38249), our grain (fd_g), choice
+FDDRIVE_CASES = [   # name, site, sequence type (capture+38216), Low ISO Processing (+38249), our grain (1 = on the photo's own COLOR 2), choice
     ('drive-grain', 1, 1, 0, 1, 1), ('drive-no-grain', 1, 1, 0, 0, 0), ('detail-grain', 1, 1, 1, 1, 1),
     ('single-no-grain', 1, 0, 0, 0, 1), ('drive-grain-site-2', 2, 1, 0, 1, 1), ('drive-no-grain-site-2', 2, 1, 0, 0, 0)]
 
@@ -6722,19 +6767,21 @@ def run_fddrive(emu, build, out, card0):
     d = out / FDDRIVE
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
-    g = f"{sym['fd_g']:#x}" if 'fd_g' in sym else 'B+0x300'      # a build without the fix: a flag nobody reads
     cap = 'B+0x100-38216'                                      # capture+38216 / +38249 at B+0x100 / B+0x121
     keep = {'d2': '0x11111111', 'd3': '0x22222222', 'a2': '0x33333333', 'a3': '0x44444444'}
     def case(name, site, seq, low, grain, extra=()):
         pc, stop = FDDRIVE_SITES[site]
         mem = [['B+0x200', '00' * 192], ['B+0x214', f'={cap}'], ['B+0x2ba', '0010'],        # request: kind 0x1000
-               [f'{cap}+6140', '00000000'], ['B+0x100', f'{seq:02x}'], ['B+0x121', f'{low:02x}'], [g, f'{grain:02x}'],
+               [f'{cap}+6140', '00000000'], ['B+0x100', f'{seq:02x}'], ['B+0x121', f'{low:02x}'],
+               [f'{cap}+37689', '0b'], [f'{cap}+37719', '02'], [f'{cap}+38225', '00'],
+               ['P+32+53', '00' if grain else '03'], ['P+96+53', '03' if grain else '00'],       # COLOR 1, on, has the other
                *extra]
         read = [[f"{sym[k]:#x}", 4] for k in ('fd_n', 'fd_k') if k in sym]
         return {'name': name, 'pc': f'{pc:#x}', 'stop': [f'{stop:#x}'], 'max': 200000, 'mem': mem,
                 'regs': {'a0': 'B+0x200', **keep}, 'read': read}
     spec = [case(n, site, seq, low, grain) for n, site, seq, low, grain, _ in FDDRIVE_CASES]
     spec.append(case('gate-closed', 1, 1, 0, 1, extra=([f'{0xa32de58c:#x}', '1f000000'],)))  # sections 1..5 only
+    spec[-1]['restore'] = [['P+32+53', '00'], ['P+96+53', '00']]
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
     if isinstance(res, str):
         return FDDRIVE, [res]
@@ -6765,8 +6812,6 @@ def run_fddrive(emu, build, out, card0):
                 if (n, k) != (wn, wk):
                     errors.append(f"{o['name']}: fd_n / fd_k went up by {n} / {k}, not {wn} / {wk}")
             before = counts
-    if 'fd_g' not in sym:
-        errors.append('no fd_g in this build (fix91-1 not in it)')
     return FDDRIVE, errors
 
 
@@ -6812,12 +6857,10 @@ def run_artbkt(emu, build, out, card0):
 
 
 # #217 (camera, 2026-12-22): the first photo of a burst got the CPU grain on top of its grain texture and took 4165 ms.
-# xb_gs asked xb_tx, which the next photo's set-up (xb_su) clears. It now asks the photo's own job (job+8324, its texture
+# xb_gs asked a shared flag, which the next photo's set-up cleared. It now asks the photo's own job (job+8324, its texture
 # object). Called as in ARTBKT, COLOR 1 with Grain only: the stock setup alone, or our passes (the CPU grain).
 GRAINJOB = 'grain-stays-with-its-photo-in-a-burst'
-GRAINJOB_CASES = [   # name, the job's texture object, xb_tx as another photo left it, CPU grain wanted
-    ('texture-and-the-next-photo-set-up', 0x60000000, 0, False), ('texture', 0x60000000, 2, False),
-    ('no-texture-and-another-photo-has-one', 0, 2, True), ('no-texture', 0, 0, True)]
+GRAINJOB_CASES = [('texture', 0x60000000, False), ('no-texture', 0, True)]   # name, the job's texture object, CPU grain wanted
 
 
 def run_grainjob(emu, build, out, card0):
@@ -6826,8 +6869,8 @@ def run_grainjob(emu, build, out, card0):
     grain = 'P+32+53'                                        # COLOR 1's Film Grain level
     spec = [{'name': name, 'pc': 'B', 'stop': [f'{ARTBKT_SF_STOCK:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
              'mem': [['B', 'fcff'], ['B+2', f"=({at('xb_gs')})-B"], ['B+0x3000+5352', '=11'], ['B+0x3000+8324', f'={texture}'],
-                     ['B+0x100+10276', '=B+0x3000'], [at('xb_tx'), f'{tx:02x}'], [grain, '05']],
-             'restore': [[grain, '00'], [at('xb_tx'), '00']]} for name, texture, tx, _ in GRAINJOB_CASES]
+                     ['B+0x100+10276', '=B+0x3000'], [grain, '05']],
+             'restore': [[grain, '00']]} for name, texture, _ in GRAINJOB_CASES]
     d = out / GRAINJOB
     d.mkdir(parents=True, exist_ok=True)
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
@@ -6835,11 +6878,148 @@ def run_grainjob(emu, build, out, card0):
         return GRAINJOB, [res]
     sp = int(json.loads((d / 'out.json').read_text())['SP'], 16)
     errors = []
-    for name, _, _, cpu_grain in GRAINJOB_CASES:
+    for name, _, cpu_grain in GRAINJOB_CASES:
         got = int(res[name]['regs']['sp'], 16)
         if res[name]['steps'] >= 20000 or got > sp or (got < sp) != cpu_grain:
             errors.append(f"{name}: want {'the CPU grain' if cpu_grain else 'no CPU grain'} (sp {got:x}, at the call {sp:x})")
     return GRAINJOB, errors
+
+
+# #301: ART BKT queues several COLOR photos with no exposure between them, so the next one is set up before the one before it
+# develops. Two made-up jobs with Grain and a texture each, in four orders: the work list (xb_wl; older builds also xb_su),
+# the camera's own step that puts the job's texture in its request (TXATT, as Grainy Film's list runs it), then the
+# development (xb_dev). Each must end with combiner 1 (the texture's blend) and its own texture. A texture with combiner 0
+# is a mismatch, and restarted the camera once (ft2, 2026-11-08).
+GRAINOWN = 'grain-photos-made-together-keep-their-own-texture'
+GRAINOWN_TXATT = 0x604bc0cf
+GRAINOWN_ORDERS = {'one-after-the-other': ('set1', 'dev1', 'set2', 'dev2'), 'both-set-up-first': ('set1', 'set2', 'dev1', 'dev2'),
+                   'second-develops-first': ('set1', 'set2', 'dev2', 'dev1'),
+                   'first-configured-again': ('set1', 'dev1', 'set2', 'dev1', 'dev2')}
+# A COLOR development without a texture takes the MONO key (12) and the grain level its job asks for, if a photo's job made it.
+GRAINOWN_MONO = (('no texture', 0x604b6d86, ['0c', '02']), ('no texture, not a photo\'s job', 0, ['0b', '00']))
+
+
+def run_grainown(emu, build, out, card0):
+    d = out / GRAINOWN
+    d.mkdir(parents=True, exist_ok=True)
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    at = lambda name: f"(W(P+{sym['XPTR']})+{xb[name] - 0x10000000:#x})"
+    S, J, T, C, R = [{n: f'(B+{base + n * size:#x})' for n in (1, 2)}
+                     for base, size in ((0x100, 0x100), (0x800, 0x100), (0x3000, 0x80), (0x3200, 0x80), (0x3400, 0x800))]
+    mark, grain = {1: 0x11111111, 2: 0x22222222}, 'P+32+53'  # in each texture object, copied into the request; COLOR 1's grain
+    fresh = [[grain, '03']]
+    for n in (1, 2):
+        fresh += [[f'{S[n]}+10276', f'={J[n]}'], [f'{J[n]}+5352', '=11'], [f'{J[n]}+8312', '=0xffffffff'],
+                  [f'{J[n]}+8324', f'={T[n]}'], [T[n], '00' * 116], [f'{T[n]}+16', f'={mark[n]:#x}'],
+                  [C[n], '00' * 64], [f'{C[n]}+4', f'={R[n]}'], [f'{C[n]}+48', '=11'], [R[n], '00' * 1760],
+                  [f'{R[n]}+4', f'={S[n]}+9292'], [f'{S[n]}+9292', f'={S[n]}'], [f'{R[n]}+10', '0b'], [f'{R[n]}+14', '0010']]
+    spec = []
+    def call(name, target, n, regs, how):                    # `calls` (fcff) or `call ..,[d2,a2],12` by way of a jmp
+        mem = ([['B', 'fcff'], ['B+2', f'={target}-B']] if how == 'calls' else
+               [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'a00c'], ['B+0x10', 'dc'], ['B+0x11', f'={target}-(B+0x10)']])
+        spec.append({'name': name, 'pc': 'B', 'stop': ['B+6' if how == 'calls' else 'B+7'], 'max': 50000, 'mem': mem,
+                     'regs': regs, 'read': [[f'{R[n]}+{780 + 8}', 4]], 'restore': [[grain, '03']]})
+    for order, steps in GRAINOWN_ORDERS.items():
+        first = len(spec)
+        for i, step in enumerate(steps):
+            n, name = int(step[-1]), f'{order}/{i}/{step}'
+            if step.startswith('dev'):
+                call(name, at('xb_dev'), n, {'a0': C[n]}, 'call')
+                continue
+            call(f'{name}/list', at('xb_wl'), n, {'a0': S[n]}, 'calls')
+            if 'xb_su' in xb:
+                call(f'{name}/set-up', at('xb_su'), n, {'a0': S[n]}, 'calls')
+            call(f'{name}/texture', f'{GRAINOWN_TXATT:#x}', n, {'a0': S[n], 'a1': R[n]}, 'calls')
+        spec[first]['mem'] = fresh + spec[first]['mem']
+    for name, mark_at, _ in GRAINOWN_MONO:                    # no texture (stage 0), the job asks for the camera's grain, level 2
+        call(name, at('xb_dev'), 1, {'a0': C[1]}, 'call')
+        spec[-1]['mem'] = fresh + [[f'{S[1]}+10285', '02'], [R[1], f'={mark_at:#x}']] + spec[-1]['mem']
+        spec[-1]['read'] = [[f'{R[1]}+10', 1], [f'{R[1]}+1751', 1]]
+    spec[-1]['restore'] = [[grain, '00']]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return GRAINOWN, [res]
+    errors = [f"{name}: key and grain level {res[name]['mem']}, not {want}" for name, _, want in GRAINOWN_MONO if res[name]['mem'] != want]
+    for o in spec:
+        r, name = res[o['name']], o['name']
+        if r['steps'] >= o['max']:
+            errors.append(f'{name}: did not return (out.json)')
+        elif name.endswith('/list') and int(r['regs']['d0'], 16) != 0x01020068:
+            errors.append(f"{name}: key {r['regs']['d0']}, not Grainy Film II's list")
+        elif '/dev' in name:
+            n, got = int(name[-1]), struct.unpack('<I', bytes.fromhex(r['mem'][0]))[0]
+            if int(r['regs']['d0'], 16) != 1:
+                errors.append(f"{name}: combiner {int(r['regs']['d0'], 16)} with a texture, not 1")
+            if got != mark[n]:
+                errors.append(f"{name}: has {'the other photo' if got in mark.values() else 'no photo'}'s texture")
+    return GRAINOWN, errors
+
+
+# #301: with ART BKT a photo is developed while another profile is on. A made-up still job whose flags carry its own profile
+# (JOB_PROFILE, firmware/src/jobprofile.s), COLOR 1 on: every development step takes the photo's own look, whatever is on.
+JOBLOOK = 'photo-takes-its-own-profiles-look'
+JOBLOOK_MARK = 0x604b6d86                            # JOB_REQUEST: at +0 of a request made for a photo's job
+JOBLOOK_HUES = bytes(v & 255 for v in HL_LOOK)
+JOBLOOK_CURVES = bytes([0, 0, 2, 4, 2, 0, 1, 0, 253, 4, 2, 0, 0, 0, 249, 7, 249, 7, 1, 5, 7, 4, 9, 3, 0, 0])   # three curves, a mix
+JOBLOOK_FILM = 5                                     # FE_COLOR0: FILM 1's COLOR number; its slot is 4
+# name: (the slot with the look or None, the photo's profile, 0 = no number, a photo's job, the result: 'look' or 'plain')
+JOBLOOK_CASES = {'no-number': (0, 0, True, 'look'), 'none': (None, 0, True, 'plain'), 'color-1': (0, 1, True, 'look'),
+                 'color-2': (1, 2, True, 'look'), 'color-2-without': (0, 2, True, 'plain'), 'color-4': (3, 4, True, 'look'),
+                 'film': (4, JOBLOOK_FILM, True, 'look'), 'film-without': (0, JOBLOOK_FILM, True, 'plain'),
+                 'not-a-job': (0, 2, False, 'look')}
+
+
+def run_joblook(emu, build, out, card0):
+    """JOBLOOK_CASES through the camera's development function (mix, curves, split toning, Blacks / Whites), the Hue / Light
+    stage and the Soft Focus weight: the output is the look's or the plain one, byte for byte. Then xb_cap: the photo's own
+    profile and its own Glow in the job's flags."""
+    d = out / JOBLOOK
+    d.mkdir(parents=True, exist_ok=True)
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    at = lambda name: f"(W(P+{sym['XPTR']})+{xb[name] - 0x10000000:#x})"
+    live0, job = live_job(sym)
+    job += [['B+0x40e', '0010'], ['B+0x404', '=B+0x4880'], ['B+0x4880', '=B+0x4800'], ['B+0x4800', '00' * 32]]
+    def look(slot):
+        mem = [[f'P+{sym["LIDX"] + 4}', '01']]
+        for k in range(5):
+            on = k == slot
+            mem += [[f'P+{32 + 64 * k}', (JOBLOOK_HUES if on else bytes(24)).hex()], [f'P+{32 + 64 * k + 31}', '02' if on else '00'],
+                    [f'P+{32 + 64 * k + 33}', '02' if on else '00'], [f'P+{32 + 64 * k + 47}', '03fefb' if on else '000000'],
+                    [f'P+{32 + 64 * k + 55}', LIVE_SPLIT_A.hex() if on else '00000000'],
+                    [f'{live0}+{k * CV_ESZ}', (JOBLOOK_CURVES if on else bytes(CV_ESZ)).hex()]]
+        return mem
+    spec = []
+    for name, (slot, number, is_job, _) in JOBLOOK_CASES.items():
+        mem = job + look(slot) + [['B+0x400', f'={JOBLOOK_MARK if is_job else 0:#x}'], ['B+0x4813', f'{number:02x}']]
+        spec += [{'name': name, 'pc': 'B', 'regs': {'a0': 'B+0x200'}, 'max': 5000000, 'stop': ['B+7'], 'read': [['B+0x1000', 0x1800]],
+                  'mem': mem + [['B+0x23c', '=8']]},
+                 {'name': name + '/hue', 'pc': f'{sym["hl_pp_cb"]:#x}', 'regs': {'a2': 'B+0x200'}, 'max': 200000,
+                  'stop': [hex(sym['color_resume'])], 'read': [[f'B+0x1000+{HL_REC}', HL_REC_STEP * 12]], 'mem': mem},
+                 {'name': name + '/soft-focus', 'pc': 'B', 'regs': {'a0': 'B+0x200'}, 'max': 200000, 'stop': ['B+6'],
+                  'mem': mem + [['B', 'fcff'], ['B+2', f"={at('xb_wt')}-B"]]}]
+    for name, slot, number in (('flags/color-2', 1, 2), ('flags/color-2-without', 0, 2), ('flags/color-1', 0, 1)):
+        spec.append({'name': name, 'pc': 'B', 'regs': {'a3': 'B+0x5000-37600', 'a2': 'B+0x4810'}, 'max': 200000,
+                     'stop': [hex(sym['fx_tail']), hex(sym['fx_back'])], 'read': [['B+0x4810', 4]],
+                     'mem': job + look(slot) + [['B+0x5000', '00' * 0x400], ['B+0x5000-37600+37719', f'{number:02x}'], ['B+0x480c', '=0xb0000'],
+                                                ['B', 'dc'], ['B+1', f"={at('xb_cap')}-B"]]})
+    spec.append({'name': 'reset', 'pc': 'B', 'stop': ['B'], 'max': 1, 'mem': look(None) + [[f'P+{sym["LIDX"] + 4}', '00']]})
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return JOBLOOK, [res]
+    errors = [f"{o['name']}: did not return (out.json)" for o in spec if o['max'] > 1 and res[o['name']]['steps'] >= o['max']]
+    got = lambda name: [res[name]['mem'], res[name + '/hue']['mem'], int(res[name + '/soft-focus']['regs']['d0'], 16)]
+    want = {'look': got('no-number'), 'plain': got('none')}
+    for i, step in enumerate(('tone and mix', 'hue', 'Soft Focus weight')):
+        if want['look'][i] == want['plain'][i]:
+            errors.append(f'{step}: the look changes nothing, so the test shows nothing (out.json)')
+        for name, (_, _, _, kind) in JOBLOOK_CASES.items():
+            if got(name)[i] != want[kind][i]:
+                errors.append(f"{name}: {step} is not the {'photo\'s own look' if kind == 'look' else 'plain one'} (out.json)")
+    for name, flags in (('flags/color-2', 0x02000080), ('flags/color-2-without', 0x02000000), ('flags/color-1', 0x01000080)):
+        v = int.from_bytes(bytes.fromhex(res[name]['mem'][0]), 'little')
+        if v != flags:
+            errors.append(f'{name}: {v:#010x}, not {flags:#010x}')
+    return JOBLOOK, errors
 
 
 # #214: cr_bdc (the Border's area) on a made-up job and a 5184 x 3888 buffer, with the camera at XPan.
@@ -6900,16 +7080,21 @@ def run_photoaspect(emu, build, out, card0):
 # #214: xb_gs hands Halation and the Border the job of its own photo. Another photo's xb_gs can run between the two, so
 # the job must not come from a global. The stock setup is replaced by one that returns 0 at once.
 PHOTOJOB = 'photo-passes-get-their-own-photos-job'
-PHOTOJOB_CASES = [('halation', 'hl_sel', 30), ('border', 'bd_run', 50)]   # name, the pass, its level in the look slot
+# #301: and the level of the photo's own profile, not of the one that is on (COLOR 1).
+PHOTOJOB_PASSES = {'halation': ('hl_sel', 30), 'border': ('bd_run', 50)}   # the pass, its level in the look slot
+PHOTOJOB_CASES = {'': (1, 0, True), ' of COLOR 2': (2, 2, True), ' of COLOR 1, not the photo\'s': (1, 2, False)}
+# which COLOR has the level, the photo's profile (0 = no number), whether the pass runs
 
 
 def run_photojob(emu, build, out, card0):
     sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
     xb_gs = f"W(P+{sym['XPTR']})+{xb['xb_gs'] - 0x10000000:#x}"
-    spec = [{'name': name, 'pc': 'B', 'stop': [f'{sym[fn]:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
+    slot = lambda color, level: f'P+{32 + 64 * (color - 1) + level}'
+    spec = [{'name': name + case, 'pc': 'B', 'stop': [f'{sym[fn]:#x}', 'B+6'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
              'mem': [['B', 'fcff'], ['B+2', f'=({xb_gs})-B'], ['B+0x100+10276', '=B+0x3000'], ['B+0x3000+5352', '=11'],
-                     ['B+0x3000+92', '=0x1000'], [f'{ARTBKT_SF_STOCK:#x}', '00f0fc'], [f'P+32+{level}', '05']],
-             'restore': [[f'P+32+{level}', '00']]} for name, fn, level in PHOTOJOB_CASES]
+                     ['B+0x3000+92', '=0x1000'], [f'{ARTBKT_SF_STOCK:#x}', '00f0fc'], ['B+0x113', f'{number:02x}'], [slot(color, level), '05']],
+             'restore': [[slot(color, level), '00']]}
+            for name, (fn, level) in PHOTOJOB_PASSES.items() for case, (color, number, _) in PHOTOJOB_CASES.items()]
     d = out / PHOTOJOB
     d.mkdir(parents=True, exist_ok=True)
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
@@ -6917,12 +7102,14 @@ def run_photojob(emu, build, out, card0):
         return PHOTOJOB, [res]
     job = int(json.loads((d / 'out.json').read_text())['B'], 16) + 0x100
     errors = []
-    for name, _, _ in PHOTOJOB_CASES:
-        r = res[name]
-        if r['steps'] >= 20000:
-            errors.append(f'{name}: xb_gs did not reach the pass (out.json)')
-        elif int(r['regs']['a1'], 16) != job:
-            errors.append(f"{name}: the pass got {r['regs']['a1']}, not its photo's job {job:x}")
+    for name, (fn, _) in PHOTOJOB_PASSES.items():
+        for case, (_, _, runs) in PHOTOJOB_CASES.items():
+            r = res[name + case]
+            ran = int(r['regs']['pc'], 16) == sym[fn]
+            if r['steps'] >= 20000 or ran != runs:
+                errors.append(f"{name}{case}: the pass {'ran' if ran else 'did not run'} (out.json)")
+            elif ran and int(r['regs']['a1'], 16) != job:
+                errors.append(f"{name}{case}: the pass got {r['regs']['a1']}, not its photo's job {job:x}")
     return PHOTOJOB, errors
 
 
@@ -7662,10 +7849,9 @@ def run_editstar(emu, build, out, card0):
     return EDITSTAR, errors
 
 
-# ART BKT: the EXIF fill runs once per shot, so the frames after the first had its film name, photo code and look. They are
-# ticks, and no COLOR or film can be ticked. om-emu shoots no ART BKT burst, so the hooks run on a made-up record: bk_text
+# ART BKT: the EXIF fill runs once per shot, so the frames after the first had its film name, photo code and look. om-emu shoots no ART BKT burst, so the hooks run on a made-up record: bk_text
 # (the burst loop's 0x60548ca2, a later frame's profile in the record), and the XMP writer's hook (XMP_RET) with FILM 3 on.
-BKTTEXT, BKTLOOK = 'art-bkt-later-frames-name-no-film', 'art-bkt-later-frames-get-no-look'
+BKTTEXT, BKTLOOK = 'art-bkt-later-frames-name-no-film', 'art-bkt-later-frames-get-their-own-look'
 BKT_FRAME, BKT_FRAME_ON, BKT_HALF = 0x60548ca2, 0x60548ca8, 0x60042e2a
 BKT_REC, BKT_MODE = 'B-65536', 37689              # a photo's record, its picture mode (11 = COLOR or film)
 BKT_KEEP = {'d1': 0x1234567, 'd2': 2, 'd3': 1, 'a3': 0x66666666}
@@ -7679,36 +7865,29 @@ def run_bkttext(emu, build, out, card0):
     d = out / BKTTEXT
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
-    later = f"{sym.get('bk_on', sym['ex_sok']):#x}"     # (a build without it: a byte that is not 0)
     desc, code = f'{BKT_REC}+{EDITNAME_DESC}', f'{BKT_REC}+{EDITNAME_CODE}'
     film = [[desc, b'FILM 6 Ektar 100'.ljust(32, b'\0').hex()], [code, b'om3.2.TEST'.ljust(117).hex()]]
     spec = [{'name': 'later frame', 'pc': f'{BKT_FRAME:#x}', 'stop': [f'{BKT_FRAME_ON:#x}'], 'max': 20000, 'mem': film,
              'regs': {'a2': BKT_REC, **{k: f'{v:#x}' for k, v in BKT_KEEP.items()}},
-             'read': [[desc, 32], [code, 117], [later, 1], [f'{BKT_HALF:#x}', 2]]},
+             'read': [[desc, 32], [code, 117], [f'{BKT_HALF:#x}', 2]]},
             {'name': 'next shot', 'pc': 'B', 'stop': ['B+7'], 'max': 400000, 'regs': {'a0': BKT_REC},
              'mem': [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'f014'], ['B+0x10', 'dc'], ['B+0x11', f"={sym['ex_fill']:#x}-(B+0x10)"]],
-             'read': [[desc, 32], [later, 1]]},
-            {'name': 'edit', 'pc': f'{EDITNAME_TEXT:#x}', 'stop': [f'{EDITNAME_ON:#x}'], 'max': 200000, 'regs': {'a3': BKT_REC},
-             'mem': [[later, '01'], ['SP+4', '=B'], ['B', '0100']], 'read': [[later, 1]]}]
+             'read': [[desc, 32]]}]
     res = run_ncall(emu, build, d, card0, f's1 wait wait {PICK_FILM_2} s1 wait wait ncall', spec)
     if isinstance(res, str):
         return BKTTEXT, [res]
     errors = bkt_steps(res, spec)
     if errors:
         return BKTTEXT, errors
-    text, photo_code, flag, half = (bytes.fromhex(x) for x in res['later frame']['mem'])
+    text, photo_code, half = (bytes.fromhex(x) for x in res['later frame']['mem'])
     regs = {k: int(v, 16) for k, v in res['later frame']['regs'].items()}
     if text.strip(b'\0') or photo_code.strip():
         errors.append(f'later frame: still {text!r} {photo_code[:12]!r}')
-    if flag != b'\1':
-        errors.append(f'later frame: not noted ({flag.hex()})')
     if regs['d0'] != int.from_bytes(half, 'little') or any(regs[k] != v for k, v in BKT_KEEP.items()):
         errors.append(f"later frame: registers changed: {res['later frame']['regs']}")
-    text, flag = (bytes.fromhex(x) for x in res['next shot']['mem'])
-    if not text.startswith(b'FILM 2 ') or flag != b'\0':
-        errors.append(f'next shot: {text!r}, flag {flag.hex()}, want FILM 2 and 00')
-    if res['edit']['mem'][0] != '00':
-        errors.append('edit: still taken for an ART BKT frame')
+    text = bytes.fromhex(res['next shot']['mem'][0])
+    if not text.startswith(b'FILM 2 '):
+        errors.append(f'next shot: {text!r}, want FILM 2')
     return BKTTEXT, errors
 
 
@@ -7716,23 +7895,207 @@ def run_bktlook(emu, build, out, card0):
     d = out / BKTLOOK
     d.mkdir(parents=True, exist_ok=True)
     sym = elf_symbols(build / 'p.elf')
-    later, stock = sym.get('bk_on'), xmp_stock()
-    # (case, the shot has gone past its first frame, the photo's picture mode) -> cad:Film, None = no look
-    cases = (('first frame', 1, 11, '3'), ('later frame', 1, 6, None), ('single photo', 0, 11, '3'), ('edit of another profile', 0, 6, '3'))
-    spec = [{'name': name, 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'], 'max': 400000, 'regs': {'d2': 'B+0x2000'},
-             'mem': [['B+0x2000', stock.hex()], [f"{sym['cr_xsp']:#x}", f'={BKT_REC}'], [f'{BKT_REC}+{BKT_MODE}', f'{mode:02x}'],
-                     *([[f'{later:#x}', f'{on:02x}']] if later else [])],
-             'read': [['B+0x2000', XMP_LEN]]} for name, on, mode, _ in cases]
+    stock = xmp_stock()
+    # (case, what came before, the record's picture mode and COLOR number) -> cad:Film, None = no look, '0' = a look with no film
+    # (COLOR 2's, with Halation 4). Before it: a shot, also the next one while the frame still waits to be saved; or an edit
+    # developed on a (picture mode, COLOR number), or with no develop. FILM 3 is on.
+    cases = (('first frame', 'shot', 11, 7, '3'), ('later frame', 'shot', 6, 0, None), ('later frame on COLOR 2', 'shot', 11, 2, '0'),
+             ('edit on COLOR 2', (11, 2), 11, 7, '0'), ('edit on FILM 3', (11, 7), 11, 2, '3'), ('edit on Natural', (1, 0), 11, 7, None),
+             ('edit with no develop', None, 6, 0, '3'), ('shot after an edit', 'shot', 11, 2, '0'))
+    spec = []
+    for name, before, mode, number, _ in cases:
+        if before == 'shot':
+            spec.append({'name': name + ': shot', 'pc': 'B', 'stop': ['B+7'], 'max': 400000, 'regs': {'a0': BKT_REC},
+                         'mem': [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'f014'], ['B+0x10', 'dc'], ['B+0x11', f"={sym['ex_fill']:#x}-(B+0x10)"]]})
+        else:
+            if before:
+                spec.append({'name': name + ': fill', 'pc': f'{EDITNAME_FILLED:#x}', 'stop': [f'{EDITNAME_MADE:#x}'], 'max': 2000, 'regs': {'a3': BKT_REC},
+                             'mem': [['SP+48', '=B'], ['B', '0100'], [f'{BKT_REC}+{BKT_MODE}', f'{before[0]:02x}'], [f'{BKT_REC}+37719', f'{before[1]:02x}']]})
+            spec.append({'name': name + ': text', 'pc': f'{EDITNAME_TEXT:#x}', 'stop': [f'{EDITNAME_ON:#x}'], 'max': 200000, 'regs': {'a3': BKT_REC},
+                         'mem': [['SP+4', '=B'], ['B', '0100']]})
+        spec.append({'name': name, 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'], 'max': 400000, 'regs': {'d2': 'B+0x2000'},
+                     'mem': [['B+0x2000', stock.hex()], [f"{sym['cr_xsp']:#x}", f'={BKT_REC}'], [f'{BKT_REC}+{BKT_MODE}', f'{mode:02x}'],
+                             [f'{BKT_REC}+37719', f'{number:02x}'], ['P+96+30', '04']],
+                     'read': [['B+0x2000', XMP_LEN]], 'restore': [['P+96+30', '00']]})
     res = run_ncall(emu, build, d, card0, f's1 wait wait {PICK_FILM_3} s1 wait wait ncall', spec)
     if isinstance(res, str):
         return BKTLOOK, [res]
     errors = bkt_steps(res, spec)
-    for name, _, _, want in cases if not errors else ():
+    for name, _, _, _, want in cases if not errors else ():
         packet = bytes.fromhex(res[name]['mem'][0])
-        film = xmp_fields(packet)[1].get('Film')
+        fields = xmp_fields(packet)[1]
+        film, halation = fields.get('Film'), fields.get('Halation')
         if film != want or (want is None and packet != stock):
             errors.append(f'{name}: cad:Film is {film!r}, not {want!r}')
+        if want == '0' and halation != '4':
+            errors.append(f"{name}: cad:Halation is {halation!r}, not COLOR 2's 4")
     return BKTLOOK, errors
+
+
+# The settings the camera reads once for a shot: a later ART BKT frame takes its own profile's Sharpness, Noise Filter and WB
+# shift, and a frame on one of the camera's own profiles the camera's settings. The shot's WB reads (BKTSET_WB) run first, on
+# COLOR 1 with a shift of its own, which must not reach the other frames.
+BKTSET = 'art-bkt-later-frames-take-their-own-settings'
+BKTSET_WB = ((0x60457982, 0x60457989, 34041), (0x6045799c, 0x604579a3, 38521))      # A-B, G-M: the read, its return, its key
+BKTSET_FIELDS = {'sharpness': (37648, 2), 'noise filter': (37674, 1), 'WB A-B': (37734, 2), 'WB G-M': (37736, 2)}
+BKTSET_NR_KEY = 0x9719
+BKTSET_SLOT = lambda sharp, nr, flags, ab, gm: [(54, sharp), (51, nr), (25, flags), (26, ab), (27, gm)]
+BKTSET_COLORS = {1: BKTSET_SLOT(1, 1, 1, 5, 6), 2: BKTSET_SLOT(-5, 4, 1, 3, -2), 3: BKTSET_SLOT(2, 0, 0, 4, 4)}
+# frame: (picture mode, COLOR number, the values in BKTSET_FIELDS' order: None = the camera's Noise Filter, 'kept' = as it was)
+BKTSET_FRAMES = {'COLOR 2': (11, 2, (-7, 1, 3, -2)), 'COLOR 3': (11, 3, (2, None, 0, 0)), 'Natural': (3, 0, ('kept', None, 0, 0)),
+                 'Art Filter': (100, 2, ('kept', None, 0, 0))}
+
+
+def run_bktset(emu, build, out, card0):
+    d = out / BKTSET
+    d.mkdir(parents=True, exist_ok=True)
+    sym = elf_symbols(build / 'p.elf')
+    slots = [[f'P+{32 + 64 * (k - 1) + at}', f'{v & 255:02x}'] for k, look in BKTSET_COLORS.items() for at, v in look]
+    clean = [[a, '00'] for a, _ in slots]
+    spec = [call_spec('camera', sym['getter'], 12, BKTSET_NR_KEY)]
+    spec += [{'name': f'shot {key}', 'pc': f'{pc:#x}', 'stop': [f'{back:#x}'], 'max': 200000, 'mem': slots,
+              'regs': {'d0': f'{key:#x}', 'd1': '0', 'a0': '0'}} for pc, back, key in BKTSET_WB]
+    for name, (mode, number, _) in BKTSET_FRAMES.items():
+        spec.append({'name': name, 'pc': f'{BKT_FRAME:#x}', 'stop': [f'{BKT_FRAME_ON:#x}'], 'max': 200000,
+                     'regs': {'a2': BKT_REC, **{k: f'{v:#x}' for k, v in BKT_KEEP.items()}},
+                     'mem': slots + [[f'{BKT_REC}+{at}', '05' * n] for at, n in BKTSET_FIELDS.values()]
+                     + [[f'{BKT_REC}+{BKT_MODE}', f'{mode:02x}'], [f'{BKT_REC}+37719', f'{number:02x}']],
+                     'read': [[f'{BKT_REC}+{at}', n] for at, n in BKTSET_FIELDS.values()], 'restore': clean})
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return BKTSET, [res]
+    errors = bkt_steps(res, spec)
+    signed = lambda v, n: int.from_bytes(v.to_bytes(4, 'little')[:n], 'little', signed=True)
+    camera = signed(int(res['camera']['regs']['d0'], 16), 1)
+    for (_, _, key), want in zip(BKTSET_WB, (5, 6)):
+        if signed(int(res[f'shot {key}']['regs']['d0'], 16), 2) != want:
+            errors.append(f"shot {key}: {res[f'shot {key}']['regs']['d0']}, not COLOR 1's own shift {want} (out.json)")
+    for name, (_, _, wants) in BKTSET_FRAMES.items() if not errors else ():
+        for (field, (_, n)), got, want in zip(BKTSET_FIELDS.items(), res[name]['mem'], wants):
+            got = int.from_bytes(bytes.fromhex(got), 'little', signed=True)
+            want = camera if want is None else 0x0505 if want == 'kept' else want
+            if got != want:
+                errors.append(f'{name}: {field} is {got}, not {want}')
+        if any(int(res[name]['regs'][k], 16) != v for k, v in BKT_KEEP.items()):
+            errors.append(f"{name}: registers changed: {res[name]['regs']}")
+    return BKTSET, errors
+
+
+# #301: a film in an ART BKT shot while another film is on, in slot 4. FILM 2 gets a look in every setting that reaches the
+# development, and is photographed from slot 4. FILM 3 then takes slot 4, and FILM 2 has its own slot, as a shot's list makes it
+# (bs_put). Its frame must be the same photo: tone, mix, hue, Soft Focus weight, name, photo code, XMP. The same with the slot
+# made when FILM 2 leaves slot 4 (fo_sw), and by RAW Data Edit's fill on FILM 2 (the hook at 0x618e5ebc).
+BKTFILM = 'art-bkt-film-that-is-not-on-takes-its-own-look'
+BKTFILM_J = 1                                        # FILM 2
+BS_SHOT = 25                                         # slot.inc: the entry a shot's are made in
+
+
+def run_bktfilm(emu, build, out, card0):
+    d = out / BKTFILM
+    d.mkdir(parents=True, exist_ok=True)
+    sym, xb, stock = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf'), xmp_stock()
+    at = lambda name: f"(W(P+{sym['XPTR']})+{xb[name] - 0x10000000:#x})"
+    _, job = live_job(sym)
+    job += [['B+0x40e', '0010'], ['B+0x404', '=B+0x4880'], ['B+0x4880', '=B+0x4800'], ['B+0x4800', '00' * 32], ['B+0x400', f'={JOBLOOK_MARK:#x}'],
+            ['B+0x2000', '00' * 0x800]]
+    slot, curves = f'P+{32 + FSLOT}', f'{sym["cv_ram"] + CV_FILM_2:#x}'
+    look = [[slot, JOBLOOK_HUES.hex()], [f'{slot}+31', '02'], [f'{slot}+33', '02'], [f'{slot}+47', '03fefb'], [f'{slot}+30', '04'],
+            [f'{slot}+53', '02'], [f'{slot}+55', LIVE_SPLIT_A.hex()], [curves, JOBLOOK_CURVES.hex()], [f'{curves}+{CV_LIVE}', JOBLOOK_CURVES.hex()]]
+    def call(name, fn, regs, saved, **kw):
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 400000, 'regs': {'a2': 'P', **regs},
+                'mem': [['B', 'dd'], ['B+1', f'={sym[fn]:#x}-B'], ['B+5', saved]], **kw}
+    def photo(case, number):
+        mem = job + [['B+0x4813', f'{number:02x}']]
+        return [{'name': case + '/tone and mix', 'pc': 'B', 'regs': {'a0': 'B+0x200'}, 'max': 5000000, 'stop': ['B+7'],
+                 'read': [['B+0x1000', 0x1800]], 'mem': mem + [['B+0x23c', '=8']]},
+                {'name': case + '/hue', 'pc': f'{sym["hl_pp_cb"]:#x}', 'regs': {'a2': 'B+0x200'}, 'max': 200000,
+                 'stop': [hex(sym['color_resume'])], 'read': [[f'B+0x1000+{HL_REC}', HL_REC_STEP * 12]], 'mem': mem},
+                {'name': case + '/Soft Focus weight', 'pc': 'B', 'regs': {'a0': 'B+0x200'}, 'max': 200000, 'stop': ['B+6'],
+                 'mem': mem + [['B', 'fcff'], ['B+2', f"={at('xb_wt')}-B"]]},
+                {'name': case + '/text', 'pc': f'{BKT_FRAME:#x}', 'stop': [f'{BKT_FRAME_ON:#x}'], 'max': 400000, 'regs': {'a2': BKT_REC},
+                 'mem': [[f'{BKT_REC}+{BKT_MODE}', '0b'], [f'{BKT_REC}+37719', f'{number:02x}']],
+                 'read': [[f'{BKT_REC}+{EDITNAME_DESC}', 32], [f'{BKT_REC}+{EDITNAME_CODE}', 117]]},
+                {'name': case + '/XMP', 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'], 'max': 400000, 'regs': {'d2': 'B+0x2000'},
+                 'mem': [['B+0x2000', stock.hex()], [f"{sym['cr_xsp']:#x}", f'={BKT_REC}'],
+                         [f'{BKT_REC}+{BKT_MODE}', '0b'], [f'{BKT_REC}+37719', f'{number:02x}']], 'read': [['B+0x2000', XMP_LEN]]}]
+    number = JOBLOOK_FILM + BKTFILM_J
+    gone = {'pc': 'B', 'stop': ['B'], 'max': 1, 'mem': [[f'{sym["bs_tab"] + 0x40000000 + 160 * BKTFILM_J:#x}', '00' * 160]]}
+    spec = [{'name': 'look', 'pc': 'B', 'stop': ['B'], 'max': 1, 'mem': look},
+            call('kept', 'fo_cap', {}, 'f018'), call('listed', 'bs_put', {'d0': str(BKTFILM_J), 'd1': str(BS_SHOT)}, 'f01c'),
+            *photo('on', number), call('film 3 on', 'fo_sw', {'d0': str(BKTFILM_J + 1)}, 'f014', read=[[f'P+{sym["LIDX"] + 4}', 1]]),
+            *photo('not on', number), *photo('film 3', number + 1),
+            {**gone, 'name': 'gone'}, *photo('no slot', number)[:1], call('film 2 on', 'fo_sw', {'d0': str(BKTFILM_J)}, 'f014'), {**gone, 'name': 'gone 2'},
+            call('film 2 leaves', 'fo_sw', {'d0': str(BKTFILM_J + 1)}, 'f014'), *photo('left slot 4', number), {**gone, 'name': 'gone 3'},
+            {'name': 'RAW edit', 'pc': f'{FEEV_AT:#x}', 'stop': [f'{FEEV_END:#x}'], 'max': 200000,
+             'regs': {'a1': 'B+0x20', 'a3': BKT_REC, 'd3': 'B+0x400', 'sp': 'B+0x2000'},
+             'mem': [['B+0x20', f'{number:02x}'], ['B+0x2014', '=B+0x404'], ['B+0x2018', '=B+0x408']]}, *photo('RAW edit', number)]
+    res = run_ncall(emu, build, d, card0, f's1 wait wait {PICK_FILM_2} s1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return BKTFILM, [res]
+    errors = [f"{o['name']}: did not return (out.json)" for o in spec if o['max'] > 1 and res[o['name']]['steps'] >= o['max']]
+    if res['film 3 on']['mem'] != [f'{BKTFILM_J + 2:02x}']:
+        errors.append(f"slot 4 holds film {res['film 3 on']['mem']}, not FILM 3: the test shows nothing")
+    got = lambda case, step: res[f'{case}/{step}']['mem'] or int(res[f'{case}/{step}']['regs']['d0'], 16)
+    for step in ('tone and mix', 'hue', 'Soft Focus weight', 'text', 'XMP'):
+        if got('on', step) == got('film 3', step):
+            errors.append(f'{step}: FILM 2 and FILM 3 are the same, so the test shows nothing (out.json)')
+        for case in ('not on', 'left slot 4', 'RAW edit'):
+            if got('on', step) != got(case, step):
+                errors.append(f'{case}, {step}: not as with FILM 2 on (out.json)')
+    if got('no slot', 'tone and mix') == got('on', 'tone and mix'):
+        errors.append('FILM 2 has its look without a slot: the later cases show nothing')
+    name = bytes.fromhex(got('not on', 'text')[0])
+    if not name.startswith(b'FILM 2 '):
+        errors.append(f'text: {name!r}')
+    return BKTFILM, errors
+
+
+# The camera's limit of 48 frames, in the shot's list (bs_rec) and the menus' two counts (bs_ct1, which om-emu's menus do not
+# reach, and bs_ct2), called where the camera's own profiles are in. FILM 19 and 20 are ticked. om-emu wants no more than 32 pictures of a bracket, so no shot.
+BKTCOUNT = 'art-bkt-stops-at-48-frames'
+BKTCOUNT_SITES = {'shot': (0x60560d67, 0x60560d76), 'menu': (0x60cc0e8e, 0x60cc0e94), 'menu 2': (0x60cebea7, 0x60cebead)}
+# case: picture mode, COLOR number that is on, frames so far, the films then in
+BKTCOUNT_CASES = {'COLOR 1 on': (54, 1, 2, (19, 20)), 'FILM 19 on': (65 + 19, 4 + 19, 2, (20,)), 'room for one': (54, 1, 47, (19,)), 'full': (54, 1, 48, ())}
+
+
+def run_bktcount(emu, build, out, card0):
+    d = out / BKTCOUNT
+    d.mkdir(parents=True, exist_ok=True)
+    looks = newest_looks().read_bytes()
+    numbers = lambda n: struct.pack(f'<{n}H', *range(1, n + 1)).hex()
+    spec, want = [], {}
+    for case, (mode, number, n, films) in BKTCOUNT_CASES.items():
+        new = n + len(films)
+        regs = {'shot': {'d3': str(n)}, 'menu': {'a3': 'B', 'a2': 'B+0x100', 'd3': str(mode)}, 'menu 2': {'a2': 'B', 'a3': str(mode), 'd2': str(n - 1)}}
+        mem = {'shot': [['SP+20', '=B-65536'], ['SP+24', f'0b0000{number:02x}'], [f'B-65536+{38252 + 44 * n}', '00' * 44 * 3]],
+               'menu': [['B', 'ff' * 0x80], ['B', numbers(n)], ['B+0x100', f'{n:02x}00']], 'menu 2': [['B', 'ff' * 0x80], ['B', numbers(n - 1)]]}
+        read = {'shot': [[f'B-65536+{38252 + 44 * n}', 44 * (len(films) + 1)]], 'menu': [['B', 2 * new + 2], ['B+0x100', 2]], 'menu 2': [['B', 2 * new]]}
+        want |= {f'{case}, shot': [b''.join(abkt_film_row(f, looks) for f in films).hex() + '00' * 44],
+                 f'{case}, menu': [numbers(new) + '0000', f'{new:02x}00'], f'{case}, menu 2': [numbers(new - 1) + '0000']}
+        spec += [{'name': f'{case}, {site}', 'pc': f'{pc:#x}', 'stop': [f'{end:#x}'], 'max': 400000, 'regs': regs[site], 'mem': mem[site], 'read': read[site]}
+                 for site, (pc, end) in BKTCOUNT_SITES.items()]
+    res = run_ncall(emu, build, d, card0, f's1 wait wait {ABKT_TICK_FILMS([19, 20], looks)} ncall', spec)
+    if isinstance(res, str):
+        return BKTCOUNT, [res]
+    return BKTCOUNT, bkt_steps(res, spec) + [f"{name}: {res[name]['mem']}, not {w}" for name, w in want.items() if res[name]['mem'] != w]
+
+
+# A frame's maker-note code from its COLOR number: the camera knows COLOR 1 to 4 (9 to 12) and gives others 0, and playback then
+# draws no profile. A film's is COLOR 1's, as in a single photo of a film.
+BKTCODE = 'art-bkt-films-frame-has-a-profile-code'
+BKTCODE_AT, BKTCODE_END, BKTCODES = 0x60549b1c, 0x60549b62, {1: 9, 2: 10, 5: 9, 24: 9}
+
+
+def run_bktcode(emu, build, out, card0):
+    d = out / BKTCODE
+    d.mkdir(parents=True, exist_ok=True)
+    spec = [{'name': str(n), 'pc': f'{BKTCODE_AT:#x}', 'regs': {'a3': BKT_REC, 'a2': f'{BKT_REC}+5576'}, 'stop': [f'{BKTCODE_END:#x}'],
+             'max': 20000, 'mem': [[f'{BKT_REC}+37719', f'{n:02x}'], [f'{BKT_REC}+5576', '0000']], 'read': [[f'{BKT_REC}+5576', 2]]} for n in BKTCODES]
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return BKTCODE, [res]
+    return BKTCODE, bkt_steps(res, spec) + [f"COLOR number {n}: code {res[str(n)]['mem'][0]}, not {v}" for n, v in BKTCODES.items()
+                                            if res[str(n)]['mem'][0] != f'{v:02x}00']
 
 
 # #154: RAW Data Edit develops a profile with its own values. fe_ev (.hook_feev, the develop fill 0x618e5ebc) runs with FILM 2
@@ -7942,7 +8305,8 @@ def run_cropxmp(emu, build, out, card0):
     spec.append({'name': 'writer-developed-21-9-set-to-xpan', 'pc': f'{XMP_RET:#x}', 'stop': [f'{XMP_RET_BACK:#x}'],
                  'max': 400000,
                  'mem': [[f'{XMP_PACKET:#x}', xmp_stock().hex()], [DST, xmp_stock().hex()], [f'P+{sym["LIDX"]}', '00'],
-                         [f"{sym['ex_rk']:#x}", 'ffffffff'], [f'{live0:#x}', bytes(26).hex()], [f'{CROPXMP_A1:#x}', '06']],
+                         [f"{sym['ex_rk']:#x}", 'ffffffff'], [f'{live0:#x}', bytes(26).hex()], [f'{CROPXMP_A1:#x}', '06'],
+                         [f'{INFO}+{BKT_MODE}', '0b'], [f'{INFO}+37719', '01']],      # a photo on COLOR 1
                  'regs': {'a0': '0x11111111', 'd2': DST, 'd3': '0x44444444', 'a2': '0x55555555', 'a3': '0x66666666'},
                  'read': [[DST, XMP_LEN], [f'{XMP_PACKET:#x}', XMP_LEN]]})
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
@@ -8196,9 +8560,9 @@ def run_vbtnold(emu, build, out, card0):
         return VBTNOLD, sum(pool.map(run, cases), [])
 
 
-DIRECT = {VBTNS: run_vbtns, VBTNOLD: run_vbtnold, MIXHALF: run_mixhalf, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, EDITFILM: run_editfilm, EDITSTAR: run_editstar, FEEV: run_feev, EDITNAME: run_editname, BKTTEXT: run_bkttext, BKTLOOK: run_bktlook, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
+DIRECT = {VBTNS: run_vbtns, VBTNOLD: run_vbtnold, MIXHALF: run_mixhalf, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, EDITFILM: run_editfilm, EDITSTAR: run_editstar, FEEV: run_feev, EDITNAME: run_editname, BKTTEXT: run_bkttext, BKTLOOK: run_bktlook, BKTSET: run_bktset, BKTFILM: run_bktfilm, BKTCODE: run_bktcode, BKTCOUNT: run_bktcount, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, MIXMATH: run_mixmath, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, GRAINOWN: run_grainown, JOBLOOK: run_joblook, PHOTOASPECT: run_photoaspect, PHOTOJOB: run_photojob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, MIXMATH: run_mixmath, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
           CROPREAD: run_cropread, **{n: night_guard(n) for n in NIGHT_GUARDS}}
 

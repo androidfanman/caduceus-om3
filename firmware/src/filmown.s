@@ -381,6 +381,9 @@ fo_rst:
  mov (LPTR,a2),d1
  cmp 0,d1
  beq 7f
+ mov d2,d0
+ call fl_bkd,[d2,d3,a2,a3],20
+ mov d0,d3                        /* its ART BKT tick stays, as a COLOR's does */
  mov (TORG,a2),a0
  cmp 0,a0
  beq 1f
@@ -396,6 +399,13 @@ fo_rst:
 1:
  clr d0
  movbu d0,(LIDX + FL_FSLOT,a2)
+ cmp 0,d3
+ beq 2f
+ mov d2,d0
+ call fl_mat,[d2,d3,a2,a3],20
+ mov FO_BKT_BIT,d0
+ movbu d0,(FO_HIDDEN,a0)
+2:
  call facade,[],4
  mov (a0),a3
  mov (4,a3),a3                    /* SetValue(id, mode 0, value) */
@@ -589,10 +599,18 @@ fo_cap:
  ret [d2,d3,a2,a3],24
 
 /* fo_sw: `call fo_sw,[d2,d3,a2,a3],20`, a2 = P with the films loaded, d0 = film j: slot 4 <- film j's Extras (its
- * record in use, fo_rec), after the film it held kept its own (fo_cap). Stores: P+LIDX+4, slot 4, P+DIRTY. */
+ * record in use, fo_rec), after the film it held kept its own (fo_cap), also in its own slot: a photo of it may still be in
+ * development (#301). Stores: P+LIDX+4, slot 4, P+DIRTY, bs_tab. */
 fo_sw:
  mov d0,d3
  call fo_cap,[d2,d3,a2,a3],24
+ movbu (LIDX + FL_FSLOT,a2),d0
+ add -1,d0
+ cmp FE_N,d0
+ bcc 1f
+ mov BS_LEFT,d1
+ call bs_put,[d2,d3,a2,a3],28
+1:
  mov d3,d0
  inc d0
  movbu d0,(LIDX + FL_FSLOT,a2)

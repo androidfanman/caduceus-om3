@@ -32,7 +32,6 @@ SECTIONS {
   .hook_set     0x60b8798b : { *(.hook_set) }
   .hook_pmod    0x6129ba07 : { *(.hook_pmod) }
   .hook_rsp     0x611c3cb5 : { *(.hook_rsp) }
-  .hook_su      0x604b7730 : { *(.hook_su) }
   .hook_sel2    0x60504b5d : { *(.hook_sel2) }
   .hook_tch     0x612a8db3 : { *(.hook_tch) }     /* #75: a touch's idle re-arm, 30 s in Picture Mode */
   .hook_c1e     0x605053cc : { *(.hook_c1e) }
@@ -122,6 +121,10 @@ SECTIONS {
   .hook_fetk32  0x611c7738 : { *(.hook_fetk32) } /* #203: lookups in {key, value} tables: a film's mode as COLOR 1's on a miss */
   .hook_fetk16  0x611c7751 : { *(.hook_fetk16) }
   .hook_fetk8   0x611c776b : { *(.hook_fetk8) }
+  .hook_bkrec   0x60560d67 : { *(.hook_bkrec) }   /* ART BKT's list in the shot's record, its end -> bs_rec */
+  .hook_bkct1   0x60cc0e8e : { *(.hook_bkct1) }   /* the menus' counts of its frames -> bs_ct1, bs_ct2 */
+  .hook_bkct2   0x60cebea7 : { *(.hook_bkct2) }
+  .hook_bkcode  0x60549b45 : { *(.hook_bkcode) }  /* a frame's maker-note code, a COLOR number past 4 -> bs_code */
   .hook_bktx    0x60548ca2 : { *(.hook_bktx) }  /* ART BKT's frame k > 0, its profile in the record -> bk_text */
   .hook_fecn1   0x60b1d090 : { *(.hook_fecn1) }  /* #203: the wheel pictures' aget 903 -> fe_cn */
   .hook_fecn2   0x60cce951 : { *(.hook_fecn2) }
@@ -220,7 +223,6 @@ CR_CB1        = 0x60554a65;   /* the two still callbacks whose context has a cap
 CR_CB2        = 0x605522ea;
 wl_back       = 0x604b8d99;         /* ft8: after the work-list key read */
 xmp_back      = 0x60455d3e;         /* #115 the look in the photo: the XMP writer's `ret [d2],8` after its copy */
-su_stock      = 0x604b97db;
 prop_set      = 0x610cd5c4;   /* the data store's write (ds_get reads), marks the item changed: a1 0 as stock (call [d2,a2],16) */
 wb_shift      = 0x611d2941;
 sc_back       = 0x610cdf0b;
@@ -266,8 +268,6 @@ malloc        = 0x60024068;
 free          = 0x6002409a;
 LOCK          = 0x60075f73;   /* v0.28 halation: as the code block's xb_open */
 UNLOCK        = 0x60075fbc;
-AB_GET        = 0x6041a1f9;   /* #114 abkt.s: a setting's value by index (d0 id, d1 index, a0 store), `call ...,[],4` */
-AB_SET        = 0x60063431;   /* #114 abkt.s: the camera's setter (d0 id, d1 index, a0 store, a1 value), `call ...,[d2,d3,a2,a3],40` */
 WINMAP        = 0x60071018;
 FLUSH         = 0x60070e69;
 LV_GET        = 0x6007d59f;   /* #167 level.s: the level getter (PER_SLOPE), a0 = record, `call ...,[d2,d3,a2,a3],20` */
@@ -368,6 +368,11 @@ tell_set      = 0x603f2bb8;   /* and its listeners, d0 id, `call ..,[d2],8` */
 all_next      = 0x603f083e;   /* Initialize All Settings, its next step once the settings are at their defaults, `call ..,[d2],8` */
 pm_refresh    = 0x604040ff;   /* the refresh by picture mode: d0 set (0 = now), d1 picture mode, `call ..,[d2],160` */
 fe_starjoin   = 0x61247508;   /* the shooting screen's edited '*' picture: movbu d0,(a3) with d0 = 52 + COLOR number */
+bs_rec_on     = 0x60560d6d;   /* after hook_bkrec: d3 = 44 x the frames, a1 = the record */
+bs_ct1_on     = 0x60cc0e94;   /* after hook_bkct1 */
+bs_ct2_on     = 0x60cebead;   /* after hook_bkct2 */
+bs_code_on    = 0x60549b4b;   /* after hook_bkcode */
+bs_code_put   = 0x60549b60;   /* movhu d0,(a2): the frame's maker-note code */
 bk_text_on    = 0x60548ca8;   /* ART BKT's burst loop, after hook_bktx */
 fe_shown_on   = 0x60400b72;   /* the shown-id lookup 0x60400b6d, past its first 5 bytes */
 bank_get      = 0x604197e2;   /* the stored-set read: d0 id, d1 set -> d0, `call ..,[d2],8` */

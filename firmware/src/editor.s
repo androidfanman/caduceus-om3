@@ -1420,8 +1420,8 @@ gd_mode:                          /* v0.21: moved from the section-10 tail (room
  * d3 = context C; C+4 = request R, C+12 = output O; O+3828 = active 256 x u16 luminance LUT (10-bit, E-P7 O+2608),
  * O+3832 = the job's own 512-B buffer (E-P7 O+2612); the stock tone step also clears O+0 bit 16 (E-P7 O+4 bit 8).
  * Gates: LUT present; idempotent (O+3828 == O+3832 is remapped only when the builder rebuilt it this pass: art
- * override R+1568 or C+60 & 0x4134063e, the builder's own test); request key 11 (COLOR); table P valid; some COLOR
- * slot has Blacks/Whites != 0; effective COLOR profile 1..4 (getter 63153, as hl_pp / wb_get); slot +47 Blacks,
+ * override R+1568 or C+60 & 0x4134063e, the builder's own test); request key 11 (COLOR); table P valid; some slot
+ * (COLOR 1-4, the film's) has Blacks/Whites != 0, or a photo and a film's own slot (bs_photo); the photo's slot (jp_req); +47 Blacks,
  * +48 Whites, s8 -7..7 (v0.28; was -5..5; outside counts as 0). Remap = Caduceus tools/ep7_tone.py remap(), bit-exact.
  * Stores: own stack frame, O+3832..O+4343, O+3828, O+0. */
 .section .ext5,"ax"
@@ -1477,18 +1477,14 @@ t2:
  add -1,d2
  bne t2
  cmp 0,d1
- beq t9                           /* no getter call */
- mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12           /* keeps a2/a3 */
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
- cmp 5,d0
+ bne t3
+ call bs_photo,[],0               /* a photo with a film's own slot? Else no getter call */
+ beq t9
+t3:
+ call jp_req,[d2,d3],12           /* #301: the photo's own slot (a1 = R); keeps a2/a3 */
+ cmp SLOT_END,d0
  bcc t9
- asl 6,d0
- add 32,d0
- mov a2,a0
- add d0,a0                        /* a0 = slot entry */
+ call slot_p,[],0                 /* a0 = slot entry */
  movbu (SLOT_BLACKS,a0),d0        /* Blacks */
  extb d0
  add 7,d0                         /* v0.28 g2: -7..+7 (was -5..+5), the same step */
@@ -1993,7 +1989,8 @@ s_nr:                             /* the site's `call ...,[d2,d3],12` frame; d0 
  jmp getter
 
 s_cl:                             /* v0.21 grain: request configuration 0x604955f1 `call s_cl,[d2,a2],12`, a0 = context.
-                                     Code block +64 marks a plain COLOR still for the camera's grain, then the selector */
+                                     Code block +64 (xb_dev): combiner 1 for a COLOR still with our texture, else the
+                                     selector, after the camera's own grain is asked for if the job has no texture */
  call xp,[],0
  beq 9f
  add 64,a1
@@ -6538,8 +6535,6 @@ xm_g:                             /* section gate (tools/test/static_check.py, s
 .section .ext11,"ax"
 s_xmp:
  add -16,sp
- call bk_own,[],0                 /* an ART BKT frame on another profile: no look */
- bne 9f
  call xp,[],0
  beq 9f
  add 160,a1
@@ -6717,8 +6712,8 @@ tw_san:
  inc a0
  add -1,d1
  bne 31b
- movbu (63,a2),d0                 /* 0 / 1: a film's FO_HIDDEN, a COLOR's own '*' */
- cmp 1,d0
+ movbu (63,a2),d0                 /* 0..3: a film's ticks (FO_HIDDEN), 0 / 1 a COLOR's own '*' */
+ cmp FO_HIDDEN_BIT + FO_BKT_BIT,d0
  bls 7f
  clr d0
  movbu d0,(63,a2)
@@ -7069,7 +7064,8 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
  .include "rowpages.s"            /* menu-order: the row pages (Halation, Film Grain, Corrections, Glow / Clarity), all values at once (ext11) */
  .include "hvbars.s"              /* hsl-swatches: the two bars' colours painted on Picture Mode's view (ext15, hook at 0x61050bbb) */
  .include "rowtitle.s"            /* #159: the row pages' titles drawn by the camera (DrawText at the picture draw's end; ext16) */
- .include "abkt.s"                /* #114: COLOR 1-4 out of ART BKT (ext6) */
+ .include "jobprofile.s"           /* #301: whose look a photo takes */
+ .include "bktfilms.s"             /* #301: the films in ART BKT */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */
  .include "dialswap.s"             /* Dial Swap: a button switches the dials to the other lever position's jobs (ext16) */

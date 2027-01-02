@@ -120,7 +120,6 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_mx': (0x6051485a, bytes.fromhex('cd95fcf014')),    # colour mix: call 0x605144ef,[d2,d3,a2,a3],20 (the matrix's row scaling)
          '.hook_pme': (0x6125becc, bytes.fromhex('cfb0f8fec4')),
          '.hook_rsp': (0x611c3cb5, bytes.fromhex('5c14f8bc20f87058')),
-         '.hook_su': (0x604b7730, bytes.fromhex('cdab20f088')),
          '.hook_sel2': (0x60504b5d, bytes.fromhex('dddc830200a00c')),
          '.hook_tch': (0x612a8db3, bytes.fromhex('dd35e3feffc00c')),   # #75: the shared touch re-arm (call 0x612970e8,[d2,d3],12)
          '.hook_c1e': (0x605053cc, bytes.fromhex('fa129800dff01c')),
@@ -160,6 +159,10 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_fetk16': (0x611c7751, bytes.fromhex('0cadc715db')),   # u16 out
          '.hook_fetk8': (0x611c776b, bytes.fromhex('0cadc715db')),    # u8 out
          '.hook_bktx': (0x60548ca2, bytes.fromhex('fcac2a2e0460')),   # ART BKT's frame k > 0: movhu (0x60042e2a),d0
+         '.hook_bkrec': (0x60560d67, bytes.fromhex('5d1417f917')),    # #301: ART BKT's list in the shot's record, its end
+         '.hook_bkct1': (0x60cc0e8e, bytes.fromhex('f06204e0f4')),    # the menus' two counts of its frames
+         '.hook_bkct2': (0x60cebea7, bytes.fromhex('881ce004f4')),
+         '.hook_bkcode': (0x60549b45, bytes.fromhex('80014204f0')),   # a frame's maker-note code: a COLOR number past 4
          '.hook_fecn1': (0x60b1d090, bytes.fromhex('dd0d338dff0004')),   # #203: the Color Vivid wheel's aget 903 (call aget,[],4)
          '.hook_fecn2': (0x60cce951, bytes.fromhex('dd4c1a72ff0004')),   # the second wheel picture's
          '.hook_feev': (0x618e5ebc, bytes.fromhex('f041a001c8')),   # #154: RAW Data Edit's develop fill (movbu (a1),d0; cmp 1,d0; beq)
@@ -212,7 +215,8 @@ PM_IDLE_SITES = (0x611c2243, 0x611c22ae, 0x611c232d, 0x611c2481, 0x611c25dc, 0x6
 # bytes, stock -> new (v0.22 used one for the column list; v0.23 builds the list in pm_list instead).
 # v0.23 sliders: the left-column readout of the Sharpness row (item 7) looks its value up in 5-entry tables (-2..+2):
 # both lookups (sign 0x611d1697, digit 0x611d1708) now take the 11-entry -5..+5 tables of Shading (item 5399).
-DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5461ca24')),   # mov 0x6154caa0,a0; bra -> mov 11,d3
+DATA = {0x604b3751: (bytes.fromhex('2c28'), bytes.fromhex('3c28')),   # #301: a still's S, malloc 10284 -> 10300: 16 bytes of ours at its end (xblock.s JOB_GRAIN)
+        0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5461ca24')),   # mov 0x6154caa0,a0; bra -> mov 11,d3
         # OM-3 1.1 fcs_check_focus_stacking_enable: keep the first exclusion check at
         # 0x60901992; bypass only the stacking-capability rejection after 0x602fdc68.
         # bne 0x609019a2 -> nop; nop, so an otherwise eligible lens reaches mov 1,d2.
@@ -254,18 +258,7 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # left"): at x 163 rear / 113 viewfinder, under the title there (rowtitle.s rt_cbox); was 360 / 310
         0x6146693c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 113, 458, 180, 120, 163, 458, 180, 120)),
         0x6146692c: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 113, 528, 180, 50, 163, 528, 180, 50)),   # its frame (966), with it
-        # #114 fix114-2 (owner, 2026-11-27: "skip them in art bracketing"): the ART BKT Setting list without COLOR 1-4.
-        # Table 0x60380070 = the list's 48 picture-mode codes (Pop Art I 0x19c .. Underwater 0x361); its two list
-        # records {0xb6 / 0xb7, table, count} at 0x6163faec / 0x6163faf8 are its only users. The four COLOR codes
-        # (0x417..0x41a) go past the end and both counts become 44; a tick left on one is cleared by ab_clr (abkt.s).
-        0x603800b6: (struct.pack('<13H', 0x417, 0x418, 0x419, 0x41a, 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361),
-                     struct.pack('<13H', 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361, 0x417, 0x418, 0x419, 0x41a)),
-        **{a: (struct.pack('<II', 0x60380070, 48), struct.pack('<II', 0x60380070, 44)) for a in (0x6163faf0, 0x6163fafc)},
-        # the menu's own copy (om-emu: the ART BKT Setting screen draws from this one): table 0x61529a18, its record
-        # {table, 48, next id} at 0x61529fd4, the same 48 codes in the same order
-        0x61529a5e: (struct.pack('<13H', 0x417, 0x418, 0x419, 0x41a, 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361),
-                     struct.pack('<13H', 0x249, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19a, 0x19b, 0x361, 0x417, 0x418, 0x419, 0x41a)),
-        0x61529fd4: (struct.pack('<II', 0x61529a18, 48), struct.pack('<II', 0x61529a18, 44))}
+        }
 
 # #167 lv17 (owner: "I want the default to still be the om one, users can opt into ours"): the level widgets' four
 # layout records, {address: (stock, the line's)}, are no longer patched in the build: levelmenu.s hzc_bxs writes the
@@ -741,9 +734,11 @@ def build(defaults, testfile, out):
     # the edits' '*' check knows COLOR 1 to 4 by number: any other picture mode goes to the same check, not to "no"
     assert bytes(m[o(0x612ce128):o(0x612ce12a)]) == b'\xca\x14'
     m[o(0x612ce129)] = 0x0b                       # bra 0x612ce133: call 0x6129ba07 (fl_pmod: a film's own, 0 for the rest)
-    # Picture Mode Settings, the page of ticks: its rows' settings and their labels, a film's after COLOR 4's
+    # Picture Mode Settings and ART BKT Setting, the pages of ticks: their rows' settings and labels, then a film's
     for lst, n, size, dst, ptr, cnt_at in ((0x6152999a, 47, 2, 'fe_tk_ids', 0x61529fa4, 0x61529fa8),
-                                           (0x6156b5c0, 47, 28, 'fe_tk_rows', 0x6156cf24, 0x6156cf28)):
+                                           (0x6156b5c0, 47, 28, 'fe_tk_rows', 0x6156cf24, 0x6156cf28),
+                                           (0x61529a18, 48, 2, 'fe_bk_ids', 0x61529fd4, 0x61529fd8),
+                                           (0x6156bca4, 48, 28, 'fe_bk_rows', 0x6156cf84, 0x6156cf88)):
         assert struct.unpack_from('<2I', m, o(ptr)) == (lst, n) and cnt_at == ptr + 4, hex(lst)
         struct.pack_into('<2I', m, o(ptr), *lengthen(lst, n, size, dst, N_FILMS))
     # #203 native films: the facade reads that pick rows, setting ids or pages by profile ask for FE_KIND_111 and
@@ -1622,9 +1617,9 @@ def make_xblock(out, sy, xtag):
     ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'],
                STATE=sy['STATE'], HMAX=sy['HMAX'], POOL=sy['POOL'], MAGIC=sy['MAGIC'], BUFIDX=0x604afdf9, sf_stock=sy['sf_stock'], LOCK=0x60075f73, UNLOCK=0x60075fbc, WINMAP=0x60071018, FLUSH=0x60070e69, free=0x6002409a,
                SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], XM_EXT=sy['xm_ext'], EX_REC=sy['ex_rec'], EX_RK=sy['ex_rk'], E_RST=sy['e_rst'], refresh=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
-               aget=0x603f039d, TXGET=0x604cd921, TXATT=0x604bc0cf, TXPF=0x604b77fb, fe_colno=sy['fe_colno'], fe_slot=sy['fe_slot'],
+               aget=0x603f039d, TXGET=0x604cd921, TXPF=0x604b77fb, fe_colno=sy['fe_colno'], slot_at=sy['slot_at'], jp_n=sy['jp_n'], jp_on=sy['jp_on'], jp_req=sy['jp_req'], jp_job=sy['jp_job'], jp_save=sy['jp_save'], jp_own=sy['jp_own'],
                WB_V=sy['wb_v'], wb_wtk=sy['wb_wtk'], wb_wem=sy['wb_wem'], HL_RUN=sy['hl_sel'], RZ_EFF=sy['rz_effx'], BD_RUN=sy['bd_run'], TYPEMAP=0x60555b58,
-               TG_OWN=sy['tg_own'], TG_BAD=sy['tg_bad'], GS_EFF=sy['gs_eff'], FD_G=sy['fd_g'], FD_LO=sy['fd_lo'],
+               TG_OWN=sy['tg_own'], TG_BAD=sy['tg_bad'], GS_EFF=sy['gs_eff'], FD_LO=sy['fd_lo'],
                PT_N=sy['pt_n'], PT_US=sy['pt_us'], PT_MX=sy['pt_mx'], PT_MN=sy['pt_mn'], PT_GN=sy['pt_gn'])    # glow-shots-1: our passes' timing (log)
     sys.path.insert(0, str(ROOT / 'firmware'))
     import mkicons                                # v0.25 WB grid row: the left cell's glyphs (xblock xb_wbc)

@@ -227,31 +227,28 @@ fw_cur:
  * No state, nothing at a dial turn or a pick, nothing saved by us but the film's own edits (P+DIRTY, as its HSL). */
 .section .ext15,"ax"
  .balign 2
-/* hl_go <- hl_pp (section 1), in the COLOR stage's frame, a2 = C: COLOR k's Hue / Luminance into the 12 records. Every
+/* hl_go <- hl_pp (section 1), in the COLOR stage's frame, a2 = C: the slot's Hue / Luminance into the 12 records. Every
  * register but d0, d1, a0, a1 kept. Frame: (4..16) registers, (20) the 24 values + 7, read from the slot in words (P is
  * uncached) and checked -7..7 before any write. */
 hl_go:
  mov 0x202,d1                     /* want 2 << 8 | mask 2 */
  mov SLOT_BASE + SLOT_FLAGS,a0
- call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? Else no getter call */
+ call slot_any,[d2,d3,a2],16      /* P valid and some COLOR slot with H/L on (+31 & 2)? */
+ cmp 0,d0
+ bne 1f
+ mov (bs_any + LV_UNC),d0         /* or a photo with a film's own slot? Else no getter call */
  cmp 0,d0
  beq 9f
- mov KEY_COLOR_PROFILE,d0         /* effective COLOR profile number (as capture population) */
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
- cmp 5,d0
- bcc 9f                           /* not COLOR1..4 */
- mov d0,d1                        /* d1 = slot 0..3 */
- movhu (STATE),d0                 /* P, valid since slot_any: STATE and the header change only before publish */
- add -1,d0
- mov d0,a1
- add POOL,a1                      /* a1 = block (uncached) */
- asl 6,d1
- add d1,a1
- add 32,a1                        /* a1 = slot entry */
+ mov (4,a2),a1
+ call bs_photo,[],0
+ beq 9f
+1:
+ mov (4,a2),a1                    /* R */
+ call jp_req,[d2,d3],12           /* #301: the photo's own slot */
+ cmp SLOT_END,d0
+ bcc 9f                           /* no COLOR or film */
+ call slot_at,[],0                /* P is valid: slot_any checked it, or bs_any is set, which needs P */
+ mov a0,a1                        /* a1 = slot entry (uncached) */
  movbu (SLOT_FLAGS,a1),d0
  btst 2,d0
  beq 9f                           /* H/L not enabled for this slot */
@@ -614,6 +611,29 @@ fw_ued:
  mov d2,mdr
 fw_ueb:
  jmp sl_set0b
+/* fw_half: `call fw_half,[],0`, d2 = a WB fine-tune key -> d0 = 0 A-B, FW_GM G-M, -1 neither, flags set by it. */
+ .set FW_GM, 13
+ .set WB_CAPTURE, 0x60457980       /* the capture's own WB reads are from here .. + WB_CAPTURE_N */
+ .set WB_CAPTURE_N, 0x420
+fw_half:
+ clr d0
+ cmp KEY_WB_AB,d2
+ beq 2f
+ cmp KEY_WB_AUTO_AB,d2
+ beq 2f
+ cmp KEY_WB_AUTO_AB_2,d2
+ beq 2f
+ mov FW_GM,d0
+ cmp KEY_WB_GM,d2
+ beq 2f
+ cmp KEY_WB_AUTO_GM,d2
+ beq 2f
+ cmp KEY_WB_AUTO_GM_2,d2
+ beq 2f
+ mov -1,d0
+2:
+ cmp 0,d0
+ retf [],0
 /* fw_wbg <- jmp from wb_get (the capture's WB fine-tune reads, the getter's own frame: d0 key, d1 idx, a0 0; d2 / d3
  * saved by the site's call; section 6 in): the stock value; on a COLOR profile with the films in, the profile's slot
  * shift in its place (KEY_WB_AB and KEY_WB_AUTO_AB*; KEY_WB_GM and KEY_WB_AUTO_GM*), 0 when its shift is
@@ -622,6 +642,21 @@ fw_wbg:
  mov d0,d2                        /* key */
  call getter,[d2,d3],12           /* the stock value */
  mov d0,d3
+ call fw_half,[],0                /* #301: at a capture, kept for ART BKT's frames on the camera's own profiles (jp_frame) */
+ blt 1f
+ mov (12,sp),d1                   /* the return address */
+ add -WB_CAPTURE,d1
+ cmp WB_CAPTURE_N,d1
+ bcc 1f
+ cmp FW_GM,d0
+ bne 2f
+ movhu d3,(jp_wb + LV_UNC + 2)
+ mov 1,d1
+ movbu d1,(jp_wbn + LV_UNC)
+ bra 1f
+2:
+ movhu d3,(jp_wb + LV_UNC)
+1:
  clr d1                           /* any slot: P valid? */
  mov 32,a0
  call slot_any,[d2,d3,a2],16
@@ -642,37 +677,12 @@ fw_wbg:
 1:
  cmp 11,d0                        /* COLOR profiles only */
  bne 9f
- mov KEY_COLOR_PROFILE,d0
- clr d1
- mov 0,a0
- call getter,[d2,d3],12
- extbu d0
- call fe_slot,[],0                /* #203: a film's Extras in slot 4 */
- cmp 5,d0
+ call jp_on,[d2,d3],12
+ cmp SLOT_END,d0
  bcc 9f
- mov d0,d1                        /* slot 0..3 */
- movhu (STATE),d0                 /* P, valid since slot_any */
- add -1,d0
- mov d0,a0
- add POOL,a0
- asl 6,d1
- add d1,a0
- add 32,a0                        /* the slot */
- clr d0                           /* A-B */
- cmp KEY_WB_AB,d2
- beq 2f
- cmp KEY_WB_AUTO_AB,d2
- beq 2f
- cmp KEY_WB_AUTO_AB_2,d2
- beq 2f
- mov 13,d0                        /* G-M */
- cmp KEY_WB_GM,d2
- beq 2f
- cmp KEY_WB_AUTO_GM,d2
- beq 2f
- cmp KEY_WB_AUTO_GM_2,d2
- bne 9f
-2:
+ call slot_at,[],0                /* P, valid since slot_any */
+ call fw_half,[],0
+ blt 9f
  call fw_sv,[],0
  mov d0,d3
 9:

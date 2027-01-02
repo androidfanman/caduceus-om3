@@ -110,10 +110,15 @@ cn_sv:                            /* <- facade +4 (SetValue, CALLS: d0 id, d1 mo
  add -FLT,d0
  cmp NF,d0
  bcs 5f
- add FLT,d0
+ add FLT - FLK,d0
+ cmp NF,d0
+ bcs 6f
+ add FLK,d0
  jmp hzc_wsv                      /* the level colour rows, peaking from the menu, Lowest S/S, then si_sv */
+6:
+ add FLK - FLT,d0
 5:
- jmp fl_tick                      /* Picture Mode Settings: a film's tick (filmnative.s) */
+ jmp fl_tick                      /* Picture Mode Settings, ART BKT Setting: a film's tick (filmnative.s) */
 
 cn_ld:                            /* call cn_ld,[d2,d3,a2,a3],20: the record into cn_ram, once */
  movbu (cn_ok),d0
