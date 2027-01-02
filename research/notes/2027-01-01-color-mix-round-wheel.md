@@ -14,7 +14,8 @@ unchanged. om-emu does not run the renderer on CPU 1, so the look and the speed 
   the look is good and no slowdown was noticed. The firmware build, made from the same code, was not flashed.
 - **Painting time:** 15.3 million instructions for the picture in om-emu, against 19.2 million for the wheel before it. The camera-tested build took
   18.6 million. Since then `mw_gen` skips the lines and ticks for pixels far from them (`MW_FARAX`), and the picture is the same byte for byte.
-  That change and a smaller stack frame in `hv_mxl` are emulator only.
+  That change and a smaller stack frame in `hv_mxl` passed a second camera test (`out-306c`, SD card build, 2027-01-01, package sha256
+  06520cd1abe8345bb57dc38263b7c01dbff4871124b078fe7406382e8b504cfa): same look, no freeze or restart with fast dials, H/S/L unchanged.
 
 - **The shape** is a circle of radius 148.5 with the rim 10.3 pixels wide, no longer 12 flat sides. The rim keeps its muted colors (`MX_RIMSAT`).
 - **The background** is solid. It runs from gray at the inner ring to the full hue at the rim, then all of it is darkened to 75 % (`MX_SAT`,
