@@ -480,12 +480,17 @@ def build(defaults, testfile, out):
     rp = rgbpics.streams()
     rg = ['.balign 4', 'cv_ent:', ' .long ' + ', '.join(f'cvp_d{i}' for i in range(len(rp)))]
     streams = [st for *_, st in rp]               # pictures with the same stream share its first copy
+    clr = next(i for i, p in enumerate(rp) if p[0] == 'Mix clear')    # written by the camera (cv_clrp): a header, one pair of words over and over, the last runs
+    words = struct.unpack(f'<{len(streams[clr]) // 4}I', streams[clr])
+    clr_n = (len(words) - 3) // 2
+    assert words[1:-2] == words[1:3] * clr_n and words[-1] == 0
+    rg[:0] = [f'.set CV_CLR_{k}, {v:#x}' for k, v in (('HD', words[0]), ('LO', words[1]), ('HI', words[2]), ('N', clr_n), ('END', words[-2]))]
     rg5 = [' .balign 4']                          # the Tone page's guide: entry 16 (descriptor and stream) in .ext15
     for i, (name, w, h, st) in enumerate(rp):
-        (rg if i < 16 else rg5).extend([f'cvp_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, cvp_s{streams.index(st)} + 0x40000000, 0'])
+        (rg if i < 16 else rg5).extend([f'cvp_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, ' + ('CV_WRK + CW_ST' if i == clr else f'cvp_s{streams.index(st)} + 0x40000000') + ', 0'])
     rg2 = []                                      # colour mix: the Mix page's pictures (7..) live with its code (ext12)
     for i, (name, w, h, st) in enumerate(rp):
-        if streams.index(st) < i:
+        if streams.index(st) < i or i == clr:
             continue
         (rg if i < 7 else rg2 if i < 16 else rg5).extend([' .balign 4', f'cvp_s{i}:', db(st).rstrip('\n')])
     rg += [' .balign 4', 'cv_tint:', ' .long ' + ', '.join(f'{x:#010x}' for x in rgbpics.tint_argb())]   # menu-order: cv_tset's
