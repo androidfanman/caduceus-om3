@@ -5456,11 +5456,11 @@ def run_grainmix(emu, build, out, card0):
 
 
 def wheel_call(build, name, dest, wheel):
-    """run_ncall's call of mw_gen: the picture of `wheel` (0 Color Mix's, or the address of an H / S / L step's table) to dest."""
+    """run_ncall's call of mw_gen: the picture of `wheel` (0 Color Mix's, 1 the H / S / L page's, two parts by two) to dest."""
     import rgbpics as rp
-    size, block = 4 * rp.MX_SIZE ** 2, 0x10000
+    size, block = 4 * (rp.MX_SIZE * (1 + wheel)) ** 2, 0x10000
     return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': 1, 'regs': {'a0': dest, 'd0': wheel},
-            'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f03c']],
+            'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f04c']],
             'read': [[dest + a, min(block, size - a)] for a in range(0, size, block)]}
 
 
@@ -5472,13 +5472,20 @@ def wheel_grid():
     return x, y, np.hypot(x, y), np.degrees(np.arctan2(y, x)), lambda v: np.clip(v + 0.5, 0, 1)
 
 
-def wheel_errors(result, color, alpha, parts, lines):
-    """mw_gen's picture against the background color / alpha with each (coverage, color) of parts over it, then the round
+def wheel_pixels(result):
+    """mw_gen's picture: red, green, blue, alpha, the bottom row first."""
+    import numpy as np
+    raw = np.frombuffer(bytes.fromhex(''.join(result['mem'])), np.uint8)
+    n = math.isqrt(len(raw) // 4)
+    return raw.reshape(n, n, 4)[..., ::-1].astype(float)
+
+
+def wheel_errors(got, color, alpha, parts, lines):
+    """A wheel (wheel_pixels) against the background color / alpha with each (coverage, color) of parts over it, then the round
     edge and its shadow. lines: {name: (where, the most it may be off)}, too few pixels to show in the whole picture's averages."""
     import numpy as np
     import rgbpics as rp
-    n, (_, _, r, _, cover), errors = rp.MX_SIZE, wheel_grid(), []
-    got = np.frombuffer(bytes.fromhex(''.join(result['mem'])), np.uint8).reshape(n, n, 4)[..., ::-1].astype(float)
+    (_, _, r, _, cover), errors = wheel_grid(), []
     for part, value in parts:
         new = alpha + (1 - alpha) * part
         color = (color * (alpha * (1 - part))[..., None] + value * part[..., None]) / np.maximum(new, 1e-6)[..., None]
@@ -5512,11 +5519,11 @@ def run_mixwheel(emu, build, out, card0):
     # mw_img with stand-ins for the painting and the graphics engine: one that refuses the picture is asked once
     sym, slots = elf_symbols(build / 'p.elf'), ['0x62f490d4', '0x62f49110']
     create = lambda v: ['0x617b552c', 'fccc' + v.to_bytes(4, 'little').hex() + 'dff024']        # mov v,d0; ret [d2,d3,a2,a3],36
-    stubs = [[f"{sym['mw_gen']:#x}", 'dff03c'], ['0x6104e12a', 'fcdc' + dest.to_bytes(4, 'little').hex() + 'df8008']]
+    stubs = [[f"{sym['mw_gen']:#x}", 'dff04c'], ['0x6104e12a', 'fcdc' + dest.to_bytes(4, 'little').hex() + 'df8008']]
     clear = [[a, '00000000'] for a in slots]
     no_memory = ['0x6104e12a', 'fcdc00000000df8008']                        # mov 0,a0; ret [d2],8
     def ask(name, *mem):
-        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 1000, 'regs': {'d0': 0, 'd1': 0}, 'count': [f"{sym['mw_gen']:#x}"], 'read': [[a, 4] for a in slots],
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 1000, 'regs': {'d0': 0}, 'count': [f"{sym['mw_gen']:#x}"], 'read': [[a, 4] for a in slots],
                 'mem': [['B', 'dd'], ['B+1', f"={sym['mw_img']:#x}-B"], ['B+5', 'f024'], *mem]}
     handle, refused, invalid = 0x5000, 0x1004, 0x1001
     # result, handle, paintings, memory
@@ -5525,10 +5532,17 @@ def run_mixwheel(emu, build, out, card0):
     spec += [ask('no memory', stubs[0], no_memory, *clear), ask('refused', *stubs, *clear, create(refused)), ask('refused, again'),
              ask('invalid', *clear, create(invalid)),
              ask('made', *clear, create(handle)), ask('made, again')]
+    # the H / S / L page's: twice as wide (the stand-in gives the width back), in a place of its own, Color Mix's left alone
+    own, width = ['0x62f4910c', '0x62f49148'], 2 * n
+    spec.append({**ask('the H / S / L page', *[[a, '00000000'] for a in own], ['0x617b552c', '84dff024']),       # mov d1,d0; ret
+                 'regs': {'d0': 1}, 'read': [[a, 4] for a in (*own, *slots)]})
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
     if isinstance(res, str):
         return MIXWHEEL, [res]
-    errors = []
+    errors, o = [], res['the H / S / L page']
+    seen = (int(o['regs']['d0'], 16), o['count'][0], *(int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem']))
+    if seen != (width, 1, width, dest, handle, dest):
+        errors.append(f"the H / S / L page's picture: result, paintings, its place and memory, Color Mix's: {seen}")
     for name, want in asked.items():
         o = res[name]
         image, memory = (int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem'])
@@ -5561,22 +5575,22 @@ def run_mixwheel(emu, build, out, card0):
         over = cover(black - at) * (along >= 0)
         parts.append((over, (255 * cover(half - at) / np.maximum(over, 1e-6))[..., None]))
         ticks = np.maximum(ticks, over)
-    return MIXWHEEL, errors + wheel_errors(res['wheel'], color, alpha, parts, {
+    return MIXWHEEL, errors + wheel_errors(wheel_pixels(res['wheel']), color, alpha, parts, {
         'the inner ring': (rings[0] > 0.3, 12), 'the outer ring': (rings[1] > 0.3, 12), 'the ticks': (ticks > 0.5, 25)})
 
 
 def run_hslwheel(emu, build, out, card0):
-    """mw_gen's three H / S / L wheels against the same ones from their geometry: in each color's 30 degrees the step's 11 colors,
+    """mw_gen's H / S / L picture, its band over each step's colors, against the same wheels from their geometry: in each color's 30 degrees the step's 11 colors,
     the other two at 0 (card/mkhbar.py rgba), from the lowest dot's radius to the highest's, and the rim."""
     import numpy as np
     import rgbpics as rp
     d = out / HSLWHEEL
     d.mkdir(parents=True, exist_ok=True)
-    tab, dest = elf_symbols(build / 'p.elf')['hs_tab'], 0x70000000
-    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall',
-                    [wheel_call(build, name, dest, tab + 12 * 12 * 4 * f) for f, name in enumerate(('Hue', 'Saturation', 'Luminance'))])
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [wheel_call(build, 'wheel', 0x70000000, 1)])
     if isinstance(res, str):
         return HSLWHEEL, [res]
+    n, picture = rp.MX_SIZE, wheel_pixels(res['wheel'])
+    band, *steps_colors = (picture[j * n:(j + 1) * n, i * n:(i + 1) * n] for j in range(2) for i in range(2))
     x, y, r, deg, cover = wheel_grid()
     section = ((90 - deg + 15) // 30 % 12).astype(int)
     half, white, opaque = rp.MX_RING
@@ -5586,7 +5600,14 @@ def run_hslwheel(emu, build, out, card0):
     away = r * np.sin(np.minimum(away, np.radians(30) - away))      # from the nearest line between two sections
     lines = line * cover(div - away) * (r >= rp.MX_IN)
     errors = []
-    for f, name in enumerate(res):
+    if band[..., 3][r < rp.MX_RIM[0] - rp.MX_RIM[1] - 1].any():
+        errors.append('the band covers the colors')
+    for f, (name, under) in enumerate(zip(('Hue', 'Saturation', 'Luminance'), steps_colors)):
+        if under[..., 3][r > rp.MX_RIM[0] - rp.MX_RIM[1] + 2].any():
+            errors.append(f'{name}: its colors go on past the band')
+        over, below = band[..., 3:] / 255, under[..., 3:] / 255
+        whole = over + below * (1 - over)
+        got = np.dstack([(band[..., :3] * over + under[..., :3] * below * (1 - over)) / np.maximum(whole, 1e-6), 255 * whole])
         color = np.zeros((*r.shape, 3))
         for c in range(12):
             steps = np.array([(mkhbar.rgba(c, *(v if i == f else 0 for i in range(3))) >> np.array([24, 16, 8])) & 255 for v in range(-5, 6)])
@@ -5595,26 +5616,28 @@ def run_hslwheel(emu, build, out, card0):
                 inside = np.interp(r, np.linspace(40, 128, 11), steps[:, i])
                 at = cover(r - rp.MX_RIM[0] + rp.MX_RIM[1])
                 color[..., i] = np.where(section == c, inside * (1 - at) + rim[i] * at, color[..., i])
-        errors += [f'{name}: {e}' for e in wheel_errors(res[name], color, cover(r - rp.MX_IN), [*((g, white) for g in rings), (lines, gray)], {
+        errors += [f'{name}: {e}' for e in wheel_errors(got, color, cover(r - rp.MX_IN), [*((g, white) for g in rings), (lines, gray)], {
             'the inner ring': (rings[0] > 0.3, 12), 'the outer ring': (rings[1] > 0.3, 12), 'the lines': (lines > 0.3, 20)})]
     return HSLWHEEL, errors
 
 
 def run_hsldots(emu, build, out, card0):
     """What hv_wbg (CPU 1's renderer, run here with the graphics engine's calls stubbed) draws on the H / S / L page: the step's
-    picture, the line's 13 points, then each dot, the chosen color's 11 steps and its dot, 40 pixels out at -5, 84 at 0 and
-    128 at +5. Without one chosen color, or off the page, the camera's own wheel."""
+    colors, the band over them, the line's 13 points, then each dot, the chosen color's 11 steps and its dot, 40 pixels out at -5, 84 at 0 and
+    128 at +5. Without one chosen color, or off the page, the camera's own wheel. Our pictures' places in the camera's table are
+    ones that none of its pages in this graphics mode uses."""
     d = out / HSLDOTS
     d.mkdir(parents=True, exist_ok=True)
     sym, log, hx = elf_symbols(build / 'p.elf'), 0x70800000, lambda f, *v: struct.pack('<' + f, *v).hex()
     # the log: a count pointer, then a picture's number (d1; the wheel's handle, d0), a0, a1 for each one drawn
     def logs(store, end):
         return f'fca2{hx("I", log)}{store}f83204f83608220cfc88{hx("I", log)}{end}'
+    part = f'fca2{hx("I", log)}62f81604f83208220cfc88{hx("I", log)}dff020'          # the handle, x (d1), y (a0)
     leave = {'vg_seti': 'dfc00c', 'vg_ident': 'df0004', 'vg_trans': 'dfc00c', 'vg_scale': 'dfc00c', 'vg_setf': 'dfc00c',
              'vg_setcolor': 'dfc00c', 'vg_setpaint': 'dfc00c', 'vg_draw': 'dfe014', 'vg_modify': 'dff01c',
-             'vg_dsub': logs('62', 'dff020'), 'wh_sprite': logs('66', 'dfe020')}
+             'vg_dsub': part, 'wh_sprite': logs('66', 'dfe020')}
     stubs = [[f'{sym[k]:#x}', v] for k, v in leave.items()]
-    values, handles = [0, 10, 5, 3, 7, 5, 1, 9, 5, 4, 6, 8], [0x5002, 0x5003, 0x5004]
+    values, handle, views = [0, 10, 5, 3, 7, 5, 1, 9, 5, 4, 6, 8], 0x5002, 0x612e090c
     def case(name, field, chosen, kind, center, scale):
         frame = bytearray(512)
         struct.pack_into('<ff', frame, 28, center, scale)
@@ -5622,9 +5645,9 @@ def run_hsldots(emu, build, out, card0):
                 'regs': {'sp': 'B', 'd0': 2, 'd1': 350, 'a0': 0, 'a1': 0},
                 'mem': [*stubs, ['B', frame.hex()], ['B+36', '=B+0x300'], ['B+40', '=B+0x30c'], ['B+0x300', f'{chosen:02x}'],
                         ['B+0x30c', bytes(values).hex()], [f'{log:#x}', hx('I', log + 4)],
-                        ['0x62f490dc', hx('3I', *handles)], [f"{sym['hv_mxs'] + 0x40000000:#x}", hx('I', 0)],
+                        ['0x62f4910c', hx('I', handle)], [f"{sym['hv_mxs'] + 0x40000000:#x}", hx('I', 0)],
                         [f"{sym['hv_buf'] + 0x40000000:#x}", hx('I', kind)], [f"{sym['hv_fld'] + 0x40000000:#x}", hx('I', field)]],
-                'read': [['B+204', 104], [log, 4 + 12 * 30]]}
+                'read': [['B+204', 104], [log, 4 + 12 * 30], [views - 0x8a, 0x8a + 21 * 8]]}
     rear = (694.0, 1.0)                                              # the wheel's center x, its horizontal scale
     cases = {'Hue, yellow': (0, 0, 1, *rear), 'Saturation, red': (1, 3, 1, *rear), 'Luminance, last color': (2, 11, 1, *rear),
              'viewfinder': (0, 5, 1, 614.0, 0.75), 'no one color': (0, 255, 1, *rear), 'another page': (0, 0, 2, *rear)}
@@ -5651,7 +5674,13 @@ def run_hsldots(emu, build, out, card0):
         want = [(351 + c, *place(c, v, -10, -14)) for c, v in enumerate(values)]
         want += [(375, *place(chosen, v, -5, -11)) for v in range(11)]
         want += [(363 + chosen, *place(chosen, values[chosen], -10, -14))]
-        if [x[0] for x in drawn] != [handles[field], *(w[0] for w in want)]:
+        under = field + 1
+        parts = [struct.unpack_from('<3I', raw, 4 + 12 * i) for i in range(2)]
+        if parts != [(handle, 320 * (under & 1), 320 * (under >> 1)), (handle, 0, 0)]:
+            errors.append(f"{name}: not the step's colors, then the band: {parts}")
+            continue
+        drawn = drawn[1:]
+        if [x[0] for x in drawn] != [handle, *(w[0] for w in want)]:
             errors.append(f'{name}: pictures {[x[0] for x in drawn]}')
             continue
         points = struct.unpack('<26f', bytes.fromhex(res[name]['mem'][0]))
@@ -5659,6 +5688,12 @@ def run_hsldots(emu, build, out, card0):
                               *((f'point {i}', points[2 * i:2 * i + 2], place(i % 12, values[i % 12])) for i in range(13))]:
             if max(abs(p - q) for p, q in zip(got, at)) > 1.2:          # whole pixels twice: the radius, the place
                 errors.append(f'{name}: {what} at {got}, not {at}')
+    table, used = bytes.fromhex(res['Hue, yellow']['mem'][2]), set()
+    for view in range(10, 21):                                       # the mode's own, the wheel, the Color Filter page's nine
+        first, count = struct.unpack_from('<IH', table, 0x8a + 8 * view)
+        used |= {struct.unpack_from('<H', table, first - views + 0x8a + 6 * i)[0] for i in range(count)}
+    if used != set(range(1, 14)):                                    # ours: 0 Color Mix's, 14 the H / S / L page's
+        errors.append(f"the camera's pages use the places {sorted(used)}, not 1 to 13")
     return HSLDOTS, errors
 
 

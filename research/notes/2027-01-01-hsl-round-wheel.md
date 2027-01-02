@@ -10,14 +10,20 @@ issues: [307, 303]
 Our own wheel replaces the camera's 12-sided picture on the color wheel page, as on [Color Mix](2027-01-01-color-mix-round-wheel.md). The pictures
 and the dots' places are checked in om-emu. It does not run the renderer on CPU 1, so the look, the speed and the memory use still need the camera.
 
-- **Three pictures**, one for each step. In each color's 30 degrees they show the step's 11 colors with the other two sliders at 0 (`hs_tab`, from
-  `card/mkhbar.py`, the bar's own colors), then the color itself on the rim. White rings at the clear middle's edge and at 0, light lines between the colors, clear middle.
-- **One picture a step, not two layers.** #307 planned a top picture (rim, lines, rings) over a background. A whole picture a step needs less memory with all
-  three kept (1.2 MB, not 1.6 MB) and one draw a frame, not two.
-- **Painted once:** the first time a step shows after the page opens (`mw_img`), then kept until it closes. 16.4 million instructions each in om-emu,
-  against 16.0 million for Color Mix, whose picture is the same byte for byte as before.
-- **Memory (analysis):** the graphics engine's region is 22 MB (0x6104fc7b), less 512 KB. The view's own pictures take 640 KB. They use slot 1 of its 15, ours
-  use 2, 3 and 4. The view frees all 15 as it closes. If the engine has no memory, the line and dots show without a background.
+- **A band and three backgrounds.** The colored band, with its edge and shadow, is there once. Under it goes the step's background: in each color's
+  30 degrees the step's 11 colors with the other two sliders at 0 (`hs_tab`, from `card/mkhbar.py`, the bar's own colors), white rings at the
+  clear middle's edge and at 0, light lines between the colors. A background ends 1.5 pixels under the band.
+- **One picture holds all four,** two by two, 640 x 640 (1.6 MB), in one slot. Two parts of it are drawn a frame.
+- **Painted once,** in one pass over the pixels for all four parts, the first time the page shows after the graphics open (`mw_img`). 35.5 million
+  instructions in om-emu, against 16.4 million for Color Mix's. INFO from step to step then paints nothing.
+- **Memory (analysis):** the graphics engine's region is 22 MB (0x6104fc7b), less 512 KB. The view's own pictures take 640 KB. If the engine has no
+  memory, the line and dots show without a background.
+- **Camera, build `out-307c`** (SD card build, 2027-01-01, package sha256 98aaae1b134b8ed2d47cc1ec9900515e5c49b22c43299afca6ef880e54de2f07): Saturation's and
+  Luminance's backgrounds showed, Hue's did not. That build had a whole picture a step in slots 2, 3 and 4 of the camera's 15.
+- **Cause (analysis):** slot 2 is not free. The wheel's graphics mode loads a 64 x 40 picture of its own there (0x6105052e, view 10), and `mw_img` took it
+  for Hue's. Slots 3 and 4 are the Color Filter page's: it would have replaced our pictures and lost their memory until the graphics close.
+  Only 0 and 14 are free in this mode. Color Mix has 0, this wheel 14. All 15 are freed as the graphics close.
+- **USB could not show it:** the camera closes these graphics while it is connected, and all 15 slots read 0.
 - **Dots:** 40 pixels from the center at the lowest value, 84 at 0, 128 at the highest, on this wheel and on Color Mix (which had 30, 79 and 128 in #306).
   The ring at 0 is then halfway between the clear middle (30) and the rim (138), and a dot stays 10 pixels clear of both. The colors run between
   the same two radii, so a dot sits on its own color. The camera's run from 30 to 144 and cover the rim. `hv_hs` draws the
@@ -26,4 +32,4 @@ and the dots' places are checked in om-emu. It does not run the renderer on CPU 
   fails while a new bar is made and at the half-press, and the camera's wheel would show for a frame.
 - **The step** comes from `hv_fld`, which `hv_hsl` writes with the bar.
 - **Tests:** `hsl-page-wheels-painted-as-designed` (the pictures), `hsl-page-dots-at-their-values-inside-the-rim` (the renderer's code with the engine's calls
-  stubbed). `HV_HSL` checks the step in the bar's tests.
+  stubbed, and the camera's view table: its pages use slots 1 to 13). `mix-page-wheel-painted-as-designed` checks each wheel's slot. `HV_HSL` checks the step in the bar's tests.

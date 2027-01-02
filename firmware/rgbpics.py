@@ -432,15 +432,17 @@ def mixwheel():
 # Color Mix's at its highest (hvbars.s hs_xy). The rim's colors, yellow first, clockwise: LookLab's wheel's.
 HS_RIM = ('f2d600', 'f59a00', 'f05a00', 'e0102a', 'd4157a', '7a33cc', '1f5fe0', '1d96e0', '16c0d0', '18b583', '2fae3a', '9cc414')
 HS_STEPS = 11                 # a slider's, -5 to +5
-HS_SLOT = 2                   # Hue's place in the view's table of pictures, Saturation's and Luminance's after it: empty in this view
+HS_SLOT = 14                  # its place in the camera's table of 15 pictures. Color Mix's is 0. No page of this graphics mode uses either
 
 
 def hslwheel():
     """The numbers and tables of hvbars.s's H / S / L wheel: HS_*, hs_unit each color's direction x 1024 (x, y up), hs_tab per
-    step of the page (Hue, Saturation, Luminance) and color the slider's 11 steps with the other two at 0, then the rim: B, G, R, 0."""
+    step of the page (Hue, Saturation, Luminance) and color the slider's 11 steps with the other two at 0, then the rim: B, G, R, 0. HS_RIM / HS_BACK, in 1/16 pixels, where the band starts and a
+    step's colors end, under it."""
     import mkhbar
     reach = 2 * round(color_mix.MAX * MX_RS64 / 64)
     step = reach / (HS_STEPS - 1)
+    rim = round(16 * (MX_RIM[0] - MX_RIM[1] - 0.5))
     zero = HS_STEPS // 2
     unit = [(round(1024 * math.cos(math.radians(90 - 30 * c))), round(1024 * math.sin(math.radians(90 - 30 * c)))) for c in range(12)]
     tab = []
@@ -451,7 +453,7 @@ def hslwheel():
                 tab.append([min(255, max(0, x + mkhbar.HV_DY[c][l])) for x in mkhbar.HV_S[c][h][s]])
             tab.append(list(bytes.fromhex(HS_RIM[c])))
     return [f' .set {n}, {v}' for n, v in (
-        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', round(16 * (MX_RIM[0] - MX_RIM[1] - 0.5))),
+        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', rim), ('HS_BACK', rim + 24), ('HS_COLN', 4 * (HS_STEPS + 1)),
         ('HS_STEPK', round(1024 * 256 / (16 * step))), ('HS_TABN', 12 * 4 * (HS_STEPS + 1)))] + \
         [' .balign 4', 'hs_unit:'] + [f' .short {x}, {y}' for x, y in unit] + \
         ['hs_tab:'] + [f' .byte {b}, {g}, {r}, 0' for r, g, b in tab]

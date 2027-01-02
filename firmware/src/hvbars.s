@@ -660,7 +660,7 @@ hv_mx:
  bne 4b
  jmp c3d_wheel_end
 
-/* hv_hs <- hv_wbg (CPU 1) on the H / S / L page (#307): the step's wheel (hs_tab), then what the camera draws on its own
+/* hv_hs <- hv_wbg (CPU 1) on the H / S / L page (#307): the step's colors and the band round them, then what the camera draws on its own
  * with a shorter reach, so that no dot covers the rim (hs_xy): a line joining the 12 dots, the dots, the chosen color's
  * 11 steps and its dot in its selected look; on to the drawing's epilogue. */
 hv_hs:
@@ -669,12 +669,9 @@ hv_hs:
  bcs 1f
  clr d0
 1:
+ inc d0
  mov d0,d1
- asl 2,d0
- add HS_SLOT,d0
- mov HS_TABN,d2
- mul d2,d1
- add hs_tab,d1
+ mov 1,d0
  call hv_pic,[d2,d3,a2,a3],28
  mov (40,sp),a3
  mov sp,a2
@@ -803,9 +800,11 @@ hv_dot:
  call wh_sprite,[d2,d3,a2],32
  ret [d2,d3],20
 
-/* hv_pic: `call hv_pic,[d2,d3,a2,a3],28` from hv_mx / hv_hs (their frame, 28 further on), d0, d1 = mw_img's: that wheel's
- * picture in its place, nothing if there is none. Leaves the matrix mode at the paths', reset. */
+/* hv_pic: `call hv_pic,[d2,d3,a2,a3],28` from hv_mx / hv_hs (their frame, 28 further on), d0 = the wheel: 0 Color Mix's, 1 the
+ * H / S / L page's, d1 = the part that goes under the band, 1..3 a step's colors, 0 none (Color Mix's is whole): the wheel in its
+ * place, nothing if there is no picture. Leaves the matrix mode at the paths', reset. */
 hv_pic:
+ mov d1,d3
  call mw_img,[d2,d3,a2,a3],36
  cmp 0,d0
  beq 1f                           /* no memory for it: the lines and dots alone */
@@ -824,19 +823,38 @@ hv_pic:
  mov (32 + 28,sp),d0
  mov 0x3f800000,d1
  call vg_scale,[d2,d3],12
- mov MW_SIZE,d0
- mov d0,(4,sp)
- mov d2,d0
- clr d1
- mov 0,a0
- mov MW_SIZE,a1
- call vg_dsub,[d2,d3,a2,a3],32
+ mov d3,d0
+ cmp 0,d0
+ beq 2f
+ call hv_part,[],8
+2:
+ clr d0
+ call hv_part,[],8
 1:
  mov 0x1100,d0
  mov 0x1400,d1
  call vg_seti,[d2,d3],12
  call vg_ident,[],4
  ret [d2,d3,a2,a3],28
+
+/* hv_part: `call hv_part,[],8`, d2 = the picture, d0 = its part, 0..3 (mw_part): drawn with the matrix as it is. Keeps d2, d3, a2, a3.
+ * Uses d0, d1, a0, a1, MDR. */
+hv_part:
+ mov MW_SIZE,a1
+ mov a1,(4,sp)
+ clr d1
+ btst 1,d0
+ beq 1f
+ mov MW_SIZE,d1
+1:
+ mov 0,a0
+ btst 2,d0
+ beq 2f
+ mov a1,a0
+2:
+ mov d2,d0
+ call vg_dsub,[d2,d3,a2,a3],32
+ ret [],8
 
 /* hv_line: `call hv_line,[d2],8`, a0 = 13 points: the line through them, white on black, in the view's own path, its dark
  * line paint, and its white fill's paint, opaque while the line is drawn. Leaves the matrix mode at the pictures'.
@@ -883,15 +901,22 @@ hv_mxl:
  ret [],4
 
  .include "mixwheel.inc"          /* firmware/rgbpics.py mixwheel, hslwheel */
- .set MW_BYTES, 4 * MW_SIZE * MW_SIZE
 
-/* mw_img: `call mw_img,[d2,d3,a2,a3],36` (CPU 1), d0 = its slot x 4 in the view's table of pictures, d1 = the wheel
- * (mw_gen's) -> d0 = its picture, 0 if there is none. The first call after the view opens paints it (mw_gen) into memory of
- * the graphics engine's and leaves both in the view's tables, as the camera does with its own art, so the view frees them
- * as it closes. The memory without a picture: the engine refused it, no second try until the view opens again. */
- .set WH_MEMS, 15 * 4            /* from a picture's place in the view's table to its memory's: WH_MEM0 - WH_IMG0 */
+/* mw_img: `call mw_img,[d2,d3,a2,a3],36` (CPU 1), d0 = the wheel: 0 Color Mix's, 1 the H / S / L page's -> d0 = its picture, 0 if
+ * there is none. The first call after the graphics open paints it (mw_gen) into memory of the graphics engine's and leaves both
+ * in the camera's tables, as the camera does with its own art, so the camera frees them as it closes the graphics. The memory
+ * without a picture: the engine refused it, no second try until then. The two places are the only ones of the 15 that no
+ * page of this graphics mode uses: 2 is the mode's own, 1 the wheel's, 3 to 13 the Color Filter page's. */
+ .set WH_MEMS, 15 * 4            /* from a picture's place in the camera's table to its memory's: WH_MEM0 - WH_IMG0 */
 mw_img:
- mov d1,(12,sp)
+ mov d0,(12,sp)
+ mov MW_SIZE,d1
+ cmp 0,d0
+ beq 1f
+ add d1,d1                        /* two parts by two */
+ mov HS_SLOT,d0
+1:
+ mov d1,(16,sp)
  add WH_IMG0,d0
  mov d0,a3
  mov (a3),d0
@@ -900,7 +925,10 @@ mw_img:
  mov (WH_MEMS,a3),d1
  cmp 0,d1
  bne 9f
- mov MW_BYTES,d0
+ mov (16,sp),d0
+ mul d0,d0
+ asl 2,d0
+ mov d0,d3
  mov 128,d1
  call vg_mem,[d2],8
  mov a0,a2
@@ -913,16 +941,15 @@ mw_img:
 1:
  mov d0,a0
  mov (12,sp),d0
- call mw_gen,[d2,d3,a2,a3],60
+ call mw_gen,[d2,d3,a2,a3],76
  mov a2,(WH_MEMS,a3)
- mov MW_BYTES,d0
- mov d0,(4,sp)
+ mov d3,(4,sp)
  mov 7,d0
  mov d0,(8,sp)
  mov 1,d0                         /* VG_sRGBA_8888: A, B, G, R in memory, the bottom row first */
- mov MW_SIZE,d1
+ mov (16,sp),d1
+ mov d1,a1
  mov a2,a0
- mov MW_SIZE,a1
  call vg_cimgd,[d2,d3,a2,a3],36
  cmp 0,d0                         /* the loader's own checks (0x6105161a): none, or an error's number */
  beq 9f
@@ -937,14 +964,15 @@ mw_img:
 9:
  ret [d2,d3,a2,a3],36
 
-/* mw_gen: `call mw_gen,[d2,d3,a2,a3],60`, a0 = where, d0 = the wheel (0 Color Mix's, or one of hs_tab's): paints it,
- * MW_SIZE x MW_SIZE words (alpha the low byte, then B, G, R), y up. Color Mix: a pixel is hue x K / 256 + W / 256: the background between gray and the angle's full color by the
- * radius, clear inside the inner ring, then the rim, the two rings, the lines between the thirds and the ticks over it
- * (mw_ln), then the outer edge and its shadow. Locals, x and y in half pixels from the middle: (4) x, (8) y, (12) the
- * radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's place, (32) the wheel.
- * H / S / L: the hue's place is (36), the pixel's own color from hs_tab, with K = 1 and W = 0. It goes from step to step
- * by the radius, and to the rim's color at the rim. The 12 colors' sections, no ticks. (40) the distance from the line
- * between two of them, in 1/8 pixels. */
+/* mw_gen: `call mw_gen,[d2,d3,a2,a3],76`, a0 = where, d0 = the wheel, 0 Color Mix's, 1 the H / S / L page's: paints it, words (alpha
+ * the low byte, then B, G, R), y up. A pixel is hue x K / 256 + W / 256. Color Mix, MW_SIZE x MW_SIZE: the background between gray
+ * and the angle's full color by the radius, clear inside the inner ring, then the rim, the two rings, the lines between the
+ * thirds and the ticks over it (mw_ln), then the outer edge and its shadow. Locals, x and y in half pixels from the middle:
+ * (4) x, (8) y, (12) the radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's place, (32) the wheel.
+ * H / S / L: four parts of that size, two by two (mw_part), all painted from one pass over the pixels: 0 the band on the outside, one
+ * for the three steps, 1..3 each step's colors, which end just under the band. The hue's place is a color of hs_tab or, between
+ * two of them, (36), with K = 1 and W = 0. The 12 colors' sections, no ticks. (40) the distance from the line between two of
+ * them, in 1/8 pixels, (44) 4 x the part, (48) its step's color in hs_tab, (52) the way to the next, of 256, (56) the section. */
  .macro MW_CIRCLE at              /* a white ring at radius \at, in 1/16 pixels */
  mov (12,sp),d0
  add -(\at),d0
@@ -1007,6 +1035,14 @@ mw_gen:
  cmp MW_FAR,d2
  bcs 20f
 23:
+ mov (32,sp),d0
+ cmp 0,d0
+ beq 26f
+ mov d1,(4 * MW_SIZE,a3)          /* in all four parts */
+ mov d1,(8 * MW_SIZE * MW_SIZE,a3)
+ mov d1,(8 * MW_SIZE * MW_SIZE + 4 * MW_SIZE,a3)
+ mov d1,(44,sp)
+26:
  jmp 19f
 20:
  asl 6,d2                         /* the radius: Newton's square root from the last pixel's */
@@ -1116,7 +1152,7 @@ mw_gen:
  mov 255,d0
 14:
  mov d0,(16,sp)
- mov (32,sp),d0                   /* hs_tab has the rim */
+ mov (32,sp),d0                   /* its rim is a part of its own */
  cmp 0,d0
  bne 15f
  mov (12,sp),d0
@@ -1223,7 +1259,25 @@ mw_gen:
  mov (16,sp),d0
  or d0,d1
 19:
+ mov (32,sp),d0
+ cmp 0,d0
+ beq 28f
+ mov (44,sp),d0
+ add mw_part,d0
+ mov d0,a0
+ mov (a0),d0
+ add a3,d0
+ mov d0,a0
+ mov d1,(a0)
+ mov (44,sp),d0
+ cmp 0,d0
+ beq 29f
+ add -4,d0
+ mov d0,(44,sp)
+ jmp 55f
+28:
  mov d1,(a3)
+29:
  add 4,a3
  mov (4,sp),d0
  add 2,d0
@@ -1232,6 +1286,11 @@ mw_gen:
  bgt 21f
  jmp 2b
 21:
+ mov (32,sp),d0
+ cmp 0,d0
+ beq 27f
+ add 4 * MW_SIZE,a3               /* past the part beside this one */
+27:
  mov (8,sp),d0
  add 2,d0
  mov d0,(8,sp)
@@ -1239,7 +1298,7 @@ mw_gen:
  bgt 22f
  jmp 1b
 22:
- ret [d2,d3,a2,a3],60
+ ret [d2,d3,a2,a3],76
 40:                               /* H / S / L: the section, from the first 45 degrees' (a line at 15 and one at 45) */
  mov (4,sp),d2
  cmp 0,d2
@@ -1309,23 +1368,12 @@ mw_gen:
  bcs 49f
  add -12,d0
 49:
- mov 48,d1
+ mov HS_COLN,d1
  mul d1,d0
- mov (32,sp),d1
- add d1,d0
- mov d0,a0
+ add hs_tab + 2 * HS_TABN,d0      /* Luminance's, part 3, comes first */
+ mov d0,(56,sp)
  mov (12,sp),d2                   /* how far out: the step, and the way to the next of 256 */
- add -HS_RIM,d2
- blt 51f
- asl 4,d2
- cmp 256,d2
- ble 50f
- mov 256,d2
-50:
- add 40,a0
- bra 53f
-51:
- add HS_RIM - MW_LOW,d2
+ add -MW_LOW,d2
  bge 52f
  clr d2
 52:
@@ -1339,20 +1387,56 @@ mw_gen:
  mov d2,d0
  lsr 8,d0
  asl 2,d0
- add d0,a0
+ mov (56,sp),d1
+ add d1,d0
+ mov d0,(48,sp)
  and 255,d2
-53:
+ mov d2,(52,sp)
+ mov 12,d0
+ mov d0,(44,sp)
+55:                               /* each part's pixel: 3, 2, 1, 0 */
+ mov (12,sp),d2
+ mov 256,d0
+ mov d0,(20,sp)
+ clr d0
+ mov d0,(24,sp)
+ clr d1
+ mov (44,sp),d0
+ cmp 0,d0
+ beq 57f
+ cmp HS_BACK,d2
+ bcc 59f
+ mov (48,sp),d0
+ mov d0,a0
+ add -HS_TABN,d0
+ mov d0,(48,sp)
+ mov (52,sp),d2
  HS_CH 0
  HS_CH 1
  HS_CH 2
  mov sp,a0
  add 36,a0
  mov a0,(28,sp)
- mov 256,d0
- mov d0,(20,sp)
- clr d0
- mov d0,(24,sp)
  jmp 31b
+57:                               /* the band: its alpha, none to all over the pixel at its inner edge */
+ add -HS_RIM,d2
+ ble 59f
+ asl 4,d2
+ cmp 255,d2
+ ble 58f
+ mov 255,d2
+58:
+ mov d2,(16,sp)
+ mov (56,sp),d0
+ add HS_COLN - 4,d0
+ mov d0,(28,sp)
+ jmp 15b
+59:                               /* nothing of this part here */
+ jmp 19b
+
+ .balign 4
+mw_part:                          /* from a pixel of part 0 to the same one of each part */
+ .long 0, 4 * MW_SIZE, 8 * MW_SIZE * MW_SIZE, 8 * MW_SIZE * MW_SIZE + 4 * MW_SIZE
 
 /* mw_ax: `call mw_ax,[],4` from mw_gen (its locals, 4 further on): Color Mix's line between two thirds and the tick across from
  * it. d2 = the distance across from both, in 1/8 pixels, signed, below MW_TICKN either way, d1 = along, above 0 on the
