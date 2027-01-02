@@ -61,6 +61,8 @@ GRAINMIX = 'grain-mix-keeps-the-highlights'
 MIXWHEEL = 'mix-page-wheel-painted-as-designed'
 HSLWHEEL = 'hsl-page-wheels-painted-as-designed'
 HSLDOTS = 'hsl-page-dots-at-their-values-inside-the-rim'
+SPLITDOTS = 'split-tone-dots-rings-and-balance-at-their-values'
+GFXMEM = 'graphics-memory-largest-free-block-and-its-lowest'
 PHOTOCODE = 'photo-code-om32-carries-every-picture-mode-row'
 PHOTOSWAP = 'photo-code-om32-carries-channel-swap'
 # crop round 5: cr_trim (the live histogram's main area at Set_Histogram_CalcMode's entry, crop.s cr_dhm) called
@@ -570,8 +572,8 @@ VDESC = 0xa4cf688c                # the dial label ("Vivid"), 70 x 30
 # the pictures differ by a few bytes (the release builds use raqm, research/setup.sh), so they are worked out here.
 import mkicons, mklabels  # noqa: E402
 LABEL_SIZE = {t: len(mklabels.encode11(bytes(mklabels.render(mklabels.bitmap(t)).flatten()), 70, 30))
-              for t in ('Sat', 'Hue', 'Lum', 'Tint')}
-LABEL_SIZE['blank'] = len(mklabels.encode11(bytes(70 * 30), 70, 30))   # v0.41-a2: the Balance step's empty label
+              for t in ('Sat', 'Hue', 'Lum', 'Tint', 'Bal')}
+LABEL_SIZE['blank'] = len(mklabels.encode11(bytes(70 * 30), 70, 30))   # the row pages' empty label
 LABEL_IS = lambda name: f'expect:mem:{VDESC + 12:x}={U32(LABEL_SIZE[name])}'
 OPEN_WHEEL = f"s1 ok ok {'down ' * _PM_AT['Color wheel']}wait"
 # wheel-hsl-view h4: Hue -> Sat -> Lum -> Hue (feature/picture-mode: by INFO, was Delete). split-tone row: the tint wheels (Shadows, Highlights) are
@@ -579,7 +581,7 @@ OPEN_WHEEL = f"s1 ok ok {'down ' * _PM_AT['Color wheel']}wait"
 # on Hue, the first of H -> S -> L; before, on Saturation).
 OPEN_SPLIT = f'{OPEN_WHEEL} down wait'
 WHEEL_PAGE_LABELS = (f'{OPEN_WHEEL} {LABEL_IS("Hue")} info wait {LABEL_IS("Sat")} info wait {LABEL_IS("Lum")} '
-                     f'info wait {LABEL_IS("Hue")} down wait {LABEL_IS("Tint")} info wait {LABEL_IS("blank")} '   # v0.41-a2: Balance, no "Tint"
+                     f'info wait {LABEL_IS("Hue")} down wait {LABEL_IS("Tint")} info wait {LABEL_IS("Bal")} '
                      f'info wait {LABEL_IS("Tint")} up wait {LABEL_IS("Hue")} poweroff')
 # On Saturation, GDESC (a single color) reads "Saturation [INFO]" (wheel-hsl-view: the H / S / L bar in its place) and
 # SDESC (all colors: never shown, the dial steps over it) stays the camera's.
@@ -619,7 +621,7 @@ PAGE_IS = lambda p, s, b: PAGE_V(p, s, b - 1)     # Halation / Film Grain: Stren
 # hsl-swatches: the bars' colours (card/mkhbar.py hsl_colours, card/mkstwheel.py split_colours): the swatch in palette 62's
 # entry HB_SLOT0 (hvbars.s hv_sw; on the screen: its middle, rear (177, 554), differs from the bar's ground at (157,
 # 525), and the camera's swatch beside "Color", its middle (747, 127), is the same), and what hvbars.s paints in the sliders' windows (camera only: om-emu does not run CPU 1's renderer): hv_buf's
-# kind (1 H / S / L, 2 Split toning, 3 its Balance step, 0 nothing), the buffer it goes with (the bar's stream, as in GDESC) and the
+# kind (1 H / S / L, 2 Split toning, 0 nothing), the buffer it goes with (the bar's stream, as in GDESC) and the
 # published stops (card/mkhbar.py hv_body)
 HV_IS = lambda kind, cols, stream: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SW:x}={U32(mkhbar.sw_argb(cols))} '
                                     f'expect:pxdiff:177,554,157,525 '
@@ -627,8 +629,11 @@ HV_IS = lambda kind, cols, stream: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.
                                     f'expect:mem:{{hv_buf}}+8*={"".join(U32(x) for x in mkhbar.hv_body(cols))}')
 HV_HSL = lambda c, h, s, l, axis: (HV_IS(1, mkhbar.hsl_colours(c, h, s, l), mkhbar.stream(c, h, s, l, axis, _HB))
                                    + f' expect:mem:{{hv_fld}}={U32({2: 0, 0: 1, 1: 2}[axis])}')   # the wheel's background: Hue, Saturation, Luminance
-HV_ST = lambda sc, ss, hc, hs, b, mode, cur=None: HV_IS(3 if mode == 2 else 2, mkstwheel.split_colours(sc, ss, hc, hs, b, mode, cur),
-                                             mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
+HV_ST = lambda sc, ss, hc, hs, b, mode, cur=None: HV_IS(2, mkstwheel.split_colours(sc, ss, hc, hs, b, mode, cur),
+                                             mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST)) + SP_IS(sc, ss, hc, hs, b, mode)
+# the wheel's tints (12 without a strength), step (0 Shadows, 1 Highlights, 2 Balance), and values (hv_sp); not the dials' color and the boxed value
+SP_IS = lambda sc, ss, hc, hs, b, mode: (f' expect:mem:{{hv_sp}}={sc if ss else 12:02x}{hc if hs else 12:02x}{mode:02x} '
+                                         f'expect:mem:{{hv_sp}}+4={ss:02x}{b + 5:02x}{hs:02x}')
 HV_OFF = 'expect:mem:{hv_buf}=00000000'
 SHADOWS_GUIDE = len(mkguides.encode11(bytes(mkguides.build('Shadows').flatten()), 175, 50))
 WHEEL_HSL_BAR = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 2)} info wait {HBAR_IS(0, 0, 0, 0, 0)} main+1 wait main+1 wait main+1 wait {HBAR_IS(0, 0, 3, 0, 0)} '
@@ -757,7 +762,7 @@ SPLIT_DIALS_AFTER_INFO = (f'{OPEN_SPLIT} main+1 wait info wait info wait {AXIS_I
                           f'sub-1 wait {CUR_IS(2)} main+1 wait {TINTS_ARE("01ff02ff")} info wait info wait {AXIS_IS(6)} '
                           f'{CUR_IS(3)} main+1 wait {TINTS_ARE("01ff0201")} poweroff')
 # w7 / p4: the camera's own wheel stays on the Split toning row's Shadows and Highlights (as on the colour wheel row),
-# and on its Balance step too (hv_bg dims it, camera only): the display update
+# and on its Balance step too: the display update
 # (0x60b1ced8) gets d0 = 0 ("the wheel") on the row's three steps, 1 on the rows without a wheel.
 SPLIT_KEEPS_WHEEL = f'{OPEN_WHEEL} down wait main+1 wait info wait main+1 wait info wait info wait up wait poweroff'
 def split_row_keeps_wheel(hits):
@@ -776,17 +781,22 @@ def only_wheel_rows_ask(hits):
 BALANCE_KEPT = (f'{OPEN_SPLIT} info wait main+1 wait main+1 wait expect:p:65=02 {STRIP_IS(0, 0, 0, 0, 2, 2)} '
                 f'menu wait wait s1 wait wait poweroff')
 BALANCE_KEPT_AGAIN = f's1 wait wait expect:p:65=02 {OPEN_SPLIT} {STRIP_IS(0, 0, 0, 0, 2, 0)} info wait {STRIP_IS(0, 0, 0, 0, 2, 2)} poweroff'
-# v0.41-a2 (Fanatic on Discord, owner: "lets make these happen"): on the Balance step the camera's right-hand "Color"
-# (front dial mark, word, swatch) and "Tint" with its value go too; the bar's B field shows the value. (The wheel
-# record's +11 / +2 at 0 in sp_case, a blank dial label from xb_vl.) Shadows, Highlights and the colour wheel row
-# keep them, and the rear dial still sets Balance.
+# the rear dial's mark (MDESC, 36 x 24) holds the camera's picture, or our blank one on the row pages
+MDESC, MSTOCK_P, MSTOCK_S = 0xa43682d4, 0xa4368164, 366
+MARK_BLANK = len(mklabels.encode11(bytes(36 * 24), 36, 24))
+MARK_IS = lambda stock: (f'expect:mem:{MDESC + 12:x}={U32(MSTOCK_S)}{U32(MSTOCK_P)}' if stock else
+                         f'expect:mem:{MDESC + 12:x}={U32(MARK_BLANK)}')
+MARK_BOX = '620,455,658,490'
+# #308: on the Balance step the rear dial's mark, "Bal" and its value show under the wheel, where the other steps have "Tint" and
+# theirs; the camera's "Color" group stays away (the front dial does nothing there).
 # The camera's wheel is between them: its soft edge covers y 146 to 452.
 COLOR_WORDS, TINT_WORDS = '600,100,780,145', '660,455,780,492'
-SPLIT_BALANCE_NO_LABELS = (f'{OPEN_SPLIT} {LABEL_IS("Tint")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} info wait '
-                           f'{AXIS_IS(6)} {LABEL_IS("blank")} expect:noink:{COLOR_WORDS} expect:noink:{TINT_WORDS} main+1 wait '
-                           f'{STRIP_IS(0, 0, 0, 0, 1, 2)} {LABEL_IS("blank")} expect:noink:{COLOR_WORDS} expect:noink:{TINT_WORDS} '
-                           f'info wait {AXIS_IS(6)} {LABEL_IS("Tint")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} '
-                           f'up wait {LABEL_IS("Hue")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} poweroff')
+SPLIT_BALANCE_LABELS = (f'{OPEN_SPLIT} {LABEL_IS("Tint")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} info wait '
+                        f'{AXIS_IS(6)} {LABEL_IS("Bal")} {MARK_IS(True)} expect:noink:{COLOR_WORDS} expect:ink:{TINT_WORDS} '
+                        f'expect:ink:{MARK_BOX} main+1 wait {STRIP_IS(0, 0, 0, 0, 1, 2)} {LABEL_IS("Bal")} {MARK_IS(True)} '
+                        f'expect:noink:{COLOR_WORDS} expect:ink:{TINT_WORDS} '
+                        f'info wait {AXIS_IS(6)} {LABEL_IS("Tint")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} '
+                        f'up wait {LABEL_IS("Hue")} expect:ink:{COLOR_WORDS} expect:ink:{TINT_WORDS} poweroff')
 # v0.41-a2 / a3: over the H / S / L bar its INFO hint ("H/S/L [INFO]" as the camera's guides, mkhbar.hint_rows; HBAR_IS
 # compares the whole picture), left-aligned with the row pages' titles, in the picture's 50 new rows (400 x 114 at y 464, GUIDE_PLACE). The rows left and
 # right of the hint stay clear (a5: the Split toning bar's hint, wider, is checked by its own test).
@@ -803,18 +813,6 @@ SPLIT_INFO_HINT = (f'{OPEN_SPLIT} {GUIDE_PLACE} {STRIP_IS(0, 0, 0, 0, 0, 0)} exp
                    f'expect:noink:{SPLIT_HINT_LEFT} expect:noink:{SPLIT_HINT_RIGHT} '
                    f'info wait {STRIP_IS(0, 0, 0, 0, 0, 2)} expect:ink:{HINT_BOX} info wait {STRIP_IS(0, 0, 0, 0, 0, 1)} '
                    f'expect:ink:{HINT_BOX} up wait {HBAR_IS(0, 0, 0, 0, 2)} expect:ink:{HINT_BOX} poweroff')
-# v0.41-a3 (owner on the camera: "we need to figure out how to get rid of that dial icon on balance"): the rear dial's
-# mark (MDESC, 36 x 24) holds our blank picture on the Balance step and the camera's everywhere else: Shadows,
-# Highlights, the colour wheel row, and after leaving Picture Mode from Balance with a half-press (ed_trig).
-MDESC, MSTOCK_P, MSTOCK_S = 0xa43682d4, 0xa4368164, 366
-MARK_BLANK = len(mklabels.encode11(bytes(36 * 24), 36, 24))
-MARK_IS = lambda stock: (f'expect:mem:{MDESC + 12:x}={U32(MSTOCK_S)}{U32(MSTOCK_P)}' if stock else
-                         f'expect:mem:{MDESC + 12:x}={U32(MARK_BLANK)}')
-MARK_BOX = '620,455,658,490'
-SPLIT_BALANCE_NO_MARK = (f'{OPEN_SPLIT} {MARK_IS(True)} expect:ink:{MARK_BOX} info wait {MARK_IS(False)} '
-                         f'expect:noink:{MARK_BOX} main+1 wait {MARK_IS(False)} expect:noink:{MARK_BOX} info wait {MARK_IS(True)} '
-                         f'expect:ink:{MARK_BOX} info wait info wait {MARK_IS(False)} up wait {MARK_IS(True)} expect:ink:{MARK_BOX} '
-                         f'down wait info wait {MARK_IS(False)} s1 wait wait {MARK_IS(True)} poweroff')
 # Picture Mode's rows from the top as hb_pu notes each one (hb_item) are PM_ROWS, in its order.
 PM_ORDER = ('s1 wait wait ok wait ok wait ' + ' '.join(f'down wait expect:mem:{{hb_item}}={U16(i)}'
                                                        for i in list(PM_ROWS.values())[1:]) + ' poweroff')
@@ -831,7 +829,15 @@ def newest_looks():
 SPLIT_ROW_FILM = lambda looks: (
     's1 wait wait ok wait ok wait' + ' right wait' * 7 + ' ' + PM_DOWN('Split toning') +
     f' {AXIS_IS(5)} {FTINTS_ARE(looks[32 + 64 * 3 + 53:32 + 64 * 3 + 57].hex())} expect:noink:{SPLIT_STAR} '
-    f'main+1 wait expect:ink:{SPLIT_STAR} poweroff')
+    f'{FILM_BAR(looks[32 + 64 * 3 + 53:])} main+1 wait expect:ink:{SPLIT_STAR} {FILM_BAR(looks[32 + 64 * 3 + 53:], 1)} '
+    f'main+1 wait {FILM_BAR(looks[32 + 64 * 3 + 53:], 2)} poweroff')
+# the bar's and the wheel's tints are the film's too (#308: they were COLOR 1's own), before and after clicks of the rear
+# dial: the first takes the color the cursor is on, yellow, at strength 1
+def FILM_BAR(tints, clicks=0):
+    (sc, ss, hc, hs), b = tints[:4], (tints[5] + 128) % 256 - 128
+    ss, hs = (2 * v if v < 128 else 2 * (255 - v) + 1 for v in (ss, hs))     # the strength's code: st_code
+    if clicks: sc, ss = 0, clicks
+    return STRIP_IS(sc, ss, hc, hs, b, 0) + SP_IS(sc, ss, hc, hs, b, 0)
 # #294: OK held on the colour wheel row or the Split toning row resets that row's values alone. COLOR 1: Contrast 1
 # (setting 908), a Saturation, Hue and Luminance step on the wheel row, a tint and a Tone Balance on the Split toning row.
 def WHEEL_AND_SPLIT(sat, hl, tints, bal, con):
@@ -927,6 +933,12 @@ MIX_DOTS_LEAVE = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} up wait {MIX_DOTS
 MIX_LAYER_CLEAR = f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} ' + ' '.join(f'expect:pxy:{x},{y},{v - 5},{v + 5}' for x, y, v in (
     (554, 160, 11), (590, 300, 102), (596, 300, 103), (694, 185, 117), (693, 410, 68), (760, 350, 103),
     (694, 300, 148))) + ' poweroff'
+# The Mix page's clear picture (rgbpics.py entry 24) is written where the curve pages' picture is (cv_clrp): whole at the
+# page's first draw and after a curve page, which then draws its curve again.
+MIX_CLEAR_IS = f'expect:mem:{{cvp_d24}}+10*={mklabels.encode11(bytes(304 * 304), 304, 304).hex()}'
+MIX_CLEAR_AND_BACK = (f'{OPEN_MIX} {MIX_CLEAR_IS} {PM_MOVE("Color Mix", "Highlight & Shadow")} {HS_TO_RGB} main+1 wait fhash:a:532,138,857,463 '
+                      f'{PM_MOVE("Highlight & Shadow", "Color Mix")} {MIX_CLEAR_IS} {PM_MOVE("Color Mix", "Highlight & Shadow")} '
+                      f'{HS_TO_RGB} fhash:b:532,138,857,463 expect:fsame:a:b poweroff')
 # menu-order ("Add a title label to the color mix page, like ... Channel Swap"): "Color Mix" over its guide
 MIX_TITLE = f'{OPEN_MIX} expect:ink:165,470,320,490 poweroff'   # #159 camera-titles-5: at the left
 # The Mix page's guide names its color too, under "Color Mix". INFO steps red, blue, green: clockwise round the wheel.
@@ -4276,6 +4288,9 @@ TESTS = {
     'mix-page-own-layer-clear-over-the-wheel': [
         Boot(MIX_LAYER_CLEAR),
     ],
+    'mix-page-clear-picture-and-the-curve-drawn-again': [
+        Boot(MIX_CLEAR_AND_BACK),
+    ],
     'mix-page-guide-names-the-colour': [
         Boot(MIX_GUIDE_COLOUR),
     ],
@@ -4584,8 +4599,8 @@ TESTS = {
         Boot(BALANCE_KEPT),
         Boot(BALANCE_KEPT_AGAIN),
     ],
-    'split-tone-balance-hides-color-and-tint': [
-        Boot(SPLIT_BALANCE_NO_LABELS),
+    'split-tone-balance-shows-bal-and-its-value': [
+        Boot(SPLIT_BALANCE_LABELS),
     ],
     'color-wheel-bar-has-an-info-hint': [
         Boot(WHEEL_INFO_HINT),
@@ -4631,9 +4646,6 @@ TESTS = {
     'halation-page-leaves-the-other-rows-as-they-were': [
         Boot(f's1 wait wait {OPEN_HALATION} {PAGE_IS(0, 0, 2)} {PM_MOVE("Halation", "Split toning")} {AXIS_IS(5)} '
              f'{STRIP_IS(0, 0, 0, 0, 0, 0)} {MARK_IS(True)} {LABEL_IS("Tint")} poweroff'),
-    ],
-    'split-tone-balance-hides-the-dial-mark': [
-        Boot(SPLIT_BALANCE_NO_MARK),
     ],
     'picture-mode-rows-in-order': [
         Boot(PM_ORDER),
@@ -5455,13 +5467,20 @@ def run_grainmix(emu, build, out, card0):
     return GRAINMIX, errors
 
 
-def wheel_call(build, name, dest, wheel):
-    """run_ncall's call of mw_gen: the picture of `wheel` (0 Color Mix's, 1 the H / S / L page's, two parts by two) to dest."""
+def wheel_call(build, name, dest, wheel, step=0):
+    """run_ncall's call of mw_gen: the picture of `wheel` (0 Color Mix's, 1 the H / S / L page's with the colors of `step`, 2 those alone over the one there) to dest."""
     import rgbpics as rp
-    size, block = 4 * (rp.MX_SIZE * (1 + wheel)) ** 2, 0x10000
-    return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': 1, 'regs': {'a0': dest, 'd0': wheel},
+    size, block = 4 * rp.MX_SIZE * (rp.HS_H if wheel else rp.MX_SIZE), 0x10000
+    return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': int(not wheel),     # fast counts no instructions
+             'regs': {'a0': dest, 'd0': wheel, 'd1': step},
             'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f068']],
             'read': [[dest + a, min(block, size - a)] for a in range(0, size, block)]}
+
+
+def rp_cell(k):
+    """Where the H / S / L picture's small picture k is: eight in a row over the wheel, then the rest."""
+    import rgbpics as rp
+    return k % 8 * rp.SP_CELL, rp.MX_SIZE + k // 8 * rp.SP_CELL
 
 
 def wheel_grid():
@@ -5475,14 +5494,15 @@ def wheel_grid():
 def wheel_pixels(result):
     """mw_gen's picture: red, green, blue, alpha, the bottom row first."""
     import numpy as np
+    import rgbpics as rp
     raw = np.frombuffer(bytes.fromhex(''.join(result['mem'])), np.uint8)
-    n = math.isqrt(len(raw) // 4)
-    return raw.reshape(n, n, 4)[..., ::-1].astype(float)
+    return raw.reshape(-1, rp.MX_SIZE, 4)[..., ::-1].astype(float)
 
 
-def wheel_errors(got, color, alpha, parts, lines):
+def wheel_errors(got, color, alpha, parts, lines, clear=True):
     """A wheel (wheel_pixels) against the background color / alpha with each (coverage, color) of parts over it, then the round
-    edge and its shadow. lines: {name: (where, the most it may be off)}, too few pixels to show in the whole picture's averages."""
+    edge and its shadow. lines: {name: (where, the most it may be off)}, too few pixels to show in the whole picture's averages.
+    clear: nothing inside the inner ring."""
     import numpy as np
     import rgbpics as rp
     (_, _, r, _, cover), errors = wheel_grid(), []
@@ -5501,8 +5521,10 @@ def wheel_errors(got, color, alpha, parts, lines):
     for name, (where, most) in {'the whole picture': (r < 200, 1.5), **lines}.items():
         if max(off(where)) > most:
             errors.append(f'{name}: color {off(where)[0]:.1f}, alpha {off(where)[1]:.1f} off on average')
-    if got[..., 3][r < rp.MX_IN - 1].any():
+    if clear and got[..., 3][r < rp.MX_IN - 1].any():
         errors.append('the middle is not clear')
+    if not clear and (got[..., 3][r < rp.MX_IN + 1] < 255).any():
+        errors.append('the middle is see-through')
     if (got[..., 3][(r > rp.MX_IN + 1) & (r < edge - 1)] < 255).any():
         errors.append('the background is see-through')
     return errors
@@ -5524,7 +5546,7 @@ def run_mixwheel(emu, build, out, card0):
     no_memory = ['0x6104e12a', 'fcdc00000000df8008']                        # mov 0,a0; ret [d2],8
     def ask(name, *mem):
         return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 1000, 'regs': {'d0': 0}, 'count': [f"{sym['mw_gen']:#x}"], 'read': [[a, 4] for a in slots],
-                'mem': [['B', 'dd'], ['B+1', f"={sym['mw_img']:#x}-B"], ['B+5', 'f024'], *mem]}
+                'mem': [['B', 'dd'], ['B+1', f"={sym['mw_img']:#x}-B"], ['B+5', 'f028'], *mem]}
     handle, refused, invalid = 0x5000, 0x1004, 0x1001
     # result, handle, paintings, memory
     asked = {'no memory': (0, 0, 0, 0), 'refused': (0, 0, 1, dest), 'refused, again': (0, 0, 0, dest), 'invalid': (0, 0, 1, dest),
@@ -5532,17 +5554,38 @@ def run_mixwheel(emu, build, out, card0):
     spec += [ask('no memory', stubs[0], no_memory, *clear), ask('refused', *stubs, *clear, create(refused)), ask('refused, again'),
              ask('invalid', *clear, create(invalid)),
              ask('made', *clear, create(handle)), ask('made, again')]
-    # the H / S / L page's: twice as wide (the stand-in gives the width back), in a place of its own, Color Mix's left alone
-    own, width = ['0x62f4910c', '0x62f49148'], 2 * n
-    spec.append({**ask('the H / S / L page', *[[a, '00000000'] for a in own], ['0x617b552c', '84dff024']),       # mov d1,d0; ret
-                 'regs': {'d0': 1}, 'read': [[a, 4] for a in (*own, *slots)]})
+    # the H / S / L page's: taller (the stand-in gives the height back), in a place of its own, after it frees Color Mix's: no room for both
+    gone = [['0x617b4185', 'dfa00c'], ['0x617b4cb1', 'dfa00c'], ['0x6104e13c', 'df0004']]       # ret [d2,a2],12, twice; ret [],4
+    asked_free = {'count': [f"{sym['mw_gen']:#x}", *(a for a, _ in gone)]}
+    own, height = ['0x62f4910c', '0x62f49148'], rp.HS_H
+    spec.append({**ask('the H / S / L page', *gone, *[[a, '00000000'] for a in own], ['0x617b552c', 'f1d4dff024']), **asked_free,     # mov a1,d0; ret
+                 'regs': {'d0': 1, 'd1': 1}, 'read': [[a, 4] for a in (*own, *slots)]})
+    spec.append({**spec[-1], 'name': 'its width', 'mem': [*spec[-1]['mem'][:-1], ['0x617b552c', '84dff024']]})        # mov d1,d0; ret
+    spec.append({**ask('Color Mix after it', *gone, create(handle)), **asked_free, 'read': [[a, 4] for a in (*own, *slots)]})
+    # and another step's colors, or Split toning's (4): the same memory, painted again, once
+    asked_mem = {'count': [f"{sym['mw_gen']:#x}", *(a for a, _ in gone), '0x6104e12a']}
+    for name, step, mem in (('Hue', 1, [*gone, *[[a, '00000000'] for a in slots], [own[0], '00000000'], [own[1], '00000000'], create(handle)]), ('Hue, again', 1, []),
+                            ('Luminance', 3, [create(handle + 1)]), ('Luminance, again', 3, []), ('Split toning', 4, [create(handle + 2)]), ('Split toning, again', 4, [])):
+        spec.append({**ask(name, *mem), **asked_mem, 'regs': {'d0': 1, 'd1': step}, 'read': [[a, 4] for a in own]})
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
     if isinstance(res, str):
         return MIXWHEEL, [res]
     errors, o = [], res['the H / S / L page']
     seen = (int(o['regs']['d0'], 16), o['count'][0], *(int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem']))
-    if seen != (width, 1, width, dest, handle, dest):
-        errors.append(f"the H / S / L page's picture: result, paintings, its place and memory, Color Mix's: {seen}")
+    if (seen, o['count'][1:]) != ((height, 1, height, dest, 0, 0), [1, 1, 1]):
+        errors.append(f"the H / S / L page's picture: result, paintings, its place and memory, Color Mix's: {seen}, waited and freed {o['count'][1:]}")
+    o = res['Color Mix after it']
+    seen = (o['count'], [int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem']])
+    if seen != ([1, 1, 1, 1], [0, 0, handle, dest]):
+        errors.append(f"Color Mix's picture after the H / S / L page's: paintings, waited, freed, both places and memories {seen}")
+    for name, want in {'Hue': (handle, 1, 0, 0, 0, 1), 'Hue, again': (handle, 0, 0, 0, 0, 0), 'Luminance': (handle + 1, 1, 1, 1, 0, 0),
+                       'Luminance, again': (handle + 1, 0, 0, 0, 0, 0), 'Split toning': (handle + 2, 1, 1, 1, 0, 0), 'Split toning, again': (handle + 2, 0, 0, 0, 0, 0)}.items():
+        o = res[name]                                                # the picture, paintings, waited, destroyed, freed, memory asked for
+        seen = (int(o['regs']['d0'], 16), *o['count'])
+        if (seen, [int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem']]) != (want, [want[0], dest]):
+            errors.append(f"the H / S / L page's picture for {name}: {seen}, not {want}")
+    if int(res['its width']['regs']['d0'], 16) != n:
+        errors.append(f"the H / S / L page's picture is {int(res['its width']['regs']['d0'], 16)} wide, not {n}")
     for name, want in asked.items():
         o = res[name]
         image, memory = (int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem'])
@@ -5580,17 +5623,19 @@ def run_mixwheel(emu, build, out, card0):
 
 
 def run_hslwheel(emu, build, out, card0):
-    """mw_gen's H / S / L picture, its band over each step's colors, against the same wheels from their geometry: in each color's 30 degrees the step's 11 colors,
-    the other two at 0 (card/mkhbar.py rgba), from the lowest dot's radius to the highest's, and the rim."""
+    """mw_gen's picture for the H / S / L page's three steps and Split toning, each painted over the one before, against the same wheels from their
+    geometry: in each color's 30 degrees the step's 11 colors, the other two at 0 (card/mkhbar.py rgba), or gray to the tint, from the lowest dot's radius to
+    the highest's, and the rim. Over the wheel Split toning's rings and dot."""
     import numpy as np
     import rgbpics as rp
     d = out / HSLWHEEL
     d.mkdir(parents=True, exist_ok=True)
-    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [wheel_call(build, 'wheel', 0x70000000, 1)])
+    names = ('Hue', 'Saturation', 'Luminance', 'Split toning')
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [wheel_call(build, k, 0x70000000, 2 if i else 1, i) for i, k in enumerate(names)])
     if isinstance(res, str):
         return HSLWHEEL, [res]
-    n, picture = rp.MX_SIZE, wheel_pixels(res['wheel'])
-    band, *steps_colors = (picture[j * n:(j + 1) * n, i * n:(i + 1) * n] for j in range(2) for i in range(2))
+    n, m, pictures = rp.MX_SIZE, rp.SP_CELL, [wheel_pixels(res[k]) for k in names]
+    small = np.vstack([pictures[0][y:y + m, x:x + m] for x, y in map(rp_cell, range(15))])
     x, y, r, deg, cover = wheel_grid()
     section = ((90 - deg + 15) // 30 % 12).astype(int)
     half, white, opaque = rp.MX_RING
@@ -5600,59 +5645,90 @@ def run_hslwheel(emu, build, out, card0):
     away = r * np.sin(np.minimum(away, np.radians(30) - away))      # from the nearest line between two sections
     lines = line * cover(div - away) * (r >= rp.MX_IN)
     errors = []
-    if band[..., 3][r < rp.MX_RIM[0] - rp.MX_RIM[1] - 1].any():
-        errors.append('the band covers the colors')
-    if res['wheel']['steps'] > 17e6:                                 # Color Mix's takes 16.4 million. 32 million was a lag on the camera
-        errors.append(f"painting takes {res['wheel']['steps']} instructions, more than Color Mix's wheel")
-    for f, (name, under) in enumerate(zip(('Hue', 'Saturation', 'Luminance'), steps_colors)):
-        if under[..., 3][r > rp.MX_RIM[0] - rp.MX_RIM[1] + 2].any():
-            errors.append(f'{name}: its colors go on past the band')
-        over, below = band[..., 3:] / 255, under[..., 3:] / 255
-        whole = over + below * (1 - over)
-        got = np.dstack([(band[..., :3] * over + under[..., :3] * below * (1 - over)) / np.maximum(whole, 1e-6), 255 * whole])
+    for f, name in enumerate(names):
+        if not 0 < res[name]['steps'] < (4e6 if f else 7e6):         # 11.5 million was no lag on the camera, 12.4 a slight one
+            errors.append(f"{name}: painting takes {res[name]['steps']} instructions")
+        if (pictures[f][n:] != pictures[0][n:]).any() or (pictures[f][:n][r > rp.MX_RIM[0] - rp.MX_RIM[1] + 1] != pictures[0][:n][r > rp.MX_RIM[0] - rp.MX_RIM[1] + 1]).any():
+            errors.append(f'{name}: painted outside its colors')
+        got = pictures[f][:n].copy()
+        if f == 3:                                                   # over the gray square, twice as large
+            under = np.zeros_like(got)
+            under[(n - 2 * m) // 2:(n + 2 * m) // 2, (n - 2 * m) // 2:(n + 2 * m) // 2] = small[14 * m, 0]
+            a, b = got[..., 3:] / 255, under[..., 3:] / 255
+            whole = a + b * (1 - a)
+            got = np.dstack([(got[..., :3] * a + under[..., :3] * b * (1 - a)) / np.maximum(whole, 1e-6), 255 * whole])
         color = np.zeros((*r.shape, 3))
         for c in range(12):
-            steps = np.array([(mkhbar.rgba(c, *(v if i == f else 0 for i in range(3))) >> np.array([24, 16, 8])) & 255 for v in range(-5, 6)])
             rim = np.array(list(bytes.fromhex(rp.HS_RIM[c])))
+            if f == 3:                                               # from gray at strength 0 to the tint at 10
+                steps = np.linspace([rp.SP_GRAY] * 3, rim * rp.SP_DIM, 11)
+            else:
+                steps = np.array([(mkhbar.rgba(c, *(v if i == f else 0 for i in range(3))) >> np.array([24, 16, 8])) & 255 for v in range(-5, 6)])
             for i in range(3):
                 inside = np.interp(r, np.linspace(40, 128, 11), steps[:, i])
                 at = cover(r - rp.MX_RIM[0] + rp.MX_RIM[1])
                 color[..., i] = np.where(section == c, inside * (1 - at) + rim[i] * at, color[..., i])
-        errors += [f'{name}: {e}' for e in wheel_errors(got, color, cover(r - rp.MX_IN), [*((g, white) for g in rings), (lines, gray)], {
-            'the inner ring': (rings[0] > 0.3, 12), 'the outer ring': (rings[1] > 0.3, 12), 'the lines': (lines > 0.3, 20)})]
+        errors += [f'{name}: {e}' for e in wheel_errors(got, color, np.ones(r.shape) if f == 3 else cover(r - rp.MX_IN), [*((g, white) for g in rings), (lines, gray)], {
+            'the inner ring': (rings[0] > 0.3, 12), 'the outer ring': (rings[1] > 0.3, 12), 'the lines': (lines > 0.3, 20)}, clear=f != 3)]
+    # the rings, each color's and the white one, and the dot: black, white over it, the ring's color over that
+    m = rp.SP_CELL
+    y, x = np.mgrid[0:m, 0:m] - (m - 1) / 2
+    at, want = np.hypot(x, y), np.zeros((15 * m, m, 4))
+    for k, rim in enumerate((*rp.HS_RIM, 'ffffff', None)):
+        black, white = rp.SP_DOT
+        layers = [(cover(black - at), 0), (cover(white - at), 255)] if rim is None else [
+            (np.minimum(cover(a - at), cover(at - b)), v) for (a, b), v in zip(rp.SP_RING, (0, 255, np.array(list(bytes.fromhex(rim)))))]
+        color, alpha = np.zeros((m, m, 3)), np.maximum(layers[0][0], layers[1][0])
+        for part, v in layers[1:]:
+            part = (part / np.maximum(alpha, 1e-6))[..., None]
+            color = color * (1 - part) + np.multiply(part, v)
+        want[k * m:(k + 1) * m] = np.dstack([color * (alpha > 0)[..., None], 255 * alpha])
+    want[14 * m:15 * m] = (*[rp.SP_GRAY] * 3, 255)                    # the gray square
+    off = abs(small - want)
+    off[..., :3] *= (want[..., 3:] > 25)
+    if off.max() > 40 or off[want[..., 3] > 0].mean() > 4:
+        errors.append(f'the rings, the dot, and the gray: {off.max():.0f} off at most, {off[want[..., 3] > 0].mean():.1f} on average')
     return HSLWHEEL, errors
 
 
-def run_hsldots(emu, build, out, card0):
-    """What hv_wbg (CPU 1's renderer, run here with the graphics engine's calls stubbed) draws on the H / S / L page: the step's
-    colors, the band over them, the line's 13 points, then each dot, the chosen color's 11 steps and its dot, 40 pixels out at -5, 84 at 0 and
-    128 at +5. Without one chosen color, or off the page, the camera's own wheel. Our pictures' places in the camera's table are
-    ones that none of its pages in this graphics mode uses."""
-    d = out / HSLDOTS
-    d.mkdir(parents=True, exist_ok=True)
-    sym, log, hx = elf_symbols(build / 'p.elf'), 0x70800000, lambda f, *v: struct.pack('<' + f, *v).hex()
+def wheel_draws(sym, name, chosen, values, kind, center, scale, mem, places=False):
+    """run_ncall's call of hv_wbg with the graphics engine's calls stubbed, the log at 0x70800000: the bytes in it, then for each picture
+    drawn its number (the wheel's handle, 0x5002) and place, and with places 0x7a and the two numbers of each vgTranslate."""
+    log, hx = 0x70800000, lambda f, *v: struct.pack('<' + f, *v).hex()
     # the log: a count pointer, then a picture's number (d1; the wheel's handle, d0), a0, a1 for each one drawn
     def logs(store, end):
         return f'fca2{hx("I", log)}{store}f83204f83608220cfc88{hx("I", log)}{end}'
     part = f'fca2{hx("I", log)}62f81604f83208220cfc88{hx("I", log)}dff020'          # the handle, x (d1), y (a0)
-    leave = {'vg_seti': 'dfc00c', 'vg_ident': 'df0004', 'vg_trans': 'dfc00c', 'vg_scale': 'dfc00c', 'vg_setf': 'dfc00c',
+    move = f'fca1{hx("I", log)}f81104f81508807a61210cfc84{hx("I", log)}dfc00c'
+    leave = {'vg_seti': 'dfc00c', 'vg_ident': 'df0004', 'vg_trans': move if places else 'dfc00c', 'vg_scale': 'dfc00c', 'vg_setf': 'dfc00c',
              'vg_setcolor': 'dfc00c', 'vg_setpaint': 'dfc00c', 'vg_draw': 'dfe014', 'vg_modify': 'dff01c',
              'vg_dsub': part, 'wh_sprite': logs('66', 'dfe020')}
-    stubs = [[f'{sym[k]:#x}', v] for k, v in leave.items()]
-    values, handle, views = [0, 10, 5, 3, 7, 5, 1, 9, 5, 4, 6, 8], 0x5002, 0x612e090c
+    frame = bytearray(512)
+    struct.pack_into('<ff', frame, 28, center, scale)
+    return {'name': name, 'pc': f"{sym['hv_wbg']:#x}", 'stop': [f"{sym['c3d_wheel_end']:#x}", f"{sym['c3d_wheel_bg']:#x}"], 'max': 60000,
+            'regs': {'sp': 'B', 'd0': 2, 'd1': 350, 'a0': 0, 'a1': 0},
+            'mem': [*([f'{sym[k]:#x}', v] for k, v in leave.items()), ['B', frame.hex()], ['B+36', '=B+0x300'], ['B+40', '=B+0x30c'],
+                    ['B+0x300', f'{chosen:02x}'], ['B+0x30c', bytes(values).hex()], [f'{log:#x}', hx('I', log + 4)],
+                    ['0x62f4910c', hx('I', 0x5002)], [f"{sym['hv_mxs'] + 0x40000000:#x}", hx('I', 0)],
+                    [f"{sym['hv_buf'] + 0x40000000:#x}", hx('I', kind)], *mem],
+            'read': [['B+204', 104], [log, 4 + 12 * 40]]}
+
+
+def run_hsldots(emu, build, out, card0):
+    """What hv_wbg (CPU 1's renderer, run here with the graphics engine's calls stubbed) draws on the H / S / L page: the step's wheel, the line's 13 points, then each dot, the chosen color's 11 steps and its dot, 40 pixels out at -5, 84 at 0 and
+    128 at +5. Without one chosen color, or off the page, the camera's own wheel. Our pictures' places in the camera's table are
+    ones that none of its pages in this graphics mode uses."""
+    import rgbpics as rp
+    d = out / HSLDOTS
+    d.mkdir(parents=True, exist_ok=True)
+    sym, log, views = elf_symbols(build / 'p.elf'), 0x70800000, 0x612e090c
+    values, handle = [0, 10, 5, 3, 7, 5, 1, 9, 5, 4, 6, 8], 0x5002
     def case(name, field, chosen, kind, center, scale):
-        frame = bytearray(512)
-        struct.pack_into('<ff', frame, 28, center, scale)
-        return {'name': name, 'pc': f"{sym['hv_wbg']:#x}", 'stop': [f"{sym['c3d_wheel_end']:#x}", f"{sym['c3d_wheel_bg']:#x}"], 'max': 60000,
-                'regs': {'sp': 'B', 'd0': 2, 'd1': 350, 'a0': 0, 'a1': 0},
-                'mem': [*stubs, ['B', frame.hex()], ['B+36', '=B+0x300'], ['B+40', '=B+0x30c'], ['B+0x300', f'{chosen:02x}'],
-                        ['B+0x30c', bytes(values).hex()], [f'{log:#x}', hx('I', log + 4)],
-                        ['0x62f4910c', hx('I', handle)], [f"{sym['hv_mxs'] + 0x40000000:#x}", hx('I', 0)],
-                        [f"{sym['hv_buf'] + 0x40000000:#x}", hx('I', kind)], [f"{sym['hv_fld'] + 0x40000000:#x}", hx('I', field)]],
-                'read': [['B+204', 104], [log, 4 + 12 * 30], [views - 0x8a, 0x8a + 21 * 8]]}
+        c = wheel_draws(sym, name, chosen, values, kind, center, scale, [[f"{a:#x}", struct.pack('<I', field).hex()] for a in (sym['hv_fld'] + 0x40000000, sym['hs_now'])])
+        return {**c, 'read': [*c['read'], [views - 0x8a, 0x8a + 21 * 8]]}
     rear = (694.0, 1.0)                                              # the wheel's center x, its horizontal scale
     cases = {'Hue, yellow': (0, 0, 1, *rear), 'Saturation, red': (1, 3, 1, *rear), 'Luminance, last color': (2, 11, 1, *rear),
-             'viewfinder': (0, 5, 1, 614.0, 0.75), 'no one color': (0, 255, 1, *rear), 'another page': (0, 0, 2, *rear)}
+             'viewfinder': (0, 5, 1, 614.0, 0.75), 'no one color': (0, 255, 1, *rear), 'another page': (0, 0, 0, *rear)}
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [case(n, *c) for n, c in cases.items()])
     if isinstance(res, str):
         return HSLDOTS, [res]
@@ -5676,12 +5752,9 @@ def run_hsldots(emu, build, out, card0):
         want = [(351 + c, *place(c, v, -10, -14)) for c, v in enumerate(values)]
         want += [(375, *place(chosen, v, -5, -11)) for v in range(11)]
         want += [(363 + chosen, *place(chosen, values[chosen], -10, -14))]
-        under = field + 1
-        parts = [struct.unpack_from('<3I', raw, 4 + 12 * i) for i in range(2)]
-        if parts != [(handle, 320 * (under & 1), 320 * (under >> 1)), (handle, 0, 0)]:
-            errors.append(f"{name}: not the step's colors, then the band: {parts}")
+        if (part := struct.unpack_from('<3I', raw, 4)) != (handle, 0, 0):
+            errors.append(f'{name}: not the wheel first: {part}')
             continue
-        drawn = drawn[1:]
         if [x[0] for x in drawn] != [handle, *(w[0] for w in want)]:
             errors.append(f'{name}: pictures {[x[0] for x in drawn]}')
             continue
@@ -5697,6 +5770,108 @@ def run_hsldots(emu, build, out, card0):
     if used != set(range(1, 14)):                                    # ours: 0 Color Mix's, 14 the H / S / L page's
         errors.append(f"the camera's pages use the places {sorted(used)}, not 1 to 13")
     return HSLDOTS, errors
+
+
+def run_splitdots(emu, build, out, card0):
+    """What hv_wbg draws on the Split toning page (hv_sp: the two tints, their strengths, Balance, the step), as run_hsldots: its colors under the
+    band, then on Shadows and Highlights the other tint's ring, the page's own tint if another color is chosen, and the chosen color's 11
+    steps and dot; on Balance a line from ring to ring, both rings and the white dot, Shadows at -5, Highlights at +5."""
+    import rgbpics as rp
+    d = out / SPLITDOTS
+    d.mkdir(parents=True, exist_ok=True)
+    sym, log, handle, none = elf_symbols(build / 'p.elf'), 0x70800000, 0x5002, 12
+    rear = (694.0, 1.0)
+    # Shadows' color, strength, Highlights' color, strength, Balance, the step (0 Shadows, 1 Highlights, 2 Balance), the chosen color
+    cases = {'Shadows': (1, 6, 7, 4, 0, 0, 1, *rear), 'Highlights at 10': (1, 6, 7, 10, 0, 1, 7, *rear), 'equal': (1, 6, 1, 6, 0, 0, 1, *rear),
+             'Shadows at 0': (none, 0, 7, 4, 0, 0, 3, *rear), 'both at 0': (none, 0, none, 0, 0, 1, 0, *rear),
+             'another color chosen': (1, 6, 7, 4, 0, 0, 5, *rear), 'viewfinder': (1, 6, 7, 4, 0, 1, 7, 614.0, 0.75),
+             'Balance 0': (1, 6, 7, 4, 0, 2, 1, *rear), 'Balance -5': (1, 6, 7, 4, -5, 2, 1, *rear), 'Balance +5': (1, 6, 7, 4, 5, 2, 1, *rear),
+             'Balance -3, viewfinder': (2, 10, 9, 3, -3, 2, 1, 614.0, 0.75), 'Balance, all colors': (1, 6, 7, 4, 2, 2, 255, *rear),
+             'Balance, equal': (1, 6, 1, 6, 3, 2, 1, *rear), 'Balance, Highlights at 0': (1, 6, none, 0, 0, 2, 1, *rear),
+             'Balance, both at 0': (none, 0, none, 0, 2, 2, 1, *rear), 'no one color': (1, 6, 7, 4, 0, 0, 255, *rear)}
+    def case(name, sc, ss, hc, hs, bal, step, chosen, center, scale):
+        state = bytes((sc, hc, step, 0, ss, bal + 5, hs, 0))
+        return wheel_draws(sym, name, chosen, [5] * 12, 2, center, scale, [[f"{sym['hv_sp'] + 0x40000000:#x}", state.hex()], [f"{sym['hs_now']:#x}", '03000000']], places=True)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [case(n, *c) for n, c in cases.items()])
+    if isinstance(res, str):
+        return SPLITDOTS, [res]
+    errors = []
+    for name, (sc, ss, hc, hs, bal, step, chosen, center, scale) in cases.items():
+        raw = bytes.fromhex(res[name]['mem'][1])
+        count = max(0, min((struct.unpack_from('<I', raw)[0] - log - 4) // 12, 40))
+        stock, end = name == 'no one color', int(res[name]['regs']['pc'], 16)
+        if end != sym['c3d_wheel_bg' if stock else 'c3d_wheel_end']:
+            errors.append(f'{name}: ends at {end:#x}')
+            continue
+        drawn, moved = [], []                                        # (picture or (x, y) of its part, where)
+        for i in range(count):
+            n, a, b = struct.unpack_from('<3I', raw, 4 + 12 * i)
+            x, y = struct.unpack_from('<2f', raw, 8 + 12 * i)
+            if n == 0x7a:
+                moved.append((x, y))
+            elif n == handle:
+                drawn.append(((a, b), moved[-2] if (a, b) in map(rp_cell, range(14)) else None))
+            else:
+                drawn.append((n, (x, y)))
+        if stock:
+            if [x[0] for x in drawn] != [350]:
+                errors.append(f"{name}: not the camera's wheel: {drawn}")
+            continue
+        def flat(c, v):                                              # from the wheel's middle, in pixels
+            a, out_ = math.radians(90 - 30 * c), 40 + 8.8 * v
+            return (0, 0) if c == none else (out_ * math.cos(a), out_ * math.sin(a))
+        view = lambda p, left=0, down=0: (center + (p[0] + left) * scale, 300 + p[1] + down)
+        cell = rp_cell
+        tints, want = ((sc, ss), (hc, hs)), [(cell(14), None), ((0, 0), None)]
+        s, h = flat(sc, ss), flat(hc, hs)
+        if step == 2:
+            dot = tuple(p + (q - p) * (bal + 5) / 10 for p, q in zip(s, h))
+            want += [(cell(sc), view(s)), (cell(hc), view(h)), (cell(13), view(dot))]
+            apart, line = math.dist(s, h), struct.unpack('<26f', bytes.fromhex(res[name]['mem'][0]))
+            if apart > 30:
+                ends = [view(tuple(p + (q - p) * k / apart for p, q in zip(a, b))) for k in (14,) for a, b in ((s, h), (h, s))]
+                for i in range(1, 13):                               # the first is a ring's place by now
+                    if math.dist(line[2 * i:2 * i + 2], ends[i % 2]) > 1.6:
+                        errors.append(f'{name}: the line\'s point {i} at {line[2 * i:2 * i + 2]}, not {ends[i % 2]}')
+        else:
+            (own, strength), other = tints[step], tints[1 - step]
+            want.append((cell(other[0]), view(flat(*other))))
+            if own not in (none, chosen):
+                want.append((351 + own, view(flat(own, strength), -10, -14)))
+            want += [(375, view(flat(chosen, v), -5, -11)) for v in range(11)]
+            want.append((363 + chosen, view(flat(chosen, strength if own == chosen else 0), -10, -14)))
+        if [x[0] for x in drawn] != [x[0] for x in want]:
+            errors.append(f'{name}: draws {[x[0] for x in drawn]}, not {[x[0] for x in want]}')
+            continue
+        errors += [f'{name}: {k} at {at}, not {to}' for (k, at), (_, to) in zip(drawn, want) if to and math.dist(at, to) > 1.6]
+    return SPLITDOTS, errors
+
+
+def run_gfxmem(emu, build, out, card0):
+    """hv_mem on a list of areas made here: the largest free one, now and at its lowest so far. An empty or broken list ends."""
+    d = out / GFXMEM
+    d.mkdir(parents=True, exist_ok=True)
+    sym, head, at = elf_symbols(build / 'p.elf'), 0x6303a340, 0x70800000
+    uc = lambda k: f"{sym[k] + 0x40000000:#x}"
+    def case(name, areas, first=(), end=head):
+        """areas: (bytes, free)"""
+        mem = [*first, [f'{head + 4:#x}', struct.pack('<I', at if areas else end).hex()]]
+        for i, (size, free) in enumerate(areas):
+            mem.append([f'{at + 32 * i:#x}', struct.pack('<8I', 0, at + 32 * (i + 1) if i + 1 < len(areas) else end, 0, 0, 0, 0, size, free).hex()])
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 30000, 'mem': [['B', 'dd'], ['B+1', f"={sym['hv_mem']:#x}-B"], ['B+5', '8008'], *mem],
+                'read': [[uc('gm_now'), 4], [uc('gm_low'), 4]]}
+    cases = {'the first look': ([(900, 1), (5000, 0), (3000, 1), (800, 1)], [[uc('gm_low'), 'ffffffff']], head, 3000, 3000),
+             'less': ([(900, 1), (5000, 0), (700, 1)], (), head, 900, 900), 'more again': ([(4000, 1)], (), head, 4000, 900),
+             'a loop': ([(600, 1)], (), at, 600, 600), 'no list yet': ([], (), 0, 0, 0)}
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [case(n, *c[:3]) for n, c in cases.items()])
+    if isinstance(res, str):
+        return GFXMEM, [res]
+    errors = []
+    for name, (*_, now, low) in cases.items():
+        seen = tuple(int.from_bytes(bytes.fromhex(m), 'little') for m in res[name]['mem'])
+        if seen != (now, low) or res[name]['steps'] >= 30000:
+            errors.append(f"{name}: now and lowest {seen}, not {(now, low)}, after {res[name]['steps']} steps")
+    return GFXMEM, errors
 
 
 def run_crophist(emu, build, out, card0):
@@ -8743,7 +8918,7 @@ DIRECT = {VBTNS: run_vbtns, VBTNOLD: run_vbtnold, MIXHALF: run_mixhalf, AKHALF: 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, HSLWHEEL, HSLDOTS, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, HSLWHEEL, HSLDOTS, SPLITDOTS, GFXMEM, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -8785,7 +8960,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, HSLWHEEL, HSLDOTS, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, HSLWHEEL, HSLDOTS, SPLITDOTS, GFXMEM, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -8835,6 +9010,10 @@ def main():
                 return run_hslwheel(emu, build, d, card0)
             if n == HSLDOTS:
                 return run_hsldots(emu, build, d, card0)
+            if n == SPLITDOTS:
+                return run_splitdots(emu, build, d, card0)
+            if n == GFXMEM:
+                return run_gfxmem(emu, build, d, card0)
             if n == GRAINMIX:
                 return run_grainmix(emu, build, d, card0)
             if n == CROPHIST:

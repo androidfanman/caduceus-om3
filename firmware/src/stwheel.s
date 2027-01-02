@@ -301,6 +301,7 @@ st_rd:
  cmp 24576,a1
  bcc 9f
 2:
+ call fe_k4,[],12                 /* #203: its slot, a film's 4 */
  asl 6,d0                         /* COLOR k's slot: P + 32 + 64k */
  mov a2,a0
  add d0,a0

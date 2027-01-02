@@ -62,7 +62,6 @@ SECTIONS {
   .hook_pmp     0x6119a063 : { *(.hook_pmp) }     /* #137 Picture Mode on a button: the camera application's GUI post -> pm_post */
   .hook_xmp     0x60455d39 : { *(.hook_xmp) }     /* #115 the look in the photo: the JPEG XMP writer after its packet copy -> xm_g */
   .hook_hvw     0x61050dbf : { *(.hook_hvw) }     /* the wheel drawing's background picture -> hv_wbg (Color Mix draws its own) */
-  .hook_hvb     0x61050dcf : { *(.hook_hvb) }     /* hsl-swatches: the wheel drawing after its background -> hv_bg (Balance) */
   .hook_hv      0x61050bbb : { *(.hook_hv) }      /* hsl-swatches: command 13's frame swap -> hv_c13 (the bars' colours) */
   .hook_tone    0x605197d7 : { *(.hook_tone) }
   .hook_fx      0x60555e50 : { *(.hook_fx) }
@@ -462,7 +461,7 @@ cc_swap       = 0x610502fc;         /* the renderers' eglSwapBuffers of their su
 cc_w          = 0x62f490cc;         /* the Color Creator surface's width / height (the renderer's vgClear) */
 cc_h          = 0x62f490d0;
 c3d_wheel_bg  = 0x61050dc4;         /* command 13's wheel drawing after its background picture (hv_wbg) */
-c3d_wheel_end = 0x61051122;         /* command 13's wheel drawing: its `add 484,sp; ret` (hv_bg) */
+c3d_wheel_end = 0x61051122;         /* command 13's wheel drawing: its `add 484,sp; ret` (hvbars.s) */
 wh_sprite     = 0x61051804;         /* a wheel picture: [d2,d3,a2],32; d0 2, d1 its number, a0 / a1 the floats x / y, (4,sp) the horizontal scale */
 WH_PATH       = 0x62f49160;         /* the wheel's 13-point path, its dark line paint (both made when the wheel's view opens) */
 WH_LINE       = 0x62f49164;
@@ -476,6 +475,9 @@ f_round       = 0x61051866;         /* [d2,d3],12 */
 vg_scale      = 0x617b422b;         /* [d2,d3],12, d0 / d1 the floats sx / sy */
 vg_modify     = 0x617b4a5b;         /* vgModifyPathCoords: [d2,d3,a2,a3],28; d0 the path, d1 the first segment, a0 the floats, a1 how many */
 vg_mem        = 0x6104e12a;         /* memory from the graphics engine's heap: [d2],8; d0 bytes, d1 the alignment -> a0, 0 none */
+vg_free       = 0x6104e13c;         /* gives it back: [],4; a0 = it, as the view's own at 0x610505b7 */
+vg_fin        = 0x617b4185;         /* vgFinish (0x617b4180 past its movm, add): [d2,a2],12: waits until all that was drawn is done */
+vg_dimg       = 0x617b4cb1;         /* vgDestroyImage: [d2,a2],12; d0 the picture, as the view's own at 0x610505a0 */
 vg_cimgd      = 0x617b552c;         /* vgCreateImageStandardDataDMP: [d2,d3,a2,a3],36; d0 the format, d1 / a1 width / height (multiples of 16 / 8), a0 the pixels (128-aligned), (4,sp) their bytes, (8,sp) quality 7 */
 vg_dsub       = 0x617b53c4;         /* vgDrawSubImageDMP: [d2,d3,a2,a3],32; d0 the picture, d1 / a0 x / y, a1 width, (4,sp) height */
 vg_setf       = 0x617b4277;         /* [d2,d3],12 */

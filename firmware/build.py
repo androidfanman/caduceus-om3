@@ -132,7 +132,6 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          # Dial Swap (src/dialswap.s): the button dispatcher's key event and function code, the dial-job table pick
          '.hook_pmp': (0x6119a063, bytes.fromhex('3e22244b04900091')),   # #137 Picture Mode on a button (pmbtn.s): mov sp,a2; add 36,a2; mov a2,(4,sp); mov 0,a0; mov a0,a1
          '.hook_hvw': (0x61050dbf, bytes.fromhex('cd450ae020')),   # hvbars.s hv_wbg: the wheel drawing's background picture, call 0x61051804,[d2,d3,a2],32
-         '.hook_hvb': (0x61050dcf, bytes.fromhex('ddc4347600c00c')),  # hsl-swatches (hv_bg): the wheel drawing's vgSeti after its background
          '.hook_hv': (0x61050bbb, bytes.fromhex('cd41f70010')),   # hsl-swatches (hvbars.s): command 13's call 0x610502fc,[],16 (the frame swap)
          '.hook_dsk': (0x61083040, bytes.fromhex('8ccd8800f014')),     # mov d3,d0; call 0x610830c9,[d2,d3,a2,a3],20
          '.hook_dsv': (0x61083052, bytes.fromhex('828ccd6e01c008')),   # mov d0,d2; mov d3,d0; call 0x610831c2,[d2,d3],8
@@ -436,7 +435,7 @@ def build(defaults, testfile, out):
     (out / 'rowpage.inc').write_text(page)
     (out / 'wheeldef.inc').write_text(f'.set XL_N, {len(mklabels.LABELS)}\n.set WLL, {len(wl)}\n.set XL_W0, {w0}\n'
                                       + f'.set XL_BLANK, {w0 + len(wls) - 3}\n.set XL_MK8, {8 * (len(wls) - 2)}\n.set XL_SW, {8 * (len(wls) - 1)}\n'
-                                      + ''.join(f'.set XL_{t.upper()}, {mklabels.LABELS.index(t)}\n' for t in ('Sat', 'Lum', 'Hue', 'Tint')))
+                                      + ''.join(f'.set XL_{t.upper()}, {mklabels.LABELS.index(t)}\n' for t in ('Sat', 'Lum', 'Hue', 'Tint', 'Bal')))
     fwp, fwi, boxes, dw = mkicons.sp_parts()     # the quick menu's "FILM n" (fl_sp draws it)
     assert fwp.shape[0] == mkicons.SPH == 48 and boxes[0].shape[1] % 2 == 0
     # v0.27 debug log: the build's name (firmware/VERSION, one line), written into CADLOG.TXT
@@ -481,12 +480,17 @@ def build(defaults, testfile, out):
     rp = rgbpics.streams()
     rg = ['.balign 4', 'cv_ent:', ' .long ' + ', '.join(f'cvp_d{i}' for i in range(len(rp)))]
     streams = [st for *_, st in rp]               # pictures with the same stream share its first copy
+    clr = next(i for i, p in enumerate(rp) if p[0] == 'Mix clear')    # written by the camera (cv_clrp): a header, one pair of words over and over, the last runs
+    words = struct.unpack(f'<{len(streams[clr]) // 4}I', streams[clr])
+    clr_n = (len(words) - 3) // 2
+    assert words[1:-2] == words[1:3] * clr_n and words[-1] == 0
+    rg[:0] = [f'.set CV_CLR_{k}, {v:#x}' for k, v in (('HD', words[0]), ('LO', words[1]), ('HI', words[2]), ('N', clr_n), ('END', words[-2]))]
     rg5 = [' .balign 4']                          # the Tone page's guide: entry 16 (descriptor and stream) in .ext15
     for i, (name, w, h, st) in enumerate(rp):
-        (rg if i < 16 else rg5).extend([f'cvp_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, cvp_s{streams.index(st)} + 0x40000000, 0'])
+        (rg if i < 16 else rg5).extend([f'cvp_d{i}:                          /* {name} */', f' .short 14, {w}, {h}, 8, 0, 0', f' .long {len(st)}, ' + ('CV_WRK + CW_ST' if i == clr else f'cvp_s{streams.index(st)} + 0x40000000') + ', 0'])
     rg2 = []                                      # colour mix: the Mix page's pictures (7..) live with its code (ext12)
     for i, (name, w, h, st) in enumerate(rp):
-        if streams.index(st) < i:
+        if streams.index(st) < i or i == clr:
             continue
         (rg if i < 7 else rg2 if i < 16 else rg5).extend([' .balign 4', f'cvp_s{i}:', db(st).rstrip('\n')])
     rg += [' .balign 4', 'cv_tint:', ' .long ' + ', '.join(f'{x:#010x}' for x in rgbpics.tint_argb())]   # menu-order: cv_tset's
@@ -1614,7 +1618,7 @@ def xmp_include():
 def make_xblock(out, sy, xtag):
     """Assemble the code block, link it at two bases, find the 32-bit fields that move (+delta absolute, -delta
     PC-relative to the firmware), check that relocating the first link gives the second, and pack the block."""
-    ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'],
+    ext = dict(getter=0x60063380, facade=0x60b8696a, fopen=sy['fopen'], fread=sy['fread'], fclose=sy['fclose'], malloc=0x60024068, sd_crc=sy['sd_crc'], gd_mode=sy['gd_mode'], VDESC=0xa4cf688c, VSTOCK_P=0xa4cf6210, VSTOCK_S=1660, AXIS=684, EDK=687, WL_BLK=sy['wl_blk'], ST_BAL=sy['st_bal'], HB_ITEM=sy['hb_item'], ST_ITEM=sy['ST_IT'], fx_tail=sy['fx_tail'], fx_back=sy['fx_back'], lv_skip=sy['lv_skip'],
                STATE=sy['STATE'], HMAX=sy['HMAX'], POOL=sy['POOL'], MAGIC=sy['MAGIC'], BUFIDX=0x604afdf9, sf_stock=sy['sf_stock'], LOCK=0x60075f73, UNLOCK=0x60075fbc, WINMAP=0x60071018, FLUSH=0x60070e69, free=0x6002409a,
                SEL=0x6052cf39, fwrite=0x608d4da9, PF_CAPTO=sy['pf_capto'], XM_EXT=sy['xm_ext'], EX_REC=sy['ex_rec'], EX_RK=sy['ex_rk'], E_RST=sy['e_rst'], refresh=0x611b20ea, XT_TAB=sy['xt_tab'], EMARK=680, EMAGIC=0x45334d4f,
                aget=0x603f039d, TXGET=0x604cd921, TXPF=0x604b77fb, fe_colno=sy['fe_colno'], slot_at=sy['slot_at'], jp_n=sy['jp_n'], jp_on=sy['jp_on'], jp_req=sy['jp_req'], jp_job=sy['jp_job'], jp_save=sy['jp_save'], jp_own=sy['jp_own'],

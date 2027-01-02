@@ -55,18 +55,19 @@ sp_case1:                         /* menu-order: the row pages' case too, d0 = t
  movbu (st_bal),d1                /* Balance, and the row pages (rowpages.s), which run on its footing */
  cmp 0,d1
  beq 1f
- movhu (hb_item),d1               /* Balance keeps the camera's wheel: hv_bg (hvbars.s) draws its background alone, */
- cmp ST_IT,d1                     /* dimmed, under the bars' gradients. The row pages have none: the update's */
- beq 2f                           /* 288-byte block (setting 275, published at WH_END), its word +268 = 1 asks the */
- mov (8,sp),a0                    /* display for the colour wheel (0x61135744 -> kind 6); 0, as on a row without */
- mov d0,(268,a0)                  /* one, and the camera's display update draws none (0x60b1ced8 with d0 = 1) */
-2:
- mov a3,a0                        /* v0.41-a2 (owner: "lets make these happen", Fanatic on Discord): on Balance the */
- add 4756,a0                      /* camera's "Color" and "Tint" values go too. Its wheel record (screen + 4756, */
- movbu d0,(11,a0)                 /* written by WH_UPD): +11 = 0 no front-dial group (mark, "Color", swatch), as the */
- movhu d0,(2,a0)                  /* camera's own "all colours" state; +2 = 0 no value text. (The word "Tint": xb_vl.) */
- mov 1,d1                         /* v0.41-a3 (owner on the camera: "we need to figure out how to get rid of that dial */
-1:                                /* icon on balance"): the rear-dial mark blank on Balance, the camera's otherwise */
+ mov a3,a0                        /* both: the camera's wheel record (screen + 4756, written by WH_UPD): +11 = 0 no front-dial */
+ add 4756,a0                      /* group (mark, "Color", swatch), as the camera's own "all colours" state */
+ movbu d0,(11,a0)
+ clr d1
+ movhu (hb_item),d0               /* Balance keeps the wheel (ours, hvbars.s hv_st), the rear dial's mark, "Bal" (xb_vl) and */
+ cmp ST_IT,d0                     /* its value. The row pages have none of them: */
+ beq 1f
+ clr d0
+ movhu d0,(2,a0)                  /* +2 = 0 no value text, and the update's 288-byte block (setting 275, published at */
+ mov (8,sp),a0                    /* WH_END), its word +268 = 1 asks the display for the colour wheel (0x61135744 -> kind 6): */
+ mov d0,(268,a0)                  /* 0, as on a row without one, and the camera's display update draws none (0x60b1ced8 */
+ mov 1,d1                         /* with d0 = 1); the rear dial's mark blank */
+1:
  mov d1,d0
  add -4,sp
  call sp_mark,[],0

@@ -432,23 +432,46 @@ def mixwheel():
 # Color Mix's at its highest (hvbars.s hs_xy). The rim's colors, yellow first, clockwise: LookLab's wheel's.
 HS_RIM = ('f2d600', 'f59a00', 'f05a00', 'e0102a', 'd4157a', '7a33cc', '1f5fe0', '1d96e0', '16c0d0', '18b583', '2fae3a', '9cc414')
 HS_STEPS = 11                 # a slider's, -5 to +5
+# the Split toning page's wheel (#308), in the same picture: its background from gray to SP_DIM of the band's colors, and its rings and dot
+SP_GRAY, SP_DIM = 112, 0.75     # the gray at strength 0: MX_DIM of 150. The colors at 10, as mw_gen has them
+SP_CELL = 40                  # a ring's or the dot's square
+HS_H = MX_SIZE + 2 * SP_CELL   # the picture's height: the small ones, eight in a row over the wheel: a ring in each color, a white one, the dot, a gray square
+SP_RING = ((17, 11), (16, 12), (15, 12.6))   # a ring's radii, outside and inside: black, over it white, over it its color
+SP_DOT = (8, 6.5)             # the dot's, black, then white
 HS_SLOT = 14                  # its place in the camera's table of 15 pictures. Color Mix's is 0. No page of this graphics mode uses either
 
 
 def hslwheel():
     """The numbers and tables of hvbars.s's H / S / L wheel: HS_*, hs_unit each color's direction x 1024 (x, y up), hs_rim its color on
-    the band, a pixel's word. HS_RIM / HS_BACK, in 1/16 pixels: where the band starts, and where a step's colors end, under it.
-    HS_RAD0 the first radius with colors, HS_RADB the bytes of them all."""
+    the band, a pixel's word, and white. SP_*, mw_cell: the Split toning page's (SP_* above). HS_RIM / HS_BACK, in 1/16 pixels: where the band starts, and where the colors end.
+    HS_RAD0 the first radius with colors, HS_TAB their place, past the picture, HS_TABN their bytes."""
     step = 2 * round(color_mix.MAX * MX_RS64 / 64) / (HS_STEPS - 1)
     rim = round(16 * (MX_RIM[0] - MX_RIM[1] - 0.5))
     first = 16 * (MX_IN - 1)
+    def cover(v):
+        return min(1.0, max(0.0, v + 0.5))
+
+    def cell(i):
+        """mw_cell's word 2i + 1 square pixels out: its alpha, its white, its color's part, each of 255"""
+        r = math.sqrt(2 * i + 1)
+        if r < SP_DOT[0] + 1:
+            black, white, hue = cover(SP_DOT[0] - r), cover(SP_DOT[1] - r), 0
+        else:
+            black, white, hue = (min(cover(a - r), cover(r - b)) for a, b in SP_RING)
+        alpha = max(black, white)
+        return round(255 * alpha) | round(255 * white * (1 - hue) / alpha if alpha else 0) << 8 | round(255 * hue / alpha if alpha else 0) << 16
+
+    assert 8 * SP_CELL == MX_SIZE and HS_H % 8 == 0
+    cells = [cell(i) for i in range(math.ceil((SP_RING[0][0] + 0.5) ** 2 / 2))]
     unit = [(round(1024 * math.cos(math.radians(90 - 30 * c))), round(1024 * math.sin(math.radians(90 - 30 * c)))) for c in range(12)]
     return [f' .set {n}, {v}' for n, v in (
-        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', rim), ('HS_BACK', rim + 24), ('HS_RAD0', first),
-        ('HS_RADB', 4 * 36 * ((rim + 24 - first) // 8 + 2)),
-        ('HS_STEPK', round(1024 * 256 / (16 * step))))] + \
+        ('HS_SLOT', 4 * HS_SLOT), ('HS_R0', MX_LOW), ('HS_RS64', round(64 * step)), ('HS_RIM', rim), ('HS_BACK', rim + 16), ('HS_RAD0', first),
+        ('HS_TAB', 4 * MX_SIZE * HS_H), ('HS_TABN', 4 * 48 * ((rim + 16 - first) // 16 + 2)), ('HS_H', HS_H),
+        ('HS_STEPK', round(1024 * 256 / (16 * step))),
+        ('SP_GRAY', SP_GRAY), ('SP_CELL', SP_CELL), ('SP_CELLN', len(cells)), ('SP_DOTN', math.ceil((SP_DOT[0] + 0.5) ** 2 / 2)), ('SP_DOT', 13), ('SP_GRAYN', 14), ('SP_GRAYX', 14 % 8 * SP_CELL), ('SP_GRAYY', MX_SIZE + 14 // 8 * SP_CELL),
+        ('SP_RING', round((SP_RING[0][0] + SP_RING[0][1]) / 2)))] + \
         [' .balign 4', 'hs_unit:'] + [f' .short {x}, {y}' for x, y in unit] + \
-        ['hs_rim:'] + [f' .long 0x{c}ff' for c in HS_RIM]
+        ['hs_rim:'] + [f' .long 0x{c}ff' for c in (*HS_RIM, 'ffffff')] + ['mw_cell:'] + [f' .long 0x{v:x}' for v in cells]
 
 
 def mixnumbers():

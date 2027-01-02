@@ -887,6 +887,8 @@ cv_v0:
  .set CVI_MXC, CVI0 + 13
  .set CV_WRK, 0xa0fdd000          /* the drawing's work area (uncached). #124: scratch RAM above section 6's loaded end,
                                    * after dg_b0 (not loaded: all of it is written before it is read; build.py checks the place) */
+ .set CV_TMP, CV_WRK - 0x40000000 /* its cached alias: the curves' rows and the row of pixels, which only cv_draw uses. They share no cache
+                                   * line with the stream or the save buffers, which stay uncached */
  .set CW_LO, 0                    /* u16 lo[3][300], hi[3][300]: each curve's rows at each column */
  .set CW_HI, 1800
  .set CW_ROW, 3612                /* one row of palette indices: the graph's 300 (x 0 here) */
@@ -1551,8 +1553,7 @@ cv_ic:
  mov (cv_on),a0                   /* the curve pages: our graph (rgbpics.py rgb_graph), the camera's grey one's place, */
  cmp 2,a0                         /* tinted for the page (cv_tset); the Mix page a clear one: our wheel */
  bne 142f                         /* shows through (hvbars.s hv_mx) */
- mov cv_ent + 4 * CV_CLEAR,a0
- retf [],0
+ jmp cv_clrp
 142:
  cmp 0,a0
  beq 140f
@@ -2155,8 +2156,7 @@ cv_box:
  mov (cv_on),a0                   /* the Mix page draws nothing on this layer */
  cmp 2,a0
  bne 1f
- mov cv_ent + 4 * CV_CLEAR,a0
- retf [],0
+ jmp cv_clrp
 1:
  mov mdr,d1
  cmp HS_HDRAW,d1
@@ -2311,7 +2311,7 @@ cvd_go:
  mov (36,sp),d0                   /* this channel's row ranges: all empty */
  mov 1200,d1
  mul d1,d0
- mov CV_WRK + CW_XR,a0
+ mov CV_TMP + CW_XR,a0
  add d0,a0
  mov 0x0000ffff,d0
  mov 300,d1
@@ -2409,7 +2409,7 @@ cvd_go:
  mov (16,sp),d1
  add d1,d1
  add d1,d0
- mov CV_WRK + CW_LO,a0
+ mov CV_TMP + CW_LO,a0
  add d0,a0
  movhu d2,(a0)
  movhu d3,(CW_HI,a0)
@@ -2419,7 +2419,7 @@ cvd_go:
  mov d2,d1
  asl2 d1
  add d1,d0
- mov CV_WRK + CW_XR,a0
+ mov CV_TMP + CW_XR,a0
  add d0,a0
  sub d2,d3
  inc d3
@@ -2525,13 +2525,13 @@ cvd_go:
  mov (16,sp),d0                   /* a margin row: clear, then the end points only */
  cmp 300,d0
  bcs 312f
- mov CV_WRK + CW_RP,a0
+ mov CV_TMP + CW_RP,a0
  call cv_clr,[],0
  jmp 371f
 312:
- mov CV_WRK + CW_RP,a0
+ mov CV_TMP + CW_RP,a0
  call cv_clr,[],0
- mov CV_WRK + CW_ROW,a0           /* the diagonal */
+ mov CV_TMP + CW_ROW,a0           /* the diagonal */
  mov 299,d0
  mov (16,sp),d1
  sub d1,d0
@@ -2550,13 +2550,13 @@ cvd_go:
  mul d2,d0
  mov d0,d1
  add d1,d1
- mov CV_WRK + CW_LO,a1
+ mov CV_TMP + CW_LO,a1
  add d0,a1                        /* lo[ch] */
  mov (16,sp),d2                   /* y */
  mov d2,d0
  asl2 d0
  add d0,d1
- mov CV_WRK + CW_XR,a0
+ mov CV_TMP + CW_XR,a0
  add d1,a0
  movhu (a0),d0                    /* only columns xmin..xmax can hold this row */
  movhu (2,a0),d1
@@ -2564,7 +2564,7 @@ cvd_go:
  bcs 37f
  sub d0,d1
  inc d1
- mov CV_WRK + CW_ROW,a0
+ mov CV_TMP + CW_ROW,a0
  add d0,a0
  add d0,d0
  add d0,a1
@@ -2601,6 +2601,12 @@ cvd_37:
  mov (16,sp),d1
  sub d0,d1
  mov d1,(84,sp)                   /* dy */
+ mov d1,d3                        /* no point reaches this row: the next one */
+ add CV_RS,d3
+ cmp 2 * CV_RS,d3
+ bls 401f
+ jmp 49f
+401:
  mov CV_R,d0                      /* r: CV_R, its fill grey; the selected point CV_RS, white (as the Tone page) */
  mov 20,d1
  mov (12,sp),d3
@@ -2670,7 +2676,7 @@ cvd_37:
 44:
  mov 2,d1                         /* the ring: black */
 45:
- mov CV_WRK + CW_ROW,a0
+ mov CV_TMP + CW_ROW,a0
  movbu d1,(d2,a0)
 48:
  inc d3
@@ -2684,7 +2690,7 @@ cvd_37:
  cmp 5,d0
  bcs 40b
 cvd_enc:
- mov CV_WRK + CW_RP,a2            /* the picture's row's runs (<= 16, never past its end) as tokens */
+ mov CV_TMP + CW_RP,a2            /* the picture's row's runs (<= 16, never past its end) as tokens */
  clr d3
 50:
  mov a2,a0
@@ -2741,6 +2747,8 @@ cvd_enc:
 55:                               /* colour 0: up to the next pixel of another colour (a0) or the row's end, word by */
  mov a2,a1                        /* word where aligned, then the same 16-pixel runs as above */
  add CV_PW,a1
+ mov a1,d2                        /* from here on fewer than four words are left */
+ add -15,d2
 56:
  inc a0
  cmp a1,a0
@@ -2752,7 +2760,22 @@ cvd_enc:
  cmp 0,d1
  beq 56b
  bra 58f
-57:
+57:                               /* four words at a time, then one */
+ cmp d2,a0
+ bcc 572f
+ mov (a0),d1
+ mov (4,a0),d0
+ or d0,d1
+ mov (8,a0),d0
+ or d0,d1
+ mov (12,a0),d0
+ or d0,d1
+ bne 572f
+ add 16,a0
+ bra 57b
+572:
+ cmp a1,a0
+ bcc 58f
  mov (a0),d1
  cmp 0,d1
  bne 571f
@@ -2774,6 +2797,22 @@ cvd_enc:
  sub d3,d2                        /* d2 = the length, d3 = the next run's start */
  mov d1,d3
 581:
+ mov (cv_wn),d0                   /* whole words of five clear runs at once */
+ cmp 0,d0
+ bne 585f
+584:
+ cmp 80,d2
+ bcs 585f
+ mov (cv_wp),a0
+ mov CV_CLR_LO,d0
+ mov d0,(a0)
+ mov CV_CLR_HI,d0
+ mov d0,(4,a0)
+ add 8,a0
+ mov a0,(cv_wp)
+ add -80,d2
+ bra 584b
+585:
  cmp 16,d2
  bcs 582f
  mov 15,d0
@@ -2829,6 +2868,38 @@ cv_clr:
  add 12,a0
  add -1,d1
  bne 1b
+ retf [],0
+
+/* cv_clrp (jumped to from the picture lookup, its frame): the Mix page's clear picture -> a0 = its slot. One word over and
+ * over, so it is written where cv_draw's stream goes, once (cv_dgen: CV_DCLR), and the next curve page draws its own again.
+ * Keeps d0, MDR. Uses d1. */
+ .set CV_DCLR, -2
+cv_clrp:
+ mov (cv_dgen),d1
+ cmp CV_DCLR,d1
+ beq 9f
+ mov CV_DCLR,d1
+ mov d1,(cv_dgen)
+ movm [d2,d3],(sp)
+ mov CV_WRK + CW_ST,a0
+ mov CV_CLR_HD,d1
+ mov d1,(a0)
+ add 4,a0
+ mov CV_CLR_LO,d1
+ mov CV_CLR_HI,d2
+ mov CV_CLR_N,d3
+1:
+ mov d1,(a0)
+ mov d2,(4,a0)
+ add 8,a0
+ add -1,d3
+ bne 1b
+ mov CV_CLR_END,d1                /* the last runs */
+ mov d1,(a0)
+ mov d3,(4,a0)
+ movm (sp),[d2,d3]
+9:
+ mov cv_ent + 4 * CV_CLEAR,a0
  retf [],0
 
 /* cv_tok: `call cv_tok,[d2,d3],12`, d0 = a 12-bit token: packed five a 64-bit word (cv_wl / cv_wh, cv_wn of them),

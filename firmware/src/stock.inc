@@ -11,3 +11,4 @@
  .set BKT_HALF, 0x60042e2a        /* u16 read before and after an ART BKT frame's profile goes in */
  .set JOB_REQUEST, 0x604b6d86     /* the camera's own callback, at +0 of every request made for a photo's job */
  .set SEC_READY, 0xa32de58c       /* bit id - 1: section id is in (set at 0x60046064) */
+ .set GFX_HEAP, 0x6303a340         /* the list of the graphics engine's memory areas (0x617b6fad): +4 the first one */

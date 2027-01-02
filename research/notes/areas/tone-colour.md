@@ -1,6 +1,6 @@
 ---
 area: tone-colour
-through: 2027-01-01
+through: 2027-01-02
 ---
 
 # Tone and color
@@ -23,6 +23,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - CURVES.BIN gives each film its built-in curves and mix (v1), and grain, Halation Radius and swap (v2). A part the user edits stops following the film until its reset (emulator, [v1](../2026-11-15-v0-30-test-9-curves-bin-each-film-s-built-in.md), [v2](../2026-12-01-card-grain-cg1-film-grain-grain-size-and.md)).
 - A CURVES.BIN that matches none of the films is not taken (camera-tested, [#125](../2026-11-30-125-a-card-s-curves-bin-for-other-films.md)).
 - The color wheel page draws its own round wheel, one shared band over a background for each of Hue, Saturation and Luminance, all in one picture painted when the page opens. Its dots run from 40 to 128 px (camera-tested with the SD card build, [round H/S/L wheel](../2027-01-01-hsl-round-wheel.md)).
+- The Split Tone page draws its own round wheel with the H/S/L wheel's band: the chosen tint a dot, the other a ring, and on Balance a line between two rings with a white dot at the value (camera-tested, [round Split Tone wheel](../2027-01-01-split-tone-round-wheel.md)).
 - The color wheel opens on Hue, and INFO steps Hue, Saturation, Luminance (camera-tested, [opens on Hue](../2026-12-15-hsl-row-opens-on-hue.md)).
 - Hue turns all 12 colors about 6 degrees a step, 30 at ±5, through `hue_tab` (camera-tested, [test 4](../2026-12-15-172-even-hue-steps-test-4-camera-result.md)). The bar's gradients use the same 6 degrees (camera-tested, [gradients](../2026-12-16-172-hue-gradients-camera-result.md)).
 - The bars' sliders are OpenVG gradients drawn by the second CPU. The Hue and Luminance sliders show their steps at Saturation -1 or more (camera-tested, [gradient bars](../2026-12-14-hsl-gradient-bars-camera-result.md)).
@@ -41,6 +42,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 | `mx_go` (`.hook_mx` 0x6051485a), the matrix | `.ext16` | camera-tested | [RGB curves and mix](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
 | Color Mix wheel: `mx_pub` (CPU 0) publishes the dots. `hv_wbg`, `hv_mx`, `mw_img`, `mw_gen` (CPU 1) draw. Tables from `mixwheel()` | colourmix.inc, hvbars.s, `firmware/rgbpics.py` | camera-tested | [wheel](../2026-12-23-color-mix-wheel-as-one-picture.md) |
 | H/S/L wheel: `hv_hsl` (CPU 0) publishes the step in `hv_fld`. `hv_wbg`, `hv_hs`, `hs_xy`, `mw_gen` (CPU 1) draw. Tables from `hslwheel()` | hvbars.s, `firmware/rgbpics.py` | camera-tested | [round H/S/L wheel](../2027-01-01-hsl-round-wheel.md) |
+| Split Tone wheel: `hv_split` (CPU 0) publishes the tints and Balance in `hv_sp`. `hv_st`, `hv_cell` (CPU 1) draw. The picture's part 0 and its small pictures: `mw_gen`, `mw_cells`. `mw_img` keeps one wheel in memory, with the colors of one H/S/L step or of Split Tone | hvbars.s, `firmware/rgbpics.py` | camera-tested | [round Split Tone wheel](../2027-01-01-split-tone-round-wheel.md) |
 | `mx_mat` (the matrix), `mx_new` (older values to today's), `mixnum.inc` and `mixmat.inc` from `research/sl-steps/color_mix.py` | colourmix.inc, `.ext15` | camera-tested (SD card build) | [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md) |
 | Packed curve value 13 (`CV_MARK`) = 1: the slot's mix is in today's steps. Set in `cv_pk`, read in `cv_load`, 0 in RAM | rgbcurves.inc | camera-tested (SD card build) | [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md) |
 | Header digits 8, 9 and 10: `mx_val`, `mx_wd`, `cv_ic` | colourmix.inc, rgbcurves.inc | camera-tested (SD card build) | [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md) |
@@ -65,6 +67,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - The guide plane shows palette entries 0..127 only. Do not read the VSC registers over USB: the camera dropped off ([palette](../2026-12-14-guide-palette-128-and-up-not-shown.md)).
 - A page redraw needs only the cursor (2197 + k) or the panel mode (2191) written with its own value. Writing the sector or H&S id costs a third more ([wheel](../2026-11-17-the-color-wheel-s-dial-click-cost-and-a.md), [Mix](../2026-11-18-the-mix-page-s-dial-click-cost-and-a-cheaper.md)).
 - The wheel editor keeps its own copies of the cursor. A cursor write alone does not move the dials ([dials after INFO](../2026-12-14-split-tone-dials-after-info-and-the-color-swatch.md)).
+- Work buffers of a drawing routine go in cached memory, only the finished stream uncached ([drawing cost](../2027-01-02-picture-profile-pages-drawing-cost.md)).
 - om-emu does not run CPU 1's renderer or the photo pipeline. Disassemble a changed renderer hook before it goes on a card: one bad build froze the camera ([Reset hint](../2026-12-15-reset-hint-hidden-by-the-band-and-viewfinder-styles-1-and-2.md)).
 - Do not put the camera's wheel art under the Color Mix dots: its colors do not match the mix. Do not build many paths and paints a dial click: the version that did restarted the camera, cause not proven ([wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
 - Measure hue on RAW copies developed in the camera, not on separate photos of a screen: the screen drifts by up to 10 degrees ([RAW check](../2026-12-15-172-even-hue-steps-raw-check.md)).
@@ -105,3 +108,4 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - `2026-12-31` LookLab's light curve fitted again ([light curve](../2026-12-31-light-curve-fitted-again-on-raw-copies.md)).
 - `2027-01-01` #306: the round Color Mix wheel with rings, ticks and joined dots (SD card build camera-tested, [round wheel](../2027-01-01-color-mix-round-wheel.md)).
 - `2027-01-01` #307: the round H/S/L wheel with each step's own colors (camera-tested with the SD card build, [round H/S/L wheel](../2027-01-01-hsl-round-wheel.md)).
+- `2027-01-01` #308: the round Split Tone wheel with both tints and Balance (camera-tested, [round Split Tone wheel](../2027-01-01-split-tone-round-wheel.md)).

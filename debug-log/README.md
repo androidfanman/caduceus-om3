@@ -70,6 +70,7 @@ These numbers have a meaning of their own:
 | `controls` | `fn_lever=8` is lever position 2 |
 | `peaking` | `half_press` 0 Off, 1 Keep on, 2 Half-press only. `hooks` and `peak_sign` 1 in place, 2 the camera's bytes differ, 0 none |
 | `photo-passes` | `max_at_photo` is the photo that took `max_ms`. `cpu_grain` counts the photos whose grain the slower fallback drew. `no_aspect` counts the Border and Halation passes that could not find the photo's aspect: such a photo has no border |
+| `graphics-memory` | The largest free block of the graphics engine's memory, seen as the color wheel's pages are drawn: `block_kb` the last time, `low_kb` the lowest since power-on |
 | `halation-photos` | `waited` counts the photos that waited for the glow of another photo. `no_glow` counts the photos left without a glow: they waited 3 seconds, or they are High Res Shot photos |
 | `film-iso` | `code` 0 not looked for yet, 1 loaded, 2 no file, 3 to 5 could not be loaded, 6 made for another firmware. `file` 1 valid, 2 bad, 0 none |
 
