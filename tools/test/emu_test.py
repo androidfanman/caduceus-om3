@@ -59,6 +59,8 @@ PHOTO_MODE = 0x01                                # P's mode code, so the photo p
 # output offset (+180): g1 / g2 put it there, after the clamp, and capped the highlights (camera, 2026-11-16).
 GRAINMIX = 'grain-mix-keeps-the-highlights'
 MIXWHEEL = 'mix-page-wheel-painted-as-designed'
+HSLWHEEL = 'hsl-page-wheels-painted-as-designed'
+HSLDOTS = 'hsl-page-dots-at-their-values-inside-the-rim'
 PHOTOCODE = 'photo-code-om32-carries-every-picture-mode-row'
 PHOTOSWAP = 'photo-code-om32-carries-channel-swap'
 # crop round 5: cr_trim (the live histogram's main area at Set_Histogram_CalcMode's entry, crop.s cr_dhm) called
@@ -623,7 +625,8 @@ HV_IS = lambda kind, cols, stream: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.
                                     f'expect:pxdiff:177,554,157,525 '
                                     f'expect:mem:{{hv_buf}}={U32(kind)} expect:mem:{{hv_buf}}+4*={stream[:16].hex()} '
                                     f'expect:mem:{{hv_buf}}+8*={"".join(U32(x) for x in mkhbar.hv_body(cols))}')
-HV_HSL = lambda c, h, s, l, axis: HV_IS(1, mkhbar.hsl_colours(c, h, s, l), mkhbar.stream(c, h, s, l, axis, _HB))
+HV_HSL = lambda c, h, s, l, axis: (HV_IS(1, mkhbar.hsl_colours(c, h, s, l), mkhbar.stream(c, h, s, l, axis, _HB))
+                                   + f' expect:mem:{{hv_fld}}={U32({2: 0, 0: 1, 1: 2}[axis])}')   # the wheel's background: Hue, Saturation, Luminance
 HV_ST = lambda sc, ss, hc, hs, b, mode, cur=None: HV_IS(3 if mode == 2 else 2, mkstwheel.split_colours(sc, ss, hc, hs, b, mode, cur),
                                              mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
 HV_OFF = 'expect:mem:{hv_buf}=00000000'
@@ -4603,8 +4606,8 @@ TESTS = {
     ],
     # hsl-swatches: a row page (its own picture in the bars' buffers) paints no bar colours; the H / S / L bar's come back
     'colour-bars-not-painted-on-row-pages': [
-        Boot(f'{OPEN_WHEEL} {HV_HSL(0, 0, 0, 0, 0)} {PM_MOVE("Color wheel", "Halation")} {HV_OFF} '
-             f'{PM_MOVE("Halation", "Color wheel")} {HV_HSL(0, 0, 0, 0, 0)} poweroff'),
+        Boot(f'{OPEN_WHEEL} {HV_HSL(0, 0, 0, 0, 2)} {PM_MOVE("Color wheel", "Halation")} {HV_OFF} '
+             f'{PM_MOVE("Halation", "Color wheel")} {HV_HSL(0, 0, 0, 0, 2)} poweroff'),
     ],
     # hsl-swatches (owner: the H/S/L and Split Tone hints sat closer to the band than the other pages' titles): the
     # hints' word and INFO key on the titles' line (docs/DESIGN.md B2), Halation's title rows 460..493: ink there, the
@@ -5452,25 +5455,68 @@ def run_grainmix(emu, build, out, card0):
     return GRAINMIX, errors
 
 
+def wheel_call(build, name, dest, wheel):
+    """run_ncall's call of mw_gen: the picture of `wheel` (0 Color Mix's, or the address of an H / S / L step's table) to dest."""
+    import rgbpics as rp
+    size, block = 4 * rp.MX_SIZE ** 2, 0x10000
+    return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': 1, 'regs': {'a0': dest, 'd0': wheel},
+            'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f03c']],
+            'read': [[dest + a, min(block, size - a)] for a in range(0, size, block)]}
+
+
+def wheel_grid():
+    """A wheel picture's pixels: x, y (up), the radius, the angle, and a shape's coverage from its distance inside."""
+    import numpy as np
+    import rgbpics as rp
+    y, x = np.mgrid[0:rp.MX_SIZE, 0:rp.MX_SIZE] - (rp.MX_SIZE - 1) / 2
+    return x, y, np.hypot(x, y), np.degrees(np.arctan2(y, x)), lambda v: np.clip(v + 0.5, 0, 1)
+
+
+def wheel_errors(result, color, alpha, parts, lines):
+    """mw_gen's picture against the background color / alpha with each (coverage, color) of parts over it, then the round
+    edge and its shadow. lines: {name: (where, the most it may be off)}, too few pixels to show in the whole picture's averages."""
+    import numpy as np
+    import rgbpics as rp
+    n, (_, _, r, _, cover), errors = rp.MX_SIZE, wheel_grid(), []
+    got = np.frombuffer(bytes.fromhex(''.join(result['mem'])), np.uint8).reshape(n, n, 4)[..., ::-1].astype(float)
+    for part, value in parts:
+        new = alpha + (1 - alpha) * part
+        color = (color * (alpha * (1 - part))[..., None] + value * part[..., None]) / np.maximum(new, 1e-6)[..., None]
+        alpha = new
+    edge = rp.MX_RIM[0]
+    inside, (dark, reach, power) = cover(edge - r), rp.MX_SHADOW
+    new = alpha * inside + (1 - inside) * dark * np.clip(1 - (r - edge) / reach, 0, 1) ** power
+    color = color * (alpha * inside / np.maximum(new, 1e-6))[..., None]
+    alpha = new
+    def off(where):
+        """how far off the picture is there, on average: its color, its alpha"""
+        return abs(got[..., :3] - color).max(-1)[where & (alpha > 0.1)].mean(), abs(got[..., 3] - 255 * alpha)[where].mean()
+    for name, (where, most) in {'the whole picture': (r < 200, 1.5), **lines}.items():
+        if max(off(where)) > most:
+            errors.append(f'{name}: color {off(where)[0]:.1f}, alpha {off(where)[1]:.1f} off on average')
+    if got[..., 3][r < rp.MX_IN - 1].any():
+        errors.append('the middle is not clear')
+    if (got[..., 3][(r > rp.MX_IN + 1) & (r < edge - 1)] < 255).any():
+        errors.append('the background is see-through')
+    return errors
+
+
 def run_mixwheel(emu, build, out, card0):
     """mw_gen's picture of the Color Mix wheel against the same wheel from its geometry (rgbpics.py's numbers)."""
     import numpy as np
     import rgbpics as rp
     d = out / MIXWHEEL
     d.mkdir(parents=True, exist_ok=True)
-    n, dest, block = rp.MX_SIZE, 0x70000000, 0x10000
-    size = 4 * n * n
-    spec = [{'name': 'wheel', 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': 1, 'regs': {'a0': dest},
-             'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f034']],
-             'read': [[dest + a, min(block, size - a)] for a in range(0, size, block)]}]
+    n, dest = rp.MX_SIZE, 0x70000000
+    spec = [wheel_call(build, 'wheel', dest, 0)]
     # mw_img with stand-ins for the painting and the graphics engine: one that refuses the picture is asked once
     sym, slots = elf_symbols(build / 'p.elf'), ['0x62f490d4', '0x62f49110']
     create = lambda v: ['0x617b552c', 'fccc' + v.to_bytes(4, 'little').hex() + 'dff024']        # mov v,d0; ret [d2,d3,a2,a3],36
-    stubs = [[f"{sym['mw_gen']:#x}", 'dff034'], ['0x6104e12a', 'fcdc' + dest.to_bytes(4, 'little').hex() + 'df8008']]
+    stubs = [[f"{sym['mw_gen']:#x}", 'dff03c'], ['0x6104e12a', 'fcdc' + dest.to_bytes(4, 'little').hex() + 'df8008']]
     clear = [[a, '00000000'] for a in slots]
     no_memory = ['0x6104e12a', 'fcdc00000000df8008']                        # mov 0,a0; ret [d2],8
     def ask(name, *mem):
-        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 1000, 'count': [f"{sym['mw_gen']:#x}"], 'read': [[a, 4] for a in slots],
+        return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 1000, 'regs': {'d0': 0, 'd1': 0}, 'count': [f"{sym['mw_gen']:#x}"], 'read': [[a, 4] for a in slots],
                 'mem': [['B', 'dd'], ['B+1', f"={sym['mw_img']:#x}-B"], ['B+5', 'f024'], *mem]}
     handle, refused, invalid = 0x5000, 0x1004, 0x1001
     # result, handle, paintings, memory
@@ -5489,10 +5535,7 @@ def run_mixwheel(emu, build, out, card0):
         seen = (int(o['regs']['d0'], 16), image, o['count'][0], memory)
         if seen != want:
             errors.append(f'picture {name}: result, handle, paintings, memory {seen}, not {want}')
-    got = np.frombuffer(bytes.fromhex(''.join(res['wheel']['mem'])), np.uint8).reshape(n, n, 4)[..., ::-1].astype(float)
-    y, x = np.mgrid[0:n, 0:n] - (n - 1) / 2
-    r, deg = np.hypot(x, y), np.degrees(np.arctan2(y, x))
-    cover = lambda v: np.clip(v + 0.5, 0, 1)
+    x, y, r, deg, cover = wheel_grid()
     color = np.zeros((n, n, 3))
     steps = np.linspace(-60, 60, 241)
     for j, middle in enumerate(rp.MX_ANG):
@@ -5518,28 +5561,105 @@ def run_mixwheel(emu, build, out, card0):
         over = cover(black - at) * (along >= 0)
         parts.append((over, (255 * cover(half - at) / np.maximum(over, 1e-6))[..., None]))
         ticks = np.maximum(ticks, over)
-    for part, value in parts:
-        new = alpha + (1 - alpha) * part
-        color = (color * (alpha * (1 - part))[..., None] + value * part[..., None]) / np.maximum(new, 1e-6)[..., None]
-        alpha = new
-    edge = rp.MX_RIM[0]
-    inside, (dark, reach, power) = cover(edge - r), rp.MX_SHADOW
-    new = alpha * inside + (1 - inside) * dark * np.clip(1 - (r - edge) / reach, 0, 1) ** power
-    color = color * (alpha * inside / np.maximum(new, 1e-6))[..., None]
-    alpha = new
-    def off(where):
-        """how far off the picture is there, on average: its color, its alpha"""
-        return abs(got[..., :3] - color).max(-1)[where & (alpha > 0.1)].mean(), abs(got[..., 3] - 255 * alpha)[where].mean()
-    # the lines hold too few pixels to show in the whole picture's averages
-    for name, where, most in (('the whole picture', r < 200, 1.5), ('the inner ring', rings[0] > 0.3, 12), ('the outer ring', rings[1] > 0.3, 12),
-                              ('the ticks', ticks > 0.5, 25)):
-        if max(off(where)) > most:
-            errors.append(f'{name}: color {off(where)[0]:.1f}, alpha {off(where)[1]:.1f} off on average')
-    if got[..., 3][r < rp.MX_IN - 1].any():
-        errors.append('the middle is not clear')
-    if (got[..., 3][(r > rp.MX_IN + 1) & (r < edge - 1)] < 255).any():
-        errors.append('the background is see-through')
-    return MIXWHEEL, errors
+    return MIXWHEEL, errors + wheel_errors(res['wheel'], color, alpha, parts, {
+        'the inner ring': (rings[0] > 0.3, 12), 'the outer ring': (rings[1] > 0.3, 12), 'the ticks': (ticks > 0.5, 25)})
+
+
+def run_hslwheel(emu, build, out, card0):
+    """mw_gen's three H / S / L wheels against the same ones from their geometry: in each color's 30 degrees the step's 11 colors,
+    the other two at 0 (card/mkhbar.py rgba), from the inner ring to the highest dot, and the rim."""
+    import numpy as np
+    import rgbpics as rp
+    d = out / HSLWHEEL
+    d.mkdir(parents=True, exist_ok=True)
+    tab, dest = elf_symbols(build / 'p.elf')['hs_tab'], 0x70000000
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall',
+                    [wheel_call(build, name, dest, tab + 12 * 12 * 4 * f) for f, name in enumerate(('Hue', 'Saturation', 'Luminance'))])
+    if isinstance(res, str):
+        return HSLWHEEL, [res]
+    x, y, r, deg, cover = wheel_grid()
+    section = ((90 - deg + 15) // 30 % 12).astype(int)
+    half, white, opaque = rp.MX_RING
+    rings = [opaque * cover(half - abs(r - at)) for at in (rp.MX_IN, rp.MX_R)]
+    div, gray, line = rp.MX_DIV
+    away = np.radians((deg - 15) % 30)
+    away = r * np.sin(np.minimum(away, np.radians(30) - away))      # from the nearest line between two sections
+    lines = line * cover(div - away) * (r >= rp.MX_IN)
+    errors = []
+    for f, name in enumerate(res):
+        color = np.zeros((*r.shape, 3))
+        for c in range(12):
+            steps = np.array([(mkhbar.rgba(c, *(v if i == f else 0 for i in range(3))) >> np.array([24, 16, 8])) & 255 for v in range(-5, 6)])
+            rim = np.array(list(bytes.fromhex(rp.HS_RIM[c])))
+            for i in range(3):
+                inside = np.interp(r, np.linspace(30, 128, 11), steps[:, i])
+                at = cover(r - rp.MX_RIM[0] + rp.MX_RIM[1])
+                color[..., i] = np.where(section == c, inside * (1 - at) + rim[i] * at, color[..., i])
+        errors += [f'{name}: {e}' for e in wheel_errors(res[name], color, cover(r - rp.MX_IN), [*((g, white) for g in rings), (lines, gray)], {
+            'the inner ring': (rings[0] > 0.3, 12), 'the outer ring': (rings[1] > 0.3, 12), 'the lines': (lines > 0.3, 20)})]
+    return HSLWHEEL, errors
+
+
+def run_hsldots(emu, build, out, card0):
+    """What hv_wbg (CPU 1's renderer, run here with the graphics engine's calls stubbed) draws on the H / S / L page: the step's
+    picture, the line's 13 points, then each dot, the chosen color's 11 steps and its dot, 30 pixels out at -5, 79 at 0 and
+    128 at +5. Without one chosen color, or off the page, the camera's own wheel."""
+    d = out / HSLDOTS
+    d.mkdir(parents=True, exist_ok=True)
+    sym, log, hx = elf_symbols(build / 'p.elf'), 0x70800000, lambda f, *v: struct.pack('<' + f, *v).hex()
+    # the log: a count pointer, then a picture's number (d1; the wheel's handle, d0), a0, a1 for each one drawn
+    def logs(store, end):
+        return f'fca2{hx("I", log)}{store}f83204f83608220cfc88{hx("I", log)}{end}'
+    leave = {'vg_seti': 'dfc00c', 'vg_ident': 'df0004', 'vg_trans': 'dfc00c', 'vg_scale': 'dfc00c', 'vg_setf': 'dfc00c',
+             'vg_setcolor': 'dfc00c', 'vg_setpaint': 'dfc00c', 'vg_draw': 'dfe014', 'vg_modify': 'dff01c',
+             'vg_dsub': logs('62', 'dff020'), 'wh_sprite': logs('66', 'dfe020')}
+    stubs = [[f'{sym[k]:#x}', v] for k, v in leave.items()]
+    values, handles = [0, 10, 5, 3, 7, 5, 1, 9, 5, 4, 6, 8], [0x5002, 0x5003, 0x5004]
+    def case(name, field, chosen, kind, center, scale):
+        frame = bytearray(512)
+        struct.pack_into('<ff', frame, 28, center, scale)
+        return {'name': name, 'pc': f"{sym['hv_wbg']:#x}", 'stop': [f"{sym['c3d_wheel_end']:#x}", f"{sym['c3d_wheel_bg']:#x}"], 'max': 60000,
+                'regs': {'sp': 'B', 'd0': 2, 'd1': 350, 'a0': 0, 'a1': 0},
+                'mem': [*stubs, ['B', frame.hex()], ['B+36', '=B+0x300'], ['B+40', '=B+0x30c'], ['B+0x300', f'{chosen:02x}'],
+                        ['B+0x30c', bytes(values).hex()], [f'{log:#x}', hx('I', log + 4)],
+                        ['0x62f490dc', hx('3I', *handles)], [f"{sym['hv_mxs'] + 0x40000000:#x}", hx('I', 0)],
+                        [f"{sym['hv_buf'] + 0x40000000:#x}", hx('I', kind)], [f"{sym['hv_fld'] + 0x40000000:#x}", hx('I', field)]],
+                'read': [['B+204', 104], [log, 4 + 12 * 30]]}
+    rear = (694.0, 1.0)                                              # the wheel's center x, its horizontal scale
+    cases = {'Hue, yellow': (0, 0, 1, *rear), 'Saturation, red': (1, 3, 1, *rear), 'Luminance, last color': (2, 11, 1, *rear),
+             'viewfinder': (0, 5, 1, 614.0, 0.75), 'no one color': (0, 255, 1, *rear), 'another page': (0, 0, 2, *rear)}
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', [case(n, *c) for n, c in cases.items()])
+    if isinstance(res, str):
+        return HSLDOTS, [res]
+    errors = []
+    for name, (field, chosen, kind, center, scale) in cases.items():
+        raw = bytes.fromhex(res[name]['mem'][1])
+        count = (struct.unpack_from('<I', raw)[0] - log - 4) // 12
+        drawn = [struct.unpack_from('<Iff', raw, 4 + 12 * i) for i in range(max(0, min(count, 30)))]
+        stock = chosen == 255 or kind != 1
+        end = int(res[name]['regs']['pc'], 16)
+        if end != sym['c3d_wheel_bg' if stock else 'c3d_wheel_end']:
+            errors.append(f'{name}: ends at {end:#x}')
+            continue
+        if stock:
+            if [x[0] for x in drawn] != [350]:
+                errors.append(f"{name}: not the camera's wheel: {drawn}")
+            continue
+        def place(c, v, left=0.0, down=0.0):
+            a, out_ = math.radians(90 - 30 * c), 30 + 9.8 * v
+            return center + (out_ * math.cos(a) + left) * scale, 300 + out_ * math.sin(a) + down
+        want = [(351 + c, *place(c, v, -10, -14)) for c, v in enumerate(values)]
+        want += [(375, *place(chosen, v, -5, -11)) for v in range(11)]
+        want += [(363 + chosen, *place(chosen, values[chosen], -10, -14))]
+        if [x[0] for x in drawn] != [handles[field], *(w[0] for w in want)]:
+            errors.append(f'{name}: pictures {[x[0] for x in drawn]}')
+            continue
+        points = struct.unpack('<26f', bytes.fromhex(res[name]['mem'][0]))
+        for what, got, at in [*((w[0], g[1:], w[1:]) for g, w in zip(drawn[1:], want)),
+                              *((f'point {i}', points[2 * i:2 * i + 2], place(i % 12, values[i % 12])) for i in range(13))]:
+            if max(abs(p - q) for p, q in zip(got, at)) > 1.2:          # whole pixels twice: the radius, the place
+                errors.append(f'{name}: {what} at {got}, not {at}')
+    return HSLDOTS, errors
 
 
 def run_crophist(emu, build, out, card0):
@@ -8586,7 +8706,7 @@ DIRECT = {VBTNS: run_vbtns, VBTNOLD: run_vbtnold, MIXHALF: run_mixhalf, AKHALF: 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, HSLWHEEL, HSLDOTS, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -8628,7 +8748,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATIONTWO, HALATIONWAIT, HALATIONNOGLOW, HALATIONRADIUS, HALATIONBORDER, HALATIONFLAG, BORDER, ENGINE, DIAL, VIDEO, GRAINMIX, MIXWHEEL, HSLWHEEL, HSLDOTS, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -8674,6 +8794,10 @@ def main():
                 return run_photoswap(emu, build, d, card0)
             if n == MIXWHEEL:
                 return run_mixwheel(emu, build, d, card0)
+            if n == HSLWHEEL:
+                return run_hslwheel(emu, build, d, card0)
+            if n == HSLDOTS:
+                return run_hsldots(emu, build, d, card0)
             if n == GRAINMIX:
                 return run_grainmix(emu, build, d, card0)
             if n == CROPHIST:

@@ -21,6 +21,8 @@ hv_buf:
  .long 0, 0, 0
 hv_style:                         /* bz_evq's answer at the bar's last new picture (hv_pub): 1 = viewfinder Styles 1 / 2, */
  .long 0                          /* whose windows are at the rear screen's places on the view (camera, 2026-12-15) */
+hv_fld:                           /* the H / S / L page's step (hv_hsl): 0 Hue, 1 Saturation, 2 Luminance */
+ .long 0
 hv_sa:
  .space 3 * HV_SLEN
 hv_sb:
@@ -101,6 +103,8 @@ hv_hsl:
  mov (24,sp),a1
  call hv_pix,[d2,d3],12
  call hv_sw,[d2,d3,a2,a3],20
+ movbu (hb_val + 3),d0
+ mov d0,(hv_fld + HV_UC)
  clr d0
 1:                                /* H: v, s, l */
  mov d0,(8,sp)
@@ -546,22 +550,35 @@ hv_bg:
  jmp vg_seti
 
 /* hv_wbg <- command 13's wheel drawing (0x61050dbf: the background picture's `call wh_sprite,[d2,d3,a2],32`): that call,
- * except on the Color Mix page, which draws a wheel of its own instead (hv_mx). d0, d1, a0, a1, a2 are the call's or
- * read after it, d2 is not. */
+ * except on the two pages that draw a wheel of their own instead: Color Mix (hv_mx), and H / S / L (hv_hs) with one
+ * color chosen. Not hv_c13's test of the guide's buffer: it fails while a new bar is made and at the half-press, and the
+ * camera's wheel would show for a frame. d0, d1, a0, a1, a2 are the call's or read after it, d2, d3, a3 are not. */
 hv_wbg:
  mov (hv_mxs + HV_UC),d2
  cmp 0,d2
  bne hv_mx
+ mov (hv_buf + HV_UC),d2
+ cmp 1,d2
+ bne 1f
+ mov (36,sp),a3
+ movbu (a3),d2
+ cmp 12,d2
+ bcs hv_hs
+1:
  call wh_sprite,[d2,d3,a2],32
  jmp c3d_wheel_bg
 
-/* hv_mx <- hv_wbg (CPU 1) on the Color Mix page: our wheel's picture (mw_img, painted once each time the view opens), a
- * line joining the three dots, white on black (the stock shape's path, its dark line paint, and its white fill's paint,
- * opaque while the line is drawn), then the camera's own red, green and blue dots, the chosen one last in its selected
- * look; on to the drawing's epilogue. On the renderer's own frame: (28,sp) the center's x, (32,sp) the horizontal scale,
- * (204..307,sp) its 13 path points; (4..24,sp) free. The surface's y runs up, the center at 300. */
+/* Both wheels draw on the renderer's own frame: (28,sp) the center's x, (32,sp) the horizontal scale, (36,sp) -> the
+ * chosen color, (40,sp) -> the 12 colors' values (0..10), (204..307,sp) the 13 points of its path; (4..24,sp) free. The
+ * surface's y runs up, the center at 300. */
  .set HV_MXPT, 204
  .set HV_MXSEL, 12                /* a dot picture's selected look: this many on */
+ .set HV_DOT0, 351                /* the 12 colors' dots, yellow first, clockwise */
+ .set HV_STEP, 375                /* the small dot of a step */
+ .equ HV_DOTX, 0xc1200000         /* -10.0, -14.0: a dot's picture from its middle */
+ .equ HV_DOTY, 0xc1600000
+ .equ HV_STEPX, 0xc0a00000        /* -5.0, -11.0: a step's */
+ .equ HV_STEPY, 0xc1300000
  .equ HV_MWY, 0x430c0000          /* 140.0 = 300 - MW_SIZE / 2 */
  .equ HV_MWX, 0xc3200000          /* -160.0 */
  .equ HV_EDGEW, 0x40a00000        /* 5.0, the line with its black edge */
@@ -571,56 +588,22 @@ hv_wbg:
  .set VG_JOIN, 0x1112
  .set VG_JOIN_MITER, 0x1800
  .set VG_JOIN_BEVEL, 0x1802       /* no spikes past the dots where two lines meet at a sharp angle */
+
+/* hv_mx <- hv_wbg (CPU 1) on the Color Mix page: our wheel's picture, a line joining the three dots, then the camera's own
+ * red, green and blue dots, the chosen one last in its selected look; on to the drawing's epilogue. */
 hv_mx:
- call mw_img,[d2,d3,a2,a3],36
- cmp 0,d0
- beq 1f                           /* no memory for it: the lines and dots alone */
- mov d0,d2
- mov 0x1100,d0
- mov 0x1401,d1
- call vg_seti,[d2,d3],12
- call vg_ident,[],4
- mov (32,sp),d0
- mov HV_MWX,d1
- call f_mul,[],0
- mov (28,sp),d1
- call f_add,[],0
- mov HV_MWY,d1
- call vg_trans,[d2,d3],12
- mov (32,sp),d0
- mov 0x3f800000,d1
- call vg_scale,[d2,d3],12
- mov MW_SIZE,d0
- mov d0,(4,sp)
- mov d2,d0
+ clr d0
  clr d1
- mov 0,a0
- mov MW_SIZE,a1
- call vg_dsub,[d2,d3,a2,a3],32
-1:
- mov 0x1100,d0
- mov 0x1400,d1
- call vg_seti,[d2,d3],12
- call vg_ident,[],4
+ call hv_pic,[d2,d3,a2,a3],28
  mov sp,a2                        /* red, green, blue */
  add HV_MXPT,a2
  mov hv_mxs + 8 + HV_UC,a3
  mov 3,d2
 2:
  mov (a3),d0
- call f_i2f,[],0
- mov (32,sp),d1
- call f_mul,[],0
- mov (28,sp),d1
- call f_add,[],0
- call f_round,[d2,d3],12
- mov d0,(a2)
- mov (4,a3),d0
- add 300,d0
- call f_i2f,[],0
- mov d0,(4,a2)
+ mov (4,a3),d1
+ call hv_at,[d2,d3],16
  add 8,a3
- add 8,a2
  add -1,d2
  bne 2b
  mov 10,d2                        /* the path's other points: round again, and to its start */
@@ -632,38 +615,10 @@ hv_mx:
  add 8,a2
  add -1,d2
  bne 1b
- mov (WH_PATH),d0
- clr d1
  mov sp,a0
  add HV_MXPT,a0
- mov 13,a1
- call vg_modify,[d2,d3,a2,a3],28
- mov VG_JOIN,d0
- mov VG_JOIN_BEVEL,d1
- call vg_seti,[d2,d3],12
- mov (WH_LINE),d2
- mov HV_EDGEW,d1
- call hv_mxl,[],4
- mov (WH_FILL),d0
- mov HV_WHITE,d1
- call vg_setcolor,[d2,d3],12
- mov (WH_FILL),d2
- mov HV_LINEW,d1
- call hv_mxl,[],4
- mov (WH_FILL),d0                 /* the color wheel's page fills its shape with it */
- mov HV_FILL,d1
- call vg_setcolor,[d2,d3],12
- mov VG_JOIN,d0
- mov VG_JOIN_MITER,d1
- call vg_seti,[d2,d3],12
- mov 0x1100,d0
- mov 0x1401,d1                    /* IMAGE_USER_TO_SURFACE */
- call vg_seti,[d2,d3],12
- mov 0xc1200000,d0                /* a dot's center in its picture: 10 (scaled), 14 */
- mov (32,sp),d1
- call f_mul,[],0
- mov d0,(8,sp)
- mov (hv_mxs + 4 + HV_UC),d0      /* the chosen color, 0..2 */
+ call hv_line,[d2],8
+ mov (hv_mxs + 4 + HV_UC),d0      /* the chosen color (0..2): the one after it first, itself last */
  cmp 3,d0
  bcs 3f
  clr d0
@@ -673,7 +628,7 @@ hv_mx:
  mov 3,d0
  mov d0,(20,sp)
 4:
- mov (16,sp),d0                   /* the next color: the two others, then the chosen one */
+ mov (16,sp),d0
  inc d0
  cmp 3,d0
  bcs 5f
@@ -695,25 +650,224 @@ hv_mx:
  bne 6f
  add HV_MXSEL,d3
 6:
- mov (4,a2),d0
- mov 0xc1600000,d1
- call f_add,[],0
- mov d0,a3
- mov (a2),d0
- mov (8,sp),d1
- call f_add,[],0
- mov d0,a0
- mov a3,a1
- mov (32,sp),d0
- mov d0,(4,sp)
- mov 2,d0
- mov d3,d1
- call wh_sprite,[d2,d3,a2],32
+ mov d3,d0
+ mov HV_DOTX,d1
+ mov HV_DOTY,a0
+ call hv_dot,[d2,d3],20
  mov (20,sp),d0
  add -1,d0
  mov d0,(20,sp)
  bne 4b
  jmp c3d_wheel_end
+
+/* hv_hs <- hv_wbg (CPU 1) on the H / S / L page (#307): the step's wheel (hs_tab), then what the camera draws on its own
+ * with a shorter reach, so that no dot covers the rim (hs_xy): a line joining the 12 dots, the dots, the chosen color's
+ * 11 steps and its dot in its selected look; on to the drawing's epilogue. */
+hv_hs:
+ mov (hv_fld + HV_UC),d0
+ cmp 3,d0
+ bcs 1f
+ clr d0
+1:
+ mov d0,d1
+ asl 2,d0
+ add HS_SLOT,d0
+ mov HS_TABN,d2
+ mul d2,d1
+ add hs_tab,d1
+ call hv_pic,[d2,d3,a2,a3],28
+ mov (40,sp),a3
+ mov sp,a2
+ add HV_MXPT,a2
+ mov hs_unit,d2
+2:
+ movbu (a3),d0
+ mov d2,a1
+ call hs_xy,[d2,d3],12
+ call hv_at,[d2,d3],16
+ inc a3
+ add 4,d2
+ cmp hs_unit + 48,d2
+ bne 2b
+ mov (-96,a2),d0                  /* and to its start */
+ mov d0,(a2)
+ mov (-92,a2),d0
+ mov d0,(4,a2)
+ mov sp,a0
+ add HV_MXPT,a0
+ call hv_line,[d2],8
+ mov sp,a2
+ add HV_MXPT,a2
+ mov HV_DOT0,d2
+3:
+ mov d2,d0
+ mov HV_DOTX,d1
+ mov HV_DOTY,a0
+ call hv_dot,[d2,d3],20
+ add 8,a2
+ inc d2
+ cmp HV_DOT0 + 12,d2
+ bne 3b
+ mov (36,sp),a0
+ movbu (a0),d3
+ asl 2,d3
+ add hs_unit,d3
+ clr d2
+4:
+ mov sp,a2                        /* a step's place: (8,sp) */
+ add 8,a2
+ mov d2,d0
+ mov d3,a1
+ call hs_xy,[d2,d3],12
+ call hv_at,[d2,d3],16
+ add -8,a2
+ mov HV_STEP,d0
+ mov HV_STEPX,d1
+ mov HV_STEPY,a0
+ call hv_dot,[d2,d3],20
+ inc d2
+ cmp 11,d2
+ bne 4b
+ mov (36,sp),a0
+ movbu (a0),d0
+ mov d0,d1
+ asl 3,d1
+ mov sp,a2
+ add HV_MXPT,a2
+ add d1,a2
+ add HV_DOT0 + HV_MXSEL,d0
+ mov HV_DOTX,d1
+ mov HV_DOTY,a0
+ call hv_dot,[d2,d3],20
+ jmp c3d_wheel_end
+
+/* hs_xy: `call hs_xy,[d2,d3],12`, d0 = a value's step (0..10), a1 = its color's hs_unit -> d0, d1 = the dot's x, y from
+ * the wheel's middle, in pixels: HS_R0 + HS_RS64 / 64 a step out. Keeps the rest but MDR. */
+hs_xy:
+ mov HS_RS64,d1
+ mul d1,d0
+ add 32,d0
+ asr 6,d0
+ add HS_R0,d0
+ mov d0,d2
+ movhu (2,a1),d0
+ exth d0
+ mul d2,d0
+ add 512,d0
+ asr 10,d0
+ mov d0,d3
+ movhu (a1),d0
+ exth d0
+ mul d2,d0
+ add 512,d0
+ asr 10,d0
+ mov d3,d1
+ ret [d2,d3],12
+
+/* hv_at: `call hv_at,[d2,d3],16` from hv_mx / hv_hs (their frame, 16 further on), d0, d1 = x, y from the wheel's middle ->
+ * the point on the view at a2 (two floats), a2 past it. Uses d0, d1, a0, a1, MDR. */
+hv_at:
+ mov d1,d2
+ call f_i2f,[],0
+ mov (32 + 16,sp),d1
+ call f_mul,[],0
+ mov (28 + 16,sp),d1
+ call f_add,[],0
+ call f_round,[d2,d3],12
+ mov d0,(a2)
+ mov d2,d0
+ add 300,d0
+ call f_i2f,[],0
+ mov d0,(4,a2)
+ add 8,a2
+ ret [d2,d3],16
+
+/* hv_dot: `call hv_dot,[d2,d3],20` from hv_mx / hv_hs (their frame, 20 further on), after hv_line: the camera's picture d0
+ * at the point a2, moved by d1, a0 (floats: its corner from its middle). Keeps a2. Uses d0, d1, a0, a1, MDR. */
+hv_dot:
+ mov d0,d2
+ mov a0,(8,sp)
+ mov (32 + 20,sp),d0
+ mov d0,(4,sp)
+ call f_mul,[],0
+ mov (a2),d1
+ call f_add,[],0
+ mov d0,d3
+ mov (4,a2),d0
+ mov (8,sp),d1
+ call f_add,[],0
+ mov d0,a1
+ mov d3,a0
+ mov d2,d1
+ mov 2,d0
+ call wh_sprite,[d2,d3,a2],32
+ ret [d2,d3],20
+
+/* hv_pic: `call hv_pic,[d2,d3,a2,a3],28` from hv_mx / hv_hs (their frame, 28 further on), d0, d1 = mw_img's: that wheel's
+ * picture in its place, nothing if there is none. Leaves the matrix mode at the paths', reset. */
+hv_pic:
+ call mw_img,[d2,d3,a2,a3],36
+ cmp 0,d0
+ beq 1f                           /* no memory for it: the lines and dots alone */
+ mov d0,d2
+ mov 0x1100,d0
+ mov 0x1401,d1
+ call vg_seti,[d2,d3],12
+ call vg_ident,[],4
+ mov (32 + 28,sp),d0
+ mov HV_MWX,d1
+ call f_mul,[],0
+ mov (28 + 28,sp),d1
+ call f_add,[],0
+ mov HV_MWY,d1
+ call vg_trans,[d2,d3],12
+ mov (32 + 28,sp),d0
+ mov 0x3f800000,d1
+ call vg_scale,[d2,d3],12
+ mov MW_SIZE,d0
+ mov d0,(4,sp)
+ mov d2,d0
+ clr d1
+ mov 0,a0
+ mov MW_SIZE,a1
+ call vg_dsub,[d2,d3,a2,a3],32
+1:
+ mov 0x1100,d0
+ mov 0x1400,d1
+ call vg_seti,[d2,d3],12
+ call vg_ident,[],4
+ ret [d2,d3,a2,a3],28
+
+/* hv_line: `call hv_line,[d2],8`, a0 = 13 points: the line through them, white on black, in the view's own path, its dark
+ * line paint, and its white fill's paint, opaque while the line is drawn. Leaves the matrix mode at the pictures'.
+ * Uses d0, d1, a0, a1, MDR. */
+hv_line:
+ mov (WH_PATH),d0
+ clr d1
+ mov 13,a1
+ call vg_modify,[d2,d3,a2,a3],28
+ mov VG_JOIN,d0
+ mov VG_JOIN_BEVEL,d1
+ call vg_seti,[d2,d3],12
+ mov (WH_LINE),d2
+ mov HV_EDGEW,d1
+ call hv_mxl,[],4
+ mov (WH_FILL),d0
+ mov HV_WHITE,d1
+ call vg_setcolor,[d2,d3],12
+ mov (WH_FILL),d2
+ mov HV_LINEW,d1
+ call hv_mxl,[],4
+ mov (WH_FILL),d0                 /* the Split toning page fills its shape with it */
+ mov HV_FILL,d1
+ call vg_setcolor,[d2,d3],12
+ mov VG_JOIN,d0
+ mov VG_JOIN_MITER,d1
+ call vg_seti,[d2,d3],12
+ mov 0x1100,d0
+ mov 0x1401,d1                    /* IMAGE_USER_TO_SURFACE */
+ call vg_seti,[d2,d3],12
+ ret [d2],8
 
 /* hv_mxl: `call hv_mxl,[],4`, d1 = the width (a float), d2 = the paint: the view's 13-point path as a line.
  * Keeps d2. Uses d0, d1, a0, a1, MDR. */
@@ -728,18 +882,22 @@ hv_mxl:
  call vg_draw,[d2,d3,a2],20
  ret [],4
 
- .include "mixwheel.inc"          /* firmware/rgbpics.py mixwheel */
+ .include "mixwheel.inc"          /* firmware/rgbpics.py mixwheel, hslwheel */
  .set MW_BYTES, 4 * MW_SIZE * MW_SIZE
 
-/* mw_img: `call mw_img,[d2,d3,a2,a3],36` (CPU 1) -> d0 = the Color Mix wheel's picture, 0 if there is none. The first call
- * after the view opens paints it (mw_gen) into memory of the graphics engine's and leaves both in the view's table, as
- * the camera does with its own art, so the view frees them as it closes. The memory without a picture: the engine refused
- * it, no second try until the view opens again. */
+/* mw_img: `call mw_img,[d2,d3,a2,a3],36` (CPU 1), d0 = its slot x 4 in the view's table of pictures, d1 = the wheel
+ * (mw_gen's) -> d0 = its picture, 0 if there is none. The first call after the view opens paints it (mw_gen) into memory of
+ * the graphics engine's and leaves both in the view's tables, as the camera does with its own art, so the view frees them
+ * as it closes. The memory without a picture: the engine refused it, no second try until the view opens again. */
+ .set WH_MEMS, 15 * 4            /* from a picture's place in the view's table to its memory's: WH_MEM0 - WH_IMG0 */
 mw_img:
- mov (WH_IMG0),d0
+ mov d1,(12,sp)
+ add WH_IMG0,d0
+ mov d0,a3
+ mov (a3),d0
  cmp 0,d0
  bne 9f
- mov (WH_MEM0),d1
+ mov (WH_MEMS,a3),d1
  cmp 0,d1
  bne 9f
  mov MW_BYTES,d0
@@ -754,8 +912,9 @@ mw_img:
  add HV_UC,d0
 1:
  mov d0,a0
- call mw_gen,[d2,d3,a2,a3],52
- mov a2,(WH_MEM0)
+ mov (12,sp),d0
+ call mw_gen,[d2,d3,a2,a3],60
+ mov a2,(WH_MEMS,a3)
  mov MW_BYTES,d0
  mov d0,(4,sp)
  mov 7,d0
@@ -771,18 +930,21 @@ mw_img:
  beq 8f
  cmp 0x1001,d0
  beq 8f
- mov d0,(WH_IMG0)
+ mov d0,(a3)
  bra 9f
 8:
  clr d0
 9:
  ret [d2,d3,a2,a3],36
 
-/* mw_gen: `call mw_gen,[d2,d3,a2,a3],52`, a0 = where: paints the wheel, MW_SIZE x MW_SIZE words (alpha the low byte, then
- * B, G, R), y up. A pixel is hue x K / 256 + W / 256: the background between gray and the angle's full color by the
+/* mw_gen: `call mw_gen,[d2,d3,a2,a3],60`, a0 = where, d0 = the wheel (0 Color Mix's, or one of hs_tab's): paints it,
+ * MW_SIZE x MW_SIZE words (alpha the low byte, then B, G, R), y up. Color Mix: a pixel is hue x K / 256 + W / 256: the background between gray and the angle's full color by the
  * radius, clear inside the inner ring, then the rim, the two rings, the lines between the thirds and the ticks over it
  * (mw_ln), then the outer edge and its shadow. Locals, x and y in half pixels from the middle: (4) x, (8) y, (12) the
- * radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's place. */
+ * radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's place, (32) the wheel.
+ * H / S / L: the hue's place is (36), the pixel's own color from hs_tab, with K = 1 and W = 0. It goes from step to step
+ * by the radius, and to the rim's color at the rim. The 12 colors' sections, no ticks. (40) the distance from the line
+ * between two of them, in 1/8 pixels. */
  .macro MW_CIRCLE at              /* a white ring at radius \at, in 1/16 pixels */
  mov (12,sp),d0
  add -(\at),d0
@@ -811,8 +973,19 @@ mw_img:
  add d3,d0
  lsr 8,d0
  .endm
+/* HS_CH: the channel \at of the pixel's color -> (36 + \at,sp): from the step's at a0 to the next one's, d2 of 256. */
+ .macro HS_CH at
+ movbu (\at,a0),d0
+ movbu (\at + 4,a0),d1
+ sub d0,d1
+ mul d2,d1
+ asr 8,d1
+ add d1,d0
+ movbu d0,(36 + \at,sp)
+ .endm
 mw_gen:
  mov a0,a3
+ mov d0,(32,sp)
  mov 16,d0
  mov d0,(12,sp)
  mov -MW_HALF,d0
@@ -853,6 +1026,11 @@ mw_gen:
  bra 3b
 4:
  mov d3,(12,sp)
+ mov (32,sp),d0
+ cmp 0,d0
+ beq 30f
+ jmp 40f
+30:
  mov (4,sp),d2                    /* the angle, 512 a turn: |y| / |x| or its inverse, then the octant */
  cmp 0,d2
  bge 5f
@@ -926,6 +1104,7 @@ mw_gen:
  mov MW_GREY0,d1
  sub d0,d1
  mov d1,(24,sp)
+31:
  mov (12,sp),d0                   /* its alpha: none to all over the pixel at the inner ring */
  add 8 - MW_IN,d0
  bge 13f
@@ -937,6 +1116,9 @@ mw_gen:
  mov 255,d0
 14:
  mov d0,(16,sp)
+ mov (32,sp),d0                   /* hs_tab has the rim */
+ cmp 0,d0
+ bne 15f
  mov (12,sp),d0
  lsr 1,d0
  add -MW_RIM,d0
@@ -952,6 +1134,21 @@ mw_gen:
 15:
  MW_CIRCLE MW_IN
  MW_CIRCLE MW_ZERO
+ mov (32,sp),d0
+ cmp 0,d0
+ beq 32f
+ mov (40,sp),d0
+ cmp MW_DIVN,d0
+ bcc 26f
+ mov (12,sp),d1
+ cmp MW_IN,d1                     /* not into the clear middle */
+ bcs 26f
+ asl 2,d0
+ add mw_div,d0
+ mov d0,a0
+ call mw_ln,[],4
+ jmp 26f
+32:
  mov (4,sp),d0                    /* blue's tick, and up from the middle the line across from it */
  asl 2,d0
  MW_FARAX 24f
@@ -1042,9 +1239,122 @@ mw_gen:
  bgt 22f
  jmp 1b
 22:
- ret [d2,d3,a2,a3],52
+ ret [d2,d3,a2,a3],60
+40:                               /* H / S / L: the section, from the first 45 degrees' (a line at 15 and one at 45) */
+ mov (4,sp),d2
+ cmp 0,d2
+ bge 41f
+ not d2
+ inc d2
+41:
+ mov (8,sp),d3
+ cmp 0,d3
+ bge 42f
+ not d3
+ inc d3
+42:
+ mov 0,a0
+ cmp d2,d3
+ bls 43f
+ mov d2,d0
+ mov d3,d2
+ mov d0,d3
+ mov 1,a0
+43:
+ mov d2,d0                        /* the distance from the one at 45: 0.707 (x - y) */
+ sub d3,d0
+ mov 724,d1
+ mul d1,d0
+ asr 8,d0
+ mov d0,(40,sp)
+ mov 989,d1                       /* from the one at 15: 0.966 y - 0.259 x, above 0 past it */
+ mul d1,d3
+ mov 265,d1
+ mul d1,d2
+ sub d2,d3
+ mov 1,d1                         /* d1 = the section, counted from the right, counterclockwise */
+ asr 8,d3
+ bge 44f
+ clr d1
+ not d3
+ inc d3
+44:
+ cmp d0,d3
+ bge 45f
+ mov d3,(40,sp)
+45:
+ cmp 0,a0
+ beq 46f
+ mov 3,d0
+ sub d1,d0
+ mov d0,d1
+46:
+ mov (4,sp),d0
+ cmp 0,d0
+ bge 47f
+ mov 6,d0
+ sub d1,d0
+ mov d0,d1
+47:
+ mov (8,sp),d0
+ cmp 0,d0
+ bge 48f
+ mov 12,d0
+ sub d1,d0
+ mov d0,d1
+48:
+ mov 15,d0                        /* the colors: from the top, clockwise */
+ sub d1,d0
+ cmp 12,d0
+ bcs 49f
+ add -12,d0
+49:
+ mov 48,d1
+ mul d1,d0
+ mov (32,sp),d1
+ add d1,d0
+ mov d0,a0
+ mov (12,sp),d2                   /* how far out: the step, and the way to the next of 256 */
+ add -HS_RIM,d2
+ blt 51f
+ asl 4,d2
+ cmp 256,d2
+ ble 50f
+ mov 256,d2
+50:
+ add 40,a0
+ bra 53f
+51:
+ add HS_RIM - MW_IN,d2
+ bge 52f
+ clr d2
+52:
+ mov HS_STEPK,d0
+ mul d0,d2
+ lsr 10,d2
+ cmp 2560,d2
+ bls 54f
+ mov 2560,d2
+54:
+ mov d2,d0
+ lsr 8,d0
+ asl 2,d0
+ add d0,a0
+ and 255,d2
+53:
+ HS_CH 0
+ HS_CH 1
+ HS_CH 2
+ mov sp,a0
+ add 36,a0
+ mov a0,(28,sp)
+ mov 256,d0
+ mov d0,(20,sp)
+ clr d0
+ mov d0,(24,sp)
+ jmp 31b
 
-/* mw_ax: `call mw_ax,[],4` from mw_gen (its locals, 4 further on): the line between two thirds and the tick across from
+/* mw_ax: `call mw_ax,[],4` from mw_gen (its locals, 4 further on): Color Mix's line between two thirds and the tick across from
  * it. d2 = the distance across from both, in 1/8 pixels, signed, below MW_TICKN either way, d1 = along, above 0 on the
  * line's side. Uses d0..d3, a0, a2. */
 mw_ax:

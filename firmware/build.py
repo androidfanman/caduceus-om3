@@ -493,7 +493,7 @@ def build(defaults, testfile, out):
     (out / 'curve5pics.inc').write_text('\n'.join(rg5) + '\n')
     (out / 'rgbpics.inc').write_text('\n'.join(rg) + '\n')
     (out / 'rgbpics2.inc').write_text('\n'.join(rg2) + '\n')
-    (out / 'mixwheel.inc').write_text('\n'.join(rgbpics.mixwheel()) + '\n')   # color mix: its wheel's shapes and colors
+    (out / 'mixwheel.inc').write_text('\n'.join(rgbpics.mixwheel() + rgbpics.hslwheel()) + '\n')   # the Color Mix and H / S / L wheels' shapes and colors
     (out / 'mixtab.inc').write_text('\n'.join(rgbpics.mixtables()) + '\n')   # colour mix: the Mix page's tables
     for name, lines in zip(('mixnum.inc', 'mixmat.inc'), rgbpics.mixnumbers()):    # color mix: the matrix's numbers
         (out / name).write_text('\n'.join(lines) + '\n')
