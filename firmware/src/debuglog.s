@@ -1775,6 +1775,7 @@ lg_diag:
  call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
  call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
  call cv_glog,[d2,d3,a2,a3],24     /* camera test 2: the Curves title's guide object (rgbcurves.inc cv_gfd) */
+ call gm_log,[d2,d3,a2,a3],24      /* #308: the graphics engine's free memory (hvbars.s) */
  LGS gs1_t1                        /* glow-shots-1: shot timing (ms) */
  mov (lg_pms),d0
  LGD

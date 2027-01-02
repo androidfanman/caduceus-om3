@@ -17,8 +17,8 @@ picture and the places are checked in om-emu. It does not run the renderer on CP
 - **Cause (analysis, a guess):** the engine's memory has no free block that large, and `mw_img` then draws no picture. The loader's own checks allow the size: sides up to
   8192, 64 million pixels (0x617a958f). 640 x 640 (1.6 MB) showed on the camera in `out-307g`.
 - **Camera, build `out-308c`** (SD card build, 2027-01-02, package sha256 002b390adb0b06f48122784ec0caab8df8c7180b4ee82f02006ef8de2d36a093): the 640 x 640
-  picture shows on H/S/L and Split Tone. Three problems, all fixed in `out-308g` (camera test pending), see the end.
-- **Same picture as H/S/L,** 640 x 640 again, in slot 14. The camera has no other free slot. Part 0 is the band with Split Tone's colors inside it. Each
+  picture shows on H/S/L and Split Tone. Three problems, all changed in `out-308g`, see the end.
+- **Same picture as H/S/L,** 640 x 640 again, in slot 14 (since `out-308i` 320 x 400 with one page's colors, see the end). The camera has no other free slot. Part 0 is the band with Split Tone's colors inside it. Each
   H/S/L step's colors are 280 x 280 and go over part 0. The column of 40 pixels right of them holds 15 small pictures: a ring in each of
   the 12 colors, a white ring, a white dot, and a gray square. Split Tone draws that square under part 0, twice as large, for the clear middle.
 - **The price:** the two layers meet at the clear middle's edge, so the inner ring's outer half pixel on H/S/L is about 7% more opaque there.
@@ -34,7 +34,7 @@ picture and the places are checked in om-emu. It does not run the renderer on CP
   label and mark), and `hsl-page-wheels-painted-as-designed`, which now checks this background, the rings, and the dot too.
 
 ### After the camera test of `out-308c`
-Build `out-308g`, package sha256 8af83ffe393c6bff857c8cc2bcc6c3d14e9644a2fce1f73ba9588469817ad364, emulator only.
+Build `out-308g`, package sha256 8af83ffe393c6bff857c8cc2bcc6c3d14e9644a2fce1f73ba9588469817ad364.
 
 - **Color Mix had no wheel after H/S/L or Split Tone,** until Picture Mode closed. There is no memory for both pictures. `mw_img` now gives the other wheel's picture and
   memory back first, after `vgFinish`, as the last frame may still use them. A switch between the two paints again.
@@ -42,3 +42,21 @@ Build `out-308g`, package sha256 8af83ffe393c6bff857c8cc2bcc6c3d14e9644a2fce1f73
   `split-tone-row-shows-a-films-tints` now checks the bar and the wheel too, and fails on `out-308c`.
 - **A slight hitch when H/S/L first opens.** The paint took 12.4 million instructions and wrote much of the picture twice. Now it takes 9.4 million and writes most pixels once. Color Mix
   with 16.4 million and `out-307g` with 11.5 million showed no lag. The test's limit is 11.5 million. Before, it counted nothing.
+
+### After the camera test of `out-308g`
+- **Camera, build `out-308g`** (SD card build, 2027-01-02): every wheel shows after a switch between Color Mix, H/S/L, and Split Tone. **The camera restarted while the rear
+  dial turned on Split Tone's wheel.** The card held no cause. The log is written at a shutter release, and there was none before the restart.
+- **Cause (a guess, not proven): the graphics memory ran short.** With the 1.6 MB picture there, less than 400 KB in one piece was free (Color Mix's picture did not fit).
+  Each redraw of the bars makes and destroys 3 paths and 3 gradient paints (`hv_grd`). The engine gets its memory for them from the same region. The same picture and bars are on
+  H/S/L since #313. `out-mix-wheel7` also restarted at a fast dial, with new paths and paints at each click ([Color Mix wheel](2026-12-23-color-mix-wheel-as-one-picture.md)).
+- **Film 1 was on,** and the dial turned at a normal speed. It happened once. Before `out-308g` Split Tone did not redraw at all on a film's clicks. 72 clicks there ran without
+  a fault in om-emu, which covers CPU 0 alone.
+- **Build `out-308i`** (package sha256 8d4aab68f43c95bf45721b24e7f13b9deaa8eb18cc4f09ac69c5b78213093cff, emulator only): **one wheel in memory,** 320 x 400 (512 KB, and 21 KB for the painter), where 640 x 640 held
+  all four. It holds the colors of the H/S/L step or of Split Tone on the screen, inside the one band, and over the wheel the small pictures, eight and seven in a row. Another step, or the other
+  page, paints the colors again in the same memory, after `vgFinish` (`hs_now`). The colors go into the band's in the picture itself, so one layer is drawn, not two, and the
+  inner ring's outer half pixel is right on H/S/L too.
+- **Painting:** 6.5 million instructions when a page first opens (9.4 before), 3.3 million for another step or the other page.
+- **The log shows the memory:** `graphics-memory: block_kb low_kb` in `[DIAG]` is the largest free block, now and at its lowest (`hv_mem`, at each frame of the wheel's view). The guess
+  falls if `low_kb` was large before a restart, or stays as large with the old picture.
+- **Tests:** `hsl-page-wheels-painted-as-designed` paints the four over each other and checks that only the colors change. `mix-page-wheel-painted-as-designed` checks when
+  `mw_img` paints, and that it asks for no new memory for other colors. `graphics-memory-largest-free-block-and-its-lowest` is new. om-emu does not run the renderer, so it cannot show the restart.

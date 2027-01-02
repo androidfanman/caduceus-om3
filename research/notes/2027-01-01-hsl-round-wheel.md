@@ -13,6 +13,7 @@ and the dots' places are checked in om-emu. It does not run the renderer on CPU 
 - **A band and three backgrounds.** The colored band, with its edge and shadow, is there once. Under it goes the step's background: in each color's
   30 degrees the step's 11 colors with the other two sliders at 0 (the bars' own tables `hv_s` and `hv_dy`, no copy of them), white rings at the
   clear middle's edge and at 0, light lines between the colors. A background ends 1.5 pixels under the band.
+- **Since #308** the picture is one wheel with one step's colors, and INFO paints the next ones ([round Split Tone wheel](2027-01-01-split-tone-round-wheel.md)). The rest of this entry is the design of #313.
 - **One picture holds all four,** two by two, 640 x 640 (1.6 MB), in one slot. Two parts of it are drawn a frame.
 - **Painted once,** in one pass for all four parts, the first time the page shows after the graphics open (`mw_img`). INFO from step to step then
   paints nothing. 11.5 million instructions in om-emu, against 16.4 million for Color Mix's. The pass covers a quarter of the wheel and mirrors it, and
