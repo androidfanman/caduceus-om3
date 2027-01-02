@@ -475,6 +475,9 @@ f_round       = 0x61051866;         /* [d2,d3],12 */
 vg_scale      = 0x617b422b;         /* [d2,d3],12, d0 / d1 the floats sx / sy */
 vg_modify     = 0x617b4a5b;         /* vgModifyPathCoords: [d2,d3,a2,a3],28; d0 the path, d1 the first segment, a0 the floats, a1 how many */
 vg_mem        = 0x6104e12a;         /* memory from the graphics engine's heap: [d2],8; d0 bytes, d1 the alignment -> a0, 0 none */
+vg_free       = 0x6104e13c;         /* gives it back: [],4; a0 = it, as the view's own at 0x610505b7 */
+vg_fin        = 0x617b4185;         /* vgFinish (0x617b4180 past its movm, add): [d2,a2],12: waits until all that was drawn is done */
+vg_dimg       = 0x617b4cb1;         /* vgDestroyImage: [d2,a2],12; d0 the picture, as the view's own at 0x610505a0 */
 vg_cimgd      = 0x617b552c;         /* vgCreateImageStandardDataDMP: [d2,d3,a2,a3],36; d0 the format, d1 / a1 width / height (multiples of 16 / 8), a0 the pixels (128-aligned), (4,sp) their bytes, (8,sp) quality 7 */
 vg_dsub       = 0x617b53c4;         /* vgDrawSubImageDMP: [d2,d3,a2,a3],32; d0 the picture, d1 / a0 x / y, a1 width, (4,sp) height */
 vg_setf       = 0x617b4277;         /* [d2,d3],12 */

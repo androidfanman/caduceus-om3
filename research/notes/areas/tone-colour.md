@@ -1,6 +1,6 @@
 ---
 area: tone-colour
-through: 2027-01-01
+through: 2027-01-02
 ---
 
 # Tone and color
@@ -42,7 +42,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 | `mx_go` (`.hook_mx` 0x6051485a), the matrix | `.ext16` | camera-tested | [RGB curves and mix](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
 | Color Mix wheel: `mx_pub` (CPU 0) publishes the dots. `hv_wbg`, `hv_mx`, `mw_img`, `mw_gen` (CPU 1) draw. Tables from `mixwheel()` | colourmix.inc, hvbars.s, `firmware/rgbpics.py` | camera-tested | [wheel](../2026-12-23-color-mix-wheel-as-one-picture.md) |
 | H/S/L wheel: `hv_hsl` (CPU 0) publishes the step in `hv_fld`. `hv_wbg`, `hv_hs`, `hs_xy`, `mw_gen` (CPU 1) draw. Tables from `hslwheel()` | hvbars.s, `firmware/rgbpics.py` | camera-tested | [round H/S/L wheel](../2027-01-01-hsl-round-wheel.md) |
-| Split Tone wheel: `hv_split` (CPU 0) publishes the tints and Balance in `hv_sp`. `hv_st`, `hv_cell` (CPU 1) draw. The picture's parts 4 and 5: `mw_gen`, `mw_cells` | hvbars.s, `firmware/rgbpics.py` | emulator only | [round Split Tone wheel](../2027-01-01-split-tone-round-wheel.md) |
+| Split Tone wheel: `hv_split` (CPU 0) publishes the tints and Balance in `hv_sp`. `hv_st`, `hv_cell` (CPU 1) draw. The picture's part 0 and its column of small pictures: `mw_gen`, `mw_cells`. `mw_img` keeps one wheel in memory | hvbars.s, `firmware/rgbpics.py` | emulator only | [round Split Tone wheel](../2027-01-01-split-tone-round-wheel.md) |
 | `mx_mat` (the matrix), `mx_new` (older values to today's), `mixnum.inc` and `mixmat.inc` from `research/sl-steps/color_mix.py` | colourmix.inc, `.ext15` | camera-tested (SD card build) | [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md) |
 | Packed curve value 13 (`CV_MARK`) = 1: the slot's mix is in today's steps. Set in `cv_pk`, read in `cv_load`, 0 in RAM | rgbcurves.inc | camera-tested (SD card build) | [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md) |
 | Header digits 8, 9 and 10: `mx_val`, `mx_wd`, `cv_ic` | colourmix.inc, rgbcurves.inc | camera-tested (SD card build) | [#270](../2026-12-31-color-mix-in-lightroom-calibration-steps.md) |
@@ -67,6 +67,7 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 - The guide plane shows palette entries 0..127 only. Do not read the VSC registers over USB: the camera dropped off ([palette](../2026-12-14-guide-palette-128-and-up-not-shown.md)).
 - A page redraw needs only the cursor (2197 + k) or the panel mode (2191) written with its own value. Writing the sector or H&S id costs a third more ([wheel](../2026-11-17-the-color-wheel-s-dial-click-cost-and-a.md), [Mix](../2026-11-18-the-mix-page-s-dial-click-cost-and-a-cheaper.md)).
 - The wheel editor keeps its own copies of the cursor. A cursor write alone does not move the dials ([dials after INFO](../2026-12-14-split-tone-dials-after-info-and-the-color-swatch.md)).
+- Work buffers of a drawing routine go in cached memory, only the finished stream uncached ([drawing cost](../2027-01-02-picture-profile-pages-drawing-cost.md)).
 - om-emu does not run CPU 1's renderer or the photo pipeline. Disassemble a changed renderer hook before it goes on a card: one bad build froze the camera ([Reset hint](../2026-12-15-reset-hint-hidden-by-the-band-and-viewfinder-styles-1-and-2.md)).
 - Do not put the camera's wheel art under the Color Mix dots: its colors do not match the mix. Do not build many paths and paints a dial click: the version that did restarted the camera, cause not proven ([wheel](../2026-12-23-color-mix-wheel-as-one-picture.md)).
 - Measure hue on RAW copies developed in the camera, not on separate photos of a screen: the screen drifts by up to 10 degrees ([RAW check](../2026-12-15-172-even-hue-steps-raw-check.md)).

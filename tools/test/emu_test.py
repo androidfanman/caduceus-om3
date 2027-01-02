@@ -629,7 +629,10 @@ HV_IS = lambda kind, cols, stream: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.
 HV_HSL = lambda c, h, s, l, axis: (HV_IS(1, mkhbar.hsl_colours(c, h, s, l), mkhbar.stream(c, h, s, l, axis, _HB))
                                    + f' expect:mem:{{hv_fld}}={U32({2: 0, 0: 1, 1: 2}[axis])}')   # the wheel's background: Hue, Saturation, Luminance
 HV_ST = lambda sc, ss, hc, hs, b, mode, cur=None: HV_IS(2, mkstwheel.split_colours(sc, ss, hc, hs, b, mode, cur),
-                                             mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
+                                             mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST)) + SP_IS(sc, ss, hc, hs, b, mode)
+# the wheel's tints (12 without a strength), step (0 Shadows, 1 Highlights, 2 Balance), and values (hv_sp); not the dials' color and the boxed value
+SP_IS = lambda sc, ss, hc, hs, b, mode: (f' expect:mem:{{hv_sp}}={sc if ss else 12:02x}{hc if hs else 12:02x}{mode:02x} '
+                                         f'expect:mem:{{hv_sp}}+4={ss:02x}{b + 5:02x}{hs:02x}')
 HV_OFF = 'expect:mem:{hv_buf}=00000000'
 SHADOWS_GUIDE = len(mkguides.encode11(bytes(mkguides.build('Shadows').flatten()), 175, 50))
 WHEEL_HSL_BAR = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 2)} info wait {HBAR_IS(0, 0, 0, 0, 0)} main+1 wait main+1 wait main+1 wait {HBAR_IS(0, 0, 3, 0, 0)} '
@@ -825,7 +828,15 @@ def newest_looks():
 SPLIT_ROW_FILM = lambda looks: (
     's1 wait wait ok wait ok wait' + ' right wait' * 7 + ' ' + PM_DOWN('Split toning') +
     f' {AXIS_IS(5)} {FTINTS_ARE(looks[32 + 64 * 3 + 53:32 + 64 * 3 + 57].hex())} expect:noink:{SPLIT_STAR} '
-    f'main+1 wait expect:ink:{SPLIT_STAR} poweroff')
+    f'{FILM_BAR(looks[32 + 64 * 3 + 53:])} main+1 wait expect:ink:{SPLIT_STAR} {FILM_BAR(looks[32 + 64 * 3 + 53:], 1)} '
+    f'main+1 wait {FILM_BAR(looks[32 + 64 * 3 + 53:], 2)} poweroff')
+# the bar's and the wheel's tints are the film's too (#308: they were COLOR 1's own), before and after clicks of the rear
+# dial: the first takes the color the cursor is on, yellow, at strength 1
+def FILM_BAR(tints, clicks=0):
+    (sc, ss, hc, hs), b = tints[:4], (tints[5] + 128) % 256 - 128
+    ss, hs = (2 * v if v < 128 else 2 * (255 - v) + 1 for v in (ss, hs))     # the strength's code: st_code
+    if clicks: sc, ss = 0, clicks
+    return STRIP_IS(sc, ss, hc, hs, b, 0) + SP_IS(sc, ss, hc, hs, b, 0)
 # #294: OK held on the colour wheel row or the Split toning row resets that row's values alone. COLOR 1: Contrast 1
 # (setting 908), a Saturation, Hue and Luminance step on the wheel row, a tint and a Tone Balance on the Split toning row.
 def WHEEL_AND_SPLIT(sat, hl, tints, bal, con):
@@ -921,6 +932,12 @@ MIX_DOTS_LEAVE = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} up wait {MIX_DOTS
 MIX_LAYER_CLEAR = f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} ' + ' '.join(f'expect:pxy:{x},{y},{v - 5},{v + 5}' for x, y, v in (
     (554, 160, 11), (590, 300, 102), (596, 300, 103), (694, 185, 117), (693, 410, 68), (760, 350, 103),
     (694, 300, 148))) + ' poweroff'
+# The Mix page's clear picture (rgbpics.py entry 24) is written where the curve pages' picture is (cv_clrp): whole at the
+# page's first draw and after a curve page, which then draws its curve again.
+MIX_CLEAR_IS = f'expect:mem:{{cvp_d24}}+10*={mklabels.encode11(bytes(304 * 304), 304, 304).hex()}'
+MIX_CLEAR_AND_BACK = (f'{OPEN_MIX} {MIX_CLEAR_IS} {PM_MOVE("Color Mix", "Highlight & Shadow")} {HS_TO_RGB} main+1 wait fhash:a:532,138,857,463 '
+                      f'{PM_MOVE("Highlight & Shadow", "Color Mix")} {MIX_CLEAR_IS} {PM_MOVE("Color Mix", "Highlight & Shadow")} '
+                      f'{HS_TO_RGB} fhash:b:532,138,857,463 expect:fsame:a:b poweroff')
 # menu-order ("Add a title label to the color mix page, like ... Channel Swap"): "Color Mix" over its guide
 MIX_TITLE = f'{OPEN_MIX} expect:ink:165,470,320,490 poweroff'   # #159 camera-titles-5: at the left
 # The Mix page's guide names its color too, under "Color Mix". INFO steps red, blue, green: clockwise round the wheel.
@@ -4270,6 +4287,9 @@ TESTS = {
     'mix-page-own-layer-clear-over-the-wheel': [
         Boot(MIX_LAYER_CLEAR),
     ],
+    'mix-page-clear-picture-and-the-curve-drawn-again': [
+        Boot(MIX_CLEAR_AND_BACK),
+    ],
     'mix-page-guide-names-the-colour': [
         Boot(MIX_GUIDE_COLOUR),
     ],
@@ -5450,7 +5470,8 @@ def wheel_call(build, name, dest, wheel):
     """run_ncall's call of mw_gen: the picture of `wheel` (0 Color Mix's, 1 the H / S / L page's, two wheels wide and high) to dest."""
     import rgbpics as rp
     size, block = 4 * rp.MX_SIZE ** 2 * (4 if wheel else 1), 0x10000
-    return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': 1, 'regs': {'a0': dest, 'd0': wheel},
+    return {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 60000000, 'fast': 1 - wheel,     # fast counts no instructions
+             'regs': {'a0': dest, 'd0': wheel},
             'mem': [['B', 'dd'], ['B+1', f"={elf_symbols(build / 'p.elf')['mw_gen']:#x}-B"], ['B+5', 'f068']],
             'read': [[dest + a, min(block, size - a)] for a in range(0, size, block)]}
 
@@ -5527,18 +5548,25 @@ def run_mixwheel(emu, build, out, card0):
     spec += [ask('no memory', stubs[0], no_memory, *clear), ask('refused', *stubs, *clear, create(refused)), ask('refused, again'),
              ask('invalid', *clear, create(invalid)),
              ask('made', *clear, create(handle)), ask('made, again')]
-    # the H / S / L page's: twice as wide (the stand-in gives the width back), in a place of its own, Color Mix's left alone
+    # the H / S / L page's: twice as wide (the stand-in gives the width back), in a place of its own, after it frees Color Mix's: no room for both
+    gone = [['0x617b4185', 'dfa00c'], ['0x617b4cb1', 'dfa00c'], ['0x6104e13c', 'df0004']]       # ret [d2,a2],12, twice; ret [],4
+    asked_free = {'count': [f"{sym['mw_gen']:#x}", *(a for a, _ in gone)]}
     own, width = ['0x62f4910c', '0x62f49148'], 2 * n
-    spec.append({**ask('the H / S / L page', *[[a, '00000000'] for a in own], ['0x617b552c', '84dff024']),       # mov d1,d0; ret
+    spec.append({**ask('the H / S / L page', *gone, *[[a, '00000000'] for a in own], ['0x617b552c', '84dff024']), **asked_free,       # mov d1,d0; ret
                  'regs': {'d0': 1}, 'read': [[a, 4] for a in (*own, *slots)]})
     spec.append({**spec[-1], 'name': 'its height', 'mem': [*spec[-1]['mem'][:-1], ['0x617b552c', 'f1d4dff024']]})     # mov a1,d0; ret
+    spec.append({**ask('Color Mix after it', *gone, create(handle)), **asked_free, 'read': [[a, 4] for a in (*own, *slots)]})
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
     if isinstance(res, str):
         return MIXWHEEL, [res]
     errors, o = [], res['the H / S / L page']
     seen = (int(o['regs']['d0'], 16), o['count'][0], *(int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem']))
-    if seen != (width, 1, width, dest, handle, dest):
-        errors.append(f"the H / S / L page's picture: result, paintings, its place and memory, Color Mix's: {seen}")
+    if (seen, o['count'][1:]) != ((width, 1, width, dest, 0, 0), [1, 1, 1]):
+        errors.append(f"the H / S / L page's picture: result, paintings, its place and memory, Color Mix's: {seen}, waited and freed {o['count'][1:]}")
+    o = res['Color Mix after it']
+    seen = (o['count'], [int.from_bytes(bytes.fromhex(m), 'little') for m in o['mem']])
+    if seen != ([1, 1, 1, 1], [0, 0, handle, dest]):
+        errors.append(f"Color Mix's picture after the H / S / L page's: paintings, waited, freed, both places and memories {seen}")
     if int(res['its height']['regs']['d0'], 16) != width:             # the camera showed nothing of one of 640 x 960
         errors.append(f"the H / S / L page's picture is {int(res['its height']['regs']['d0'], 16)} high, not {width}")
     for name, want in asked.items():
@@ -5591,8 +5619,10 @@ def run_hslwheel(emu, build, out, card0):
     split, p = picture[:n, :n], rp.HS_PART                           # the band, with the Split toning page's colors in it
     steps_colors = [np.pad(picture[y:y + p, x:x + p], (((n - p) // 2,) * 2,) * 2 + ((0, 0),)) for x, y in ((n, 0), (0, n), (n, n))]
     small, rest = picture[:, rp.SP_X:].copy(), picture.copy()
+    small[15 * rp.SP_CELL + 1:] = 0
     for x, y, w, h in ((0, 0, n, n), (n, 0, p, p), (0, n, p, p), (n, n, p, p), (rp.SP_X, 0, rp.SP_CELL, 15 * rp.SP_CELL)):
         rest[y:y + h, x:x + w] = 0
+    rest[15 * rp.SP_CELL + 1:] = 0                                   # the painter's own table, never drawn
     x, y, r, deg, cover = wheel_grid()
     section = ((90 - deg + 15) // 30 % 12).astype(int)
     half, white, opaque = rp.MX_RING
@@ -5604,8 +5634,8 @@ def run_hslwheel(emu, build, out, card0):
     errors = []
     if rest.any():
         errors.append('something between the parts')
-    if res['wheel']['steps'] > 17e6:                                 # Color Mix's takes 16.4 million. 32 million was a lag on the camera
-        errors.append(f"painting takes {res['wheel']['steps']} instructions, more than Color Mix's wheel")
+    if not 0 < res['wheel']['steps'] < 11.5e6:                       # 11.5 million was no lag on the camera, 12.4 a slight one, 32 a clear one
+        errors.append(f"painting takes {res['wheel']['steps']} instructions")
     for f, (name, over) in enumerate(zip(('Hue', 'Saturation', 'Luminance', 'Split toning'), (*steps_colors, None))):
         if f == 3:                                                   # over the gray square, twice as large
             m = (n - 2 * rp.SP_CELL) // 2

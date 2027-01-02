@@ -16,6 +16,8 @@ picture and the places are checked in om-emu. It does not run the renderer on CP
   picture on any H/S/L step or on Split Tone. The lines, the dots, and Color Mix's wheel showed. That build's picture was 640 x 960 (2.4 MB).
 - **Cause (analysis, a guess):** the engine's memory has no free block that large, and `mw_img` then draws no picture. The loader's own checks allow the size: sides up to
   8192, 64 million pixels (0x617a958f). 640 x 640 (1.6 MB) showed on the camera in `out-307g`.
+- **Camera, build `out-308c`** (SD card build, 2027-01-02, package sha256 002b390adb0b06f48122784ec0caab8df8c7180b4ee82f02006ef8de2d36a093): the 640 x 640
+  picture shows on H/S/L and Split Tone. Three problems, all fixed in `out-308g` (camera test pending), see the end.
 - **Same picture as H/S/L,** 640 x 640 again, in slot 14. The camera has no other free slot. Part 0 is the band with Split Tone's colors inside it. Each
   H/S/L step's colors are 280 x 280 and go over part 0. The column of 40 pixels right of them holds 15 small pictures: a ring in each of
   the 12 colors, a white ring, a white dot, and a gray square. Split Tone draws that square under part 0, twice as large, for the clear middle.
@@ -30,3 +32,13 @@ picture and the places are checked in om-emu. It does not run the renderer on CP
 - **Removed:** the hook at 0x61050dcf and `hv_bg`, which dimmed the camera's wheel on Balance, and kind 3 of `hv_buf`.
 - **Tests:** `split-tone-dots-rings-and-balance-at-their-values` (new), `split-tone-balance-shows-bal-and-its-value` (in place of the two that pinned the hidden
   label and mark), and `hsl-page-wheels-painted-as-designed`, which now checks this background, the rings, and the dot too.
+
+### After the camera test of `out-308c`
+Build `out-308g`, package sha256 8af83ffe393c6bff857c8cc2bcc6c3d14e9644a2fce1f73ba9588469817ad364, emulator only.
+
+- **Color Mix had no wheel after H/S/L or Split Tone,** until Picture Mode closed. There is no memory for both pictures. `mw_img` now gives the other wheel's picture and
+  memory back first, after `vgFinish`, as the last frame may still use them. A switch between the two paints again.
+- **The Split Tone dot and bar stayed on old values with a film on.** `st_rd` read COLOR 1's slot, not the film's (slot 4). `hb_rd` and `pg_rd` already took `fe_k4`.
+  `split-tone-row-shows-a-films-tints` now checks the bar and the wheel too, and fails on `out-308c`.
+- **A slight hitch when H/S/L first opens.** The paint took 12.4 million instructions and wrote much of the picture twice. Now it takes 9.4 million and writes most pixels once. Color Mix
+  with 16.4 million and `out-307g` with 11.5 million showed no lag. The test's limit is 11.5 million. Before, it counted nothing.

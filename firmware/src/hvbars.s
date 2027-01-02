@@ -1103,7 +1103,8 @@ hv_mxl:
  ret [],4
 
 /* mw_img: `call mw_img,[d2,d3,a2,a3],36` (CPU 1), d0 = the wheel: 0 Color Mix's, 1 the H / S / L page's -> d0 = its picture, 0 if
- * there is none. The first call after the graphics open paints it (mw_gen) into memory of the graphics engine's and leaves both
+ * there is none. The first call after the graphics open, or after the other wheel, frees the other one (on the camera the second found
+ * no memory until the menu closed) and paints it (mw_gen) into memory of the graphics engine's and leaves both
  * in the camera's tables, as the camera does with its own art, so the camera frees them as it closes the graphics. The memory
  * without a picture: the engine refused it, no second try until then. The two places are the only ones of the 15 that no
  * page of this graphics mode uses: 2 is the mode's own, 1 the wheel's, 3 to 13 the Color Filter page's. */
@@ -1125,16 +1126,36 @@ mw_img:
  mov (WH_MEMS,a3),d1
  cmp 0,d1
  bne 9f
+ mov HS_SLOT,d0                   /* the other wheel's: there is no memory for both */
+ mov (12,sp),d1
+ cmp 0,d1
+ beq 4f
+ clr d0
+4:
+ add WH_IMG0,d0
+ mov d0,a2
+ mov (a2),d0
+ cmp 0,d0
+ beq 2f
+ call vg_fin,[d2,a2],12           /* the last frame may still be drawn from it */
+ mov (a2),d0
+ call vg_dimg,[d2,a2],12
+ clr d0
+ mov d0,(a2)
+2:
+ mov (WH_MEMS,a2),d0
+ cmp 0,d0
+ beq 3f
+ mov d0,a0
+ call vg_free,[],4
+ clr d0
+ mov d0,(WH_MEMS,a2)
+3:
  mov (16,sp),d0
  mov d0,d2
  mul d2,d0
  asl 2,d0
  mov d0,d3
- mov (12,sp),d1
- cmp 0,d1
- beq 3f
- add HS_RADB,d0                   /* and the colors by the radius (mw_gen) */
-3:
  mov 128,d1
  call vg_mem,[d2],8
  mov a0,a2
@@ -1179,10 +1200,10 @@ mw_img:
  * one for all, with the Split toning page's colors in it. Parts 1..3 (mw_part), HS_PART square, each step's colors, drawn over part 0, which
  * end at the band. The column right of them: that page's small ones (mw_cells). A step's colors are the bars' own (hv_s, hv_dy), the
  * other two sliders at 0, Split toning's go from gray to 3 / 4 of the band's: worked
- * out once for each half pixel of radius, 12 sections x 4 words (the steps', Split toning's), into HS_RADB bytes after the picture. One pass over the
+ * out once for each pixel of radius, 12 sections x 4 words (the steps', Split toning's), into the picture's unused top rows (HS_TAB). One pass over the
  * upper right quarter paints the four, mirrored. The 12 colors' sections, no ticks. (36) a color, alpha 255, (40) the distance from the line
  * between two sections, in 1/8 pixels, (44) 4 x the part, (48) the section's colors at this radius, (52) the radius's, (56) the
- * band's color, (68) what is here: 0 the colors alone, 1 more, 2 nothing, 3 the band's color alone, (72) the quarter: 1 left,
+ * band's color, (68) what is here: 1 more than the step's colors, 3 the band's color alone, (72) the quarter: 1 left,
  * 2 down, (76) the section in the upper right one, (80) the pixel there, (84) the radii. While those are made, (56) Split toning's way to the full tint, of 256, (48) the color at
  * 0 in hv_s, (52) the way to the next step, of 256, (60) the step, -5..5, (64) Luminance's change, (76) the section. */
  .macro MW_CIRCLE at              /* a white ring at radius \at, in 1/16 pixels */
@@ -1230,6 +1251,20 @@ mw_img:
  not d0
 86:
  movbu d0,(39 - \at,sp)
+ .endm
+/* HS_ALL: color d0's pixel in each part at a2 (part 0's), from this radius's colors at a1. Uses d0, a0. */
+ .macro HS_ALL
+ asl 4,d0
+ add a1,d0
+ mov d0,a0
+ mov (a0),d0
+ mov d0,(HS_P1,a2)
+ mov (4,a0),d0
+ mov d0,(HS_P2,a2)
+ mov (8,a0),d0
+ mov d0,(HS_P3,a2)
+ mov (12,a0),d0
+ mov d0,(a2)
  .endm
 mw_gen:
  mov a0,a3
@@ -1574,7 +1609,7 @@ mw_gen:
  bge 47f
  clr d0
 47:
- lsr 3,d0
+ lsr 4,d0
  mov 12 * 16,d1
  mul d1,d0
  mov (84,sp),d1
@@ -1599,7 +1634,35 @@ mw_gen:
  add 2 * MW_RINGN - MW_ZERO,d0
  cmp 4 * MW_RINGN,d0
  bcs 51f
- clr d3
+ mov (52,sp),a1
+ mov (76,sp),d1
+ mov 3,d0                         /* upper right */
+ sub d1,d0
+ mov a3,a2
+ HS_ALL
+ mov (4,sp),d2
+ asl 2,d2
+ mov 9,d0                         /* upper left: 12 is 0 */
+ add d1,d0
+ cmp 12,d0
+ bne 52f
+ clr d0
+52:
+ sub d2,a2
+ HS_ALL
+ mov (8,sp),d0
+ mov 8 * MW_SIZE,d3
+ mul d3,d0
+ mov a3,a2
+ sub d0,a2
+ mov 3,d0                         /* lower right */
+ add d1,d0
+ HS_ALL
+ sub d2,a2
+ mov 9,d0                         /* lower left */
+ sub d1,d0
+ HS_ALL
+ jmp 29b
 51:
  mov d3,(68,sp)
 60:                               /* the four quarters' pixels: 3, 2, 1, 0 */
@@ -1646,19 +1709,6 @@ mw_gen:
  mov (68,sp),d2
  cmp 1,d2
  beq 54f
- cmp 0,d2
- bne 66f
- mov d0,a0
- mov (a0),d0
- mov d0,(HS_P1,a3)
- mov (4,a0),d0
- mov d0,(HS_P2,a3)
- mov (8,a0),d0
- mov d0,(HS_P3,a3)
- mov (12,a0),d0
- mov d0,(a3)
- bra 69f
-66:
  mov (56,sp),a0
  mov (a0),d0
  mov d0,(a3)
@@ -1671,6 +1721,11 @@ mw_gen:
  jmp 29b
 54:
  mov 12,d0
+ mov (12,sp),d1
+ cmp HS_BACK,d1
+ bcs 53f
+ clr d0                           /* the band, its edge, its shadow: part 0 alone */
+53:
  mov d0,(44,sp)
 55:                               /* each part's pixel: 3, 2, 1, 0 */
  mov 256,d0
@@ -1729,9 +1784,9 @@ mw_gen:
  mov a3,a0
  call mw_cells,[d2,d3,a2,a3],32
  mov a3,a2
- add 16 * MW_SIZE * MW_SIZE,a2
+ add HS_TAB,a2
  mov a2,(84,sp)
- mov HS_RAD0 + 4,d0
+ mov HS_RAD0 + 8,d0
  mov d0,(12,sp)
 71:
  mov (12,sp),d2                   /* how far out: the step, and the way to the next of 256 */
@@ -1843,9 +1898,9 @@ mw_gen:
  cmp 12,d0
  bne 74b
  mov (12,sp),d0
- add 8,d0
+ add 16,d0
  mov d0,(12,sp)
- cmp HS_BACK + 8,d0
+ cmp HS_BACK + 16,d0
  bge 77f
  jmp 71b
 77:
@@ -1876,13 +1931,17 @@ mw_cells:
  mov a0,a3
  mov a3,a2
  clr d0
- mov MW_SIZE * MW_SIZE,d1
+ mov HS_TAB / 32,d1
 1:
  mov d0,(a2)
  mov d0,(4,a2)
  mov d0,(8,a2)
  mov d0,(12,a2)
- add 16,a2
+ mov d0,(16,a2)
+ mov d0,(20,a2)
+ mov d0,(24,a2)
+ mov d0,(28,a2)
+ add 32,a2
  add -1,d1
  bne 1b
  add 4 * SP_X,a3
