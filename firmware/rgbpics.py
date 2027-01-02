@@ -250,7 +250,7 @@ MID_CX = 38.5                 # test 11: the header's middle (x 693.5) less the 
 
 def mixcell():
     """the Color Mix row's cell: its page's wheel, small, in the HSL row's style (mkicons.hsl_pie: the same size, white
-    rim and dark edge): a third each in red, green and blue, thin gray lines between, black lines to the three dots.
+    rim and dark edge): a third each in red, green and blue, thin light lines between, black lines joining the three dots.
     Flat colors: the left column's palette holds no hues between them, and its free entries are the row pages'."""
     import math
     thirds = RED, 41, BLUE     # 41: the HSL cell's green
@@ -266,9 +266,8 @@ def mixcell():
             third = min(range(3), key=lambda j: abs((a - MX_ANG[j] + 180) % 360 - 180))
             px[y, x] = EDGE if r > R + 0.5 else WHITE if r > R - 1.5 else thirds[third]
     for a in MX_ANG:
-        _line(px, [(cx, cy), turn(a + 180, R - 2)], 97, 1.5)
-    for a in MX_ANG:
-        _line(px, [(cx, cy), turn(a, reach)], EDGE, 2.0)
+        _line(px, [(cx, cy), turn(a + 180, R - 2)], 99, 1.5)
+    _line(px, [turn(a, reach) for a in (*MX_ANG, MX_ANG[0])], EDGE, 2.0)
     for a, c in zip(MX_ANG, thirds):
         for r, fill in ((5.2, EDGE), (4.0, WHITE), (3.0, c)):
             _disc(px, *turn(a, reach), r, fill)
@@ -339,16 +338,19 @@ def streams():
 
 MX_ANG = (30, 150, -90)      # the Mix page's dots: red, green, blue where the camera's color wheel has them (y up)
 MX_DEG = 5                    # degrees a hue step, counterclockwise: red toward yellow, green toward cyan, blue toward purple
-MX_R, MX_RS64 = 87, 327       # a dot's radius at strength 0, a strength step x 64: keep in sync with colourmix.inc MXR, MXRS64
+MX_R, MX_RS64 = 79, 314       # a dot's radius at strength 0, a strength step x 64: keep in sync with colourmix.inc MXR, MXRS64
 MX_SIZE = 320                 # the wheel's picture, square
-MX_GREY = 219                 # the gradient's gray, and its full colors' brightest channel
-MX_SAT = (0.05, 0.62)         # the color's part at saturation -10 and +10, the rest is gray: about the camera's color wheel's
-MX_ALPHA = (34, 128, 86)      # the gradient's alpha at the center, further out, and from which radius: the camera's color wheel's
-MX_MARK = (4, 0.75)           # a start mark: a ring's radius and half its line, in pixels, drawn as a divider is
-# the camera's color wheel's look: 12 flat sides, an opaque rim, a soft shadow, thin gray lines
-MX_RIM = (148.5, 10.3)        # the radius of the corners, one at 0 degrees, and the rim's width, in pixels
+MX_GREY = 219                 # the full colors' brightest channel, and the rim's gray
+MX_RIMSAT = 0.62              # the color's part in the rim, the rest is MX_GREY
+# the background (#306): solid, from the inner ring out. The color's part at saturation -10 and +10, the rest is gray, and
+# the whole then darkened. Inside the inner ring no value is reached: nothing is painted there.
+MX_SAT, MX_MID, MX_DIM = (0.05, 1.0), 200, 0.75
+MX_IN = 30                    # the inner ring's radius, a dot's at saturation -10
+MX_RING = (0.5, 255, 0.59)    # the white rings at saturation -10 and 0: half the line's width in pixels, its gray, how opaque
+MX_TICK = (8, 2, 1)           # the tick at a color's start: half its length and width with its black edge, half its white's width
+MX_RIM = (148.5, 10.3)        # the wheel's radius and the rim's width, in pixels
 MX_SHADOW = (0.37, 11, 1.8)   # its alpha at the edge, its width in pixels, the power it fades with
-MX_DIV = (1, 100, 0.86)       # a divider: half its width in pixels, its gray, how opaque
+MX_DIV = (0.67, 215, 0.47)    # a line between two thirds: half its width in pixels, its gray, how opaque
 
 def mix_hue(j, h):
     """The full color of the hue Color Mix gives a muted color j at hue h: colourmix.inc's matrix on linear light."""
@@ -365,36 +367,35 @@ def mix_hue(j, h):
     return [round(MX_GREY * (v - lo) / (hi - lo)) for v in c]
 
 
-def mix_alpha(r):
-    """The gradient's alpha at radius r, eased from the center's to the outer one."""
-    inner, outer, full = MX_ALPHA
-    t = min(1.0, r / full)
-    return inner + (outer - inner) * t * t * (3 - 2 * t)
-
-
 def mixwheel():
-    """The tables of hvbars.s mw_gen, which paints the Mix page's wheel: MW_* the gradient's numbers, mw_hue the full color
-    (B, G, R) of 512 angles, mw_atan the angle of 0..256 / 256, mw_alpha the gradient's alpha by the radius in pixels, a
-    line's word (what it leaves uncovered, its gray, its share of the full hue): mw_rim from MW_RIM out, mw_div by the
-    distance from a divider, both in 1/8 pixels, mw_mark by the distance from a start mark's middle, squared, in pixels,
-    and mw_edge from MW_EDGE out in 1/8 pixels (the alpha, and the color's part in it, of 256: the rest is shadow)."""
+    """The tables of hvbars.s mw_gen, which paints the Mix page's wheel: MW_* the background's numbers, mw_hue the full color
+    (B, G, R) of 512 angles, mw_atan the angle of 0..256 / 256, a line's word (what it leaves uncovered, its gray, its
+    share of the full hue): mw_rim from MW_RIM out, mw_div, mw_ring and mw_tick by the distance from the line, and
+    mw_edge from MW_EDGE out (the alpha, and the color's part in it, of 256: the rest is shadow), all in 1/8 pixels."""
     def cover(v):
         return min(1.0, max(0.0, v + 0.5))
 
     def line(over, gray=0, hue=0):
         return round(255 * (1 - over)) | round(gray * over) << 8 | round(255 * hue * over) << 16
 
-    corner, width = MX_RIM
-    side = corner * math.cos(math.radians(15))              # the middle of a side
-    rim0, edge0 = math.floor(8 * (side - width - 0.5)), math.floor(8 * (side - 0.5))
-    div, gray, opaque = MX_DIV
-    radius, half_line = MX_MARK
+    radius, width = MX_RIM
+    rim0, edge0 = math.floor(8 * (radius - width - 0.5)), math.floor(8 * (radius - 0.5))
 
     def edge(i):
-        out = (edge0 + i + 0.5) / 8 - side
+        out = (edge0 + i + 0.5) / 8 - radius
         inside, (dark, reach, power) = cover(-out), MX_SHADOW
         alpha = inside + (1 - inside) * dark * min(1, max(0, 1 - out / reach)) ** power
         return round(255 * alpha) | round(256 * inside / alpha if alpha else 0) << 8
+
+    def thin(numbers):
+        """a line's words from its middle out, to where it covers nothing"""
+        half, gray, opaque = numbers
+        return [line(opaque * cover(half - (i + 0.5) / 8), gray) for i in range(math.ceil(8 * (half + 0.5)))]
+
+    def tick(i):
+        at, (_, black, white) = (i + 0.5) / 8, MX_TICK
+        over = cover(black - at)
+        return line(over, 255 * cover(white - at) / over if over else 0)
 
     def words(name, values):
         return [f'{name}:'] + [f' .long 0x{v:x}' for v in values]
@@ -405,22 +406,23 @@ def mixwheel():
         j, d = int(deg // 120), deg % 120 - 60
         r, g, b = mix_hue(j, max(-color_mix.MAX, min(color_mix.MAX, d / MX_DEG)))
         hue.append(f' .byte {b}, {g}, {r}')
-    inner, outer = (round(16 * (MX_R + s * MX_RS64 / 64)) for s in (-color_mix.MAX, color_mix.MAX))
-    sat0, sat1 = (round(256 * s) for s in MX_SAT)
-    half = MX_SIZE - 1                                      # half pixels from the middle to the last pixel's
-    marks = [(round(2 * MX_R * math.cos(math.radians(a))), round(2 * MX_R * math.sin(math.radians(a)))) for a in MX_ANG]
-    rims, edges, divs, rings = 10, 8 * MX_SHADOW[1] + 5, 8 * div + 4, 28    # the tables' lengths
+    reach = round(color_mix.MAX * MX_RS64 / 64)
+    assert MX_IN == MX_R - reach, 'the inner ring marks the lowest saturation'
+    assert len(thin(MX_DIV)) <= 8 * (MX_TICK[1] + 0.5), 'mw_gen skips what is farther from an axis than a tick is wide'
+    sat0, sat1 = (round(256 * s * MX_DIM) for s in MX_SAT)
+    rims, edges, divs, rings = 10, 8 * MX_SHADOW[1] + 6, thin(MX_DIV), thin(MX_RING)
+    ticks = [tick(i) for i in range(math.ceil(8 * (MX_TICK[1] + 0.5)))]
     return [f' .set {n}, {v}' for n, v in (
-        ('MW_SIZE', MX_SIZE), ('MW_HALF', half), ('MW_IN', inner), ('MW_SAT0', sat0), ('MW_GREY', MX_GREY),
-        ('MW_SATK', round(1024 * (sat1 - sat0) / (outer - inner))), ('MW_M0X', marks[0][0]),
-        ('MW_M0Y', marks[0][1]), ('MW_M1X', marks[1][0]), ('MW_M1Y', marks[1][1]), ('MW_M2X', marks[2][0]),
-        ('MW_M2Y', marks[2][1]), ('MW_RIM', rim0), ('MW_RIMN', rims), ('MW_EDGE', edge0), ('MW_EDGEN', edges),
-        ('MW_DIVN', divs), ('MW_MARKN', rings))] + [' .balign 4'] + \
-        words('mw_rim', (line(cover((rim0 + i + 0.5) / 8 - side + width), MX_GREY * (1 - MX_SAT[1]), MX_SAT[1]) for i in range(rims))) + \
+        ('MW_SIZE', MX_SIZE), ('MW_HALF', MX_SIZE - 1),     # MW_HALF: half pixels from the middle to the last pixel's
+        ('MW_NEAR', (2 * (MX_IN - 1)) ** 2), ('MW_FAR', (edge0 + edges - 1) ** 2 // 16),  # the painted radii, in half pixels, squared
+        ('MW_IN', 16 * MX_IN), ('MW_ZERO', 16 * MX_R), ('MW_SAT0', sat0), ('MW_SAT1', sat1),
+        ('MW_SATK', round(1024 * (sat1 - sat0) / (16 * 2 * reach))),
+        ('MW_GREY0', round(256 * MX_MID * MX_DIM)), ('MW_GREYK', MX_MID),
+        ('MW_RIM', rim0), ('MW_RIMN', rims), ('MW_EDGE', edge0), ('MW_DIVN', len(divs)), ('MW_RINGN', len(rings)),
+        ('MW_TICKN', len(ticks)), ('MW_TICKL', 8 * (MX_TICK[0] - MX_TICK[1])))] + [' .balign 4'] + \
+        words('mw_rim', (line(cover((rim0 + i + 0.5) / 8 - radius + width), MX_GREY * (1 - MX_RIMSAT), MX_RIMSAT) for i in range(rims))) + \
         words('mw_edge', (edge(i) for i in range(edges))) + \
-        words('mw_div', (line(opaque * cover(div - (i + 0.5) / 8), gray) for i in range(divs))) + \
-        words('mw_mark', (line(opaque * cover(half_line - abs(math.sqrt(i + 0.25) - radius)), gray) for i in range(rings))) + \
-        ['mw_alpha:'] + [f' .byte {round(mix_alpha(r + 0.5))}' for r in range(MX_SIZE // 2)] + \
+        words('mw_div', divs) + words('mw_ring', rings) + words('mw_tick', ticks) + \
         ['mw_hue:'] + hue + ['mw_atan:'] + \
         [f' .byte {round(math.atan(i / 256) * 256 / math.pi)}' for i in range(257)] + [' .balign 4']
 

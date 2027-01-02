@@ -487,11 +487,11 @@ lv_ref:
  * shared with the RGB page), the sub dial (event 0x9031) its hue (Hi, the right header slot under that dial's symbol,
  * label "Hue" in that colour), the main dial (0x9032) its strength (Sh, the left slot, "Sat"), as the camera's own page
  * pairs them (om-emu); hold OK = COLOR k's mix off. The picture is a wheel on the camera's color wheel view
- * (hvbars.s hv_mx) in thirds, with a dot per color: angle = the middle of its third + MX_DEG x hue, radius MXR + 5.1 x
+ * (hvbars.s hv_mx) in thirds, with a dot per color: angle = the middle of its third + MX_DEG x hue, radius MXR + 4.9 x
  * strength. */
 .section .ext12,"ax"
- .set MXR, 87                     /* keep in sync with rgbpics.py MX_R, MX_RS64 */
- .set MXRS64, 327                 /* a strength step, x 64 */
+ .set MXR, 79                     /* keep in sync with rgbpics.py MX_R, MX_RS64 */
+ .set MXRS64, 314                 /* a strength step, x 64 */
 
 /* mx_case: the column's update switch for MX_IT: H&S's case (0x611d04e5) with our page marked on, and the word that asks
  * the display for the wheel's view (as the wheel's own case 0x611d1308) */
@@ -739,6 +739,7 @@ mx_pub:
  call mx_cl,[],0
  mov MXRS64,d1
  mul d1,d0
+ add 32,d0                        /* to the nearest pixel, so the lowest and highest are as far from 0 */
  asr 6,d0
  add MXR,d0
  mov d0,d2
@@ -759,6 +760,7 @@ mx_pub:
  movhu (a0),d0
  exth d0
  mul d2,d0
+ add 512,d0
  asr 10,d0
  mov d0,(a3)
  mov mx_uy,a0
@@ -766,6 +768,7 @@ mx_pub:
  movhu (a0),d0
  exth d0
  mul d2,d0
+ add 512,d0
  asr 10,d0
  mov d0,(4,a3)
  add 8,a3

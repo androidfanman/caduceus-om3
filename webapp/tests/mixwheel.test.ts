@@ -1,4 +1,5 @@
-// The Color Mix wheel follows the camera's page: its numbers are firmware/rgbpics.py's.
+// The Color Mix wheel has the camera page's hues and size from firmware/rgbpics.py. Its look (dots' range, colors, rim,
+// lines) is the camera's before #306 until LookLab's wheels change too (#310).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIX_WHEEL as W, mixDot, mixHue, mixWheelPixels } from '../src/mixwheel';
@@ -7,18 +8,13 @@ const PY = readFileSync(new URL('../../firmware/rgbpics.py', import.meta.url), '
 const numbers = (name: string) => PY.match(new RegExp(`^${name} = ([^#\\n]*)`, 'm'))![1].match(/-?[\d.]+/g)!.map(Number);
 
 describe('the Color Mix wheel', () => {
-  it('has the firmware wheel\'s numbers', () => {
+  it('has the firmware wheel\'s hues and size', () => {
     expect([...W.start]).toEqual(numbers('MX_ANG'));
     expect([W.degStep]).toEqual(numbers('MX_DEG'));
-    expect([W.r0, W.rStep * 64]).toEqual(numbers('MX_R, MX_RS64'));
     expect([W.size]).toEqual(numbers('MX_SIZE'));
     expect([W.grey]).toEqual(numbers('MX_GREY'));
-    expect([...W.sat]).toEqual(numbers('MX_SAT'));
-    expect([...W.alpha]).toEqual(numbers('MX_ALPHA'));
-    expect([...W.mark]).toEqual(numbers('MX_MARK'));
     expect([...W.rim]).toEqual(numbers('MX_RIM'));
     expect([...W.shadow]).toEqual(numbers('MX_SHADOW'));
-    expect([...W.divider]).toEqual(numbers('MX_DIV'));
     expect([W.main, W.rest]).toEqual(numbers('    main, rest'));
   });
   it('moves a dot counterclockwise with Hue and outward with Sat', () => {

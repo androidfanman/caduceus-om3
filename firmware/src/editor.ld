@@ -466,6 +466,7 @@ c3d_wheel_end = 0x61051122;         /* command 13's wheel drawing: its `add 484,
 wh_sprite     = 0x61051804;         /* a wheel picture: [d2,d3,a2],32; d0 2, d1 its number, a0 / a1 the floats x / y, (4,sp) the horizontal scale */
 WH_PATH       = 0x62f49160;         /* the wheel's 13-point path, its dark line paint (both made when the wheel's view opens) */
 WH_LINE       = 0x62f49164;
+WH_FILL       = 0x62f4916c;         /* the wheel shape's fill paint, white at half alpha, made and freed with them */
 WH_IMG0       = 0x62f490d4;         /* the wheel view's 15 pictures and their pixels: freed as the view closes (0x61050591); */
 WH_MEM0       = 0x62f49110;         /* 0 is another view's, cleared as this one opens and not used in it */
 f_i2f         = 0x6004c256;         /* floats in d0 (and d1): [],0; from a whole number, d0 + d1, d0 x d1, to the nearest whole */

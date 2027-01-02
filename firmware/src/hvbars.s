@@ -556,15 +556,21 @@ hv_wbg:
  jmp c3d_wheel_bg
 
 /* hv_mx <- hv_wbg (CPU 1) on the Color Mix page: our wheel's picture (mw_img, painted once each time the view opens), a
- * line from the center to each color's dot (the stock shape's path and dark line paint), then the camera's own red, green
- * and blue dots, the chosen one last in its selected look; on to the drawing's epilogue. On the renderer's own frame:
- * (28,sp) the center's x, (32,sp) the horizontal scale, (204..307,sp) its 13 path points; (4..24,sp) free. The surface's
- * y runs up, the center at 300. */
+ * line joining the three dots, white on black (the stock shape's path, its dark line paint, and its white fill's paint,
+ * opaque while the line is drawn), then the camera's own red, green and blue dots, the chosen one last in its selected
+ * look; on to the drawing's epilogue. On the renderer's own frame: (28,sp) the center's x, (32,sp) the horizontal scale,
+ * (204..307,sp) its 13 path points; (4..24,sp) free. The surface's y runs up, the center at 300. */
  .set HV_MXPT, 204
  .set HV_MXSEL, 12                /* a dot picture's selected look: this many on */
- .set HV_F300, 0x43960000
  .equ HV_MWY, 0x430c0000          /* 140.0 = 300 - MW_SIZE / 2 */
  .equ HV_MWX, 0xc3200000          /* -160.0 */
+ .equ HV_EDGEW, 0x40a00000        /* 5.0, the line with its black edge */
+ .equ HV_LINEW, 0x40000000        /* 2.0, its white */
+ .set HV_WHITE, 0xffffffff
+ .set HV_FILL, 0xffffff80         /* the fill's own color, as the view opens: white, half see-through */
+ .set VG_JOIN, 0x1112
+ .set VG_JOIN_MITER, 0x1800
+ .set VG_JOIN_BEVEL, 0x1802       /* no spikes past the dots where two lines meet at a sharp angle */
 hv_mx:
  call mw_img,[d2,d3,a2,a3],36
  cmp 0,d0
@@ -596,19 +602,8 @@ hv_mx:
  mov 0x1400,d1
  call vg_seti,[d2,d3],12
  call vg_ident,[],4
- mov sp,a2                        /* center, red, center, green, center, blue, then the center */
+ mov sp,a2                        /* red, green, blue */
  add HV_MXPT,a2
- mov (28,sp),d0
- mov HV_F300,d1
- mov 13,d2
-1:
- mov d0,(a2)
- mov d1,(4,a2)
- add 8,a2
- add -1,d2
- bne 1b
- mov sp,a2
- add HV_MXPT + 8,a2
  mov hv_mxs + 8 + HV_UC,a3
  mov 3,d2
 2:
@@ -625,24 +620,42 @@ hv_mx:
  call f_i2f,[],0
  mov d0,(4,a2)
  add 8,a3
- add 16,a2
+ add 8,a2
  add -1,d2
  bne 2b
+ mov 10,d2                        /* the path's other points: round again, and to its start */
+1:
+ mov (-24,a2),d0
+ mov d0,(a2)
+ mov (-20,a2),d0
+ mov d0,(4,a2)
+ add 8,a2
+ add -1,d2
+ bne 1b
  mov (WH_PATH),d0
  clr d1
  mov sp,a0
  add HV_MXPT,a0
  mov 13,a1
  call vg_modify,[d2,d3,a2,a3],28
- mov 0x1110,d0                    /* VG_STROKE_LINE_WIDTH 2.0 */
- mov 0x40000000,d1
- call vg_setf,[d2,d3],12
- mov (WH_LINE),d0
- mov 1,d1                         /* VG_STROKE_PATH */
- call vg_setpaint,[d2,d3],12
- mov (WH_PATH),d0
- mov 1,d1
- call vg_draw,[d2,d3,a2],20
+ mov VG_JOIN,d0
+ mov VG_JOIN_BEVEL,d1
+ call vg_seti,[d2,d3],12
+ mov (WH_LINE),d2
+ mov HV_EDGEW,d1
+ call hv_mxl,[],4
+ mov (WH_FILL),d0
+ mov HV_WHITE,d1
+ call vg_setcolor,[d2,d3],12
+ mov (WH_FILL),d2
+ mov HV_LINEW,d1
+ call hv_mxl,[],4
+ mov (WH_FILL),d0                 /* the color wheel's page fills its shape with it */
+ mov HV_FILL,d1
+ call vg_setcolor,[d2,d3],12
+ mov VG_JOIN,d0
+ mov VG_JOIN_MITER,d1
+ call vg_seti,[d2,d3],12
  mov 0x1100,d0
  mov 0x1401,d1                    /* IMAGE_USER_TO_SURFACE */
  call vg_seti,[d2,d3],12
@@ -668,9 +681,9 @@ hv_mx:
 5:
  mov d0,(16,sp)
  mov d0,d2
- asl 4,d2
+ asl 3,d2
  mov sp,a2
- add HV_MXPT + 8,a2
+ add HV_MXPT,a2
  add d2,a2
  add d0,d0
  mov hv_mxid,a0
@@ -701,6 +714,19 @@ hv_mx:
  mov d0,(20,sp)
  bne 4b
  jmp c3d_wheel_end
+
+/* hv_mxl: `call hv_mxl,[],4`, d1 = the width (a float), d2 = the paint: the view's 13-point path as a line.
+ * Keeps d2. Uses d0, d1, a0, a1, MDR. */
+hv_mxl:
+ mov 0x1110,d0                    /* VG_STROKE_LINE_WIDTH */
+ call vg_setf,[d2,d3],12
+ mov d2,d0
+ mov 1,d1                         /* VG_STROKE_PATH */
+ call vg_setpaint,[d2,d3],12
+ mov (WH_PATH),d0
+ mov 1,d1
+ call vg_draw,[d2,d3,a2],20
+ ret [],4
 
  .include "mixwheel.inc"          /* firmware/rgbpics.py mixwheel */
  .set MW_BYTES, 4 * MW_SIZE * MW_SIZE
@@ -753,42 +779,31 @@ mw_img:
  ret [d2,d3,a2,a3],36
 
 /* mw_gen: `call mw_gen,[d2,d3,a2,a3],52`, a0 = where: paints the wheel, MW_SIZE x MW_SIZE words (alpha the low byte, then
- * B, G, R), y up. A pixel is hue x K / 256 + W / 256: the gradient between grey and the angle's full color by the radius,
- * then the start marks, the rim and the dividers over it (mw_ln), then the outer edge and its shadow. Locals, x and y in
- * half pixels from the middle: (4) x, (8) y, (12) the radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's
- * place, (32) how far out toward the nearest of the 12 sides, in 1/8 pixels. */
- .macro MW_MARK x, y              /* the start mark around x, y */
- mov (4,sp),d0
- add -(\x),d0
- mov d0,d1
- mul d0,d1
- mov (8,sp),d0
- add -(\y),d0
- mov d0,d2
- mul d0,d2
- add d2,d1
- lsr 2,d1
- cmp MW_MARKN,d1
- bcc 83f
- asl 2,d1
- add mw_mark,d1
- mov d1,a0
- call mw_ln,[],4
-83:
- .endm
- .macro MW_RAY                    /* d0 = the distance from a divider, signed, in 1/8 pixels */
- cmp 0,d0
+ * B, G, R), y up. A pixel is hue x K / 256 + W / 256: the background between gray and the angle's full color by the
+ * radius, clear inside the inner ring, then the rim, the two rings, the lines between the thirds and the ticks over it
+ * (mw_ln), then the outer edge and its shadow. Locals, x and y in half pixels from the middle: (4) x, (8) y, (12) the
+ * radius in 1/16 pixels, (16) alpha, (20) K, (24) W, (28) the hue's place. */
+ .macro MW_CIRCLE at              /* a white ring at radius \at, in 1/16 pixels */
+ mov (12,sp),d0
+ add -(\at),d0
  bge 84f
  not d0
  inc d0
 84:
- cmp MW_DIVN,d0
+ lsr 1,d0
+ cmp MW_RINGN,d0
  bcc 85f
  asl 2,d0
- add mw_div,d0
+ add mw_ring,d0
  mov d0,a0
  call mw_ln,[],4
 85:
+ .endm
+ .macro MW_FARAX to               /* d0 = the distance across from an axis (mw_ax) -> d2, or on to \to: no line or tick near */
+ mov d0,d2
+ add MW_TICKN - 1,d0
+ cmp 2 * MW_TICKN - 1,d0
+ bcc \to
  .endm
  .macro MW_CH at                  /* the hue's channel \at -> d0 */
  movbu (\at,a2),d0
@@ -806,44 +821,6 @@ mw_gen:
  mov -MW_HALF,d0
  mov d0,(4,sp)
 2:
- mov (4,sp),d2                    /* the sides: the larger of |x|, |y| and the smaller along the normals at 15 and 45 degrees */
- cmp 0,d2
- bge 23f
- not d2
- inc d2
-23:
- mov (8,sp),d3
- cmp 0,d3
- bge 24f
- not d3
- inc d3
-24:
- cmp d2,d3
- bls 25f
- mov d2,d0
- mov d3,d2
- mov d0,d3
-25:
- mov d2,d0
- add d3,d0
- mov 724,d1
- mul d1,d0
- mov 989,d1
- mul d1,d2
- mov 265,d1
- mul d1,d3
- add d3,d2
- cmp d2,d0
- bls 26f
- mov d0,d2
-26:
- lsr 8,d2
- mov d2,(32,sp)
- clr d1
- cmp MW_EDGE + MW_EDGEN,d2        /* past the shadow: clear */
- bcs 20f
- jmp 19f
-20:
  mov (4,sp),d0
  mov d0,d1
  mul d0,d1
@@ -851,6 +828,14 @@ mw_gen:
  mov d0,d2
  mul d0,d2
  add d1,d2
+ clr d1
+ cmp MW_NEAR,d2                   /* inside the inner ring, or past the shadow: clear */
+ bcs 23f
+ cmp MW_FAR,d2
+ bcs 20f
+23:
+ jmp 19f
+20:
  asl 6,d2                         /* the radius: Newton's square root from the last pixel's */
  mov (12,sp),d3
 3:
@@ -921,7 +906,7 @@ mw_gen:
  add d1,d0
  add mw_hue,d0
  mov d0,(28,sp)
- mov (12,sp),d0                   /* the gradient: K, W, alpha */
+ mov (12,sp),d0                   /* the background: K, W, alpha */
  add -MW_IN,d0
  mov MW_SATK,d1
  mul d1,d0
@@ -931,79 +916,82 @@ mw_gen:
  bge 11f
  mov MW_SAT0,d0
 11:
- cmp 256,d0
+ cmp MW_SAT1,d0
  ble 12f
- mov 256,d0
+ mov MW_SAT1,d0
 12:
  mov d0,(20,sp)
- mov 256,d1
+ mov MW_GREYK,d1
+ mul d1,d0
+ mov MW_GREY0,d1
  sub d0,d1
- mov MW_GREY,d0
- mul d0,d1
  mov d1,(24,sp)
- mov (12,sp),d0
- lsr 4,d0
- add mw_alpha,d0
- mov d0,a0
- movbu (a0),d0
+ mov (12,sp),d0                   /* its alpha: none to all over the pixel at the inner ring */
+ add 8 - MW_IN,d0
+ bge 13f
+ clr d0
+13:
+ asl 4,d0
+ cmp 255,d0
+ ble 14f
+ mov 255,d0
+14:
  mov d0,(16,sp)
- MW_MARK MW_M0X, MW_M0Y
- MW_MARK MW_M1X, MW_M1Y
- MW_MARK MW_M2X, MW_M2Y
- mov (32,sp),d0
+ mov (12,sp),d0
+ lsr 1,d0
  add -MW_RIM,d0
  blt 15f
  cmp MW_RIMN - 1,d0
- bls 12f
+ bls 16f
  mov MW_RIMN - 1,d0
-12:
+16:
  asl 2,d0
  add mw_rim,d0
  mov d0,a0
  call mw_ln,[],4
 15:
- mov (8,sp),d0                    /* up */
- cmp 0,d0
- ble 13f
- mov (4,sp),d0
+ MW_CIRCLE MW_IN
+ MW_CIRCLE MW_ZERO
+ mov (4,sp),d0                    /* blue's tick, and up from the middle the line across from it */
  asl 2,d0
- MW_RAY
-13:
- mov (4,sp),d0                    /* down left: 0.866 x + 0.5 y < 0 */
- mov 887,d1
- mul d1,d0
+ MW_FARAX 24f
  mov (8,sp),d1
- asl 9,d1
- add d1,d0
- cmp 0,d0
- bge 14f
- mov (8,sp),d0
+ call mw_ax,[],4
+24:
+ mov (8,sp),d0                    /* red's: 0.866 y - 0.5 x across, -0.866 x - 0.5 y along */
  mov 3547,d1
  mul d1,d0
  mov (4,sp),d1
  asl 11,d1
  sub d1,d0
  asr 10,d0
- MW_RAY
-14:
- mov (4,sp),d0                    /* down right: 0.866 x - 0.5 y > 0 */
- mov 887,d1
- mul d1,d0
- mov (8,sp),d1
- asl 9,d1
- sub d1,d0
- cmp 0,d0
- ble 16f
+ MW_FARAX 25f
+ mov (4,sp),d1
+ mov -887,d0
+ mul d0,d1
  mov (8,sp),d0
+ asl 9,d0
+ sub d0,d1
+ call mw_ax,[],4
+25:
+ mov (8,sp),d0                    /* green's: 0.866 y + 0.5 x across, 0.866 x - 0.5 y along */
  mov 3547,d1
  mul d1,d0
  mov (4,sp),d1
  asl 11,d1
  add d1,d0
  asr 10,d0
- MW_RAY
-16:
- mov (32,sp),d0                   /* the outer edge: its alpha, and the color's part in it, of 256; the rest is the shadow */
+ MW_FARAX 26f
+ mov (4,sp),d1
+ mov 887,d0
+ mul d0,d1
+ mov (8,sp),d0
+ asl 9,d0
+ sub d0,d1
+ call mw_ax,[],4
+26:
+ mov (12,sp),d0                   /* the outer edge: its alpha, and the color's part in it, of 256; the rest is the shadow */
+ lsr 1,d0
  add -MW_EDGE,d0
  blt 18f
  asl 2,d0
@@ -1055,6 +1043,49 @@ mw_gen:
  jmp 1b
 22:
  ret [d2,d3,a2,a3],52
+
+/* mw_ax: `call mw_ax,[],4` from mw_gen (its locals, 4 further on): the line between two thirds and the tick across from
+ * it. d2 = the distance across from both, in 1/8 pixels, signed, below MW_TICKN either way, d1 = along, above 0 on the
+ * line's side. Uses d0..d3, a0, a2. */
+mw_ax:
+ mov d2,d0
+ cmp 0,d0
+ bge 1f
+ not d0
+ inc d0
+1:
+ cmp 0,d1
+ ble 2f
+ cmp MW_DIVN,d0
+ bcc 9f
+ mov (16,sp),d1
+ cmp MW_IN,d1                     /* not into the clear middle */
+ bcs 9f
+ asl 2,d0
+ add mw_div,d0
+ mov d0,a0
+ jmp mw_ln
+2:
+ mov (16,sp),d1                   /* the tick: how far past its middle line, lengthwise too */
+ add -MW_ZERO,d1
+ bge 3f
+ not d1
+ inc d1
+3:
+ lsr 1,d1
+ add -MW_TICKL,d1
+ cmp d1,d0
+ bge 4f
+ mov d1,d0
+4:
+ cmp MW_TICKN,d0
+ bcc 9f
+ asl 2,d0
+ add mw_tick,d0
+ mov d0,a0
+ jmp mw_ln
+9:
+ ret [],4
 
 /* mw_ln: `call mw_ln,[],4` from mw_gen (its locals, 4 further on): a line's word at a0 over the pixel: what it leaves
  * uncovered of 255, its gray, its share of the hue's full color. Keeps a0. Uses d0..d3, a2. */

@@ -899,14 +899,15 @@ OPEN_MIX = f's1 wait wait ok wait ok wait {PM_DOWN("Color Mix")}'
 # CPU 1 draws our dots on the Color Mix page's wheel (hvbars.s hv_mx), which om-emu does not run: it shows the camera's
 # own wheel. These check what CPU 0 hands it in hv_mxs. That is 1 on the page, the chosen color, then each dot's x, y
 # from the center, y up. The numbers are kept apart
-# from rgbpics.py's on purpose. A hue step is 5 degrees. The radius is 87 + 327 / 64 a strength step. Our own layer must
+# from rgbpics.py's on purpose. A hue step is 5 degrees. The radius is 79 + 314 / 64 a strength step,
+# 30 at -10 (the inner ring) and 128 at +10. Our own layer must
 # be clear over the wheel: the camera's own wheel shows, with the same luma as on the Color wheel page.
 def MIX_DOTS(chosen, *mix):
     """hv_mxs for the chosen color (0..2) and hue, strength of red, green, blue."""
     out = [1, chosen]
     for j, start in enumerate((30, 150, -90)):
-        a, r = math.radians(start + 5 * mix[2 * j]), 87 + (mix[2 * j + 1] * 327 >> 6)
-        out += [round(1024 * f(a)) * r >> 10 for f in (math.cos, math.sin)]
+        a, r = math.radians(start + 5 * mix[2 * j]), 79 + (mix[2 * j + 1] * 314 + 32 >> 6)
+        out += [round(1024 * f(a)) * r + 512 >> 10 for f in (math.cos, math.sin)]
     return f'expect:mem:{{hv_mxs}}={"".join((v & 0xffffffff).to_bytes(4, "little").hex() for v in out)}'
 MIX_DOTS_OFF = 'expect:mem:{hv_mxs}=00000000'
 MIX_DOTS_FOLLOW = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} sub+1 wait {MIX_DOTS(0, 1, 0, 0, 0, 0, 0)} '
@@ -914,6 +915,10 @@ MIX_DOTS_FOLLOW = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} sub+1 wait {MIX_
                    f'{"main-1 wait " * 10}{MIX_DOTS(2, 1, 1, 0, 0, 0, -10)} main-1 wait {MIX_DOTS(2, 1, 1, 0, 0, 0, -10)} '
                    f'info wait {"sub-1 wait " * 10}{MIX_DOTS(1, 1, 1, -10, 0, 0, -10)} sub-1 wait {MIX_DOTS(1, 1, 1, -10, 0, 0, -10)} '
                    f'info wait {MIX_DOTS(0, 1, 1, -10, 0, 0, -10)} poweroff')
+# red's dot stays on the inner ring (Sat -10), then on the outer one (Sat 0), at every Hue
+MIX_DOTS_RINGS = (f'{OPEN_MIX} {"main-1 wait " * 10}{"sub-1 wait " * 10}'
+                  + ' '.join(f'{MIX_DOTS(0, h, -10, 0, 0, 0, 0)} sub+1 wait' for h in range(-10, 11)) + ' ' + 'main+1 wait ' * 10
+                  + ' '.join(f'{MIX_DOTS(0, h, 0, 0, 0, 0, 0)} sub-1 wait' for h in range(10, -11, -1)) + ' poweroff')
 MIX_DOTS_LEAVE = (f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} up wait {MIX_DOTS_OFF} down wait {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} '
                   f'down wait {MIX_DOTS_OFF} up wait menu wait {MIX_DOTS_OFF} poweroff')
 MIX_LAYER_CLEAR = f'{OPEN_MIX} {MIX_DOTS(0, 0, 0, 0, 0, 0, 0)} ' + ' '.join(f'expect:pxy:{x},{y},{v - 5},{v + 5}' for x, y, v in (
@@ -4256,6 +4261,9 @@ TESTS = {
     'mix-page-dots-follow-the-dials-and-info': [
         Boot(MIX_DOTS_FOLLOW),
     ],
+    'mix-page-dots-stay-on-their-rings': [
+        Boot(MIX_DOTS_RINGS),
+    ],
     'mix-page-wheel-ends-with-the-page': [
         Boot(MIX_DOTS_LEAVE),
     ],
@@ -5485,9 +5493,7 @@ def run_mixwheel(emu, build, out, card0):
     y, x = np.mgrid[0:n, 0:n] - (n - 1) / 2
     r, deg = np.hypot(x, y), np.degrees(np.arctan2(y, x))
     cover = lambda v: np.clip(v + 0.5, 0, 1)
-    inner, outer, full = rp.MX_ALPHA
-    t = np.minimum(r / full, 1)
-    color, alpha = np.zeros((n, n, 3)), (inner + (outer - inner) * t * t * (3 - 2 * t)) / 255
+    color = np.zeros((n, n, 3))
     steps = np.linspace(-60, 60, 241)
     for j, middle in enumerate(rp.MX_ANG):
         off = (deg - middle + 180) % 360 - 180
@@ -5495,34 +5501,44 @@ def run_mixwheel(emu, build, out, card0):
         for c in range(3):
             color[..., c] = np.where(abs(off) <= 60, np.interp(off, steps, hues[:, c]), color[..., c])
     reach, (sat0, sat1) = 10 * rp.MX_RS64 / 64, rp.MX_SAT
-    rim = color * sat1 + rp.MX_GREY * (1 - sat1)
-    sat = np.maximum(sat0, sat0 + (sat1 - sat0) * (r - rp.MX_R + reach) / (2 * reach))[..., None]
-    color = color * sat + rp.MX_GREY * (1 - sat)
-    ray, marks = np.full((n, n), 99.0), np.zeros((n, n))
+    rim = color * rp.MX_RIMSAT + rp.MX_GREY * (1 - rp.MX_RIMSAT)
+    sat = np.clip(sat0 + (sat1 - sat0) * (r - rp.MX_R + reach) / (2 * reach), sat0, sat1)[..., None]
+    color, alpha = (color * sat + rp.MX_MID * (1 - sat)) * rp.MX_DIM, cover(r - rp.MX_IN)
+    half, white, opaque = rp.MX_RING
+    rings = [opaque * cover(half - abs(r - at)) for at in (rp.MX_IN, rp.MX_R)]
+    parts = [(cover(r - rp.MX_RIM[0] + rp.MX_RIM[1]), rim), *((ring, white) for ring in rings)]
+    div, gray, opaque = rp.MX_DIV
+    length, black, half = rp.MX_TICK
+    ticks = np.zeros((n, n))
     for a in rp.MX_ANG:
         ux, uy = math.cos(math.radians(a)), math.sin(math.radians(a))
-        ray = np.where(x * -ux + y * -uy > 0, np.minimum(ray, abs(x * uy - y * ux)), ray)
-        marks += cover(rp.MX_MARK[1] - abs(np.hypot(x - rp.MX_R * ux, y - rp.MX_R * uy) - rp.MX_MARK[0]))
-    side = rp.MX_RIM[0] * math.cos(math.radians(15))        # out toward the nearest of the 12 sides
-    toward = r * np.cos(np.radians(deg % 30 - 15))
-    div, gray, opaque = rp.MX_DIV
-    for part, value in ((opaque * marks, gray), (cover(toward - side + rp.MX_RIM[1]), rim), (opaque * cover(div - ray), gray)):
+        along, across = x * ux + y * uy, abs(x * uy - y * ux)
+        parts.append((opaque * cover(div - across) * ((along < 0) & (r >= rp.MX_IN)), gray))
+        at = np.maximum(across, abs(r - rp.MX_R) - (length - black))
+        over = cover(black - at) * (along >= 0)
+        parts.append((over, (255 * cover(half - at) / np.maximum(over, 1e-6))[..., None]))
+        ticks = np.maximum(ticks, over)
+    for part, value in parts:
         new = alpha + (1 - alpha) * part
-        color = (color * (alpha * (1 - part))[..., None] + value * part[..., None]) / new[..., None]
+        color = (color * (alpha * (1 - part))[..., None] + value * part[..., None]) / np.maximum(new, 1e-6)[..., None]
         alpha = new
-    inside, (dark, reach, power) = cover(side - toward), rp.MX_SHADOW
-    new = alpha * inside + (1 - inside) * dark * np.clip(1 - (toward - side) / reach, 0, 1) ** power
+    edge = rp.MX_RIM[0]
+    inside, (dark, reach, power) = cover(edge - r), rp.MX_SHADOW
+    new = alpha * inside + (1 - inside) * dark * np.clip(1 - (r - edge) / reach, 0, 1) ** power
     color = color * (alpha * inside / np.maximum(new, 1e-6))[..., None]
     alpha = new
-    off = abs(got[..., :3] - color).max(-1)[(alpha > 0.02) & (r > 6)]     # the middle: under the dots' lines
-    if off.mean() > 1.5 or np.percentile(off, 99) > 20:
-        errors.append(f'colors: {off.mean():.2f} off on average, {np.percentile(off, 99):.0f} at the 99th percentile')
-    ring = marks > 0.5                      # too few pixels to show in the averages
-    ring_off = max(abs(got[..., :3] - color).max(-1)[ring].mean(), abs(got[..., 3] - 255 * alpha)[ring].mean())
-    if ring_off > 25:
-        errors.append(f'the start rings: {ring_off:.1f} off on average')
-    if abs(got[..., 3] - 255 * alpha).mean() > 0.5:
-        errors.append(f'alpha: {abs(got[..., 3] - 255 * alpha).mean():.2f} off on average')
+    def off(where):
+        """how far off the picture is there, on average: its color, its alpha"""
+        return abs(got[..., :3] - color).max(-1)[where & (alpha > 0.1)].mean(), abs(got[..., 3] - 255 * alpha)[where].mean()
+    # the lines hold too few pixels to show in the whole picture's averages
+    for name, where, most in (('the whole picture', r < 200, 1.5), ('the inner ring', rings[0] > 0.3, 12), ('the outer ring', rings[1] > 0.3, 12),
+                              ('the ticks', ticks > 0.5, 25)):
+        if max(off(where)) > most:
+            errors.append(f'{name}: color {off(where)[0]:.1f}, alpha {off(where)[1]:.1f} off on average')
+    if got[..., 3][r < rp.MX_IN - 1].any():
+        errors.append('the middle is not clear')
+    if (got[..., 3][(r > rp.MX_IN + 1) & (r < edge - 1)] < 255).any():
+        errors.append('the background is see-through')
     return MIXWHEEL, errors
 
 
