@@ -352,7 +352,6 @@ MX_RIM = (148.5, 10.3)        # the wheel's radius and the rim's width, in pixel
 MX_SHADOW = (0.37, 11, 1.8)   # its alpha at the edge, its width in pixels, the power it fades with
 MX_DIV = (0.67, 215, 0.47)    # a line between two thirds: half its width in pixels, its gray, how opaque
 
-
 def mix_hue(j, h):
     """The full color of the hue Color Mix gives a muted color j at hue h: colourmix.inc's matrix on linear light."""
     main, rest = 0.6, 0.21    # the matrix clips neither at hue -10..+10
@@ -409,6 +408,7 @@ def mixwheel():
         hue.append(f' .byte {b}, {g}, {r}')
     reach = round(color_mix.MAX * MX_RS64 / 64)
     assert MX_IN == MX_R - reach, 'the inner ring marks the lowest saturation'
+    assert len(thin(MX_DIV)) <= 8 * (MX_TICK[1] + 0.5), 'mw_gen skips what is farther from an axis than a tick is wide'
     sat0, sat1 = (round(256 * s * MX_DIM) for s in MX_SAT)
     rims, edges, divs, rings = 10, 8 * MX_SHADOW[1] + 6, thin(MX_DIV), thin(MX_RING)
     ticks = [tick(i) for i in range(math.ceil(8 * (MX_TICK[1] + 0.5)))]

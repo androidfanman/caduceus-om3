@@ -1,6 +1,6 @@
 ---
 date: 2027-01-01
-status: emulator
+status: camera-tested
 areas: [tone-colour]
 branch: feature/color-mix-round-wheel
 issues: [306, 303]
@@ -8,7 +8,13 @@ issues: [306, 303]
 
 ## The round Color Mix wheel: rings, ticks and joined dots (#306)
 Replaces the look of [the wheel as one picture](2026-12-23-color-mix-wheel-as-one-picture.md). How the picture is made, kept and freed is
-unchanged. **Not camera-tested.** om-emu does not run the renderer on CPU 1, so the look, the speed and the time the painting takes show on the camera only.
+unchanged. om-emu does not run the renderer on CPU 1, so the look and the speed show on the camera only.
+
+- **Camera, build `out-306`** (SD card build, 2027-01-01, package sha256 8977be9216d475a3f7af6837f320d67fc84bb1e065d0ef4e340bad1740a02919):
+  the look is good and no slowdown was noticed. The firmware build, made from the same code, was not flashed.
+- **Painting time:** 15.3 million instructions for the picture in om-emu, against 19.2 million for the wheel before it. The camera-tested build took
+  18.6 million. Since then `mw_gen` skips the lines and ticks for pixels far from them (`MW_FARAX`), and the picture is the same byte for byte.
+  That change and a smaller stack frame in `hv_mxl` are emulator only.
 
 - **The shape** is a circle of radius 148.5 with the rim 10.3 pixels wide, no longer 12 flat sides. The rim keeps its muted colors (`MX_RIMSAT`).
 - **The background** is solid. It runs from gray at the inner ring to the full hue at the rim, then all of it is darkened to 75 % (`MX_SAT`,

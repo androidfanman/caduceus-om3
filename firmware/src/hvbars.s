@@ -557,13 +557,11 @@ hv_wbg:
 
 /* hv_mx <- hv_wbg (CPU 1) on the Color Mix page: our wheel's picture (mw_img, painted once each time the view opens), a
  * line joining the three dots, white on black (the stock shape's path, its dark line paint, and its white fill's paint,
- * opaque while the line is drawn), then the camera's own red, green
- * and blue dots, the chosen one last in its selected look; on to the drawing's epilogue. On the renderer's own frame:
- * (28,sp) the center's x, (32,sp) the horizontal scale, (204..307,sp) its 13 path points; (4..24,sp) free. The surface's
- * y runs up, the center at 300. */
+ * opaque while the line is drawn), then the camera's own red, green and blue dots, the chosen one last in its selected
+ * look; on to the drawing's epilogue. On the renderer's own frame: (28,sp) the center's x, (32,sp) the horizontal scale,
+ * (204..307,sp) its 13 path points; (4..24,sp) free. The surface's y runs up, the center at 300. */
  .set HV_MXPT, 204
  .set HV_MXSEL, 12                /* a dot picture's selected look: this many on */
- .set HV_F300, 0x43960000
  .equ HV_MWY, 0x430c0000          /* 140.0 = 300 - MW_SIZE / 2 */
  .equ HV_MWX, 0xc3200000          /* -160.0 */
  .equ HV_EDGEW, 0x40a00000        /* 5.0, the line with its black edge */
@@ -645,13 +643,13 @@ hv_mx:
  call vg_seti,[d2,d3],12
  mov (WH_LINE),d2
  mov HV_EDGEW,d1
- call hv_mxl,[d2,d3,a2],20
+ call hv_mxl,[],4
  mov (WH_FILL),d0
  mov HV_WHITE,d1
  call vg_setcolor,[d2,d3],12
  mov (WH_FILL),d2
  mov HV_LINEW,d1
- call hv_mxl,[d2,d3,a2],20
+ call hv_mxl,[],4
  mov (WH_FILL),d0                 /* the color wheel's page fills its shape with it */
  mov HV_FILL,d1
  call vg_setcolor,[d2,d3],12
@@ -717,8 +715,8 @@ hv_mx:
  bne 4b
  jmp c3d_wheel_end
 
-/* hv_mxl: `call hv_mxl,[d2,d3,a2],20`, d1 = the width (a float), d2 = the paint: the view's 13-point path as a line.
- * Uses d0, d1, a0, a1, MDR. */
+/* hv_mxl: `call hv_mxl,[],4`, d1 = the width (a float), d2 = the paint: the view's 13-point path as a line.
+ * Keeps d2. Uses d0, d1, a0, a1, MDR. */
 hv_mxl:
  mov 0x1110,d0                    /* VG_STROKE_LINE_WIDTH */
  call vg_setf,[d2,d3],12
@@ -728,7 +726,7 @@ hv_mxl:
  mov (WH_PATH),d0
  mov 1,d1
  call vg_draw,[d2,d3,a2],20
- ret [d2,d3,a2],20
+ ret [],4
 
  .include "mixwheel.inc"          /* firmware/rgbpics.py mixwheel */
  .set MW_BYTES, 4 * MW_SIZE * MW_SIZE
@@ -800,6 +798,12 @@ mw_img:
  mov d0,a0
  call mw_ln,[],4
 85:
+ .endm
+ .macro MW_FARAX to               /* d0 = the distance across from an axis (mw_ax) -> d2, or on to \to: no line or tick near */
+ mov d0,d2
+ add MW_TICKN - 1,d0
+ cmp 2 * MW_TICKN - 1,d0
+ bcc \to
  .endm
  .macro MW_CH at                  /* the hue's channel \at -> d0 */
  movbu (\at,a2),d0
@@ -950,8 +954,10 @@ mw_gen:
  MW_CIRCLE MW_ZERO
  mov (4,sp),d0                    /* blue's tick, and up from the middle the line across from it */
  asl 2,d0
+ MW_FARAX 24f
  mov (8,sp),d1
  call mw_ax,[],4
+24:
  mov (8,sp),d0                    /* red's: 0.866 y - 0.5 x across, -0.866 x - 0.5 y along */
  mov 3547,d1
  mul d1,d0
@@ -959,15 +965,15 @@ mw_gen:
  asl 11,d1
  sub d1,d0
  asr 10,d0
- mov d0,d2
+ MW_FARAX 25f
  mov (4,sp),d1
  mov -887,d0
  mul d0,d1
  mov (8,sp),d0
  asl 9,d0
  sub d0,d1
- mov d2,d0
  call mw_ax,[],4
+25:
  mov (8,sp),d0                    /* green's: 0.866 y + 0.5 x across, 0.866 x - 0.5 y along */
  mov 3547,d1
  mul d1,d0
@@ -975,15 +981,15 @@ mw_gen:
  asl 11,d1
  add d1,d0
  asr 10,d0
- mov d0,d2
+ MW_FARAX 26f
  mov (4,sp),d1
  mov 887,d0
  mul d0,d1
  mov (8,sp),d0
  asl 9,d0
  sub d0,d1
- mov d2,d0
  call mw_ax,[],4
+26:
  mov (12,sp),d0                   /* the outer edge: its alpha, and the color's part in it, of 256; the rest is the shadow */
  lsr 1,d0
  add -MW_EDGE,d0
@@ -1039,9 +1045,10 @@ mw_gen:
  ret [d2,d3,a2,a3],52
 
 /* mw_ax: `call mw_ax,[],4` from mw_gen (its locals, 4 further on): the line between two thirds and the tick across from
- * it. d0 = the distance across from both, in 1/8 pixels, signed, d1 = along, above 0 on the line's side. Uses d0..d3,
- * a0, a2. */
+ * it. d2 = the distance across from both, in 1/8 pixels, signed, below MW_TICKN either way, d1 = along, above 0 on the
+ * line's side. Uses d0..d3, a0, a2. */
 mw_ax:
+ mov d2,d0
  cmp 0,d0
  bge 1f
  not d0
